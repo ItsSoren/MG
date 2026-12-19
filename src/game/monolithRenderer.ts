@@ -2464,7 +2464,7 @@ float biomeFbm(vec2 p) {
 }
 
 function attachFractureShader(
-  mat: THREE.MeshToonMaterial,
+  mat: THREE.MeshStandardMaterial | THREE.MeshToonMaterial,
   options: {
     instanced: boolean;
     bossFractureUniform?: { value: number };
@@ -6952,9 +6952,11 @@ export class MonolithSceneRenderer {
       color: 0xffffff,
       gradientMap: this.toonGradient,
     });
-    const enemyFractureMat = new THREE.MeshToonMaterial({
+    const enemyFractureMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      gradientMap: this.toonGradient,
+      metalness: 0.20,
+      roughness: 0.55,
+      envMapIntensity: 0.5,
     });
     attachFractureShader(enemyFractureMat, {
       instanced: true,

@@ -4,7 +4,7 @@ import type { MeritBonuses, MeritSkillDef, MeritSkillId, MeritStore, MeritTier }
 
 const MERIT_STORAGE_KEY = 'hyperplan_merits_v1';
 
-export const MERIT_KILLS_COST = 200;
+export const MERIT_KILLS_COST = 1765;
 export const MERIT_POWERFUL_COST = 6;
 export const MERIT_ULTIMATE_COST = 2;
 

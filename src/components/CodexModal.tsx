@@ -349,7 +349,19 @@ export function CodexModal({
                         </div>
                       </div>
                       <div className="flex items-center gap-2 text-[10px] font-mono font-extrabold uppercase tracking-[0.08em]">
-                        <span className={boss ? 'text-[#9F1239]' : 'text-[#52525B]'}>
+                        <span
+                          className={`px-1.5 py-0.5 border border-[#0E0E10] ${
+                            reward.difficultyTier === 5
+                              ? 'bg-[#FEF3C7] text-[#B45309]'
+                              : reward.difficultyTier === 4
+                                ? 'bg-[#F3E8FF] text-[#7E22CE]'
+                                : reward.difficultyTier === 3
+                                  ? 'bg-[#DCFCE7] text-[#15803D]'
+                                  : reward.difficultyTier === 2
+                                    ? 'bg-[#E0F2FE] text-[#0369A1]'
+                                    : 'bg-[#F4F4F5] text-[#3F3F46]'
+                          }`}
+                        >
                           {tierLabel}
                         </span>
                         {boss && arenaLabel && (
@@ -417,7 +429,17 @@ export function CodexModal({
                                 {baseTxt.shortName}
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="text-[10px] font-mono font-extrabold text-[#18181B] bg-[#F4F4F5] border border-[#0E0E10] px-1.5 py-0.5 tabular-nums">
+                                <span
+                                  className={`text-[10px] font-mono font-extrabold border border-[#0E0E10] px-1.5 py-0.5 tabular-nums ${
+                                    def.maxRank >= 8
+                                      ? 'bg-[#FEF3C7] text-[#B45309]'
+                                      : def.maxRank >= 6
+                                        ? 'bg-[#F3E8FF] text-[#7E22CE]'
+                                        : def.maxRank >= 4
+                                          ? 'bg-[#DCFCE7] text-[#15803D]'
+                                          : 'bg-[#F4F4F5] text-[#3F3F46]'
+                                  }`}
+                                >
                                   {isFr ? `Niv. max ${def.maxRank}` : `Max Lv. ${def.maxRank}`}
                                 </span>
                                 {isNewAwaken && <NotifyBadge tone="amber" label="NEW" />}

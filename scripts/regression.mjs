@@ -1006,11 +1006,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 {
   assert.deepEqual(FIVE_STARTER_WEAPONS, ['lance', 'cube_volley', 'laser', 'orbit', 'familiar', 'disc']);
   eq(STARTER_UNLOCK_LEVELS.lance, 1);
-  eq(STARTER_UNLOCK_LEVELS.cube_volley, 5);
-  eq(STARTER_UNLOCK_LEVELS.laser, 12);
-  eq(STARTER_UNLOCK_LEVELS.orbit, 24);
-  eq(STARTER_UNLOCK_LEVELS.familiar, 40);
-  eq(STARTER_UNLOCK_LEVELS.disc, 60);
+  eq(STARTER_UNLOCK_LEVELS.cube_volley, 1);
+  eq(STARTER_UNLOCK_LEVELS.laser, 2);
+  eq(STARTER_UNLOCK_LEVELS.orbit, 3);
+  eq(STARTER_UNLOCK_LEVELS.familiar, 4);
+  eq(STARTER_UNLOCK_LEVELS.disc, 5);
 
   // Rank 1: 3 white cubes in arc, pierce=1, no explosion, +1 cube every 2 ranks, faster cadence
   const e1 = make();
@@ -1304,11 +1304,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 // White Tesseract 45m / 50% HP, per-weapon archetype mastery, Green Tesseract 25%, Yellow Tesseract x3 + CD lock override
 {
   const progCost = getTotalProgressionPolygonCost();
-  assert.equal(progCost.merits, 34000, `expected merits=34000, got ${progCost.merits}`);
+  assert.equal(progCost.merits, 300050, `expected merits=300050, got ${progCost.merits}`);
   assert.equal(progCost.variants, 60000, `expected variants=60000, got ${progCost.variants}`);
   assert.equal(progCost.ultimates, 264740, `expected ultimates=264740, got ${progCost.ultimates}`);
   assert.equal(progCost.mastery, 591260, `expected mastery=591260, got ${progCost.mastery}`);
-  assert.equal(progCost.total, 950000, `expected total progression=950000, got ${progCost.total}`);
+  assert.equal(progCost.total, 1216050, `expected total progression=1216050, got ${progCost.total}`);
 
   // 30-Tier Mission progression rewards escalate monotonically and span all categories + 5 arenas
   assert.equal(MISSION_TIERS.length, 30, `expected 30 mission tiers, got ${MISSION_TIERS.length}`);
