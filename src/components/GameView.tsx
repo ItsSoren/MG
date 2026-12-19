@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import type { User } from 'firebase/auth';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Newspaper, Trophy, Users } from 'lucide-react';
+import { Check, ChevronDown, Copy, Newspaper, Trophy, Users } from 'lucide-react';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ARENA_LABELS,
@@ -778,6 +778,7 @@ export function GameView() {
   const [newsOpen, setNewsOpen] = useState<boolean>(false);
   const [mobileDimOpen, setMobileDimOpen] = useState<boolean>(false);
   const [advancedDimOpen, setAdvancedDimOpen] = useState<boolean>(false);
+  const [starterPickerOpen, setStarterPickerOpen] = useState<boolean>(false);
   const [runXpBreakdown, setRunXpBreakdown] = useState<RunXpBreakdown | null>(null);
   const [devToast, setDevToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -835,16 +836,6 @@ export function GameView() {
   });
   const coopLobbyKeysRef = useRef<Set<string>>(new Set());
   const coopLaunchTimerRef = useRef<number | null>(null);
-
-  const [carouselArenaIdx, setCarouselArenaIdx] = useState<number>(() => {
-    const idx = SPAWN_ARENAS.findIndex((a) => a.id === progression.selectedArena);
-    return idx >= 0 ? idx : 0;
-  });
-
-  useEffect(() => {
-    const idx = SPAWN_ARENAS.findIndex((a) => a.id === progression.selectedArena);
-    if (idx >= 0) setCarouselArenaIdx(idx);
-  }, [progression.selectedArena]);
 
   const coopLabelsScratchRef = useRef<ProjectedPlayerLabel[]>(
     Array.from({ length: 9 }, (_, slot) => ({
@@ -4453,22 +4444,239 @@ export function GameView() {
       </AnimatePresence>
 
       {/* ============================================================
-          TITLE MENU OVERLAY — Desktop Side Docks + Open-Center Mobile Frame
+          TITLE MENU OVERLAY — Open 3D Center Stage + Minimal Chrome
          ============================================================ */}
-      {(status === 'TITLE_MENU' || menuExiting) && (
+      {(status === 'TITLE_MENU' || menuExiting) && (() => {
+        const activeArena = getSpawnArenaDef(progression.selectedArena);
+        const activeWeaponDef = WEAPON_DEFS[selectedWeapon];
+        const activeWeaponTxt = getWeaponBaseText(activeWeaponDef, lang);
+        const activeWeaponColor = STARTER_COLORS[selectedWeapon];
+        const locDim = localizeDimensionProfile(previewConfig.dimension, lang);
+        const closeMenuPopovers = () => {
+          setStarterPickerOpen(false);
+          setMobileDimOpen(false);
+          setAdvancedDimOpen(false);
+        };
+        const tesseractSwatch = (sizeClass = 'w-4 h-4') => (
+          <span
+            className={`relative ${sizeClass} border border-[#0E0E10] flex items-center justify-center shrink-0 ${
+              progression.enchantEnabled ? 'enchant-swatch-glint' : ''
+            }`}
+            style={{
+              backgroundColor: getTesseractColorDef(progression.selectedTesseractColor).css,
+            }}
+          >
+            <span
+              className="w-1.5 h-1.5 rotate-45 border border-[#0E0E10]"
+              style={{
+                backgroundColor: getEnergyColorDef(progression.selectedEnergyColor).css,
+              }}
+            />
+          </span>
+        );
+        const renderStarterPickerPanel = (compact = false) => (
+          <motion.div
+            key={compact ? 'starter-picker-mobile' : 'starter-picker-desktop'}
+            initial={{ opacity: 0, y: 12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className={`bg-[#F7F7F5] border-2 border-[#0E0E10] shadow-[0_4px_0_#0E0E10] p-3 space-y-2.5 ${
+              compact ? 'w-full' : 'w-[420px] max-w-[92vw]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-extrabold text-[#0E0E10]">
+                  {t('starterTitle')}
+                </span>
+                {unseenInfo.startersCount > 0 && (
+                  <NotifyBadge count={unseenInfo.startersCount} tone="amber" className="h-[15px] min-w-[15px] px-1 text-[8px]" />
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setStarterPickerOpen(false)}
+                aria-label="Close weapon picker"
+                className="w-7 h-7 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <UiIcon kind="close" size={13} />
+              </button>
+            </div>
+
+            <div className={`grid ${compact ? 'grid-cols-2' : 'grid-cols-3'} gap-1.5`}>
+              {FIVE_STARTER_WEAPONS.map((id) => {
+                const unlocked = isStarterWeaponUnlocked(id, progression.level);
+                const reqLvl = STARTER_UNLOCK_LEVELS[id];
+                const active = selectedWeapon === id && unlocked;
+                const def = WEAPON_DEFS[id];
+                const wColor = STARTER_COLORS[id];
+                const wRarity = def.rarity ?? 'common';
+                const starterKey = getUnlockKey('starter', id);
+                const isUnseen = unlocked && unseenInfo.unseenKeys.has(starterKey);
+                const baseTxt = getWeaponBaseText(def, lang);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={!unlocked}
+                    data-tier={unlocked && !active ? wRarity : undefined}
+                    onClick={() => {
+                      if (!unlocked) return;
+                      gameAudio.playUiClick();
+                      setSelectedWeapon(id);
+                      acknowledgeUnlockKeys([starterKey]);
+                      setStarterPickerOpen(false);
+                    }}
+                    style={active ? { backgroundColor: wColor } : undefined}
+                    className={`relative min-h-[54px] px-2 py-2 border-2 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                      !unlocked
+                        ? 'bg-[#E4E4E7] border-[#A1A1AA] text-[#71717A] opacity-75 cursor-not-allowed'
+                        : active
+                          ? 'text-[#FFFFFF] border-[#0E0E10] shadow-[0_2px_0_#0E0E10]'
+                          : 'metallic-rarity-panel text-[#0E0E10] border-[#0E0E10] hover:brightness-95'
+                    }`}
+                  >
+                    {isUnseen && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
+                      />
+                    )}
+                    <WeaponIcon id={id} size={18} tone={active ? 'light' : 'dark'} />
+                    <span className="text-[10.5px] font-mono font-extrabold leading-none whitespace-nowrap">
+                      {!unlocked
+                        ? lang === 'fr'
+                          ? `Niv.${reqLvl}`
+                          : `Lv.${reqLvl}`
+                        : compact && lang !== 'fr'
+                          ? MOBILE_STARTER_LABELS[id]
+                          : baseTxt.shortName}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="text-[11px] text-[#3F3F46] leading-snug pt-2 border-t border-[#0E0E10]/12">
+              <strong style={{ color: activeWeaponColor }}>{activeWeaponTxt.shortName}</strong>
+              {' · '}
+              {activeWeaponTxt.description}
+            </p>
+          </motion.div>
+        );
+        const renderDimensionPopoverPanel = (compact = false) => (
+          <motion.div
+            key={compact ? 'dim-picker-mobile' : 'dim-picker-desktop'}
+            initial={{ opacity: 0, y: 12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className={`bg-[#F7F7F5] border-2 border-[#0E0E10] shadow-[0_4px_0_#0E0E10] p-3 space-y-2.5 ${
+              compact ? 'w-full' : 'w-[340px] max-w-[92vw]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#0E0E10]">
+                {t('dimensionSeed')}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span className={`px-1.5 py-0.5 border text-[9.5px] font-mono font-extrabold ${regimeBadgeClass}`}>
+                  {locDim.regimeLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileDimOpen(false);
+                    setAdvancedDimOpen(false);
+                  }}
+                  aria-label="Close dimension"
+                  className="w-7 h-7 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <UiIcon kind="close" size={13} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={dimensionInput}
+                onChange={(e) => {
+                  const val = e.target.value.toUpperCase();
+                  setDimensionInput(val);
+                  setIsCustomSeed(val.trim().length > 0);
+                }}
+                placeholder="NOVA-418, CHAOS..."
+                aria-label={t('dimensionSeed')}
+                className="flex-1 min-w-0 h-9 px-2.5 bg-[#FFFFFF] border-2 border-[#0E0E10] text-sm font-mono font-extrabold text-[#0E0E10] uppercase"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setDimensionInput(generateDimensionWord());
+                  setIsCustomSeed(true);
+                }}
+                className="h-9 px-2.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-[11px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+              >
+                <UiIcon kind="dice" size={13} />
+                <span>{t('randomBtn')}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  ['auto', t('regimeAutoShort')],
+                  ['swarm', t('regimeSwarmShort')],
+                  ['elite', t('regimeEliteShort')],
+                ] as const
+              ).map(([val, label]) => {
+                const active = regimeOverride === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setRegimeOverride(val)}
+                    aria-pressed={active}
+                    className={`h-8 border-2 border-[#0E0E10] text-[11px] font-extrabold whitespace-nowrap cursor-pointer transition-colors ${
+                      active
+                        ? val === 'swarm'
+                          ? 'bg-[#D97706] text-[#FFFFFF]'
+                          : val === 'elite'
+                            ? 'bg-[#E11D48] text-[#FFFFFF]'
+                            : 'bg-[#18181B] text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] text-[#0E0E10] hover:bg-[#ECECE8]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="text-[10.5px] font-mono text-[#52525B] leading-snug pt-1.5 border-t border-[#0E0E10]/12">
+              <span className="font-bold text-[#0E0E10]">{locDim.title}</span>
+              {' · '}
+              {locDim.difficultyLabel}
+              {' · '}
+              Boss · {locDim.bossTitle}
+            </div>
+          </motion.div>
+        );
+        return (
         <>
-          {/* MOBILE / TABLET (< lg): Safe-Area Zero-Scroll Frame leaving center 3D Tesseract open */}
+          {/* MOBILE / TABLET (< lg): Featherweight Top Bar + Open 3D Stage + Compact Thumb Dock */}
           <div className="fixed inset-0 z-30 lg:hidden flex flex-col justify-between safe-frame pointer-events-none">
-            {/* Clean Airy Top Header Strip */}
-            <header
-              className={`bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] px-3 py-2 [@media(max-height:500px)]:py-1.5 flex flex-col gap-2 ${
-                menuExiting
-                  ? 'pointer-events-none ui-dock-left-out'
-                  : 'pointer-events-auto ui-panel-enter'
-              }`}
-            >
-              {/* Row 1: Title + Dedicated Visible Version (Left) | Polygons & Level (Right) */}
-              <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex flex-col gap-2">
+              {/* Single-row minimal header */}
+              <header
+                className={`bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] px-3 py-2 flex items-center justify-between gap-2 ${
+                  menuExiting
+                    ? 'pointer-events-none ui-dock-left-out'
+                    : 'pointer-events-auto ui-panel-enter'
+                }`}
+              >
                 <div className="min-w-0 flex flex-col leading-none gap-0.5">
                   <h1 className="font-[family-name:var(--font-display)] text-[13px] min-[400px]:text-[14px] font-extrabold tracking-[-0.02em] text-[#0E0E10] whitespace-nowrap">
                     MAGIC GEOMETRY
@@ -4481,9 +4689,12 @@ export function GameView() {
                   <button
                     type="button"
                     data-polygon-wallet="true"
-                    onClick={() => openConstellation('TITLE_MENU')}
+                    onClick={() => {
+                      closeMenuPopovers();
+                      openConstellation('TITLE_MENU');
+                    }}
                     aria-label={`${merits.killBank} ${t('miniTesseractsUnit')}`}
-                    className="inline-flex items-center gap-1 h-7 px-2 bg-[#FEF9C3] active:bg-[#FDE047] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[10.5px] font-mono font-extrabold text-[#0E0E10] tabular-nums whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1 h-8 px-2 bg-[#FEF9C3] active:bg-[#FDE047] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[10.5px] font-mono font-extrabold text-[#0E0E10] tabular-nums whitespace-nowrap cursor-pointer"
                   >
                     <PolygonResourceIcon size={11} animate={false} />
                     <span>{formatPolygonAmount(merits.killBank, lang)}</span>
@@ -4492,11 +4703,11 @@ export function GameView() {
                     type="button"
                     onClick={() => {
                       gameAudio.playUiModal(true);
-                      setMobileDimOpen(false);
+                      closeMenuPopovers();
                       setRoadmapOpen(true);
                     }}
                     aria-label={`Open Level Roadmap, Level ${progression.level}`}
-                    className="relative inline-flex items-center gap-1 h-7 px-2 bg-[#FFFFFF] active:bg-[#0E0E10] active:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[10.5px] font-mono font-extrabold tabular-nums whitespace-nowrap"
+                    className="inline-flex items-center gap-1 h-8 px-2 bg-[#FFFFFF] active:bg-[#0E0E10] active:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[10.5px] font-mono font-extrabold tabular-nums whitespace-nowrap cursor-pointer"
                   >
                     <span>Lv.{progression.level}</span>
                     {(unseenInfo.roadmapCount + claimableRoadmapCount) > 0 && (
@@ -4507,386 +4718,120 @@ export function GameView() {
                     )}
                   </button>
                 </div>
-              </div>
+              </header>
 
-              {/* Row 2: XP Bar + 5 Calm Action Icons */}
-              <div className="flex items-center justify-between gap-2.5 pt-1.5 border-t border-[#0E0E10]/12">
+              {/* Whisper-quiet right-aligned floating utility buttons */}
+              <div
+                className={`flex items-center justify-end gap-1.5 ${
+                  menuExiting
+                    ? 'pointer-events-none ui-dock-right-out'
+                    : 'pointer-events-auto ui-panel-delay-1'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => {
                     gameAudio.playUiModal(true);
-                    setMobileDimOpen(false);
-                    setRoadmapOpen(true);
+                    closeMenuPopovers();
+                    setArenaModalOpen(false);
+                    setCubeStudioOpen(true);
                   }}
-                  aria-label="Open Level Roadmap"
-                  className="flex flex-col gap-1 min-w-0 flex-1 text-left cursor-pointer"
+                  aria-label={t('cubeStudioTitle')}
+                  className="relative w-9 h-9 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
                 >
-                  <span className="text-[10px] font-mono font-bold text-[#52525B] flex items-center gap-1.5 truncate">
+                  {tesseractSwatch('w-4 h-4')}
+                  {unseenInfo.hypercubeCount > 0 && (
                     <span
-                      className="w-2 h-2 border border-[#0E0E10] shrink-0"
-                      style={{ backgroundColor: accentHex }}
+                      aria-hidden="true"
+                      className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
                     />
-                    <span className="truncate">
-                      {getSpawnArenaDef(progression.selectedArena).name}
-                    </span>
-                  </span>
-                  <div className="w-full max-w-[132px] h-1.5 bg-[#E4E4E7] border border-[#0E0E10] overflow-hidden">
-                    <div
-                      className="h-full prism-spectrum-bar"
-                      style={{ width: `${levelProgress.pct}%` }}
-                    />
-                  </div>
+                  )}
                 </button>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      gameAudio.playUiModal(true);
-                      setMobileDimOpen(false);
-                      setArenaModalOpen(false);
-                      setCubeStudioOpen(true);
-                    }}
-                    aria-label={t('cubeStudioTitle')}
-                    className="relative w-9 h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
-                  >
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenuPopovers();
+                    openNewsInbox();
+                  }}
+                  aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
+                  className="relative w-9 h-9 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
+                >
+                  <Newspaper size={15} strokeWidth={2.2} />
+                  {unclaimedGiftCount > 0 ? (
+                    <NotifyBadge
+                      count={unclaimedGiftCount}
+                      tone="amber"
+                      className="absolute -top-1.5 -right-1.5 h-[15px] min-w-[15px] px-1 text-[8px]"
+                    />
+                  ) : unreadNewsCount > 0 ? (
                     <span
-                      className={`relative w-4 h-4 border border-[#0E0E10] flex items-center justify-center ${
-                        progression.enchantEnabled ? 'enchant-swatch-glint' : ''
-                      }`}
-                      style={{
-                        backgroundColor: getTesseractColorDef(progression.selectedTesseractColor).css,
-                      }}
-                    >
-                      <span
-                        className="w-1.5 h-1.5 rotate-45 border border-[#0E0E10]"
-                        style={{
-                          backgroundColor: getEnergyColorDef(progression.selectedEnergyColor).css,
-                        }}
-                      />
-                    </span>
-                    {unseenInfo.hypercubeCount > 0 && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
-                      />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openNewsInbox}
-                    aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
-                    className="relative w-9 h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
-                  >
-                    <Newspaper size={15} strokeWidth={2.2} />
-                    {unclaimedGiftCount > 0 ? (
-                      <NotifyBadge
-                        count={unclaimedGiftCount}
-                        tone="amber"
-                        className="absolute -top-1.5 -right-1.5 h-[15px] min-w-[15px] px-1 text-[8px]"
-                      />
-                    ) : unreadNewsCount > 0 ? (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#06B6D4] border border-[#0E0E10]"
-                      />
-                    ) : null}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      gameAudio.playUiModal(true);
-                      openLeaderboardSafe('v2_relay', { closeMobileDim: true });
-                    }}
-                    aria-label={t('coopBtn')}
-                    className="relative w-9 h-9 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
-                  >
-                    <Users size={15} strokeWidth={2.2} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      gameAudio.playUiModal(true);
-                      openLeaderboardSafe('global', { closeMobileDim: true });
-                    }}
-                    aria-label={t('leaderboardBtn')}
-                    className="relative w-9 h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
-                  >
-                    <Trophy size={15} strokeWidth={2.2} />
-                    {effectiveCloudUser && (
-                      <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#059669] border border-[#0E0E10]" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      gameAudio.playUiClick();
-                      setSettingsOpen(true);
-                    }}
-                    aria-label={t('settings')}
-                    className="w-9 h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
-                  >
-                    <UiIcon kind="settings" size={15} />
-                  </button>
-                </div>
+                      aria-hidden="true"
+                      className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#06B6D4] border border-[#0E0E10]"
+                    />
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameAudio.playUiModal(true);
+                    closeMenuPopovers();
+                    openLeaderboardSafe('global', { closeMobileDim: true });
+                  }}
+                  aria-label={t('leaderboardBtn')}
+                  className="relative w-9 h-9 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
+                >
+                  <Trophy size={15} strokeWidth={2.2} />
+                  {effectiveCloudUser && (
+                    <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#059669] border border-[#0E0E10]" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameAudio.playUiClick();
+                    closeMenuPopovers();
+                    setSettingsOpen(true);
+                  }}
+                  aria-label={t('settings')}
+                  className="w-9 h-9 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
+                >
+                  <UiIcon kind="settings" size={15} />
+                </button>
               </div>
-            </header>
+            </div>
 
-            {/* Open Center Stage — 100% Clear for the Live 3D Tesseract */}
+            {/* Open Center Stage — 70%+ unobstructed 3D Tesseract */}
             <div className="flex-1 pointer-events-none" aria-hidden="true" />
 
-            {/* Compact Thumb-Zone Bottom Dock (Above Home Indicator) */}
+            {/* Compact Floating Bottom Controls (No Heavy Nested Box) */}
             <div
-              className={`space-y-2 [@media(max-height:500px)]:space-y-1.5 max-w-2xl w-full mx-auto ${
+              className={`space-y-1.5 max-w-2xl w-full mx-auto ${
                 menuExiting
                   ? 'pointer-events-none ui-dock-right-out'
                   : 'pointer-events-auto ui-panel-delay-1'
               }`}
             >
-              {/* Collapsible Compact Dimension Drawer */}
               <AnimatePresence>
-              {mobileDimOpen && (
-                <motion.div
-                  key="mobile-dim-drawer"
-                  initial={{ opacity: 0, y: 12, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 10, scale: 0.98 }}
-                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  className="bg-[#F7F7F5] border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] p-2.5 space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-extrabold text-[#0E0E10]">
-                      Dimension · {localizeRegimeLabel(previewConfig.dimension.regime, lang)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setMobileDimOpen(false)}
-                      aria-label="Close dimension"
-                      className="w-9 h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] flex items-center justify-center"
-                    >
-                      <UiIcon kind="close" size={14} />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={dimensionInput}
-                      onChange={(e) => {
-                        const val = e.target.value.toUpperCase();
-                        setDimensionInput(val);
-                        setIsCustomSeed(val.trim().length > 0);
-                      }}
-                      placeholder="NOVA-418, CHAOS..."
-                      aria-label="Dimension seed word"
-                      className="flex-1 min-w-0 h-10 px-2.5 bg-[#FFFFFF] border-2 border-[#0E0E10] text-base sm:text-sm font-mono font-extrabold text-[#0E0E10] uppercase"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDimensionInput(generateDimensionWord());
-                        setIsCustomSeed(true);
-                      }}
-                      className="h-10 px-3 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-xs font-extrabold flex items-center gap-1.5 shrink-0"
-                    >
-                      <UiIcon kind="dice" size={14} />
-                      <span>{t('randomBtn')}</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(
-                      [
-                        ['auto', t('regimeAutoShort')],
-                        ['swarm', t('regimeSwarmShort')],
-                        ['elite', t('regimeEliteShort')],
-                      ] as const
-                    ).map(([val, label]) => {
-                      const active = regimeOverride === val;
-                      return (
-                        <button
-                          key={val}
-                          type="button"
-                          onClick={() => setRegimeOverride(val)}
-                          className={`h-9 border-2 border-[#0E0E10] text-[11px] font-extrabold whitespace-nowrap ${
-                            active
-                              ? val === 'swarm'
-                                ? 'bg-[#D97706] text-[#FFFFFF]'
-                                : val === 'elite'
-                                  ? 'bg-[#E11D48] text-[#FFFFFF]'
-                                  : 'bg-[#18181B] text-[#FFFFFF]'
-                              : 'bg-[#FFFFFF] text-[#0E0E10]'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </motion.div>
-              )}
+                {starterPickerOpen && renderStarterPickerPanel(true)}
+                {!starterPickerOpen && mobileDimOpen && renderDimensionPopoverPanel(true)}
               </AnimatePresence>
 
-              {/* Direct Arena Carousel Bar + 5-Weapon Strip + Primary Play CTA (Mobile) */}
-              <div className="bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] p-1.5 space-y-1.5 [@media(max-height:500px)]:space-y-1">
-                {(() => {
-                  const ca = SPAWN_ARENAS[carouselArenaIdx] ?? SPAWN_ARENAS[0];
-                  const caUnlocked = progression.level >= ca.unlockLevel;
-                  const caActive = progression.selectedArena === ca.id;
-                  const selectIdx = (nextIdx: number) => {
-                    const wrapped = (nextIdx + SPAWN_ARENAS.length) % SPAWN_ARENAS.length;
-                    setCarouselArenaIdx(wrapped);
-                    const target = SPAWN_ARENAS[wrapped];
-                    gameAudio.playUiClick();
-                    if (target && progression.level >= target.unlockLevel) {
-                      updateProgression({ selectedArena: target.id });
-                      acknowledgeUnlockKeys([getUnlockKey('arena', target.id)]);
-                    }
-                  };
-                  return (
-                    <div className="bg-[#FFFFFF] border-2 border-[#0E0E10] p-1.5 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => selectIdx(carouselArenaIdx - 1)}
-                        aria-label="Previous arena"
-                        className="w-8 h-9 bg-[#F5F5F3] active:bg-[#0E0E10] active:text-[#FFFFFF] border border-[#0E0E10] flex items-center justify-center shrink-0"
-                      >
-                        <ChevronLeft size={14} strokeWidth={2.5} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          gameAudio.playUiModal(true);
-                          setMobileDimOpen(false);
-                          setCubeStudioOpen(false);
-                          setArenaModalOpen(true);
-                        }}
-                        className="min-w-0 flex-1 flex items-center gap-2 text-left"
-                      >
-                        <ArenaPreviewGlyph arenaId={ca.id} accentCss={ca.accentCss} locked={!caUnlocked} compact />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-[11px] font-extrabold text-[#0E0E10] truncate">
-                              {ca.name}
-                            </span>
-                            <span className="text-[9.5px] font-mono font-extrabold text-[#52525B] tabular-nums shrink-0">
-                              XP {ca.accountXpPct}%
-                            </span>
-                          </div>
-                          <div className="text-[9.5px] font-mono text-[#52525B] truncate mt-0.5">
-                            {!caUnlocked
-                              ? `Niv. ${ca.unlockLevel} requis`
-                              : caActive
-                                ? `${ca.difficultyBadge} · ${t('arenasNavTitle')}`
-                                : ca.difficultyBadge}
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => selectIdx(carouselArenaIdx + 1)}
-                        aria-label="Next arena"
-                        className="w-8 h-9 bg-[#F5F5F3] active:bg-[#0E0E10] active:text-[#FFFFFF] border border-[#0E0E10] flex items-center justify-center shrink-0"
-                      >
-                        <ChevronRight size={14} strokeWidth={2.5} />
-                      </button>
-                    </div>
-                  );
-                })()}
-                <div className="grid grid-cols-3 gap-1">
-                  {FIVE_STARTER_WEAPONS.map((id) => {
-                    const unlocked = isStarterWeaponUnlocked(id, progression.level);
-                    const reqLvl = STARTER_UNLOCK_LEVELS[id];
-                    const active = selectedWeapon === id && unlocked;
-                    const def = WEAPON_DEFS[id];
-                    const wColor = STARTER_COLORS[id];
-                    const starterKey = getUnlockKey('starter', id);
-                    const isUnseen = unlocked && unseenInfo.unseenKeys.has(starterKey);
-                    const wRarity = def.rarity ?? 'common';
-                    const baseTxt = getWeaponBaseText(def, lang);
-                    return (
-                      <ChromeTiltButton
-                        key={id}
-                        tiltDeg={7}
-                        disabled={!unlocked}
-                        data-tier={unlocked ? wRarity : undefined}
-                        onClick={() => {
-                          if (!unlocked) return;
-                          setSelectedWeapon(id);
-                          acknowledgeUnlockKeys([starterKey]);
-                        }}
-                        aria-label={baseTxt.shortName}
-                        aria-pressed={active}
-                        style={active ? { backgroundColor: wColor } : undefined}
-                        className={`relative min-h-[46px] [@media(max-height:500px)]:min-h-[38px] border-2 flex flex-col items-center justify-center gap-0.5 transition-all px-0.5 ${
-                          !unlocked
-                            ? 'bg-[#E4E4E7] border-[#A1A1AA] text-[#71717A] opacity-75'
-                            : active
-                              ? 'text-[#FFFFFF] border-[#0E0E10] shadow-[0_2px_0_#0E0E10]'
-                              : 'metallic-rarity-panel text-[#0E0E10] border-[#0E0E10]'
-                        }`}
-                      >
-                        {isUnseen && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
-                          />
-                        )}
-                        <WeaponIcon id={id} size={17} tone={active ? 'light' : 'dark'} />
-                        <span className="text-[10px] font-mono font-extrabold leading-none whitespace-nowrap">
-                          {!unlocked ? (lang === 'fr' ? `Niv.${reqLvl}` : `Lv.${reqLvl}`) : lang === 'fr' ? baseTxt.shortName : MOBILE_STARTER_LABELS[id]}
-                        </span>
-                      </ChromeTiltButton>
-                    );
-                  })}
-                </div>
-
-                {/* Primary Play CTA + Compact Dimension Button */}
-                <div className="grid grid-cols-[1fr_auto] gap-1.5">
-                  <ChromeTiltButton
-                    tiltDeg={6}
-                    onClick={() => startRun()}
-                    style={{ backgroundColor: accentHex }}
-                    className="cta-prism-sweep h-12 [@media(max-height:500px)]:h-10 px-4 text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-sm font-extrabold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
-                  >
-                    <UiIcon kind="play" size={15} />
-                    <span>{t('play')}</span>
-                  </ChromeTiltButton>
-                  <button
-                    type="button"
-                    onClick={() => setMobileDimOpen((v) => !v)}
-                    aria-expanded={mobileDimOpen}
-                    className={`h-12 [@media(max-height:500px)]:h-10 px-3 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[11px] font-mono font-extrabold flex items-center gap-1.5 whitespace-nowrap ${
-                      mobileDimOpen
-                        ? 'bg-[#18181B] text-[#FFFFFF]'
-                        : 'bg-[#FFFFFF] text-[#0E0E10]'
-                    }`}
-                  >
-                    <UiIcon kind="dice" size={14} />
-                    <span className="max-w-[82px] truncate">{dimensionInput || 'AUTO'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Slim 3-Destination Bottom Navigation — zero overflow */}
-              <nav aria-label="Mobile navigation" className="grid grid-cols-3 gap-1.5">
+              {/* Row 1: Arena + Starter Weapon selectors */}
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
                     gameAudio.playUiModal(true);
-                    setMobileDimOpen(false);
+                    closeMenuPopovers();
                     setCubeStudioOpen(false);
                     setArenaModalOpen(true);
                   }}
-                  className="relative h-11 [@media(max-height:500px)]:h-9 px-2 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden cursor-pointer"
+                  className="relative h-11 px-2 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center gap-2 text-left overflow-hidden cursor-pointer"
                 >
-                  <span
-                    className="w-2.5 h-2.5 border border-[#0E0E10] shrink-0"
-                    style={{
-                      backgroundColor: getSpawnArenaDef(progression.selectedArena).accentCss,
-                    }}
-                  />
-                  <span className="truncate">{t('tabArenas')}</span>
+                  <ArenaPreviewGlyph arenaId={activeArena.id} accentCss={activeArena.accentCss} locked={false} compact />
+                  <span className="min-w-0 flex-1 text-[11px] font-extrabold text-[#0E0E10] truncate">
+                    {activeArena.name}
+                  </span>
                   {unseenInfo.arenasCount > 0 && (
                     <span
                       aria-hidden="true"
@@ -4894,11 +4839,83 @@ export function GameView() {
                     />
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameAudio.playUiClick();
+                    setMobileDimOpen(false);
+                    setStarterPickerOpen((v) => !v);
+                  }}
+                  aria-expanded={starterPickerOpen}
+                  className={`relative h-11 px-2.5 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-between gap-1.5 overflow-hidden cursor-pointer ${
+                    starterPickerOpen ? 'bg-[#0E0E10] text-[#FFFFFF]' : 'bg-[#F7F7F5]/95 text-[#0E0E10]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <WeaponIcon id={selectedWeapon} size={17} tone={starterPickerOpen ? 'light' : 'dark'} />
+                    <span className="text-[11px] font-extrabold truncate">
+                      {lang === 'fr' ? activeWeaponTxt.shortName : MOBILE_STARTER_LABELS[selectedWeapon]}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-1 shrink-0">
+                    {unseenInfo.startersCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
+                      />
+                    )}
+                    <ChevronDown
+                      size={14}
+                      strokeWidth={2.4}
+                      className={`transition-transform duration-150 ${starterPickerOpen ? 'rotate-180' : ''}`}
+                    />
+                  </span>
+                </button>
+              </div>
+
+              {/* Row 2: Dominant Play CTA + Compact Seed Trigger */}
+              <div className="grid grid-cols-[1fr_auto] gap-1.5">
+                <ChromeTiltButton
+                  tiltDeg={6}
+                  onClick={() => {
+                    closeMenuPopovers();
+                    startRun();
+                  }}
+                  style={{ backgroundColor: accentHex }}
+                  className="cta-prism-sweep h-12 px-4 text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[15px] font-black tracking-wide flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                >
+                  <UiIcon kind="play" size={16} />
+                  <span>{lang === 'fr' ? 'JOUER' : 'PLAY'}</span>
+                </ChromeTiltButton>
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameAudio.playUiClick();
+                    setStarterPickerOpen(false);
+                    setMobileDimOpen((v) => !v);
+                  }}
+                  aria-expanded={mobileDimOpen}
+                  aria-label={t('dimensionSeed')}
+                  className={`h-12 px-3 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[11px] font-mono font-extrabold flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    mobileDimOpen ? 'bg-[#18181B] text-[#FFFFFF]' : 'bg-[#F7F7F5]/95 text-[#0E0E10]'
+                  }`}
+                >
+                  <UiIcon kind="dice" size={14} />
+                  <span className="max-w-[74px] truncate">{dimensionInput || 'AUTO'}</span>
+                </button>
+              </div>
+
+              {/* Row 3: Clean 3-tab bottom bar (zero overflow) */}
+              <nav aria-label="Mobile navigation" className="grid grid-cols-3 gap-1.5">
                 <ChromeTiltButton
                   tiltDeg={6}
                   data-tier="rare"
-                  onClick={() => openConstellation('TITLE_MENU')}
-                  className="relative h-11 [@media(max-height:500px)]:h-9 px-2 metallic-rarity-panel border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden cursor-pointer"
+                  onClick={() => {
+                    closeMenuPopovers();
+                    openConstellation('TITLE_MENU');
+                  }}
+                  className="relative h-10 px-2 metallic-rarity-panel border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden cursor-pointer"
                 >
                   <MeritOrbVisual
                     tier={
@@ -4921,10 +4938,22 @@ export function GameView() {
                 <button
                   type="button"
                   onClick={() => {
-                    setMobileDimOpen(false);
+                    gameAudio.playUiModal(true);
+                    closeMenuPopovers();
+                    openLeaderboardSafe('v2_relay', { closeMobileDim: true });
+                  }}
+                  className="h-10 px-2 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden cursor-pointer"
+                >
+                  <Users size={13} strokeWidth={2.3} />
+                  <span className="truncate">{t('coopBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenuPopovers();
                     setCodexOpen(true);
                   }}
-                  className="relative h-11 [@media(max-height:500px)]:h-9 px-2 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden cursor-pointer"
+                  className="relative h-10 px-2 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden cursor-pointer"
                 >
                   <UiIcon kind="codex" size={13} />
                   <span className="truncate">{t('codex')}</span>
@@ -4939,673 +4968,320 @@ export function GameView() {
             </div>
           </div>
 
-          {/* DESKTOP (>= lg): Vertical Side Docks Framing Center Tesseract */}
-          <div className="fixed inset-0 z-30 hidden lg:flex overflow-hidden flex-row items-stretch justify-between gap-4 p-6 pointer-events-none">
-          {/* LEFT VERTICAL DOCK: Brand, Play CTA, Navigation & Career */}
-          <aside
-            className={`w-full lg:w-[314px] xl:w-[330px] shrink-0 max-h-full overflow-y-auto overflow-x-hidden brutal-scroll px-1 py-0.5 flex flex-col justify-between gap-3 ${
-              menuExiting
-                ? 'pointer-events-none ui-dock-left-out'
-                : 'pointer-events-auto ui-panel-enter'
-            }`}
-          >
-            {/* Primary Brand & Launch Plinth */}
-            <div className="bg-[#F7F7F5] border-[3px] border-[#0E0E10] chromatic-plinth ring-1 ring-inset ring-white overflow-hidden">
-              <div className="h-2 w-full border-b-[2.5px] border-[#0E0E10] prism-spectrum-bar" />
-              <div className="p-4 space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="space-y-1.5">
-                      <h1 className="font-[family-name:var(--font-display)] text-[16px] font-extrabold tracking-[-0.03em] text-[#0E0E10] leading-none whitespace-nowrap chromatic-title">
-                        MAGIC GEOMETRY
-                      </h1>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] font-mono font-bold text-[#52525B] tabular-nums">
-                          {GAME_VERSION}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={openNewsInbox}
-                          aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
-                          className="relative h-6 px-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] active:translate-y-[1px] flex items-center gap-1.5 text-[10px] font-mono font-bold transition-colors cursor-pointer shrink-0"
-                        >
-                          <Newspaper size={11} strokeWidth={2.2} />
-                          <span>News</span>
-                          {unclaimedGiftCount > 0 ? (
-                            <NotifyBadge
-                              count={unclaimedGiftCount}
-                              tone="amber"
-                              className="h-[14px] min-w-[14px] px-1 text-[8px]"
-                            />
-                          ) : unreadNewsCount > 0 ? (
-                            <span
-                              aria-hidden="true"
-                              className="w-2 h-2 rounded-full bg-[#06B6D4] border border-[#0E0E10]"
-                            />
-                          ) : null}
-                        </button>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        gameAudio.playUiModal(true);
-                        setRoadmapOpen(true);
-                      }}
-                      title="Open visual Level Roadmap (Lv. 1–100)"
-                      className="mt-2 w-full p-1.5 bg-[#FFFFFF] hover:bg-[#ECECE8] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] transition-all text-left group"
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[10px] font-mono font-extrabold text-[#0E0E10] tabular-nums truncate">
-                          {progression.level >= MAX_ACCOUNT_LEVEL
-                            ? `Lv. 100 · ${levelProgress.totalXp.toLocaleString()} XP`
-                            : `Lv. ${progression.level}/100`}
-                        </span>
-                        <span className="flex items-center gap-1.5 shrink-0">
-                          <NotifyBadge count={unseenInfo.roadmapCount + claimableRoadmapCount} tone="amber" className="h-[15px] min-w-[15px] px-1 text-[8px]" />
-                          <span className="text-[9px] font-mono font-extrabold uppercase tracking-wider text-[#52525B] group-hover:text-[#0E0E10]">
-                            {t('roadmapShort')} ›
-                          </span>
-                        </span>
-                      </div>
-                      <div className="w-full h-2 bg-[#E4E4E7] border border-[#0E0E10] overflow-hidden">
-                        <div
-                          className="h-full prism-spectrum-bar transition-all duration-300"
-                          style={{ width: `${levelProgress.pct}%` }}
-                        />
-                      </div>
-                      {progression.level >= MAX_ACCOUNT_LEVEL && (
-                        <div className="mt-1 text-[9px] font-mono font-bold text-[#52525B] tabular-nums truncate">
-                          {levelProgress.totalXp.toLocaleString()} / {levelProgress.nextThresholdXp.toLocaleString()} XP
-                        </div>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      data-polygon-wallet="true"
-                      onClick={() => openConstellation('TITLE_MENU')}
-                      title={lang === 'fr' ? 'Vos Polygones (cliquer pour améliorer)' : 'Your Polygons (click to upgrade)'}
-                      className="mt-2 w-full px-2.5 py-1.5 bg-[#FEF9C3] hover:bg-[#FDE047] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] transition-all flex items-center justify-between gap-2 cursor-pointer"
-                    >
-                      <span className="flex items-center gap-1.5 text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#0E0E10]">
-                        <PolygonResourceIcon size={14} animate={false} />
-                        <span>{t('miniTesseractsUnit')}</span>
-                      </span>
-                      <span className="text-xs font-mono font-black text-[#0E0E10] tabular-nums">
-                        {formatPolygonAmount(merits.killBank, lang)}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Direct Arena Carousel Card above Play CTA */}
-                {(() => {
-                  const ca = SPAWN_ARENAS[carouselArenaIdx] ?? SPAWN_ARENAS[0];
-                  const caUnlocked = progression.level >= ca.unlockLevel;
-                  const caActive = progression.selectedArena === ca.id;
-                  const caKey = getUnlockKey('arena', ca.id);
-                  const caUnseen = caUnlocked && unseenInfo.unseenKeys.has(caKey);
-                  const activeArenaName = getSpawnArenaDef(progression.selectedArena).name;
-                  const selectIdx = (nextIdx: number) => {
-                    const wrapped = (nextIdx + SPAWN_ARENAS.length) % SPAWN_ARENAS.length;
-                    setCarouselArenaIdx(wrapped);
-                    const target = SPAWN_ARENAS[wrapped];
-                    gameAudio.playUiClick();
-                    if (target && progression.level >= target.unlockLevel) {
-                      updateProgression({ selectedArena: target.id });
-                      acknowledgeUnlockKeys([getUnlockKey('arena', target.id)]);
-                    }
-                  };
-                  return (
-                    <div className="bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] p-2 space-y-2">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-[9px] font-mono font-extrabold uppercase tracking-wider text-[#52525B]">
-                          {lang === 'fr' ? 'Arène' : 'Arena'} {carouselArenaIdx + 1}/{SPAWN_ARENAS.length}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          {caUnseen && <NotifyBadge label="NEW" tone="amber" className="h-[14px] px-1 text-[7px]" />}
-                          <span
-                            className={`px-1.5 py-[1px] border border-[#0E0E10] text-[9.5px] font-mono font-black tabular-nums ${
-                              ca.accountXpPct >= 900
-                                ? 'bg-[#FEF3C7] text-[#92400E]'
-                                : ca.accountXpPct >= 300
-                                  ? 'bg-[#DCFCE7] text-[#166534]'
-                                  : 'bg-[#F4F4F5] text-[#18181B]'
-                            }`}
-                          >
-                            XP {ca.accountXpPct}%
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => selectIdx(carouselArenaIdx - 1)}
-                          aria-label="Previous arena"
-                          className="w-7 h-10 bg-[#F5F5F3] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                        >
-                          <ChevronLeft size={14} strokeWidth={2.5} />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (caUnlocked) {
-                              updateProgression({ selectedArena: ca.id });
-                              acknowledgeUnlockKeys([caKey]);
-                            }
-                            gameAudio.playUiModal(true);
-                            setCubeStudioOpen(false);
-                            setArenaModalOpen(true);
-                          }}
-                          className="flex-1 min-w-0 flex items-center gap-2 text-left px-1.5 py-1 border border-[#0E0E10]/20 bg-[#F8F8F6] hover:bg-[#ECECE8] transition-colors cursor-pointer"
-                        >
-                          <ArenaPreviewGlyph arenaId={ca.id} accentCss={ca.accentCss} locked={!caUnlocked} />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-[11px] font-extrabold text-[#0E0E10] truncate leading-tight">
-                              {ca.name}
-                            </div>
-                            <div className="text-[9.5px] font-mono text-[#52525B] truncate mt-0.5">
-                              {!caUnlocked
-                                ? `${lang === 'fr' ? 'Débloqué Niv.' : 'Unlocks Lv.'} ${ca.unlockLevel}`
-                                : ca.difficultyBadge}
-                            </div>
-                          </div>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => selectIdx(carouselArenaIdx + 1)}
-                          aria-label="Next arena"
-                          className="w-7 h-10 bg-[#F5F5F3] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                        >
-                          <ChevronRight size={14} strokeWidth={2.5} />
-                        </button>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1">
-                          {SPAWN_ARENAS.map((a, idx) => {
-                            const unlockedItem = progression.level >= a.unlockLevel;
-                            const isCur = idx === carouselArenaIdx;
-                            return (
-                              <button
-                                key={a.id}
-                                type="button"
-                                onClick={() => selectIdx(idx)}
-                                title={`${a.name} · XP ${a.accountXpPct}%${unlockedItem ? '' : ` (Lv.${a.unlockLevel})`}`}
-                                aria-label={a.name}
-                                style={isCur && unlockedItem ? { backgroundColor: a.accentCss } : undefined}
-                                className={`h-2 border border-[#0E0E10] transition-all cursor-pointer ${
-                                  isCur
-                                    ? unlockedItem
-                                      ? 'w-5'
-                                      : 'w-5 bg-[#71717A]'
-                                    : unlockedItem
-                                      ? 'w-2.5 bg-[#E4E4E7] hover:bg-[#0E0E10]'
-                                      : 'w-2.5 bg-[#F4F4F5] opacity-45'
-                                }`}
-                              />
-                            );
-                          })}
-                        </div>
-                        <span className="text-[9px] font-mono font-bold text-[#52525B] truncate">
-                          {!caUnlocked
-                            ? `${lang === 'fr' ? 'Active' : 'Active'}: ${activeArenaName}`
-                            : caActive
-                              ? ca.passiveSummary
-                              : ''}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                <div className="space-y-2">
-                  <ChromeTiltButton
-                    tiltDeg={7.5}
-                    onClick={() => startRun()}
-                    style={{ backgroundColor: accentHex }}
-                    className="cta-prism-sweep w-full min-h-[54px] px-4 text-[#FFFFFF] border-[3px] border-[#0E0E10] shadow-[0_6px_0_#0E0E10] hover:brightness-110 active:translate-y-[3px] active:shadow-[0_2px_0_#0E0E10] text-[15px] font-black tracking-tight flex items-center justify-center gap-2.5 transition-all whitespace-nowrap cursor-pointer"
-                  >
-                    <UiIcon kind="play" size={18} />
-                    <span>{t('play')}</span>
-                  </ChromeTiltButton>
-
-                  <ChromeTiltButton
-                    tiltDeg={6.5}
-                    onClick={() => {
-                      gameAudio.playUiModal(true);
-                      openLeaderboardSafe('v2_relay');
-                    }}
-                    title={t('coopTab')}
-                    className="w-full min-h-[38px] px-3 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                  >
-                    <Users size={14} strokeWidth={2.3} />
-                    <span>{t('coopBtn')}</span>
-                  </ChromeTiltButton>
-                </div>
-
-                <div className="pt-2.5 border-t-2 border-[#0E0E10]/15 grid grid-cols-3 gap-2 text-center font-mono tabular-nums">
-                  <div>
-                    <div className="text-[10px] font-bold text-[#52525B]">{t('bestTime')}</div>
-                    <div className="text-xs font-extrabold text-[#18181B]">
-                      {formatClock(career.bestTimeSec)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-bold text-[#52525B]">{t('kills')}</div>
-                    <div className="text-xs font-extrabold text-[#BE123C]">{career.bestKills}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-bold text-[#52525B]">{t('colossiSlainLabel')}</div>
-                    <div className="text-xs font-extrabold text-[#B45309]">{career.bestBosses}</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Vertical Navigation Stack */}
-            <nav
-              aria-label="Main navigation"
-              className="flex flex-col gap-2"
+          {/* DESKTOP (>= lg): Single Floating Top Bar + Pure Open 3D Stage + Slim Centered Launch Strip */}
+          <div className="fixed inset-0 z-30 hidden lg:flex flex-col justify-between p-6 pointer-events-none">
+            {/* Top Bar — 3 Clean Zones */}
+            <header
+              className={`w-full max-w-[1380px] mx-auto bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] px-5 py-2.5 flex items-center justify-between gap-8 ${
+                menuExiting
+                  ? 'pointer-events-none ui-dock-left-out'
+                  : 'pointer-events-auto ui-panel-enter'
+              }`}
             >
-              <div className="grid grid-cols-2 gap-2">
-                <ChromeTiltButton
-                  tiltDeg={6}
+              {/* Zone 1: Brand + Dedicated Version Line */}
+              <div className="flex flex-col leading-none gap-1 shrink-0">
+                <h1 className="font-[family-name:var(--font-display)] text-[17px] font-extrabold tracking-[-0.03em] text-[#0E0E10] whitespace-nowrap chromatic-title">
+                  MAGIC GEOMETRY
+                </h1>
+                <span className="text-[10.5px] font-mono font-bold text-[#52525B] tabular-nums">
+                  {GAME_VERSION}
+                </span>
+              </div>
+
+              {/* Zone 2: 4 Clean Single-Line Nav Links */}
+              <nav aria-label="Main navigation" className="flex items-center gap-6 shrink-0">
+                <button
+                  type="button"
                   onClick={() => {
                     gameAudio.playUiModal(true);
+                    closeMenuPopovers();
                     setCubeStudioOpen(false);
                     setArenaModalOpen(true);
                   }}
-                  className="min-h-[44px] px-2.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] text-[#0E0E10] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[11px] font-extrabold flex items-center justify-between gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#27272A] hover:text-[#0E0E10] underline-offset-4 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-3 h-3 border border-[#0E0E10] shrink-0"
-                      style={{ backgroundColor: getSpawnArenaDef(progression.selectedArena).accentCss }}
-                    />
-                    <span className="truncate">{t('tabArenas')}</span>
-                  </span>
-                  <span className="flex items-center gap-1 shrink-0">
-                    <NotifyBadge count={unseenInfo.arenasCount} />
-                    <span className="font-mono text-[9.5px] opacity-65">5</span>
-                  </span>
-                </ChromeTiltButton>
-
-                <ChromeTiltButton
-                  tiltDeg={6}
+                  <span>{t('tabArenas')}</span>
+                  {unseenInfo.arenasCount > 0 && (
+                    <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
+                  )}
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     gameAudio.playUiModal(true);
+                    closeMenuPopovers();
                     setArenaModalOpen(false);
                     setCubeStudioOpen(true);
                   }}
-                  className="min-h-[44px] px-2.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] text-[#0E0E10] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[11px] font-extrabold flex items-center justify-between gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#27272A] hover:text-[#0E0E10] underline-offset-4 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span
-                      className={`w-3.5 h-3.5 border border-[#0E0E10] flex items-center justify-center shrink-0 ${
-                        progression.enchantEnabled ? 'enchant-swatch-glint' : ''
-                      }`}
-                      style={{
-                        backgroundColor: getTesseractColorDef(progression.selectedTesseractColor).css,
-                      }}
-                    >
-                      <span
-                        className="w-1.5 h-1.5 rotate-45 border border-[#0E0E10]"
-                        style={{
-                          backgroundColor: getEnergyColorDef(progression.selectedEnergyColor).css,
-                        }}
-                      />
-                    </span>
-                    <span className="truncate">{t('tabHypercube')}</span>
-                  </span>
-                  <NotifyBadge count={unseenInfo.hypercubeCount} />
-                </ChromeTiltButton>
-              </div>
-
-              <ChromeTiltButton
-                tiltDeg={6.5}
-                onClick={() => openConstellation('TITLE_MENU')}
-                className="w-full min-h-[44px] px-3.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] text-[#0E0E10] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold flex items-center justify-between gap-2 transition-colors whitespace-nowrap group"
-              >
-                <span className="flex items-center gap-2">
-                  <MeritOrbVisual
-                    tier={
-                      merits.reserve.ultimate > 0
-                        ? 'ultimate'
-                        : merits.reserve.powerful > 0
-                          ? 'powerful'
-                          : 'normal'
-                    }
-                    size={16}
-                  />
+                  {tesseractSwatch('w-3.5 h-3.5')}
+                  <span>{t('tabHypercube')}</span>
+                  {unseenInfo.hypercubeCount > 0 && (
+                    <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenuPopovers();
+                    openConstellation('TITLE_MENU');
+                  }}
+                  className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#27272A] hover:text-[#0E0E10] underline-offset-4 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                >
                   <span>{t('catConstellation')}</span>
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <NotifyBadge count={unseenInfo.constellationsCount} tone="cyan" />
-                </span>
-              </ChromeTiltButton>
-
-              <button
-                type="button"
-                onClick={() => {
-                  gameAudio.playUiModal(true);
-                  openLeaderboardSafe('global');
-                }}
-                className="w-full min-h-[44px] px-3.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] text-[#0E0E10] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold flex items-center justify-between gap-2 transition-colors whitespace-nowrap"
-              >
-                <span className="flex items-center gap-2">
-                  <Trophy size={15} strokeWidth={2.3} />
-                  <span>{t('leaderboardBtn')}</span>
-                </span>
-                <span
-                  className={`font-mono text-[10px] px-1.5 py-0.5 border border-[#0E0E10] ${
-                    effectiveCloudUser
-                      ? 'bg-[#ECFDF5] text-[#065F46]'
-                      : 'bg-[#F4F4F5] text-[#52525B]'
-                  }`}
-                >
-                  {debugSandbox ? 'DEBUG' : effectiveCloudUser ? 'SYNC' : 'GOOGLE'}
-                </span>
-              </button>
-
-              <div className="grid grid-cols-[1fr_40px_40px] gap-1.5">
+                  {unseenInfo.constellationsCount > 0 && (
+                    <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-[#06B6D4]" />
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     gameAudio.playUiModal(true);
+                    closeMenuPopovers();
                     setCodexOpen(true);
                   }}
-                  className="min-h-[42px] px-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#F5F5F3] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#27272A] hover:text-[#0E0E10] underline-offset-4 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <UiIcon kind="codex" size={14} />
                   <span>{t('codex')}</span>
-                  <NotifyBadge count={unseenInfo.codexTotalCount} tone="amber" />
+                  {unseenInfo.codexTotalCount > 0 && (
+                    <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
+                  )}
                 </button>
+              </nav>
+
+              {/* Zone 3: Wallet, Level & Compact Utility Icons */}
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={handleToggleMute}
-                  aria-label={muted ? t('soundMuted') : t('soundUnmuted')}
-                  className="h-[42px] w-[40px] bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#F5F5F3] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] flex items-center justify-center transition-all shrink-0"
+                  data-polygon-wallet="true"
+                  onClick={() => {
+                    closeMenuPopovers();
+                    openConstellation('TITLE_MENU');
+                  }}
+                  title={lang === 'fr' ? 'Vos Polygones (cliquer pour améliorer)' : 'Your Polygons (click to upgrade)'}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 bg-[#FEF9C3] hover:bg-[#FDE047] border border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-xs font-mono font-black text-[#0E0E10] tabular-nums whitespace-nowrap cursor-pointer transition-colors"
                 >
-                  <UiIcon kind={muted ? 'sound_off' : 'sound_on'} size={17} />
+                  <PolygonResourceIcon size={13} animate={false} />
+                  <span>{formatPolygonAmount(merits.killBank, lang)}</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameAudio.playUiModal(true);
+                    closeMenuPopovers();
+                    setRoadmapOpen(true);
+                  }}
+                  title={t('roadmapShort')}
+                  className="inline-flex items-center gap-1.5 h-9 px-2.5 bg-[#FFFFFF] hover:bg-[#ECECE8] border border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-xs font-mono font-extrabold text-[#0E0E10] tabular-nums whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  <span>Lv.{progression.level}</span>
+                  {(unseenInfo.roadmapCount + claimableRoadmapCount) > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10] shrink-0"
+                    />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenuPopovers();
+                    openNewsInbox();
+                  }}
+                  aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
+                  title={lang === 'fr' ? 'Nouveautés & Cadeaux' : 'News & Gifts'}
+                  className="relative w-9 h-9 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <Newspaper size={15} strokeWidth={2.2} />
+                  {unclaimedGiftCount > 0 ? (
+                    <NotifyBadge
+                      count={unclaimedGiftCount}
+                      tone="amber"
+                      className="absolute -top-1.5 -right-1.5 h-[15px] min-w-[15px] px-1 text-[8px]"
+                    />
+                  ) : unreadNewsCount > 0 ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#06B6D4] border border-[#0E0E10]"
+                    />
+                  ) : null}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameAudio.playUiModal(true);
+                    closeMenuPopovers();
+                    openLeaderboardSafe('global');
+                  }}
+                  aria-label={t('leaderboardBtn')}
+                  title={t('leaderboardBtn')}
+                  className="relative w-9 h-9 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <Trophy size={15} strokeWidth={2.2} />
+                  {effectiveCloudUser && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#059669] border border-[#0E0E10]"
+                    />
+                  )}
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
                     gameAudio.playUiClick();
+                    closeMenuPopovers();
                     setSettingsOpenCredits(false);
                     setSettingsOpen(true);
                   }}
                   aria-label={t('settings')}
-                  className="h-[42px] w-[40px] bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#F5F5F3] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] flex items-center justify-center transition-all shrink-0"
+                  title={t('settings')}
+                  className="w-9 h-9 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer transition-colors"
                 >
-                  <UiIcon kind="settings" size={17} />
+                  <UiIcon kind="settings" size={16} />
                 </button>
               </div>
-              <div className="flex items-center justify-between px-0.5 pt-0.5">
-                <span className="text-[10px] font-mono text-[#52525B]/75">
-                  Magic Geometry · {GAME_VERSION}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    gameAudio.playUiClick();
-                    setSettingsOpenCredits(true);
-                    setSettingsOpen(true);
-                  }}
-                  className="text-[10px] font-mono font-semibold text-[#52525B]/80 hover:text-[#0E0E10] underline-offset-2 hover:underline transition-colors cursor-pointer"
-                >
-                  {t('creditsLink')}
-                </button>
-              </div>
-            </nav>
-          </aside>
+            </header>
 
-          {/* CENTER VIEWPORT WINDOW — Completely open for the 3D Tesseract */}
-          <div className="hidden lg:block flex-1 pointer-events-none" aria-hidden="true" />
+            {/* Open 3D Stage — Completely Clear Center */}
+            <div className="flex-1 pointer-events-none" aria-hidden="true" />
 
-          {/* RIGHT VERTICAL DOCK: Starter Weapon & Dimension Synthesizer */}
-          <aside
-            className={`w-full lg:w-[298px] xl:w-[316px] shrink-0 max-h-full overflow-y-auto overflow-x-hidden brutal-scroll px-1 py-0.5 flex flex-col justify-between gap-3 ${
-              menuExiting
-                ? 'pointer-events-none ui-dock-right-out'
-                : 'pointer-events-auto ui-panel-delay-1'
-            }`}
-          >
-            {/* Vertical Starter Weapon Panel */}
+            {/* Bottom Row: Quiet Record | Centered Sleek Launch Bar | Credits */}
             <div
-              data-tier={WEAPON_DEFS[selectedWeapon].rarity ?? 'common'}
-              className="metallic-rarity-panel bg-[#F7F7F5] border-[3px] border-[#0E0E10] chromatic-plinth ring-1 ring-inset ring-white p-4 space-y-3"
+              className={`w-full max-w-[1380px] mx-auto flex flex-col items-center gap-2.5 ${
+                menuExiting
+                  ? 'pointer-events-none ui-dock-right-out'
+                  : 'pointer-events-auto ui-panel-delay-1'
+              }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#0E0E10]">
-                  <span>{t('starterTitle')}</span>
-                  <NotifyBadge count={unseenInfo.startersCount} tone="amber" />
-                </span>
-                <span className="text-[11px] font-mono font-bold text-[#52525B]">
-                  {Object.keys(ULTIMATE_VARIANTS_MAP).length} {t('ultimatesLabel')}
-                </span>
-              </div>
+              <AnimatePresence>
+                {starterPickerOpen && renderStarterPickerPanel(false)}
+                {!starterPickerOpen && advancedDimOpen && renderDimensionPopoverPanel(false)}
+              </AnimatePresence>
 
-              <div className="flex flex-col gap-1.5">
-                {FIVE_STARTER_WEAPONS.map((id) => {
-                  const unlocked = isStarterWeaponUnlocked(id, progression.level);
-                  const reqLvl = STARTER_UNLOCK_LEVELS[id];
-                  const active = selectedWeapon === id && unlocked;
-                  const def = WEAPON_DEFS[id];
-                  const wColor = STARTER_COLORS[id];
-                  const wRarity = def.rarity ?? 'common';
-                  const starterKey = getUnlockKey('starter', id);
-                  const isUnseen = unlocked && unseenInfo.unseenKeys.has(starterKey);
-                  const baseTxt = getWeaponBaseText(def, lang);
-                  return (
-                    <ChromeTiltButton
-                      key={id}
-                      tiltDeg={6}
-                      disabled={!unlocked}
-                      data-tier={unlocked && !active ? wRarity : undefined}
-                      onClick={() => {
-                        if (!unlocked) return;
-                        setSelectedWeapon(id);
-                        acknowledgeUnlockKeys([starterKey]);
-                      }}
-                      title={unlocked ? baseTxt.title : `${baseTxt.shortName} — ${lang === 'fr' ? 'Niv.' : 'Lv.'}${reqLvl}`}
-                      aria-label={baseTxt.shortName}
-                      aria-pressed={active}
-                      style={active ? { backgroundColor: wColor } : undefined}
-                      className={`w-full min-h-[40px] px-3 py-1.5 border-[2.5px] flex items-center justify-between gap-2.5 transition-all ${
-                        !unlocked
-                          ? 'bg-[#E4E4E7] border-[#A1A1AA] text-[#71717A] cursor-not-allowed'
-                          : active
-                            ? 'text-[#FFFFFF] border-[#0E0E10] shadow-[0_3px_0_#0E0E10]'
-                            : 'metallic-rarity-panel text-[#0E0E10] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <WeaponIcon id={id} size={20} tone={active ? 'light' : 'dark'} />
-                        <span className="text-xs font-extrabold tracking-tight truncate">
-                          {baseTxt.shortName}
-                        </span>
-                      </span>
-                      <span className="flex items-center gap-1.5 shrink-0">
-                        {isUnseen && <NotifyBadge label="NEW" tone="amber" />}
-                        <span
-                          className={`text-[10px] font-mono font-extrabold ${
-                            active
-                              ? 'text-[#FFFFFF]/85'
-                              : !unlocked
-                                ? 'text-[#52525B]'
-                                : 'text-[#71717A]'
-                          }`}
-                        >
-                          {!unlocked
-                            ? `${lang === 'fr' ? 'Niv.' : 'Lv.'}${reqLvl}`
-                            : active
-                              ? t('equipped')
-                              : `${t('tierLabel')} ${reqLvl}`}
-                        </span>
-                      </span>
-                    </ChromeTiltButton>
-                  );
-                })}
-              </div>
+              <div className="w-full flex items-end justify-center xl:grid xl:grid-cols-[1fr_auto_1fr] xl:items-end gap-4">
+                {/* Quiet unboxed personal best */}
+                <div className="hidden xl:flex items-center gap-2 text-[11px] font-mono font-bold text-[#F4F4F5]/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] tabular-nums shrink-0 whitespace-nowrap justify-self-start">
+                  <span>{formatClock(career.bestTimeSec)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{career.bestKills} {t('kills').toLowerCase()}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{career.bestBosses} boss</span>
+                </div>
 
-              <p className="text-[11px] text-[#2F3136] leading-relaxed pt-1.5 border-t border-[#0E0E10]/15">
-                <strong style={{ color: STARTER_COLORS[selectedWeapon] }}>
-                  {getWeaponBaseText(WEAPON_DEFS[selectedWeapon], lang).shortName}:
-                </strong>{' '}
-                {getWeaponBaseText(WEAPON_DEFS[selectedWeapon], lang).description}
-              </p>
-            </div>
-
-            {/* Vertical Dimension Synthesizer Panel (Clean Summary + Collapsible Advanced Seed Drawer) */}
-            {(() => {
-              const locDim = localizeDimensionProfile(previewConfig.dimension, lang);
-              return (
-                <div className="bg-[#F7F7F5] border-[3px] border-[#0E0E10] chromatic-plinth ring-1 ring-inset ring-white p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-[#0E0E10]">
-                      {t('dimensionSeed')}
+                {/* Centered Single-Row Launch Bar */}
+                <div className="bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_4px_0_#0E0E10] p-2 flex items-center gap-2 justify-self-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      gameAudio.playUiModal(true);
+                      closeMenuPopovers();
+                      setCubeStudioOpen(false);
+                      setArenaModalOpen(true);
+                    }}
+                    className="h-11 px-3 bg-[#FFFFFF] hover:bg-[#ECECE8] border-2 border-[#0E0E10] flex items-center gap-2.5 transition-colors cursor-pointer whitespace-nowrap max-w-[210px]"
+                  >
+                    <ArenaPreviewGlyph arenaId={activeArena.id} accentCss={activeArena.accentCss} locked={false} compact />
+                    <span className="text-xs font-extrabold text-[#0E0E10] truncate">
+                      {activeArena.name}
                     </span>
-                    <span
-                      className={`px-1.5 py-0.5 border-2 text-[10px] font-mono font-extrabold shrink-0 ${regimeBadgeClass}`}
-                    >
-                      {locDim.regimeLabel}
-                    </span>
-                  </div>
-
-                  <div className="bg-[#FFFFFF] border-2 border-[#0E0E10] px-2.5 py-2 text-[11px] space-y-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="font-extrabold leading-snug" style={{ color: accentHex }}>
-                        {locDim.title}
-                      </span>
-                      <span
-                        className={`font-mono text-[10px] font-extrabold shrink-0 ${
-                          previewConfig.dimension.difficultyStars >= 5
-                            ? 'text-[#BE123C]'
-                            : previewConfig.dimension.difficultyStars === 4
-                              ? 'text-[#B45309]'
-                              : previewConfig.dimension.difficultyStars <= 2
-                                ? 'text-[#15803D]'
-                                : 'text-[#3F3F46]'
-                        }`}
-                      >
-                        {locDim.difficultyLabel}
-                      </span>
-                    </div>
-                    <div className="text-[10.5px] text-[#4C4E54] leading-snug">
-                      {locDim.enemyFocusLabel} · {lang === 'fr' ? 'Colosse' : 'Boss'} : {locDim.bossTitle}
-                    </div>
-                  </div>
+                  </button>
 
                   <button
                     type="button"
                     onClick={() => {
                       gameAudio.playUiClick();
+                      setAdvancedDimOpen(false);
+                      setStarterPickerOpen((v) => !v);
+                    }}
+                    aria-expanded={starterPickerOpen}
+                    className={`h-11 px-3 border-2 border-[#0E0E10] flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                      starterPickerOpen
+                        ? 'bg-[#0E0E10] text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] hover:bg-[#ECECE8] text-[#0E0E10]'
+                    }`}
+                  >
+                    <WeaponIcon id={selectedWeapon} size={18} tone={starterPickerOpen ? 'light' : 'dark'} />
+                    <span className="text-xs font-extrabold">{activeWeaponTxt.shortName}</span>
+                    {unseenInfo.startersCount > 0 && (
+                      <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10]" />
+                    )}
+                    <ChevronDown
+                      size={14}
+                      strokeWidth={2.4}
+                      className={`transition-transform duration-150 ${starterPickerOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      gameAudio.playUiClick();
+                      setStarterPickerOpen(false);
                       setAdvancedDimOpen((v) => !v);
                     }}
                     aria-expanded={advancedDimOpen}
-                    className="w-full min-h-[34px] px-2.5 bg-[#FFFFFF] hover:bg-[#ECECE8] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] active:shadow-none flex items-center justify-between gap-2 text-[11px] font-extrabold text-[#0E0E10] transition-all cursor-pointer"
+                    title={t('dimensionSeed')}
+                    className={`h-11 px-3 border-2 border-[#0E0E10] flex items-center gap-1.5 text-xs font-mono font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                      advancedDimOpen
+                        ? 'bg-[#0E0E10] text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] hover:bg-[#ECECE8] text-[#0E0E10]'
+                    }`}
                   >
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <UiIcon kind="dice" size={14} />
-                      <span className="truncate">
-                        {lang === 'fr' ? 'Graine & Génération' : 'Seed & Generator'}
-                      </span>
-                    </span>
-                    <span className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] text-[#52525B]">
-                      <span className="max-w-[92px] truncate">{dimensionInput || 'AUTO'}</span>
-                      <ChevronDown
-                        size={14}
-                        strokeWidth={2.5}
-                        className={`transition-transform duration-200 ${advancedDimOpen ? 'rotate-180' : ''}`}
-                      />
-                    </span>
+                    <UiIcon kind="dice" size={14} />
+                    <span className="max-w-[96px] truncate">{dimensionInput || 'AUTO'}</span>
                   </button>
 
-                  <AnimatePresence initial={false}>
-                    {advancedDimOpen && (
-                      <motion.div
-                        key="advanced-dim-drawer"
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                        className="overflow-hidden"
-                      >
-                        <div className="pt-0.5 space-y-2">
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={dimensionInput}
-                              onChange={(e) => {
-                                const val = e.target.value.toUpperCase();
-                                setDimensionInput(val);
-                                setIsCustomSeed(val.trim().length > 0);
-                              }}
-                              placeholder="NOVA-418, CHAOS..."
-                              aria-label={t('dimensionSeed')}
-                              className="flex-1 min-w-0 h-9 px-2.5 bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[inset_0_2px_0_rgba(0,0,0,0.08)] text-xs font-mono font-extrabold text-[#0E0E10] tracking-wider uppercase"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDimensionInput(generateDimensionWord());
-                                setIsCustomSeed(true);
-                              }}
-                              aria-label={t('randomBtn')}
-                              title={t('randomBtn')}
-                              className="h-9 px-2.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] active:shadow-none text-xs font-extrabold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                            >
-                              <UiIcon kind="dice" size={14} />
-                              <span>{t('randomBtn')}</span>
-                            </button>
-                          </div>
+                  <ChromeTiltButton
+                    tiltDeg={6.5}
+                    onClick={() => {
+                      closeMenuPopovers();
+                      startRun();
+                    }}
+                    style={{ backgroundColor: accentHex }}
+                    className="cta-prism-sweep h-11 min-w-[164px] px-5 text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] hover:brightness-110 active:translate-y-[2px] active:shadow-none text-sm font-black tracking-wide flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer"
+                  >
+                    <UiIcon kind="play" size={16} />
+                    <span>{lang === 'fr' ? 'JOUER' : 'PLAY'}</span>
+                  </ChromeTiltButton>
 
-                          <div className="grid grid-cols-3 gap-1.5">
-                            {(
-                              [
-                                ['auto', t('regimeAutoShort')],
-                                ['swarm', t('regimeSwarmShort')],
-                                ['elite', t('regimeEliteShort')],
-                              ] as const
-                            ).map(([val, label]) => {
-                              const active = regimeOverride === val;
-                              return (
-                                <button
-                                  key={val}
-                                  type="button"
-                                  onClick={() => setRegimeOverride(val)}
-                                  aria-pressed={active}
-                                  className={`h-8 border-2 border-[#0E0E10] text-[11px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
-                                    active
-                                      ? val === 'swarm'
-                                        ? 'bg-[#D97706] text-[#FFFFFF] shadow-[0_2px_0_#0E0E10]'
-                                        : val === 'elite'
-                                          ? 'bg-[#E11D48] text-[#FFFFFF] shadow-[0_2px_0_#0E0E10]'
-                                          : 'bg-[#18181B] text-[#FFFFFF] shadow-[0_2px_0_#0E0E10]'
-                                      : 'bg-[#FFFFFF] text-[#0E0E10] hover:bg-[#E6E6E3]'
-                                  }`}
-                                >
-                                  {label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      gameAudio.playUiModal(true);
+                      closeMenuPopovers();
+                      openLeaderboardSafe('v2_relay');
+                    }}
+                    className="h-11 px-4 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-none text-xs font-extrabold flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
+                  >
+                    <Users size={14} strokeWidth={2.3} />
+                    <span>{t('coopBtn')}</span>
+                  </button>
                 </div>
-              );
-            })()}
-          </aside>
-        </div>
+
+                {/* Quiet credits link */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameAudio.playUiClick();
+                    closeMenuPopovers();
+                    setSettingsOpenCredits(true);
+                    setSettingsOpen(true);
+                  }}
+                  className="hidden xl:inline-block text-[11px] font-mono font-bold text-[#F4F4F5]/85 hover:text-[#FFFFFF] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] underline-offset-4 hover:underline transition-colors cursor-pointer shrink-0 whitespace-nowrap justify-self-end"
+                >
+                  {t('creditsLink')}
+                </button>
+              </div>
+            </div>
+          </div>
         </>
-      )}
+        );
+      })()}
 
       {/* ============================================================
           PLAYING INTERACTION SURFACE + 3D COLORED CARTOON HUD
