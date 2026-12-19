@@ -7968,6 +7968,16 @@ export function GameView() {
               rendererRef.current.setResolutionScale(val);
             }
           }}
+          resolutionScale={resolutionScale}
+          onChangeResolutionScale={(val) => {
+            setResolutionScale(val);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('magic_geometry_res_scale', String(val));
+            }
+            if (rendererRef.current) {
+              rendererRef.current.setResolutionScale(val);
+            }
+          }}
           cameraMode={cameraMode}
           onChangeCameraMode={handleChangeCameraMode}
           onReplayIntro={
