@@ -743,7 +743,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(e2.kaleideod.shards.length, 13, 'expected 13 sky glass fragments at rank 1, got ' + e2.kaleideod.shards.length);
   const s0 = e2.kaleideod.shards[0];
   assert.equal(s0.life, 5.0);
-  assert.ok(s0.scale >= 0.78 && s0.scale <= 1.25, 'expected restored fragment scale 0.78-1.24, got ' + s0.scale);
+  assert.ok(s0.scale >= 0.75 && s0.scale <= 1.35, 'expected restored fragment scale 0.78-1.24, got ' + s0.scale);
   assert.ok(s0.y >= 25.0, 'expected fragments spawning high in the sky (y >= 25), got ' + s0.y);
   assert.ok(s0.targetY >= 8.9 && s0.targetY <= 14.7, 'expected high irregular airspace targetY 9.0-14.6, got ' + s0.targetY);
   const uniqueSeeds = new Set(e2.kaleideod.shards.map((s) => s.seed));

@@ -73,7 +73,6 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const { t, lang, setLang } = useTranslation();
   const isFr = lang === 'fr';
-  const isFr = lang === 'fr';
   const [masterVol, setMasterVol] = useState<number>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('mg_master_volume');
@@ -571,36 +570,6 @@ export function SettingsModal({
                 </div>
               );
             })()}
-
-            {/* Image Sharpness & Resolution Scale Slider */}
-            <div className="space-y-2.5 p-3.5 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10]">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-extrabold text-[#0E0E10]">
-                  {isFr ? 'Netteté et qualité d’image' : 'Image Sharpness & Quality'}
-                </div>
-                <span className="text-[11px] font-mono font-extrabold text-[#3F3F46] tabular-nums">
-                  {resolutionScale.toFixed(1)}×
-                </span>
-              </div>
-              <input
-                type="range"
-                min="1.0"
-                max="3.0"
-                step="0.1"
-                value={resolutionScale}
-                onChange={(e) => {
-                  gameAudio.playUiClick();
-                  const val = parseFloat(e.target.value);
-                  onChangeResolutionScale(val);
-                }}
-                className="w-full accent-[#18181B] cursor-pointer h-2 bg-[#E6E6E3] border border-[#0E0E10]"
-              />
-              <p className="text-[11px] text-[#4C4E54] leading-snug">
-                {isFr
-                  ? 'Ajuste la résolution de rendu 3D pour un affichage ultra-net (2.5× par défaut).'
-                  : 'Adjusts 3D render resolution for crystal-clear image sharpness (2.5× default).'}
-              </p>
-            </div>
 
             {/* Image Sharpness & Resolution Scale Slider */}
             <div className="space-y-2.5 p-3.5 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10]">
