@@ -146,7 +146,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   laser: {
     id: 'laser',
     category: 'weapon',
-    rarity: 'rare',
+    rarity: 'epic',
     shortName: 'Laser',
     title: 'Rayon instantané',
     description: 'Projette un rayon net qui traverse instantanément toute une file ennemie.',
@@ -326,7 +326,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   disc: {
     id: 'disc',
     category: 'weapon',
-    rarity: 'common',
+    rarity: 'rare',
     shortName: 'Chakram',
     title: 'Disque à ricochets',
     description: 'Scie les ennemis en ligne, rebondit sur les piliers et revient vers vous.',
@@ -449,7 +449,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   quake: {
     id: 'quake',
     category: 'weapon',
-    rarity: 'common',
+    rarity: 'rare',
     shortName: 'Onde',
     title: 'Choc circulaire',
     description: 'Repousse les ennemis autour de vous et brise leur armure (+20% dégâts subis).',
@@ -856,7 +856,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   star_boomerang: {
     id: 'star_boomerang',
     category: 'weapon',
-    rarity: 'common',
+    rarity: 'rare',
     shortName: 'Shuriken',
     title: 'Étoile boomerang',
     description: 'Lance un shuriken plat à cinq branches avec une aura météoritique. Ricoche au contact et accélère jusqu’à 5× au retour (recharge en 0.2s à la prise).',
@@ -1093,7 +1093,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   guillotine: {
     id: 'guillotine',
     category: 'weapon',
-    rarity: 'rare',
+    rarity: 'epic',
     shortName: 'Guillotine',
     title: 'Obsidian execution arch',
     description: 'Slams a heavy obsidian blade straight through dense clusters.',
@@ -1207,7 +1207,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   prism_array: {
     id: 'prism_array',
     category: 'weapon',
-    rarity: 'rare',
+    rarity: 'epic',
     shortName: 'Prisme',
     title: 'Prisme Céleste',
     description: 'Invoque un Prisme céleste qui descend en 1 s, traque vite sa cible pendant 2 s puis continue de la suivre 2× plus lentement durant son rayon Bifröst (1,1 s) en laissant une marque 4 s.',
@@ -1329,11 +1329,11 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   solar_beam: {
     id: 'solar_beam',
     category: 'weapon',
-    rarity: 'epic',
+    rarity: 'mythic',
     shortName: 'Solar',
     title: 'Solar Concentration',
-    description: 'Ancré dans l’espace, crée un trou de lumière jaune-orange qui accumule l’énergie en 2 s puis libère un faisceau solaire violent pendant 3 s avec ondes de choc et embrasement du sol (CD 10 s).',
-    awakenedDescription: 'Rayonnement coronale bifrost (+50% largeur, balayage orientable, embrasement total).',
+    description: 'Ancré dans l’espace, crée un trou de lumière jaune-orange qui accumule l’énergie en 2 s puis libère un faisceau solaire violent pendant 3 s (dégâts doublés, bloque tirs et lasers ennemis au centre, CD 10 s).',
+    awakenedDescription: 'Rayonnement coronal bifrost (+50% largeur, balayage 90°, blocage tirs/lasers, embrasement total).',
     maxRank: 6,
     variantRank: 4,
     variants: [
@@ -1361,9 +1361,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
         id: 'solar_beam_ult_bifrost',
         weaponId: 'solar_beam',
         name: 'Bifrost Solaire',
-        tagline: 'Largeur 6 unités · Balayage orientable · ×2 dégâts boss',
-        description: 'Élargit le rayon à 6 unités et pivote dynamiquement avec la visée, incinérant les boss avec des dégâts doublés.',
-        tags: ['Largeur 6 unités', 'Balayage dynamique', '×2 dégâts boss'],
+        tagline: 'Largeur 6 u · Balayage 90° · ×2 dégâts boss',
+        description: 'Élargit le rayon à 6 unités, pivote dans un cône de 90° (±45°), vaporise tirs/lasers ennemis au centre et double les dégâts sur les boss.',
+        tags: ['Largeur 6 unités', 'Balayage 90°', '×2 dégâts boss'],
       },
       {
         id: 'solar_beam_ult_singularity',
@@ -1641,8 +1641,8 @@ export const PASSIVE_DEFS: Record<PassiveId, PassiveDefinition> = {
     category: 'passive',
     rarity: 'common',
     shortName: 'Amplitude',
-    title: 'Toutes vos armes : +17% taille & portée / niveau',
-    description: 'Agrandit les rayons, projectiles, zones, orbites et explosions de toutes vos armes (+17% par rang).',
+    title: 'Toutes vos armes : +8,5% taille & portée / niveau',
+    description: 'Agrandit les rayons, projectiles, zones, orbites et explosions de toutes vos armes (+8,5% par rang).',
     maxRank: 7,
   },
   passive_hull: {
@@ -1732,7 +1732,7 @@ export const PASSIVE_DEFS: Record<PassiveId, PassiveDefinition> = {
     rarity: 'mythic',
     shortName: 'Esquive 4D',
     title: '5% chance au hit de déclencher le Décalage 4D',
-    description: '5 % par rang. Ralentit les ennemis et alliés de 95 % pendant 1 s (+0,25 s par rang) et donne ×1,5 vitesse. Marque l’attaquant.',
+    description: '5 % par rang. Accélère le temps en ×2 pendant 1 s (+0,3 s par rang, 2,5 s max) avec vitesse ×2 et effet Zap 1000 ms sans coupure en multi. Marque l’attaquant.',
     maxRank: 6,
   },
   passive_warp_acceleration: {
@@ -1831,7 +1831,7 @@ export const RELIC_POWER_CATALOG: RelicPowerCatalogEntry[] = [
     colorHex: '#F4F4F5',
     rarityLabel: 'Common',
     durationLabel: 'Instant',
-    description: 'Unleashes a 4D shockwave dealing massive damage within a 14 m radius.',
+    description: 'Unleashes a massive 45 m 4D shockwave that cuts every enemy inside to 50% HP.',
   },
   {
     type: 'magnet',
@@ -1857,7 +1857,7 @@ export const RELIC_POWER_CATALOG: RelicPowerCatalogEntry[] = [
     colorName: 'Yellow Tesseract',
     colorHex: '#EAB308',
     rarityLabel: 'Uncommon',
-    durationLabel: '9 secondes',
+    durationLabel: '6 secondes',
     description: 'Multiplie la cadence de tir et la vitesse de recharge de tout votre arsenal par ×2.28.',
   },
   {
@@ -2534,7 +2534,7 @@ export function evaluateSynergies(
       rarity: 'common',
       description: 'Spatial Dilation',
       weaponHint: 'Might + Amplitude',
-      bonusText: '+32% area & reach · -12% move speed',
+      bonusText: '+16% area & reach · -12% move speed',
       active: has('passive_damage') && has('passive_area'),
     },
     {
@@ -2622,7 +2622,7 @@ export function getSynergyLocalizedText(
         return {
           description: 'Dilatation Spatiale',
           hint: 'Force + Amplitude',
-          bonusText: '+32% zone & portée · -12% vitesse',
+          bonusText: '+16% zone & portée · -12% vitesse',
           rarityLabel,
         };
       case 'syn_precision':
@@ -2749,7 +2749,7 @@ export function getAbilityStatsLine(
     case 'passive_extension': return 'PV / HP ×' + (1.15 ** rank).toFixed(2);
     case 'passive_spectral_void': return '+' + rank*5 + (isFr ? ' % vitesse' : '% speed');
     case 'passive_renaissance': return rank*5 + '% · ∞ · 50% HP';
-    case 'passive_dimensional_dodge': return rank*5 + '% · −95% · ×1.5 ' + (isFr ? 'VIT' : 'SPD') + ' · ' + (1+Math.max(0,rank-1)*0.25) + ' s';
+    case 'passive_dimensional_dodge': return rank*5 + '% · ×2 ' + (isFr ? 'TEMPS' : 'TIME') + ' · ×2 ' + (isFr ? 'VIT' : 'SPD') + ' · ' + Number((1+Math.max(0,rank-1)*0.3).toFixed(1)) + ' s';
     case 'passive_warp_acceleration': return '+' + rank*8 + '% · 2 s';
     case 'passive_gravitational_anchor': return '+' + rank*15 + '% · 6 m';
     case 'passive_damage':
@@ -2757,7 +2757,7 @@ export function getAbilityStatsLine(
     case 'passive_reload':
       return isFr ? `Toutes armes : +15% cadence · Total +${rank * 15}%` : `All weapons: +15% cadence · Total +${rank * 15}%`;
     case 'passive_area':
-      return isFr ? `Toutes armes : +17% taille/portée · Total +${rank * 17}%` : `All weapons: +17% radius/reach · Total +${rank * 17}%`;
+      return isFr ? `Toutes armes : +8,5% taille/portée · Total +${(rank * 8.5).toFixed(rank % 2 ? 1 : 0)}%` : `All weapons: +8.5% radius/reach · Total +${(rank * 8.5).toFixed(rank % 2 ? 1 : 0)}%`;
     case 'passive_hull':
       return isFr
         ? 'Joueur : +90 PV max · +0.35 PV/s'
@@ -2936,8 +2936,8 @@ export function getAbilityStatsLine(
       const beamW = (4.0 * areaScale).toFixed(1);
       const cd = Math.max(7.6, 10.0 - (rank - 1) * 0.4);
       return isFr
-        ? `DÉG ${Math.round(dmg * 0.42 * (1 + (effRank - 1) * 0.22))}/tick · Faisceau ${beamW} m · Charge 2s · Tir 3s · ${fmtCd(cd)}`
-        : `DMG ${Math.round(dmg * 0.42 * (1 + (effRank - 1) * 0.22))}/tick · Beam ${beamW} m · Charge 2s · Fire 3s · ${fmtCd(cd)}`;
+        ? `DÉG ${Math.round(dmg * 0.84 * (1 + (effRank - 1) * 0.22))}/tick · Faisceau ${beamW} m · Charge 2s · Tir 3s · ${fmtCd(cd)}`
+        : `DMG ${Math.round(dmg * 0.84 * (1 + (effRank - 1) * 0.22))}/tick · Beam ${beamW} m · Charge 2s · Fire 3s · ${fmtCd(cd)}`;
     }
     case 'kaleideod': {
       const shards = Math.min(15, 13 + (effRank >= 3 ? 1 : 0) + (effRank >= 5 ? 1 : 0));
@@ -2987,7 +2987,7 @@ export function getUpgradeTags(id: AbilityId, currRank: number, nextRank: number
     case 'passive_extension': return ['HP ×1.15'];
     case 'passive_spectral_void': return ['+5% speed'];
     case 'passive_renaissance': return ['+5%', '50% HP', '∞'];
-    case 'passive_dimensional_dodge': return ['+5%', '×1.5 speed', isNew ? '1 s' : '+0.25 s'];
+    case 'passive_dimensional_dodge': return ['+5%', '×2 time', isNew ? '1 s' : '+0.3 s'];
     case 'passive_warp_acceleration': return ['+8% · 2 s'];
     case 'passive_gravitational_anchor': return ['+15% · 6 m'];
     case 'passive_damage':
@@ -2995,7 +2995,7 @@ export function getUpgradeTags(id: AbilityId, currRank: number, nextRank: number
     case 'passive_reload':
       return ['All weapons +15% speed', `Max Lv.${PASSIVE_DEFS.passive_reload.maxRank}`];
     case 'passive_area':
-      return ['All weapons +17% size', `Max Lv.${PASSIVE_DEFS.passive_area.maxRank}`];
+      return ['All weapons +8.5% size', `Max Lv.${PASSIVE_DEFS.passive_area.maxRank}`];
     case 'passive_hull':
       return ['Player +90 max HP', '+0.35 HP/s'];
     case 'passive_crit':
@@ -3540,7 +3540,7 @@ export function localizeRelicPower(
         label: 'Surcharge de Cadence',
         colorName: 'Tesseract Jaune',
         rarityLabel: 'Peu commune',
-        durationLabel: '9 secondes',
+        durationLabel: '6 secondes',
         description: 'Multiplie la cadence de tir et la vitesse de recharge de tout votre arsenal par ×2.28.',
       };
     case 'chronos':
@@ -3582,8 +3582,8 @@ export function localizePassiveDef(
     },
     passive_area: {
       shortName: 'Amplitude',
-      title: 'All weapons: +17% size & reach',
-      description: 'Expands beams, projectiles, zones, orbits, and blasts for every weapon (+17% per rank).',
+      title: 'All weapons: +8.5% size & reach',
+      description: 'Expands beams, projectiles, zones, orbits, and blasts for every weapon (+8.5% per rank).',
     },
     passive_hull: {
       shortName: 'Hull',
@@ -3633,7 +3633,7 @@ export function localizePassiveDef(
     passive_dimensional_dodge: {
       shortName: '4D Dodge',
       title: '5% chance on hit to shift time',
-      description: 'Shifts reality on hit: slows the world and allies by 95% and grants ×1.5 speed for 1s (+0.25s per additional rank), marking the attacker.',
+      description: 'Shifts reality on hit: accelerates time ×2 and grants ×2 speed for 1s (+0.3s per rank, 2.5s max) with a 1000ms Zap trail in co-op, marking the attacker.',
     },
     passive_warp_acceleration: {
       shortName: 'Warp Speed',

@@ -758,6 +758,15 @@ export async function hydrateFromCloudOnLogin(params: {
       codex: localCodex,
     };
   }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      progression: localProgression,
+      career: localCareer,
+      merits: localMerits,
+      weaponTree: localWeaponTree,
+      codex: localCodex,
+    };
+  }
   const tokenReady = await ensureFreshAuthToken(user);
   if (!tokenReady) {
     return {
@@ -778,11 +787,23 @@ export async function hydrateFromCloudOnLogin(params: {
       knownExistingUsers.add(user.uid);
     }
   } catch (error) {
-    console.warn('Hydration cloud fetch warning (falling back to local state):', error);
+    console.warn('Hydration cloud fetch warning (keeping local state untouched):', error);
+    return {
+      progression: localProgression,
+      career: localCareer,
+      merits: localMerits,
+      weaponTree: localWeaponTree,
+      codex: localCodex,
+    };
   }
 
   const cloudTotalXp = Math.max(0, Math.floor(Number(cloudData?.totalXp) || 0));
-  const mergedTotalXp = Math.max(localProgression.totalXp, cloudTotalXp);
+  const localLevel = Math.min(MAX_ACCOUNT_LEVEL, computeLevelProgress(localProgression.totalXp).level);
+  const cloudLevel = Math.min(MAX_ACCOUNT_LEVEL, computeLevelProgress(cloudTotalXp).level);
+  const localWins =
+    localLevel > cloudLevel ||
+    (localLevel === cloudLevel && localProgression.totalXp >= cloudTotalXp);
+  const mergedTotalXp = localWins ? localProgression.totalXp : cloudTotalXp;
   const { level: mergedLevel } = computeLevelProgress(mergedTotalXp);
 
   const mergedProgression: PlayerProgressionStore = saveProgressionStore({
@@ -794,25 +815,24 @@ export async function hydrateFromCloudOnLogin(params: {
       (a, b) => a - b
     ),
     purchasedCosmetics: Array.from(new Set(localProgression.purchasedCosmetics ?? [])),
-    selectedTesseractColor:
-      localProgression.totalXp >= cloudTotalXp
-        ? localProgression.selectedTesseractColor
-        : ((cloudData?.selectedTesseractColor as TesseractColorId) ??
-            localProgression.selectedTesseractColor),
-    selectedTesseractMaterial:
-      localProgression.totalXp >= cloudTotalXp
-        ? localProgression.selectedTesseractMaterial
-        : ((cloudData?.selectedTesseractMaterial as TesseractMaterialId) ??
-            localProgression.selectedTesseractMaterial),
-    selectedEnergyColor:
-      localProgression.totalXp >= cloudTotalXp
-        ? localProgression.selectedEnergyColor
-        : ((cloudData?.selectedEnergyColor as EnergyColorId) ??
-            localProgression.selectedEnergyColor),
-    selectedArena:
-      localProgression.totalXp >= cloudTotalXp
-        ? localProgression.selectedArena
-        : ((cloudData?.selectedArena as SpawnArenaId) ?? localProgression.selectedArena),
+    selectedMapStyle: localProgression.selectedMapStyle ?? 'default',
+    claimedNewsIds: Array.from(new Set(localProgression.claimedNewsIds ?? [])),
+    seenNewsIds: Array.from(new Set(localProgression.seenNewsIds ?? [])),
+    selectedTesseractColor: localWins
+      ? localProgression.selectedTesseractColor
+      : ((cloudData?.selectedTesseractColor as TesseractColorId) ??
+          localProgression.selectedTesseractColor),
+    selectedTesseractMaterial: localWins
+      ? localProgression.selectedTesseractMaterial
+      : ((cloudData?.selectedTesseractMaterial as TesseractMaterialId) ??
+          localProgression.selectedTesseractMaterial),
+    selectedEnergyColor: localWins
+      ? localProgression.selectedEnergyColor
+      : ((cloudData?.selectedEnergyColor as EnergyColorId) ??
+          localProgression.selectedEnergyColor),
+    selectedArena: localWins
+      ? localProgression.selectedArena
+      : ((cloudData?.selectedArena as SpawnArenaId) ?? localProgression.selectedArena),
   });
 
   const localTotalKills = Math.max(localCareer.bestKills, localCareer.totalKills ?? 0);

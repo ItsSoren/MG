@@ -300,7 +300,7 @@ export class MonolithEngine {
     }
   };
   private hostileDt(dt:number) {
-    return dt * (this.shiftSeconds > 0 ? 0.05 : this.chronosTimer > 0 ? 0.2 : 1);
+    return dt * (this.shiftSeconds > 0 ? 2.0 : this.chronosTimer > 0 ? 0.2 : 1);
   }
   mangaImpactTimer = 0;
   mangaImpactLabel = '';
@@ -631,6 +631,8 @@ export class MonolithEngine {
   private networkSpeed=1;
   private coopSendAcc = 0;
   private coopHostSyncAcc = 0;
+  private coopLastHostSignalMs = 0;
+  private recentDeadBossStates: Array<{ state: CoopHostBossState; sendsLeft: number }> = [];
   private coopLastSentFireSeq = 0;
   private coopLastSentKillSeq = 0;
   private coopLastSentShiftActive = false;
@@ -680,7 +682,7 @@ export class MonolithEngine {
     const worldSeedVal = config.coop ? config.coop.seed : this.arenaSeed;
     this.worldRng = !config.coop ? this.rng : createRng(`WORLD-${worldSeedVal}-${config.arenaId}`);
     this.nextEnemySyncId = (Math.abs(worldSeedVal) % 100_000) * 10;
-    this.nextAtmosphericEventSec = 72 + this.rng() * 22;
+    this.nextAtmosphericEventSec = 72 + this.worldRng() * 22;
     this.weaponRanks[config.startingWeapon] = 1;
     this.weaponCooldowns[config.startingWeapon] = this.firstRunGuided ? 0.9 : 0.45;
     this.coopLastWeaponId = config.startingWeapon;
@@ -743,11 +745,25 @@ export class MonolithEngine {
           this.spawnRemoteWeaponVisual(evt);
         },
         onHostSignal: (sig) => {
-          if (!coop.isHost && sig.seed===coop.seed && sig.runState === 'in_game') {
-            if (sig.elapsedSec > this.elapsedSec + 6) {
-              this.elapsedSec = sig.elapsedSec;
+          if (!coop.isHost && sig.seed === coop.seed) {
+            if (sig.runState === 'ended' && this.deathPhase === 'none') {
+              this.deathPhase = 'freeze';
+              this.deathTimer = 0;
+              this.deathFlashAlpha = 0;
+              this.deathDetonated = false;
+              this.invulnTimer = 99;
+              this.screenShake = 5.4;
+              this.distortionPulse = 0.78;
+              this.clearKeys();
+              this.endPointer();
+              this.showAlert('Escouade éliminée · Fin de partie', 2.8);
+              gameAudio.playDeathFreeze();
+            } else if (sig.runState === 'in_game') {
+              if (sig.elapsedSec > this.elapsedSec + 6) {
+                this.elapsedSec = sig.elapsedSec;
+              }
+              this.reconcileHostSignalAsGuest(sig);
             }
-            this.reconcileHostSignalAsGuest(sig);
           }
         },
         onRemoteKillSync: (k1, k2) => {
@@ -777,6 +793,8 @@ export class MonolithEngine {
         tesseractColorId: config.tesseractColorId,
         energyColorId: config.energyColorId,
         tesseractMaterialId: config.tesseractMaterialId,
+        enchantEnabled: config.enchantEnabled,
+        enchantColorId: config.enchantColorId,
         shiftSeconds: this.shiftSeconds,
         events: this.recentShots,
         lastWeaponId: this.coopLastWeaponId,
@@ -849,14 +867,14 @@ export class MonolithEngine {
         this.frustumHalfH + marginMin,
         this.frustumHalfH + marginMax,
         this.arenaSeed,
-        this.rng,
+        this.worldRng,
         (ang) => this.getOffscreenEdgeDist(ang) + marginMin
       );
     }
 
     for (let attempt = 0; attempt < 28; attempt++) {
-      const ang = this.rng() * Math.PI * 2;
-      const dist = this.getOffscreenEdgeDist(ang) + marginMin + this.rng() * span;
+      const ang = this.worldRng() * Math.PI * 2;
+      const dist = this.getOffscreenEdgeDist(ang) + marginMin + this.worldRng() * span;
       const x = this.playerX + Math.cos(ang) * dist;
       const z = this.playerZ + Math.sin(ang) * dist;
       if (this.config.arenaId === 'columns_zone') {
@@ -866,7 +884,7 @@ export class MonolithEngine {
       return { x, z };
     }
 
-    const fallbackAng = this.rng() * Math.PI * 2;
+    const fallbackAng = this.worldRng() * Math.PI * 2;
     const fallbackDist = this.getOffscreenEdgeDist(fallbackAng) + marginMin + span * 0.5;
     return {
       x: this.playerX + Math.cos(fallbackAng) * fallbackDist,
@@ -923,7 +941,7 @@ export class MonolithEngine {
     if (arenaIdx === 0) {
       chosenPool = currentPool;
     } else {
-      const useCurrent = this.rng() < 0.5;
+      const useCurrent = this.worldRng() < 0.5;
       if (useCurrent) {
         chosenPool = currentPool;
       } else {
@@ -940,7 +958,7 @@ export class MonolithEngine {
       (k) => k !== this.lastSpawnedBossKind && !(exclude && exclude.includes(k))
     );
     const pool = filtered.length > 0 ? filtered : chosenPool;
-    const chosen = pool[Math.floor(this.rng() * pool.length)];
+    const chosen = pool[Math.floor(this.worldRng() * pool.length)];
     this.lastSpawnedBossKind = chosen;
     return chosen;
   }
@@ -1527,7 +1545,7 @@ export class MonolithEngine {
       stormReloadMult *
       tetherStatBonus;
 
-    const areaBonus = areaRank * 0.17 + (hasAmplitudeSyn ? 0.32 : 0);
+    const areaBonus = areaRank * 0.085 + (hasAmplitudeSyn ? 0.16 : 0);
     const rawAreaMult =
       this.config.modifier.areaMult *
       this.merit.areaMult *
@@ -1537,7 +1555,7 @@ export class MonolithEngine {
       (1 + areaBonus);
     const areaMult = Math.min(3.0, rawAreaMult);
 
-    const shiftSpeedMult = this.shiftSeconds > 0 ? 1.5 : 1.0;
+    const shiftSpeedMult = this.shiftSeconds > 0 ? 2.0 : 1.0;
     const speedMult =
       this.config.modifier.speedMult *
       this.merit.speedMult *
@@ -2354,10 +2372,10 @@ export class MonolithEngine {
       }
     }
 
-    // Adaptive telemetry cadence: 32ms (~31 Hz) over direct WebRTC P2P / BroadcastChannel,
+    // Tighter adaptive telemetry cadence: 25ms (~40 Hz) over direct WebRTC P2P / BroadcastChannel,
     // 100ms (~10 Hz) on TurboWarp Cloud Relay, with immediate flush on combat events (fire / kill / dodge).
     const hasDirect = session.hasDirectPeer();
-    const targetSendInterval = hasDirect ? 0.032 : 0.100;
+    const targetSendInterval = hasDirect ? 0.025 : 0.100;
     const shiftActive = this.shiftSeconds > 0;
     const hasUrgentCombatEvent =
       this.coopFireSeq !== this.coopLastSentFireSeq ||
@@ -2428,13 +2446,18 @@ export class MonolithEngine {
 
     if (coop.isHost) {
       this.coopHostSyncAcc += dt;
-      const hostSyncCadence = this.enemies.length
+      const hostHasBoss = this.enemies.some((en) => en.isBoss && en.hp > 0) || this.recentDeadBossStates.length > 0;
+      const hostSyncCadence = hostHasBoss
         ? hasDirect
-          ? 0.075
-          : 0.30
-        : hasDirect
-          ? 0.45
-          : 1.25;
+          ? 0.05
+          : 0.20
+        : this.enemies.length
+          ? hasDirect
+            ? 0.075
+            : 0.30
+          : hasDirect
+            ? 0.45
+            : 1.25;
       if (this.coopHostSyncAcc >= hostSyncCadence) {
         this.coopHostSyncAcc = 0;
         const bosses = this.buildHostBossStates();
@@ -2444,6 +2467,8 @@ export class MonolithEngine {
           seed: coop.seed,
           arenaId: this.config.arenaId,
           elapsedSec: this.elapsedSec,
+          weatherKind: this.atmosphericEventKind,
+          weatherRemainSec: this.atmosphericEventRemaining,
           bosses,
           enemies: this.enemyCorrections.sample(this.enemies, enemySampleCap),
         });
@@ -2461,7 +2486,7 @@ export class MonolithEngine {
           kind: e.kind,
           x: e.x,
           z: e.z,
-          hpPermille: Math.max(0, Math.min(1000, Math.round((e.hp / Math.max(1, e.maxHp)) * 1000))),
+          hpPermille: Math.max(1, Math.min(1000, Math.round((e.hp / Math.max(1, e.maxHp)) * 1000))),
           phase: (e.bossPhaseIdx ?? 0) + 1,
           attackKind: e.bossAttackKind ?? 0,
           attackSeq: e.bossAttackSeq ?? 0,
@@ -2470,29 +2495,222 @@ export class MonolithEngine {
         });
       }
     }
+    // Include recent boss death tombstones (hpPermille = 0) so Guests kill the boss on the exact same beat
+    for (let i = this.recentDeadBossStates.length - 1; i >= 0; i--) {
+      const entry = this.recentDeadBossStates[i];
+      if (list.length < 2) {
+        list.push(entry.state);
+      }
+      entry.sendsLeft--;
+      if (entry.sendsLeft <= 0) {
+        this.recentDeadBossStates.splice(i, 1);
+      }
+    }
     return list;
+  }
+
+  private replayHostBossAttack(boss: Enemy, attackKind: number, dirRad: number): void {
+    const len = 80;
+    const muzzle = boss.radius + 0.58;
+    const pushLaser = (ang: number, life: number, pattern: 'sweep' | 'cross' | 'twin_pincer' | 'burst_rail', opts: {
+      sweepRate?: number;
+      beamAngularVel?: number;
+      beamDuration?: number;
+      beamWidth?: number;
+    }) => {
+      const sx = boss.x + Math.cos(ang) * muzzle;
+      const sz = boss.z + Math.sin(ang) * muzzle;
+      this.zones.push({
+        id: this.nextId++,
+        kind: 'enemy_laser_telegraph',
+        x: sx,
+        z: sz,
+        tx: sx + Math.cos(ang) * len,
+        tz: sz + Math.sin(ang) * len,
+        radius: 1.4,
+        damagePerTick: boss.damage * 1.15,
+        life,
+        maxLife: life,
+        lockDuration: 1.0,
+        sourceY: this.getEnemyEmitterHeight(boss),
+        tickTimer: 99,
+        isAwakened: true,
+        sourceEnemyId: boss.id,
+        dirAngle: ang,
+        beamLen: len,
+        laserPattern: pattern,
+        sweepRate: opts.sweepRate,
+        beamAngularVel: opts.beamAngularVel,
+        beamDuration: opts.beamDuration,
+        beamWidth: opts.beamWidth,
+      });
+    };
+
+    if (attackKind === 1) {
+      // Synchronized Boss Slam Telegraph
+      this.zones.push({
+        id: this.nextId++,
+        kind: 'boss_slam_telegraph',
+        x: boss.x,
+        z: boss.z,
+        tx: boss.x,
+        tz: boss.z,
+        radius: Math.max(6.2, boss.radius * 3.1),
+        damagePerTick: boss.damage * 1.35,
+        life: 1.55,
+        maxLife: 1.55,
+        tickTimer: 99,
+        isAwakened: true,
+        isDevastating: true,
+      });
+    } else if (attackKind === 2) {
+      // Twin sweep lasers
+      for (let s = 0; s < 2; s++) {
+        const sign = s === 0 ? 1 : -1;
+        pushLaser(dirRad + sign * 0.72, 1.75, 'sweep', {
+          beamAngularVel: ((-sign * 1.15) / 2.5) * 0.335,
+          beamDuration: 2.05,
+          beamWidth: 0.72,
+        });
+      }
+    } else if (attackKind === 3) {
+      // 6-ray cross lasers
+      for (let r = 0; r < 6; r++) {
+        pushLaser(dirRad + (r / 6) * Math.PI * 2, 1.85, 'cross', {
+          sweepRate: (0.24 / 2.5) * 0.335,
+          beamDuration: 0.42,
+          beamWidth: 0.64,
+        });
+      }
+    } else if (attackKind === 4) {
+      // Twin pincer
+      for (const spread of [0.62, 0.3]) {
+        pushLaser(dirRad + spread, 1.8, 'twin_pincer', {
+          sweepRate: ((-spread * 0.5) / 2.5) * 0.335,
+          beamDuration: 0.36,
+          beamWidth: 0.66,
+        });
+        pushLaser(dirRad - spread, 1.8, 'twin_pincer', {
+          sweepRate: ((spread * 0.5) / 2.5) * 0.335,
+          beamDuration: 0.36,
+          beamWidth: 0.66,
+        });
+      }
+    } else if (attackKind === 5) {
+      // Burst rail fan
+      const fanCount = this.bossesDefeated > 0 ? 5 : 3;
+      for (let f = 0; f < fanCount; f++) {
+        const offset = (f - (fanCount - 1) / 2) * 0.32;
+        pushLaser(dirRad + offset, 1.6, 'burst_rail', {
+          beamDuration: 0.28,
+          beamWidth: 0.62,
+        });
+      }
+    }
   }
 
   public reconcileHostSignalAsGuest(signal: CoopHostSignal): void {
     if (this.config.coop && signal.seed !== this.config.coop.seed) return;
+    this.coopLastHostSignalMs = Date.now();
+
+    // Sync weather event strictly from Host when present (binary P2P packet)
+    if (signal.weatherKind !== undefined) {
+      if (signal.weatherKind === null) {
+        if (this.atmosphericEventKind !== null && this.atmosphericEventRemaining < 26) {
+          this.atmosphericEventKind = null;
+          this.atmosphericEventRemaining = 0;
+          this.atmosphericEventBlend = 0;
+        }
+      } else if (this.atmosphericEventKind !== signal.weatherKind) {
+        this.atmosphericEventKind = signal.weatherKind;
+        this.lastAtmosphericEventKind = signal.weatherKind;
+        this.atmosphericEventDuration = 30;
+        this.atmosphericEventRemaining = Math.max(1, Math.min(30, signal.weatherRemainSec || 30));
+        this.atmosphericEventBlend = 0.2;
+        this.atmosphericStormBoltTimer = 1.4;
+      } else if (signal.weatherRemainSec !== undefined) {
+        const rem = Math.max(0, Math.min(30, signal.weatherRemainSec));
+        if (Math.abs(this.atmosphericEventRemaining - rem) > 2.5) {
+          this.atmosphericEventRemaining = rem;
+        }
+      }
+    }
+
     if (signal.enemies) this.enemyCorrections.accept(signal.enemies);
     if (!signal.bosses || signal.bosses.length === 0) return;
+
+    const matchedIds = new Set<number>();
     for (const bState of signal.bosses) {
-      const localBoss = this.enemies.find((e) => e.isBoss && ((e.syncId ?? e.id)%100000 === bState.syncId && e.kind === bState.kind));
-      if (localBoss) {
-        localBoss.netDx = bState.x - localBoss.x;
-        localBoss.netDz = bState.z - localBoss.z;
-        localBoss.bossDirRad = bState.dirRad;
-        const targetHp = Math.round((bState.hpPermille / 1000) * localBoss.maxHp);
-        if (Math.abs(localBoss.hp - targetHp) > localBoss.maxHp * 0.04) {
-          localBoss.hp = targetHp;
+      if (!isBossKind(bState.kind)) continue;
+      // 1. Exact syncId match (modulo 100k for relay compatibility)
+      let localBoss = this.enemies.find(
+        (e) => e.isBoss && e.hp > 0 && !matchedIds.has(e.id) && (e.syncId ?? e.id) % 100000 === bState.syncId % 100000
+      );
+      // 2. Fallback: adopt any live unmatched boss and morph its species to match the Host!
+      if (!localBoss) {
+        localBoss = this.enemies.find((e) => e.isBoss && e.hp > 0 && !matchedIds.has(e.id));
+      }
+      // Handle authoritative Host boss death tombstone
+      if (bState.hpPermille <= 0) {
+        if (localBoss) {
+          localBoss.hp = 0;
+          this.handleEnemyKilled(localBoss);
+          const deadIdx = this.enemies.indexOf(localBoss);
+          if (deadIdx >= 0) this.enemies.splice(deadIdx, 1);
         }
-        localBoss.bossPhaseIdx = bState.phase - 1;
+        continue;
+      }
+
+      // 3. If Guest has no live boss yet, spawn the exact Host boss right at Host coords
+      if (!localBoss) {
+        const spawned = this.spawnEnemyAt(bState.kind, bState.x, bState.z, true, true);
+        if (spawned) {
+          spawned.syncId = bState.syncId;
+          spawned.bossAttackSeq = bState.attackSeq;
+          spawned.bossAttackKind = bState.attackKind;
+          spawned.bossDirRad = bState.dirRad;
+          this.showAlert(`${this.getBossDisplayName(bState.kind)} Approaching`, 2.6);
+          this.distortionPulse = Math.max(this.distortionPulse, 0.85);
+          gameAudio.playBossSpawn();
+          matchedIds.add(spawned.id);
+        }
+        continue;
+      }
+
+      matchedIds.add(localBoss.id);
+      if (localBoss.kind !== bState.kind) {
+        // Host boss species takes strict priority so both clients fight the exact same Colossus
+        localBoss.kind = bState.kind;
+        localBoss.syncId = bState.syncId;
+      }
+      const dx = bState.x - localBoss.x;
+      const dz = bState.z - localBoss.z;
+      if (dx * dx + dz * dz > 20.25) {
+        // Hard snap if boss drifted >4.5m so bosses stay tightly locked on the same spot
+        localBoss.x = bState.x;
+        localBoss.z = bState.z;
+        localBoss.netDx = 0;
+        localBoss.netDz = 0;
+      } else {
+        localBoss.netDx = dx;
+        localBoss.netDz = dz;
+      }
+      localBoss.bossDirRad = bState.dirRad;
+      const targetHp = Math.round((bState.hpPermille / 1000) * localBoss.maxHp);
+      if (Math.abs(localBoss.hp - targetHp) > localBoss.maxHp * 0.02) {
+        localBoss.hp = targetHp;
+      }
+      localBoss.bossPhaseIdx = Math.max(0, bState.phase - 1);
+      if (bState.invuln) {
+        localBoss.invulnTimer = Math.max(localBoss.invulnTimer ?? 0, 0.35);
+      }
+      if (bState.attackSeq !== (localBoss.bossAttackSeq ?? 0) && bState.attackKind > 0) {
+        localBoss.bossAttackSeq = bState.attackSeq;
+        localBoss.bossAttackKind = bState.attackKind;
+        this.replayHostBossAttack(localBoss, bState.attackKind, bState.dirRad);
+      } else {
         localBoss.bossAttackKind = bState.attackKind;
         localBoss.bossAttackSeq = bState.attackSeq;
-        if (bState.invuln) {
-          localBoss.invulnTimer = Math.max(localBoss.invulnTimer ?? 0, 0.3);
-        }
       }
     }
   }
@@ -2510,7 +2728,12 @@ export class MonolithEngine {
   }
 
   public applyRemoteBossDamageAsHost(syncId: number, dmgDelta: number, _remoteSlot: number): void {
-    const boss = this.enemies.find((e) => e.isBoss && (e.syncId === syncId || e.id === syncId));
+    const modTarget = syncId % 100_000;
+    const boss = this.enemies.find(
+      (e) =>
+        e.isBoss &&
+        (e.syncId === syncId || e.id === syncId || (e.syncId ?? e.id) % 100_000 === modTarget)
+    );
     if (boss && boss.hp > 0) {
       boss.hp = Math.max(0, boss.hp - dmgDelta);
       boss.flashTimer = 0.12;
@@ -2552,12 +2775,10 @@ export class MonolithEngine {
     viewportAspect = 1.6
   ): { leveledUp: boolean; levelsGained: number; gameOver: boolean } {
     const realDt = Math.min(0.05, Math.max(0.001, rawDt));
-    // Never slow the transport or rebroadcast a teammate's shift.
-    const now = this.coopSession ? Date.now() : 0;
-    const slowed = this.shiftSeconds<=0 && this.coopRemotesScratch.some(p=>
-      p.connected && p.status!=='ghost' && (p.shiftSeconds ?? 0)*1000 > now-p.lastPacketAtMs);
-    this.networkSpeed=slowed ? 0.05 : 1;
-    const dt=realDt*this.networkSpeed;
+    // Esquive 4D NEVER freezes or cuts teammates in multiplayer: everyone stays at 1.0x simulation speed,
+    // while remote dodgers display a stylish 1000ms delayed electric zap ghost in the renderer!
+    this.networkSpeed = 1;
+    const dt = realDt;
     this.lastViewportAspect = viewportAspect;
 
     // Adaptive camera framing across mobile portrait, desktop, and 21:9 ultrawide
@@ -2891,19 +3112,25 @@ export class MonolithEngine {
       this.coopTetherStrength = 0;
       this.coopLinkedCount = 0;
 
-      // Check squad wipe if remote allies exist and ALL connected players are Ghosts
-      let hasRemoteConnected = false;
+      // Check squad wipe: ALL active in-game players in the room (ignoring lobby peers) are dead (Ghosts)
       let anyRemoteStanding = false;
       for (let i = 0; i < this.coopRemotesScratch.length; i++) {
         const r = this.coopRemotesScratch[i];
-        if (!r.connected) continue;
-        hasRemoteConnected = true;
+        if (!r.connected || r.inLobby) continue;
         if (r.status !== 'ghost') {
           anyRemoteStanding = true;
           break;
         }
       }
-      if (hasRemoteConnected && !anyRemoteStanding && this.coopGraceSec <= 0) {
+      if (!anyRemoteStanding && this.coopGraceSec <= 0) {
+        if (this.config.coop?.isHost && this.coopSession) {
+          this.coopSession.sendHostSignal({
+            runState: 'ended',
+            seed: this.config.coop.seed,
+            arenaId: this.config.arenaId,
+            elapsedSec: this.elapsedSec,
+          });
+        }
         this.deathPhase = 'freeze';
         this.deathTimer = 0;
         this.deathFlashAlpha = 0;
@@ -2913,6 +3140,7 @@ export class MonolithEngine {
         this.distortionPulse = 0.78;
         this.clearKeys();
         this.endPointer();
+        this.showAlert('Escouade éliminée · Fin de partie', 2.8);
         gameAudio.playDeathFreeze();
         return { leveledUp: false, levelsGained: 0, gameOver: false };
       }
@@ -2950,17 +3178,19 @@ export class MonolithEngine {
 
     const correcting = this.config.coop && !this.config.coop.isHost;
     if (correcting) this.enemyCorrections.apply(this.enemies);
-    const blend = correcting ? 1-Math.exp(-12*dt) : 0;
+    const blend = correcting ? 1 - Math.exp(-15 * dt) : 0;
+    const fastBlend = correcting ? 1 - Math.exp(-24 * dt) : 0;
     // Spatial grid + O(1) enemyById rebuild
     this.grid.clear();
     this.enemyById.clear();
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (correcting && (e.netDx || e.netDz)) {
-        const dx=e.netDx ?? 0, dz=e.netDz ?? 0;
-        const alpha=dx*dx+dz*dz<0.0004 ? 1 : blend;
-        e.x+=dx*alpha; e.z+=dz*alpha;
-        e.netDx=dx*(1-alpha); e.netDz=dz*(1-alpha);
+        const dx = e.netDx ?? 0, dz = e.netDz ?? 0;
+        const dSq = dx * dx + dz * dz;
+        const alpha = dSq < 0.0004 ? 1 : dSq > 16 ? fastBlend : blend;
+        e.x += dx * alpha; e.z += dz * alpha;
+        e.netDx = dx * (1 - alpha); e.netDz = dz * (1 - alpha);
       }
       this.grid.insert(e);
       this.enemyById.set(e.id, e);
@@ -3116,13 +3346,30 @@ export class MonolithEngine {
           }
           this.spawnShards(this.playerX, 0.7, this.playerZ, 'dust', 6, 0.9);
         }
+      } else if (this.atmosphericEventKind === 'katnys' && this.atmosphericEventBlend > 0.25) {
+        this.atmosphericStormBoltTimer -= dt;
+        if (this.atmosphericStormBoltTimer <= 0) {
+          this.atmosphericStormBoltTimer = 1.8;
+          if (this.rings.length < 44) {
+            this.rings.push({
+              id: this.nextId++,
+              x: this.playerX,
+              z: this.playerZ,
+              radius: 0.45,
+              maxRadius: 5.5,
+              life: 0.42,
+              maxLife: 0.42,
+              tone: 'player',
+            });
+          }
+        }
       }
 
       if (this.atmosphericEventRemaining <= 0) {
         this.atmosphericEventKind = null;
         this.atmosphericEventBlend = 0;
-        // Schedule next discrete 30s event in 75-115 seconds
-        this.nextAtmosphericEventSec = this.elapsedSec + 75 + this.rng() * 40;
+        // Schedule next discrete 30s event in 75-115 seconds deterministically via worldRng
+        this.nextAtmosphericEventSec = this.elapsedSec + 75 + this.worldRng() * 40;
       }
       return;
     }
@@ -3137,21 +3384,27 @@ export class MonolithEngine {
       const sharedKinds: AtmosphericEventKind[] = ['fog', 'eclipse', 'prismatic_storm'];
       const exclusive = exclusiveByArena[this.config.arenaId];
       let chosen: AtmosphericEventKind;
-      if (exclusive && this.lastAtmosphericEventKind !== exclusive && this.rng() < 0.45) {
+      // 1% ultra-rare troll love event: KATNYS (30s pink world + hearts everywhere)
+      if (this.worldRng() < 0.01) {
+        chosen = 'katnys';
+      } else if (exclusive && this.lastAtmosphericEventKind !== exclusive && this.worldRng() < 0.45) {
         chosen = exclusive;
       } else {
         const allKinds = exclusive ? [...sharedKinds, exclusive] : sharedKinds;
         const candidates = this.lastAtmosphericEventKind
           ? allKinds.filter((k) => k !== this.lastAtmosphericEventKind)
           : allKinds;
-        chosen = candidates[Math.floor(this.rng() * candidates.length)];
+        chosen = candidates[Math.floor(this.worldRng() * candidates.length)];
       }
       this.atmosphericEventKind = chosen;
       this.lastAtmosphericEventKind = chosen;
       this.atmosphericEventDuration = 30;
       this.atmosphericEventRemaining = 30;
       this.atmosphericEventBlend = 0;
-      this.atmosphericStormBoltTimer = 1.4;
+      this.atmosphericStormBoltTimer = chosen === 'katnys' ? 1.0 : 1.4;
+      if (chosen === 'katnys') {
+        this.showAlert('♥ KATNYS · 30s ♥', 3.4);
+      }
     }
   }
 
@@ -3332,29 +3585,49 @@ export class MonolithEngine {
       }
 
       if (this.config.coop) {
-        this.coopStatus = 'ghost';
-        this.coopGhostTimer = 30.0;
-        this.invulnTimer = 30.5;
-        this.coopTetherStrength = 0;
-        this.coopLinkedCount = 0;
-        this.coopSendAcc = 99;
-        this.screenShake = 4.2;
-        this.distortionPulse = 0.65;
-        this.rings.push({
-          id: this.nextId++,
-          x: this.playerX,
-          z: this.playerZ,
-          radius: 0.4,
-          maxRadius: 8.5,
-          life: 0.36,
-          maxLife: 0.36,
-          tone: 'player',
-          showSphere: true,
-        });
-        this.spawnShards(this.playerX, 1.1, this.playerZ, 'dust', 12, 1.0);
-        this.showAlert('État Fantôme · Respawn 30s', 2.4);
-        gameAudio.playDeathFreeze();
-        return;
+        // Check immediately if another active player in the room is still alive; otherwise end the game right away
+        let anyAllyAlive = false;
+        for (let i = 0; i < this.coopRemotesScratch.length; i++) {
+          const r = this.coopRemotesScratch[i];
+          if (!r.connected || r.inLobby) continue;
+          if (r.status !== 'ghost') {
+            anyAllyAlive = true;
+            break;
+          }
+        }
+        if (anyAllyAlive || this.coopGraceSec > 0) {
+          this.coopStatus = 'ghost';
+          this.coopGhostTimer = 30.0;
+          this.invulnTimer = 30.5;
+          this.coopTetherStrength = 0;
+          this.coopLinkedCount = 0;
+          this.coopSendAcc = 99;
+          this.screenShake = 4.2;
+          this.distortionPulse = 0.65;
+          this.rings.push({
+            id: this.nextId++,
+            x: this.playerX,
+            z: this.playerZ,
+            radius: 0.4,
+            maxRadius: 8.5,
+            life: 0.36,
+            maxLife: 0.36,
+            tone: 'player',
+            showSphere: true,
+          });
+          this.spawnShards(this.playerX, 1.1, this.playerZ, 'dust', 12, 1.0);
+          this.showAlert('État Fantôme · Respawn 30s', 2.4);
+          gameAudio.playDeathFreeze();
+          return;
+        }
+        if (this.config.coop.isHost && this.coopSession) {
+          this.coopSession.sendHostSignal({
+            runState: 'ended',
+            seed: this.config.coop.seed,
+            arenaId: this.config.arenaId,
+            elapsedSec: this.elapsedSec,
+          });
+        }
       }
 
       this.deathPhase = 'freeze';
@@ -7192,7 +7465,9 @@ export class MonolithEngine {
             e.slowTimer = Math.max(e.slowTimer ?? 0, 3.8);
           }
           if (variant === 'quake_collapse' || variant === 'quake_triple') {
-            e.stunTimer = Math.max(e.stunTimer ?? 0, 0.8);
+            e.stunTimer = Math.max(e.stunTimer ?? 0, 0.85);
+          } else {
+            e.stunTimer = Math.max(e.stunTimer ?? 0, 0.42);
           }
           if (!this.isEnemyHeavy(e)) {
             const dx = e.x - ox;
@@ -7200,18 +7475,19 @@ export class MonolithEngine {
             const d = Math.hypot(dx, dz) || 1;
             if (variant === 'quake_collapse' || variant === 'quake_gravity') {
               // Implode enemies sharply inward toward the center
-              const pullD = Math.min(d - 1.2, 3.4);
+              const pullD = Math.min(d - 1.2, 4.2);
               if (pullD > 0) {
                 e.x -= (dx / d) * pullD;
                 e.z -= (dz / d) * pullD;
               }
             } else if (variant === 'quake_triple') {
-              const delta = d > maxR * 0.55 ? -2.4 : 3.2;
+              const delta = d > maxR * 0.55 ? -3.8 : 5.4;
               e.x += (dx / d) * delta;
               e.z += (dz / d) * delta;
             } else {
-              e.x += (dx / d) * 1.85;
-              e.z += (dz / d) * 1.85;
+              const pushDist = (branch === 'quake_var_compress' ? 5.4 : 4.8) * (isAwakened ? 1.15 : 1.0);
+              e.x += (dx / d) * pushDist;
+              e.z += (dz / d) * pushDist;
             }
           }
           if (variant === 'quake_echo' && this.rng() < 0.72) {
@@ -9731,6 +10007,11 @@ export class MonolithEngine {
       }
 
       if (p.kind === 'enemy_orb') {
+        if (this.solarBeam.beams.length > 0 && this.solarBeam.blocksPoint(p.x, p.z, p.radius)) {
+          this.spawnShards(p.x, Math.max(0.7, p.y), p.z, 'gold', 3, 0.48);
+          this.releaseHitSet(p.hitIds);
+          continue;
+        }
         if (p.homingPlayer && p.life > 0.4) {
           const moveDt = this.hostileDt(dt);
           const curSpd = Math.hypot(p.vx, p.vz) || 6.5;
@@ -12033,7 +12314,16 @@ export class MonolithEngine {
         const toPlayerAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
 
         // --- Per-Boss Signature Attacks (all 15 Arena Colossi with heavy windups, ground fracture impacts & selective invulnerability!) ---
-        if (e.bossSlamCooldown <= 0 && dist < 30 && !(e.stunTimer && e.stunTimer > 0)) {
+        const guestSyncedToHost =
+          Boolean(this.config.coop && !this.config.coop.isHost) &&
+          Date.now() - this.coopLastHostSignalMs < 4000;
+        if (!guestSyncedToHost && e.bossSlamCooldown <= 0 && dist < 30 && !(e.stunTimer && e.stunTimer > 0)) {
+          if (this.config.coop?.isHost) {
+            e.bossAttackSeq = ((e.bossAttackSeq ?? 0) + 1) & 15;
+            e.bossAttackKind = 1;
+            e.bossDirRad = toPlayerAng;
+            this.coopHostSyncAcc = 99;
+          }
           switch (e.kind) {
             case 'boss_leviathan': {
               e.bossSlamCooldown = 6.8;
@@ -13063,7 +13353,18 @@ export class MonolithEngine {
           };
 
           if (e.isBoss) {
-            if (roll < 0.25) {
+            const guestLaserSynced =
+              Boolean(this.config.coop && !this.config.coop.isHost) &&
+              Date.now() - this.coopLastHostSignalMs < 4000;
+            if (guestLaserSynced) {
+              // Wait for authoritative Host attackSeq replay so both screens fire the exact same boss laser
+            } else if (roll < 0.25) {
+              if (this.config.coop?.isHost) {
+                e.bossAttackSeq = ((e.bossAttackSeq ?? 0) + 1) & 15;
+                e.bossAttackKind = 2;
+                e.bossDirRad = baseAng;
+                this.coopHostSyncAcc = 99;
+              }
               for (let s = 0; s < 2; s++) {
                 const sign = s === 0 ? 1 : -1;
                 pushLaserTelegraph({
@@ -13078,6 +13379,12 @@ export class MonolithEngine {
                 });
               }
             } else if (roll < 0.5) {
+              if (this.config.coop?.isHost) {
+                e.bossAttackSeq = ((e.bossAttackSeq ?? 0) + 1) & 15;
+                e.bossAttackKind = 3;
+                e.bossDirRad = baseAng;
+                this.coopHostSyncAcc = 99;
+              }
               const rays = 6;
               const spinSign = this.rng() < 0.5 ? 1 : -1;
               for (let r = 0; r < rays; r++) {
@@ -13093,6 +13400,12 @@ export class MonolithEngine {
                 });
               }
             } else if (roll < 0.75) {
+              if (this.config.coop?.isHost) {
+                e.bossAttackSeq = ((e.bossAttackSeq ?? 0) + 1) & 15;
+                e.bossAttackKind = 4;
+                e.bossDirRad = baseAng;
+                this.coopHostSyncAcc = 99;
+              }
               const pairs = [0.62, 0.3];
               for (const spread of pairs) {
                 pushLaserTelegraph({
@@ -13115,6 +13428,12 @@ export class MonolithEngine {
                 });
               }
             } else {
+              if (this.config.coop?.isHost) {
+                e.bossAttackSeq = ((e.bossAttackSeq ?? 0) + 1) & 15;
+                e.bossAttackKind = 5;
+                e.bossDirRad = baseAng;
+                this.coopHostSyncAcc = 99;
+              }
               const fanCount = this.bossesDefeated > 0 ? 5 : 3;
               for (let f = 0; f < fanCount; f++) {
                 const offset = (f - (fanCount - 1) / 2) * 0.32;
@@ -13773,6 +14092,25 @@ export class MonolithEngine {
       this.coopKillTier = e.isBoss || e.isElite || e.modifier === 'big' ? 3 : e.xpValue >= 10 ? 2 : 1;
       this.lastKilledEnemySyncId2 = this.lastKilledEnemySyncId1;
       this.lastKilledEnemySyncId1 = e.syncId || e.id;
+      if (this.config.coop?.isHost && e.isBoss) {
+        this.recentDeadBossStates.push({
+          state: {
+            syncId: e.syncId || e.id,
+            kind: e.kind,
+            x: e.x,
+            z: e.z,
+            hpPermille: 0,
+            phase: (e.bossPhaseIdx ?? 0) + 1,
+            attackKind: 0,
+            attackSeq: e.bossAttackSeq ?? 0,
+            invuln: false,
+            dirRad: e.bossDirRad ?? 0,
+          },
+          sendsLeft: 3,
+        });
+        if (this.recentDeadBossStates.length > 4) this.recentDeadBossStates.shift();
+        this.coopHostSyncAcc = 99;
+      }
     }
 
     // Siphon (passive_vampirism): pure player heal +8 HP every N kills (zero speed)
@@ -14797,12 +15135,23 @@ export class MonolithEngine {
           continue;
         }
         if (c.relicType === 'nova') {
-          const blastRadius = 15;
-          const blastDmg = (95 + this.level * 18) * damageMult;
+          const blastRadius = 45;
           const hits = this.grid.queryRadius(this.playerX, this.playerZ, blastRadius, this.splashBuf);
           for (let k = 0; k < hits.length; k++) {
             const enemy = hits[k];
-            this.damageEnemy(enemy, blastDmg, true);
+            const halfHp = Math.max(1, Math.round(enemy.maxHp * 0.5));
+            if (enemy.hp > halfHp) {
+              const cutDmg = Math.max(1, Math.round(enemy.hp - halfHp));
+              enemy.hp = halfHp;
+              enemy.flashTimer = 0.16;
+              if (enemy.isBoss && this.config.coop && !this.config.coop.isHost) {
+                this.pendingBossDmgTargetSyncId = enemy.syncId || enemy.id;
+                this.pendingBossDmgDelta += cutDmg;
+                this.pendingBossDmgSeq = (this.pendingBossDmgSeq + 1) % 100;
+              }
+            } else {
+              enemy.flashTimer = Math.max(enemy.flashTimer, 0.08);
+            }
             if (!enemy.isBoss) {
               const ex = enemy.x - this.playerX;
               const ez = enemy.z - this.playerZ;
@@ -14814,7 +15163,7 @@ export class MonolithEngine {
           this.spawnExplosion3D(this.playerX, this.playerZ, blastRadius * 0.9, 'super', 'player');
           this.screenShake = Math.max(this.screenShake, 5.2);
           this.distortionPulse = Math.max(this.distortionPulse, 0.95);
-          this.showAlert('White Tesseract · Nova Detonation', 2.0);
+          this.showAlert('White Tesseract · 45m · 50% HP', 2.2);
           continue;
         }
         if (c.relicType === 'heal') {
@@ -14881,7 +15230,7 @@ export class MonolithEngine {
           continue;
         }
         if (c.relicType === 'frenzy') {
-          this.frenzyTimer += 9.0;
+          this.frenzyTimer += 6.0;
           this.rings.push({
             id: this.nextId++,
             x: this.playerX,
@@ -15058,6 +15407,16 @@ export class MonolithEngine {
             if (colRay.hit) {
               b.x2 = colRay.x;
               b.z2 = colRay.z;
+            }
+          }
+          if (this.solarBeam.beams.length > 0) {
+            const sbClip = this.solarBeam.clipLaserSegment(b.x1, b.z1, b.x2, b.z2);
+            if (sbClip.hit) {
+              b.x2 = sbClip.x;
+              b.z2 = sbClip.z;
+              if (this.rng() < 0.35) {
+                this.spawnShards(sbClip.x, b.y1 ?? 0.9, sbClip.z, 'gold', 2, 0.38);
+              }
             }
           }
           if (b.damage && b.damage > 0) {

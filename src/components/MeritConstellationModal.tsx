@@ -75,6 +75,7 @@ import type {
 } from '../game/types';
 import { AstralSkillLogo, MeritOrbVisual, PolygonResourceIcon } from './AstralIcons';
 import { ChromeTiltButton, getRarityChromeTint } from './ChromeTiltCard';
+import { emitPolygonSpendVfx } from '../game/polygonSpendVfx';
 import { gameAudio } from '../game/sound';
 import { UiIcon, WeaponIcon } from './MonolithIcons';
 import {
@@ -1401,10 +1402,24 @@ export function MeritConstellationModal({
   const normalProgressPct = Math.min(100, (store.reserve.normal / MERIT_POWERFUL_COST) * 100);
   const powerfulProgressPct = Math.min(100, (store.reserve.powerful / MERIT_ULTIMATE_COST) * 100);
 
-  const handleForgeBatch = (tier: MeritTier, requestedQty: number) => {
+  const handleForgeBatch = (
+    tier: MeritTier,
+    requestedQty: number,
+    targetEl?: Element | null
+  ) => {
     if (isShrineDestroyed) return;
+    const prevBank = store.killBank;
     const res = forgeMeritsBatch(store, tier, requestedQty);
     if (res.crafted <= 0) return;
+
+    const spentPolygons = Math.max(0, prevBank - res.store.killBank);
+    if (spentPolygons > 0) {
+      emitPolygonSpendVfx({
+        cost: spentPolygons,
+        targetEl,
+        color: tier === 'ultimate' ? '#9333EA' : tier === 'powerful' ? '#0284C7' : '#059669',
+      });
+    }
 
     gameAudio.playForge();
     onChangeStore(res.store);
@@ -1462,9 +1477,16 @@ export function MeritConstellationModal({
   };
 
   // Weapon Skill Tree purchase handlers (shared Mini-Tesseract wallet: store.killBank)
-  const handleBuyVariant = (weaponId: WeaponId, variantId: WeaponVariantId) => {
+  const handleBuyVariant = (
+    weaponId: WeaponId,
+    variantId: WeaponVariantId,
+    targetEl?: Element | null
+  ) => {
+    const prevBank = store.killBank;
     const res = purchaseWeaponVariant(weaponTree, store, weaponId, variantId);
     if (!res.bought) return;
+    const spent = Math.max(0, prevBank - res.meritStore.killBank);
+    if (spent > 0) emitPolygonSpendVfx({ cost: spent, targetEl, color: '#4338CA' });
     gameAudio.playForge();
     onChangeWeaponTree(res.tree);
     onChangeStore(res.meritStore);
@@ -1477,9 +1499,16 @@ export function MeritConstellationModal({
     );
   };
 
-  const handleBuyUltimate = (weaponId: WeaponId, ultimateId: UltimateVariantId) => {
+  const handleBuyUltimate = (
+    weaponId: WeaponId,
+    ultimateId: UltimateVariantId,
+    targetEl?: Element | null
+  ) => {
+    const prevBank = store.killBank;
     const res = purchaseWeaponUltimate(weaponTree, store, weaponId, ultimateId);
     if (!res.bought) return;
+    const spent = Math.max(0, prevBank - res.meritStore.killBank);
+    if (spent > 0) emitPolygonSpendVfx({ cost: spent, targetEl, color: '#F59E0B' });
     gameAudio.playUltimate();
     onChangeWeaponTree(res.tree);
     onChangeStore(res.meritStore);
@@ -1492,9 +1521,12 @@ export function MeritConstellationModal({
     );
   };
 
-  const handleBuyMastery = (weaponId: WeaponId) => {
+  const handleBuyMastery = (weaponId: WeaponId, targetEl?: Element | null) => {
+    const prevBank = store.killBank;
     const res = purchaseWeaponMasteryRank(weaponTree, store, weaponId);
     if (!res.bought) return;
+    const spent = Math.max(0, prevBank - res.meritStore.killBank);
+    if (spent > 0) emitPolygonSpendVfx({ cost: spent, targetEl, color: '#0EA5E9' });
     gameAudio.playForge();
     onChangeWeaponTree(res.tree);
     onChangeStore(res.meritStore);
@@ -2558,7 +2590,7 @@ export function MeritConstellationModal({
                                 disabled={!canBuyMastery}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleBuyMastery(selectedWeapon);
+                                  handleBuyMastery(selectedWeapon, e.currentTarget);
                                 }}
                                 className={`w-full py-1 lg:py-1.5 px-1.5 lg:px-2 border-[1.5px] sm:border-2 text-[9px] sm:text-[10px] lg:text-xs font-mono font-extrabold flex items-center justify-between gap-1 tabular-nums transition-colors ${
                                   canBuyMastery
@@ -2646,7 +2678,7 @@ export function MeritConstellationModal({
                         setHoveredTreeUlt(null);
                         if (!unlocked && canAfford) {
                           if (lastCardPointerTypeRef.current !== 'touch' || wasFocusedOnDownRef.current) {
-                            handleBuyVariant(selectedWeapon, v.id);
+                            handleBuyVariant(selectedWeapon, v.id, e.currentTarget);
                           }
                         }
                       }}
@@ -2784,7 +2816,7 @@ export function MeritConstellationModal({
                         setHoveredTreeVariant(null);
                         if (!unlocked && prereqMet && canAfford) {
                           if (lastCardPointerTypeRef.current !== 'touch' || wasFocusedOnDownRef.current) {
-                            handleBuyUltimate(selectedWeapon, ult.id);
+                            handleBuyUltimate(selectedWeapon, ult.id, e.currentTarget);
                           }
                         }
                       }}
@@ -2970,7 +3002,7 @@ export function MeritConstellationModal({
                         <div className="pt-0.5 flex items-center justify-end">
                           <ChromeTiltButton
                             disabled={!varCanBuy}
-                            onClick={() => handleBuyVariant(selectedWeapon, hVar.id)}
+                            onClick={(e) => handleBuyVariant(selectedWeapon, hVar.id, e.currentTarget)}
                             className={`px-2 py-1 border sm:border-2 text-[9.5px] sm:text-[10.5px] font-mono font-extrabold flex items-center gap-1.5 ${
                               varCanBuy
                                 ? 'bg-[#FFFFFF] hover:bg-[#FEFCE8] text-[#0E0E10] border-[#0E0E10] shadow-[0_2px_0_#CA8A04] cursor-pointer'
@@ -3056,7 +3088,7 @@ export function MeritConstellationModal({
                           )}
                           <ChromeTiltButton
                             disabled={!ultCanBuy}
-                            onClick={() => handleBuyUltimate(selectedWeapon, hUlt.id)}
+                            onClick={(e) => handleBuyUltimate(selectedWeapon, hUlt.id, e.currentTarget)}
                             className={`px-2 py-1 border sm:border-2 text-[9.5px] sm:text-[10.5px] font-mono font-extrabold flex items-center gap-1.5 ${
                               ultCanBuy
                                 ? 'bg-[#FFFFFF] hover:bg-[#FEFCE8] text-[#0E0E10] border-[#0E0E10] shadow-[0_2px_0_#CA8A04] cursor-pointer'
@@ -3202,7 +3234,10 @@ export function MeritConstellationModal({
                 {selectedWeaponMastery.maxRank}
               </div>
             </div>
-            <div className="pl-2 border-l border-[#0E0E10]/20 flex items-center gap-1.5 shrink-0">
+            <div
+              data-polygon-wallet="true"
+              className="pl-2 border-l border-[#0E0E10]/20 flex items-center gap-1.5 shrink-0"
+            >
               <PolygonResourceIcon size={13} animate />
               <span className="text-xs font-mono font-extrabold text-[#0E0E10] tabular-nums">
                 {store.killBank.toLocaleString()}
@@ -3261,6 +3296,7 @@ export function MeritConstellationModal({
             </div>
 
             <div
+              data-polygon-wallet="true"
               className="pl-2.5 sm:pl-3 border-l-2 border-[#0E0E10]/20 flex items-center gap-1.5 shrink-0"
               title={
                 lang === 'fr'
@@ -3863,7 +3899,7 @@ export function MeritConstellationModal({
 
                           <ChromeTiltButton
                             disabled={!canCraft}
-                            onClick={() => handleForgeBatch(row.tier, qty)}
+                            onClick={(e) => handleForgeBatch(row.tier, qty, e.currentTarget)}
                             className={`min-h-[38px] px-3.5 border-[2.5px] border-[#0E0E10] text-xs font-extrabold whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                               canCraft
                                 ? `${row.btnActive} shadow-[0_3px_0_#0E0E10]`

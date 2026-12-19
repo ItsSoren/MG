@@ -10,9 +10,14 @@ export class SolarBeamVisuals {
       ring: T.Mesh;
       coreDisc: T.Mesh;
       flare: T.Mesh;
-      light: T.PointLight;
     }
   > = new Map();
+  private freeLensPool: Array<{
+    group: T.Group;
+    ring: T.Mesh;
+    coreDisc: T.Mesh;
+    flare: T.Mesh;
+  }> = [];
 
   private beamMeshes: Map<
     number,
@@ -22,9 +27,15 @@ export class SolarBeamVisuals {
       coronaSheath: T.Mesh;
       telegraphLine: T.Mesh;
       shockRings: T.Mesh[];
-      light: T.PointLight;
     }
   > = new Map();
+  private freeBeamPool: Array<{
+    group: T.Group;
+    prismBeam: T.Mesh;
+    coronaSheath: T.Mesh;
+    telegraphLine: T.Mesh;
+    shockRings: T.Mesh[];
+  }> = [];
 
   private scorchPool: T.Mesh[] = [];
   private activeScorchMeshes: T.Mesh[] = [];
@@ -196,20 +207,20 @@ export class SolarBeamVisuals {
       `,
     });
 
-    // 3. Subdivided Cylinder Geometries along +Z (0..1)
-    this.prismCylGeo = new T.CylinderGeometry(0.5, 0.5, 1.0, 16, 84, true);
+    // 3. Subdivided Cylinder Geometries along +Z (0..1) — balanced for smooth glow without vertex bloat
+    this.prismCylGeo = new T.CylinderGeometry(0.5, 0.5, 1.0, 12, 32, true);
     this.prismCylGeo.rotateX(Math.PI * 0.5);
     this.prismCylGeo.translate(0, 0, 0.5);
 
-    this.coronaCylGeo = new T.CylinderGeometry(0.5, 0.5, 1.0, 16, 64, true);
+    this.coronaCylGeo = new T.CylinderGeometry(0.5, 0.5, 1.0, 12, 24, true);
     this.coronaCylGeo.rotateX(Math.PI * 0.5);
     this.coronaCylGeo.translate(0, 0, 0.5);
 
-    this.telegraphCylGeo = new T.CylinderGeometry(0.5, 0.5, 1.0, 8, 36, true);
+    this.telegraphCylGeo = new T.CylinderGeometry(0.5, 0.5, 1.0, 8, 16, true);
     this.telegraphCylGeo.rotateX(Math.PI * 0.5);
     this.telegraphCylGeo.translate(0, 0, 0.5);
 
-    this.shockRingGeo = new T.RingGeometry(0.62, 1.0, 28);
+    this.shockRingGeo = new T.RingGeometry(0.62, 1.0, 24);
 
     // 4a. Primary Prism-Identical Optical Core Beam — Converted to Violent Blazing Yellow-Orange Solar Spectrum
     this.prismBeamMat = new T.ShaderMaterial({
@@ -584,6 +595,61 @@ export class SolarBeamVisuals {
     this.particleMesh.frustumCulled = false;
     this.particleMesh.renderOrder = 16;
     this.group.add(this.particleMesh);
+
+    // Pre-allocate & attach 1 hidden lens, beam, and scorch rig so renderer.compile prewarms ALL shaders at boot
+    const preLens = this.createLensRig();
+    preLens.group.visible = false;
+    this.group.add(preLens.group);
+    this.freeLensPool.push(preLens);
+
+    const preBeam = this.createBeamRig();
+    preBeam.group.visible = false;
+    this.group.add(preBeam.group);
+    this.freeBeamPool.push(preBeam);
+
+    for (let s = 0; s < 16; s++) {
+      const scorch = new T.Mesh(this.scorchGeo, this.scorchMat);
+      scorch.renderOrder = 8;
+      scorch.visible = false;
+      this.group.add(scorch);
+      this.scorchPool.push(scorch);
+    }
+  }
+
+  private createLensRig() {
+    const group = new T.Group();
+    group.renderOrder = 14;
+    const ring = new T.Mesh(this.lensRingGeo, this.lensRingMat);
+    const coreDisc = new T.Mesh(this.lensCoreGeo, this.lensGlassMat);
+    const flare = new T.Mesh(this.flareGeo, this.flareMat);
+    flare.renderOrder = 15;
+    group.add(ring);
+    group.add(coreDisc);
+    group.add(flare);
+    return { group, ring, coreDisc, flare };
+  }
+
+  private createBeamRig() {
+    const group = new T.Group();
+    group.renderOrder = 12;
+    const prismBeam = new T.Mesh(this.prismCylGeo, this.prismBeamMat);
+    const coronaSheath = new T.Mesh(this.coronaCylGeo, this.coronaSheathMat);
+    const telegraphLine = new T.Mesh(this.telegraphCylGeo, this.telegraphMat);
+    prismBeam.renderOrder = 13;
+    coronaSheath.renderOrder = 14;
+    telegraphLine.renderOrder = 11;
+    group.add(prismBeam);
+    group.add(coronaSheath);
+    group.add(telegraphLine);
+    const shockRings: T.Mesh[] = [];
+    for (let r = 0; r < this.SHOCK_RING_COUNT; r++) {
+      const ring = new T.Mesh(this.shockRingGeo, this.shockRingMat);
+      ring.renderOrder = 15;
+      ring.visible = false;
+      group.add(ring);
+      shockRings.push(ring);
+    }
+    return { group, prismBeam, coronaSheath, telegraphLine, shockRings };
   }
 
   private spawnSolarParticle(
@@ -637,22 +703,11 @@ export class SolarBeamVisuals {
       // --- 1. LENS APERTURE (Pure Solar Corona Ring & Blazing Flare) ---
       let lens = this.lensMeshes.get(b.id);
       if (!lens) {
-        const group = new T.Group();
-        group.renderOrder = 14;
-
-        const ring = new T.Mesh(this.lensRingGeo, this.lensRingMat);
-        const coreDisc = new T.Mesh(this.lensCoreGeo, this.lensGlassMat);
-        const flare = new T.Mesh(this.flareGeo, this.flareMat);
-        const light = new T.PointLight(0xff8c1a, 6.0, 28);
-
-        flare.renderOrder = 15;
-        group.add(ring);
-        group.add(coreDisc);
-        group.add(flare);
-        group.add(light);
-        this.group.add(group);
-
-        lens = { group, ring, coreDisc, flare, light };
+        lens = this.freeLensPool.pop() ?? (() => {
+          const r = this.createLensRig();
+          this.group.add(r.group);
+          return r;
+        })();
         this.lensMeshes.set(b.id, lens);
       }
 
@@ -669,7 +724,6 @@ export class SolarBeamVisuals {
           chargeProgress * pulse * widthScale,
           chargeProgress * pulse * widthScale
         );
-        lens.light.intensity = 3.5 + chargeProgress * 10.0;
 
         lens.flare.visible = chargeProgress > 0.25;
         lens.flare.scale.setScalar(chargeProgress * 1.45 * widthScale);
@@ -695,7 +749,6 @@ export class SolarBeamVisuals {
         const fireProgress = Math.min(1.0, Math.max(0.0, b.fireTimer / 3.0));
         const vibrate = (1.18 + (Math.random() - 0.5) * 0.2) * widthScale;
         lens.group.scale.set(vibrate, vibrate, vibrate);
-        lens.light.intensity = 16.0 * fireProgress;
 
         lens.flare.visible = true;
         lens.flare.scale.setScalar((1.85 + (Math.random() - 0.5) * 0.32) * widthScale);
@@ -729,35 +782,11 @@ export class SolarBeamVisuals {
       // --- 2. VIOLENT SOLAR PRISM BEAM + OUTER CORONA SHEATH + SHOCKWAVES ---
       let beam = this.beamMeshes.get(b.id);
       if (!beam) {
-        const group = new T.Group();
-        group.renderOrder = 12;
-
-        const prismBeam = new T.Mesh(this.prismCylGeo, this.prismBeamMat);
-        const coronaSheath = new T.Mesh(this.coronaCylGeo, this.coronaSheathMat);
-        const telegraphLine = new T.Mesh(this.telegraphCylGeo, this.telegraphMat);
-        const light = new T.PointLight(0xff8c1a, 14.0, 56);
-
-        prismBeam.renderOrder = 13;
-        coronaSheath.renderOrder = 14;
-        telegraphLine.renderOrder = 11;
-
-        group.add(prismBeam);
-        group.add(coronaSheath);
-        group.add(telegraphLine);
-        group.add(light);
-
-        const shockRings: T.Mesh[] = [];
-        for (let r = 0; r < this.SHOCK_RING_COUNT; r++) {
-          const ring = new T.Mesh(this.shockRingGeo, this.shockRingMat);
-          ring.renderOrder = 15;
-          ring.visible = false;
-          group.add(ring);
-          shockRings.push(ring);
-        }
-
-        this.group.add(group);
-
-        beam = { group, prismBeam, coronaSheath, telegraphLine, shockRings, light };
+        beam = this.freeBeamPool.pop() ?? (() => {
+          const r = this.createBeamRig();
+          this.group.add(r.group);
+          return r;
+        })();
         this.beamMeshes.set(b.id, beam);
       }
 
@@ -768,7 +797,6 @@ export class SolarBeamVisuals {
         beam.group.visible = true;
         beam.prismBeam.visible = false;
         beam.coronaSheath.visible = false;
-        beam.light.intensity = 0;
         for (let r = 0; r < beam.shockRings.length; r++) beam.shockRings[r].visible = false;
 
         beam.telegraphLine.visible = true;
@@ -802,24 +830,23 @@ export class SolarBeamVisuals {
           const ringScale = beamW * (0.72 + phase * 0.85) * Math.min(1.0, fireProgress * 4.0);
           ring.scale.set(ringScale, ringScale, 1.0);
         }
-
-        beam.light.position.set(0, 0, Math.min(28.0, b.length * 0.25));
-        beam.light.intensity = 14.0 * fireProgress + (Math.random() - 0.5) * 3.0;
       } else {
         beam.group.visible = false;
       }
     }
 
-    // Clean up removed beams
+    // Recycle removed beams into persistent pools (zero scene churn)
     for (const [id, lens] of this.lensMeshes.entries()) {
       if (!activeIds.has(id)) {
-        this.group.remove(lens.group);
+        lens.group.visible = false;
+        this.freeLensPool.push(lens);
         this.lensMeshes.delete(id);
       }
     }
     for (const [id, beam] of this.beamMeshes.entries()) {
       if (!activeIds.has(id)) {
-        this.group.remove(beam.group);
+        beam.group.visible = false;
+        this.freeBeamPool.push(beam);
         this.beamMeshes.delete(id);
       }
     }
@@ -859,16 +886,20 @@ export class SolarBeamVisuals {
       this.particleHeatAttr.needsUpdate = true;
     }
 
-    // --- 3. GROUND BURN SCORCH DECALS ---
+    // --- 3. GROUND BURN SCORCH DECALS (pooled with visibility toggle, zero scene churn) ---
     while (this.activeScorchMeshes.length < system.scorches.length) {
-      const mesh = this.scorchPool.pop() || new T.Mesh(this.scorchGeo, this.scorchMat);
-      mesh.renderOrder = 8;
-      this.group.add(mesh);
+      let mesh = this.scorchPool.pop();
+      if (!mesh) {
+        mesh = new T.Mesh(this.scorchGeo, this.scorchMat);
+        mesh.renderOrder = 8;
+        this.group.add(mesh);
+      }
+      mesh.visible = true;
       this.activeScorchMeshes.push(mesh);
     }
     while (this.activeScorchMeshes.length > system.scorches.length) {
       const mesh = this.activeScorchMeshes.pop()!;
-      this.group.remove(mesh);
+      mesh.visible = false;
       this.scorchPool.push(mesh);
     }
 

@@ -19,6 +19,7 @@ import {
   getTesseractColorDef,
   getTesseractMaterialDef,
 } from './progression';
+import { getMapStyleDef } from './mapStyles';
 import {
   INTRO_AMBIENT_4D_FORMS,
   INTRO_SLASH_EVENTS,
@@ -49,6 +50,7 @@ import type {
   ClayBiome,
   EnchantmentColorId,
   EnergyColorId,
+  MapStyleId,
   PlayerFormTier,
   ProjectedPlayerLabel,
   ShardShape,
@@ -188,7 +190,7 @@ const MAX_DISCS = 24;
 const MAX_STAR_BOOMERANGS = 36;
 const MAX_TESSERACT_MINES = 36;
 const MAX_MORTARS = 24;
-const MAX_ENEMY_ORBS = 48;
+const MAX_ENEMY_ORBS = 128;
 const MAX_CRYSTALS = 1200;
 const MAX_RELICS = 28;
 const MAX_SHARDS_PER_SHAPE = 140;
@@ -5230,6 +5232,17 @@ export class MonolithSceneRenderer {
   private prismHaloPool!: THREE.InstancedMesh;
   private focusPolyPool!: OutlinedInstancedPool;
   private focusPolyMat!: THREE.MeshToonMaterial;
+  private katnysHeartPool!: THREE.InstancedMesh;
+  private mapStyleBasePool!: THREE.InstancedMesh;
+  private mapStyleMidPool!: THREE.InstancedMesh;
+  private mapStyleTopPool!: THREE.InstancedMesh;
+  private mapStyleGiftPool!: THREE.InstancedMesh;
+  private mapStyleRibbonPool!: THREE.InstancedMesh;
+  private mapStyleStarPool!: THREE.InstancedMesh;
+  private mapStyleOrnamentPool!: THREE.InstancedMesh;
+  private mapStyleAmbientPool!: THREE.InstancedMesh;
+  private currentMapStyleId: MapStyleId = 'default';
+  private lastAppliedBiomeRef: ClayBiome | null = null;
   private sealedPolySlots: Array<{
     zoneId: number;
     triCount: number;
@@ -5318,6 +5331,10 @@ export class MonolithSceneRenderer {
   private coopAllyEdgeMat!: THREE.MeshStandardMaterial;
   private coopAllyInnerMat!: THREE.MeshBasicMaterial;
   private coopAllyShieldMat!: THREE.MeshBasicMaterial;
+  private coopAllySkinMeshes: THREE.InstancedMesh[] = [];
+  private coopAllySkinMats: THREE.MeshPhysicalMaterial[] = [];
+  private coopZapTrails = new Map<number, Array<{ t: number; x: number; z: number; heading: number }>>();
+  private coopZapWasActive = new Map<number, number>();
   private coopAllyProjected4D: THREE.Vector3[] = Array.from({ length: 16 }, () => new THREE.Vector3());
   private coopTetherParticleInst!: THREE.InstancedMesh;
   private coopTetherParticleMat!: THREE.MeshBasicMaterial;
@@ -5395,6 +5412,7 @@ export class MonolithSceneRenderer {
   private hadAtmosphericEvent = false;
   private _atmoColorA = new THREE.Color();
   private _atmoColorB = new THREE.Color();
+  private readonly _katnysZAxis = new THREE.Vector3(0, 0, 1);
   private lastTitleTimeSec = 0;
   private runTimeOffset = 0;
   private constellationPulse = 0;
@@ -7944,6 +7962,27 @@ export class MonolithSceneRenderer {
     this.coopAllyShieldInst.renderOrder = 5;
     this.coopAllyShieldInst.setColorAt(0, new THREE.Color(0xffffff));
 
+    // Per-slot real PBR skin meshes so every ally displays their exact color + material + enchant in co-op
+    for (let i = 0; i < MAX_COOP_ALLIES; i++) {
+      const mat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        metalness: 0.25,
+        roughness: 0.45,
+        clearcoat: 0,
+        clearcoatRoughness: 0.35,
+        transparent: false,
+        opacity: 1,
+      });
+      this.disposableMats.push(mat);
+      const inst = new THREE.InstancedMesh(this.sharedStrutGeo, mat, 32);
+      inst.count = 0;
+      inst.frustumCulled = false;
+      inst.renderOrder = 4;
+      this.coopAllySkinMats.push(mat);
+      this.coopAllySkinMeshes.push(inst);
+      this.scene.add(inst);
+    }
+
     const tetherGeo = new THREE.BoxGeometry(0.095, 1.0, 0.095);
     this.coopTetherParticleMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -8147,6 +8186,80 @@ export class MonolithSceneRenderer {
     this.prismGuidePool = this.createSimplePool(prismGuideGeo, this.prismGuideMat, 24);
     this.prismGuidePool.renderOrder = 4;
     this.prismGuidePool.setColorAt(0, new THREE.Color(0, 0, 0));
+
+    // KATNYS ultra-rare pink love event: pre-allocated heart pool (zero idle cost when count = 0)
+    const katnysHeartShape = new THREE.Shape();
+    katnysHeartShape.moveTo(0, -0.35);
+    katnysHeartShape.bezierCurveTo(0.45, -0.05, 0.52, 0.35, 0.24, 0.42);
+    katnysHeartShape.bezierCurveTo(0.08, 0.46, 0.01, 0.32, 0, 0.24);
+    katnysHeartShape.bezierCurveTo(-0.01, 0.32, -0.08, 0.46, -0.24, 0.42);
+    katnysHeartShape.bezierCurveTo(-0.52, 0.35, -0.45, -0.05, 0, -0.35);
+    const katnysHeartGeo = new THREE.ShapeGeometry(katnysHeartShape, 8);
+    const katnysHeartMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.katnysHeartPool = this.createSimplePool(katnysHeartGeo, katnysHeartMat, 260);
+    this.katnysHeartPool.renderOrder = 14;
+    this.katnysHeartPool.setColorAt(0, new THREE.Color(0xff5fa2));
+
+    // Custom Map Style 3D decoration pools (zero idle draw calls when style === 'default')
+    const msBaseGeo = toFlatGeometry(new THREE.ConeGeometry(1.45, 2.5, 6));
+    const msMidGeo = toFlatGeometry(new THREE.ConeGeometry(1.1, 2.1, 6));
+    const msTopGeo = toFlatGeometry(new THREE.ConeGeometry(0.75, 1.65, 6));
+    const msGiftGeo = toFlatGeometry(new THREE.BoxGeometry(0.95, 0.85, 0.95));
+    const msRibbonGeo = toFlatGeometry(new THREE.BoxGeometry(1.01, 0.9, 0.16));
+    const msStarGeo = toFlatGeometry(new THREE.OctahedronGeometry(0.36, 0));
+    const msOrnamentGeo = toFlatGeometry(new THREE.IcosahedronGeometry(0.22, 0));
+    const msAmbientGeo = toFlatGeometry(new THREE.OctahedronGeometry(0.14, 0));
+
+    const msToonMat = new THREE.MeshToonMaterial({
+      color: 0xffffff,
+      gradientMap: this.toonGradient,
+    });
+    const msGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.94,
+    });
+    const msAmbientMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+    });
+    this.disposableGeos.push(
+      msBaseGeo,
+      msMidGeo,
+      msTopGeo,
+      msGiftGeo,
+      msRibbonGeo,
+      msStarGeo,
+      msOrnamentGeo,
+      msAmbientGeo
+    );
+    this.disposableMats.push(msToonMat, msGlowMat, msAmbientMat);
+
+    this.mapStyleBasePool = this.createSimplePool(msBaseGeo, msToonMat, 28);
+    this.mapStyleMidPool = this.createSimplePool(msMidGeo, msToonMat, 28);
+    this.mapStyleTopPool = this.createSimplePool(msTopGeo, msToonMat, 28);
+    this.mapStyleGiftPool = this.createSimplePool(msGiftGeo, msToonMat, 40);
+    this.mapStyleRibbonPool = this.createSimplePool(msRibbonGeo, msGlowMat, 80);
+    this.mapStyleStarPool = this.createSimplePool(msStarGeo, msGlowMat, 32);
+    this.mapStyleOrnamentPool = this.createSimplePool(msOrnamentGeo, msGlowMat, 64);
+    this.mapStyleAmbientPool = this.createSimplePool(msAmbientGeo, msAmbientMat, 180);
+    this.mapStyleAmbientPool.renderOrder = 13;
+    this.mapStyleBasePool.setColorAt(0, new THREE.Color(0xffffff));
+    this.mapStyleMidPool.setColorAt(0, new THREE.Color(0xffffff));
+    this.mapStyleTopPool.setColorAt(0, new THREE.Color(0xffffff));
+    this.mapStyleGiftPool.setColorAt(0, new THREE.Color(0xffffff));
+    this.mapStyleRibbonPool.setColorAt(0, new THREE.Color(0xffffff));
+    this.mapStyleStarPool.setColorAt(0, new THREE.Color(0xffffff));
+    this.mapStyleOrnamentPool.setColorAt(0, new THREE.Color(0xffffff));
+    this.mapStyleAmbientPool.setColorAt(0, new THREE.Color(0xffffff));
 
     const vortexGlassGeo = new THREE.PlaneGeometry(1, 1);
     vortexGlassGeo.rotateX(-Math.PI / 2);
@@ -8621,10 +8734,9 @@ export class MonolithSceneRenderer {
     auraBeam.visible = false;
     group.add(auraBeam);
 
-    // Subtle localized accent light giving each boss a distinct color cast on surrounding floor
-    const accentLight = new THREE.PointLight(pal.accent, 0.9, 14, 1.8);
-    accentLight.position.set(0, 3.0, 0);
-    group.add(accentLight);
+    // Avoid allocating a dynamic THREE.PointLight per boss (which triggers full-scene WebGL shader recompilation on spawn);
+    // boss glow radiates cleanly through the emissive aura beam & fixed analytic light pool instead.
+    const accentLight: THREE.PointLight | undefined = undefined;
 
     switch (kind) {
       case 'boss_architect': {
@@ -9732,7 +9844,25 @@ export class MonolithSceneRenderer {
     }
   }
 
+  public setMapStyle(styleId: MapStyleId): void {
+    const next: MapStyleId = styleId || 'default';
+    if (this.currentMapStyleId === next) return;
+    this.currentMapStyleId = next;
+    // Force full biome + style refresh immediately on live scene
+    const biomeRef = this.lastAppliedBiomeRef;
+    const arenaRef = this.currentArenaId;
+    this.currentBiomeId = '';
+    if (biomeRef) {
+      this.applyBiome(biomeRef, arenaRef);
+    }
+  }
+
+  public getMapStyle(): MapStyleId {
+    return this.currentMapStyleId;
+  }
+
   applyBiome(biome: ClayBiome, arenaId: SpawnArenaId = 'base'): void {
+    this.lastAppliedBiomeRef = biome;
     if (this.currentBiomeId === biome.id && this.currentArenaId === arenaId) return;
     this.currentBiomeId = biome.id;
     this.currentArenaId = arenaId;
@@ -9894,15 +10024,328 @@ export class MonolithSceneRenderer {
     this.floorTex = nextTex;
 
     const pMat = this.pillarPool.main.material as THREE.MeshToonMaterial;
-    pMat.color.setHex(arenaId === 'abyss' ? 0x4b556b : biome.pillarHex);
-    this.anchorMat.color.setHex(biome.accentHex);
-    this.bossAccentMat.color.setHex(biome.accentHex);
-    this.trailTileMat.uniforms.uSlabColor.value
-      .setHex(arenaId === 'abyss' ? 0x22283a : biome.floorHex)
-      .lerp(new THREE.Color(0x23262e), arenaId === 'abyss' ? 0.42 : 0.62);
-    this.fogOverlayMesh.visible =
-      this.qualityConfig.fogOverlayAllArenas || arenaId === 'fog_desert';
+    const sMat = this.spirePool.main.material as THREE.MeshToonMaterial;
+    const tcMat = this.tallColumnPool.main.material as THREE.MeshToonMaterial;
+
+    const mapStyle = getMapStyleDef(this.currentMapStyleId);
+    if (mapStyle.id !== 'default') {
+      const isAbyss = arenaId === 'abyss';
+      // Blend style atmosphere cleanly even on Abyss so dark readability stays dramatic
+      this.targetFogNear = isAbyss ? Math.min(54, mapStyle.fogNear) : mapStyle.fogNear;
+      this.targetFogFar = isAbyss ? Math.min(134, mapStyle.fogFar) : mapStyle.fogFar;
+      this.targetFogDensity = isAbyss ? Math.max(0.24, mapStyle.fogDensity) : mapStyle.fogDensity;
+
+      this._atmoColorA.setHex(mapStyle.bgHex);
+      if (isAbyss) this._atmoColorA.lerp(this._atmoColorB.setHex(0x040710), 0.72);
+      const styledBgHex = this._atmoColorA.getHex();
+
+      this._atmoColorA.setHex(mapStyle.fogOverlayHex);
+      if (isAbyss) this._atmoColorA.lerp(this._atmoColorB.setHex(0x060b16), 0.68);
+      const styledOverlayHex = this._atmoColorA.getHex();
+
+      this.setSceneFogAndBg(styledBgHex, this.targetFogNear, this.targetFogFar);
+      this.baseFogBgHex = styledBgHex;
+      this.baseFogOverlayHex = styledOverlayHex;
+
+      this.fogOverlayMat.uniforms.uFogColor.value.setHex(styledOverlayHex);
+      this.fogOverlayMat.uniforms.uMinAlpha.value = mapStyle.fogOverlayMinAlpha;
+      this.fogOverlayMat.uniforms.uMaxAlpha.value = mapStyle.fogOverlayMaxAlpha;
+
+      this._atmoColorA.setHex(mapStyle.hemiSkyHex);
+      if (isAbyss) this._atmoColorA.lerp(this._atmoColorB.setHex(0x1f2b44), 0.55);
+      this.baseHemiHex = this._atmoColorA.getHex();
+
+      this._atmoColorA.setHex(mapStyle.hemiGroundHex);
+      if (isAbyss) this._atmoColorA.lerp(this._atmoColorB.setHex(0x05070e), 0.62);
+      this.baseHemiGroundHex = this._atmoColorA.getHex();
+
+      this.baseHemiIntensity = isAbyss ? Math.min(0.42, mapStyle.hemiIntensity * 0.42) : mapStyle.hemiIntensity;
+      this.baseKeyIntensity = isAbyss ? Math.min(0.44, mapStyle.keyIntensity * 0.28) : mapStyle.keyIntensity;
+
+      this.hemiLight.color.setHex(this.baseHemiHex);
+      this.hemiLight.groundColor.setHex(this.baseHemiGroundHex);
+      this.hemiLight.intensity = this.baseHemiIntensity;
+      this.keyLight.color.setHex(mapStyle.keyColorHex);
+      this.keyLight.intensity = this.baseKeyIntensity;
+
+      mat.color.setHex(mapStyle.floorTintHex);
+      pMat.color.setHex(mapStyle.pillarHex);
+      sMat.color.setHex(mapStyle.spireHex);
+      tcMat.color.setHex(mapStyle.tallColHex);
+      this.anchorMat.color.setHex(mapStyle.anchorHex);
+      this.bossAccentMat.color.setHex(mapStyle.anchorHex);
+      this.trailTileMat.uniforms.uSlabColor.value.setHex(mapStyle.trailSlabHex);
+      this.hadAtmosphericEvent = false;
+      this.applyFogBlend(this.fogBlend);
+      this.fogOverlayMesh.visible =
+        this.qualityConfig.fogOverlayAllArenas || arenaId === 'fog_desert' || mapStyle.fogDensity >= 0.2;
+    } else {
+      mat.color.setHex(0xffffff);
+      this.keyLight.color.setHex(0xffffff);
+      pMat.color.setHex(arenaId === 'abyss' ? 0x4b556b : biome.pillarHex);
+      sMat.color.setHex(0x4b4e57);
+      tcMat.color.setHex(0x9ca0aa);
+      this.anchorMat.color.setHex(biome.accentHex);
+      this.bossAccentMat.color.setHex(biome.accentHex);
+      this.trailTileMat.uniforms.uSlabColor.value
+        .setHex(arenaId === 'abyss' ? 0x22283a : biome.floorHex)
+        .lerp(new THREE.Color(0x23262e), arenaId === 'abyss' ? 0.42 : 0.62);
+      this.fogOverlayMesh.visible =
+        this.qualityConfig.fogOverlayAllArenas || arenaId === 'fog_desert';
+    }
     this.plinthCacheDirty = true;
+  }
+
+  private updateMapStyleDecor(timeSec: number, centerX: number, centerZ: number): void {
+    const style = getMapStyleDef(this.currentMapStyleId);
+    if (style.decorKind === 'none' || style.id === 'default') {
+      if (this.mapStyleBasePool.count > 0) this.mapStyleBasePool.count = 0;
+      if (this.mapStyleMidPool.count > 0) this.mapStyleMidPool.count = 0;
+      if (this.mapStyleTopPool.count > 0) this.mapStyleTopPool.count = 0;
+      if (this.mapStyleGiftPool.count > 0) this.mapStyleGiftPool.count = 0;
+      if (this.mapStyleRibbonPool.count > 0) this.mapStyleRibbonPool.count = 0;
+      if (this.mapStyleStarPool.count > 0) this.mapStyleStarPool.count = 0;
+      if (this.mapStyleOrnamentPool.count > 0) this.mapStyleOrnamentPool.count = 0;
+      if (this.mapStyleAmbientPool.count > 0) this.mapStyleAmbientPool.count = 0;
+      return;
+    }
+
+    // Tile landmarks on a large world grid wrapping smoothly around the camera/player
+    const cellSpan = 64;
+    const baseCellX = Math.floor(centerX / cellSpan) * cellSpan;
+    const baseCellZ = Math.floor(centerZ / cellSpan) * cellSpan;
+
+    let baseIdx = 0;
+    let midIdx = 0;
+    let topIdx = 0;
+    let giftIdx = 0;
+    let ribIdx = 0;
+    let starIdx = 0;
+    let ornIdx = 0;
+
+    const pal = style.decorPalette;
+    const isXmas = style.decorKind === 'christmas';
+    const isSynth = style.decorKind === 'synthwave';
+    const isGilded = style.decorKind === 'gilded';
+    const isBlueprint = style.decorKind === 'blueprint';
+    const isSakura = style.decorKind === 'sakura';
+    const isAurora = style.decorKind === 'aurora';
+    const isEmber = style.decorKind === 'ember';
+    const isToxic = style.decorKind === 'toxic';
+
+    const landmarkCount = isXmas ? 18 : 14;
+    for (let i = 0; i < landmarkCount; i++) {
+      const ang = i * 2.39996323 + 0.45;
+      const ring = 14 + ((i * 11.7) % 24);
+      const rawX = baseCellX + Math.cos(ang) * ring;
+      const rawZ = baseCellZ + Math.sin(ang) * ring;
+      // Keep direct spawn center clear around the player / tesseract plinth
+      const dx = rawX - centerX;
+      const dz = rawZ - centerZ;
+      if (dx * dx + dz * dz < 68) continue;
+
+      const s = 0.85 + ((i * 7) % 5) * 0.14;
+      if (isXmas && baseIdx < 28 && midIdx < 28 && topIdx < 28) {
+        // Tiered pine tree with frosty upper crown + bright spinning golden star
+        _quat.identity();
+        _pos.set(rawX, 1.15 * s, rawZ);
+        _scale.set(s * 1.12, s * 1.0, s * 1.12);
+        _mat4.compose(_pos, _quat, _scale);
+        this.mapStyleBasePool.setMatrixAt(baseIdx, _mat4);
+        this.mapStyleBasePool.setColorAt(baseIdx, this._atmoColorA.setHex(0x14532d));
+        baseIdx++;
+
+        _pos.set(rawX, 2.35 * s, rawZ);
+        _scale.set(s * 1.02, s * 0.96, s * 1.02);
+        _mat4.compose(_pos, _quat, _scale);
+        this.mapStyleMidPool.setMatrixAt(midIdx, _mat4);
+        this.mapStyleMidPool.setColorAt(midIdx, this._atmoColorA.setHex(0x15803d));
+        midIdx++;
+
+        _pos.set(rawX, 3.4 * s, rawZ);
+        _scale.set(s * 0.9, s * 0.92, s * 0.9);
+        _mat4.compose(_pos, _quat, _scale);
+        this.mapStyleTopPool.setMatrixAt(topIdx, _mat4);
+        this.mapStyleTopPool.setColorAt(topIdx, this._atmoColorA.setHex(i % 2 === 0 ? 0xf8fafc : 0x16a34a));
+        topIdx++;
+
+        if (starIdx < 32) {
+          _pos.set(rawX, 4.45 * s + Math.sin(timeSec * 2.6 + i) * 0.08, rawZ);
+          _euler.set(0, timeSec * 1.8 + i, 0.25);
+          _quat.setFromEuler(_euler);
+          _scale.setScalar(0.95 * s);
+          _mat4.compose(_pos, _quat, _scale);
+          this.mapStyleStarPool.setMatrixAt(starIdx, _mat4);
+          this.mapStyleStarPool.setColorAt(starIdx, this._atmoColorA.setHex(0xfacc15));
+          starIdx++;
+        }
+
+        // 1–2 wrapped 3D gift boxes right beneath each tree
+        const giftsHere = i % 2 === 0 ? 2 : 1;
+        for (let g = 0; g < giftsHere && giftIdx < 40 && ribIdx + 1 < 80; g++) {
+          const gAng = ang + 1.2 + g * 2.1;
+          const gx = rawX + Math.cos(gAng) * (1.55 * s);
+          const gz = rawZ + Math.sin(gAng) * (1.55 * s);
+          const gs = 0.72 + ((i + g * 3) % 4) * 0.14;
+          const boxHex = pal[(i + g) % pal.length];
+          const ribHex = boxHex === 0xfacc15 ? 0xdc2626 : boxHex === 0xdc2626 ? 0xfacc15 : 0xffffff;
+          _euler.set(0, (i * 0.7 + g * 1.1) % Math.PI, 0);
+          _quat.setFromEuler(_euler);
+          _pos.set(gx, 0.42 * gs, gz);
+          _scale.set(gs, gs, gs);
+          _mat4.compose(_pos, _quat, _scale);
+          this.mapStyleGiftPool.setMatrixAt(giftIdx, _mat4);
+          this.mapStyleGiftPool.setColorAt(giftIdx, this._atmoColorA.setHex(boxHex));
+          giftIdx++;
+
+          this.mapStyleRibbonPool.setMatrixAt(ribIdx, _mat4);
+          this.mapStyleRibbonPool.setColorAt(ribIdx, this._atmoColorA.setHex(ribHex));
+          ribIdx++;
+
+          _euler.set(0, ((i * 0.7 + g * 1.1) % Math.PI) + Math.PI * 0.5, 0);
+          _quat.setFromEuler(_euler);
+          _mat4.compose(_pos, _quat, _scale);
+          this.mapStyleRibbonPool.setMatrixAt(ribIdx, _mat4);
+          this.mapStyleRibbonPool.setColorAt(ribIdx, this._atmoColorA.setHex(ribHex));
+          ribIdx++;
+        }
+
+        // Festive glowing ornament baubles orbiting gently around the tree tiers
+        for (let b = 0; b < 3 && ornIdx < 64; b++) {
+          const bAng = b * 2.094 + i * 0.9 + timeSec * 0.25;
+          const bR = (0.75 + b * 0.22) * s;
+          const by = (1.1 + b * 0.78) * s;
+          _pos.set(rawX + Math.cos(bAng) * bR, by, rawZ + Math.sin(bAng) * bR);
+          _quat.identity();
+          _scale.setScalar(0.95 * s);
+          _mat4.compose(_pos, _quat, _scale);
+          this.mapStyleOrnamentPool.setMatrixAt(ornIdx, _mat4);
+          this.mapStyleOrnamentPool.setColorAt(
+            ornIdx,
+            this._atmoColorA.setHex(b === 0 ? 0xfacc15 : b === 1 ? 0xef4444 : 0x38bdf8)
+          );
+          ornIdx++;
+        }
+      } else if (baseIdx < 28) {
+        // Distinct architectural landmarks for each of the other 7 custom styles
+        const bob = Math.sin(timeSec * 1.6 + i * 1.1) * (isGilded || isSynth || isBlueprint ? 0.35 : 0.08);
+        const prim = pal[i % pal.length];
+        const sec = pal[(i + 1) % pal.length];
+        _euler.set(0, timeSec * (isSynth || isBlueprint ? 0.6 : 0.12) + i, isAurora ? 0.18 : 0);
+        _quat.setFromEuler(_euler);
+        const baseY = isEmber || isToxic || isAurora ? 1.5 * s : 1.1 * s;
+        _pos.set(rawX, baseY, rawZ);
+        _scale.set(
+          isSakura ? 0.7 * s : isEmber ? 0.8 * s : 0.95 * s,
+          isAurora ? 1.9 * s : isEmber ? 2.1 * s : 1.3 * s,
+          isSakura ? 0.7 * s : 0.95 * s
+        );
+        _mat4.compose(_pos, _quat, _scale);
+        this.mapStyleBasePool.setMatrixAt(baseIdx, _mat4);
+        this.mapStyleBasePool.setColorAt(baseIdx, this._atmoColorA.setHex(prim));
+        baseIdx++;
+
+        if (starIdx < 32) {
+          _pos.set(rawX, (isSakura ? 3.2 : isGilded ? 3.6 : 3.9) * s + bob, rawZ);
+          _euler.set(timeSec * 0.9 + i, timeSec * 1.3 + i, 0.3);
+          _quat.setFromEuler(_euler);
+          _scale.setScalar(isGilded ? 1.45 * s : isBlueprint ? 1.25 * s : 1.05 * s);
+          _mat4.compose(_pos, _quat, _scale);
+          this.mapStyleStarPool.setMatrixAt(starIdx, _mat4);
+          this.mapStyleStarPool.setColorAt(starIdx, this._atmoColorA.setHex(sec));
+          starIdx++;
+        }
+
+        if (giftIdx < 40) {
+          _euler.set(0, i * 0.8, 0);
+          _quat.setFromEuler(_euler);
+          _pos.set(rawX + Math.cos(ang + 1.4) * 1.7, 0.55 * s + (isSakura ? 1.1 : 0), rawZ + Math.sin(ang + 1.4) * 1.7);
+          _scale.set(isSakura ? 0.65 * s : 0.85 * s, isToxic ? 1.15 * s : 0.75 * s, isSakura ? 0.65 * s : 0.85 * s);
+          _mat4.compose(_pos, _quat, _scale);
+          this.mapStyleGiftPool.setMatrixAt(giftIdx, _mat4);
+          this.mapStyleGiftPool.setColorAt(giftIdx, this._atmoColorA.setHex(sec));
+          giftIdx++;
+        }
+
+        if (ornIdx < 64 && (isSakura || isSynth || isGilded || isAurora || isToxic || isBlueprint)) {
+          const oAng = timeSec * (isSynth ? 0.9 : 0.4) + i * 1.3;
+          _pos.set(rawX + Math.cos(oAng) * 1.4 * s, 2.3 * s + bob, rawZ + Math.sin(oAng) * 1.4 * s);
+          _quat.identity();
+          _scale.setScalar(0.95 * s);
+          _mat4.compose(_pos, _quat, _scale);
+          this.mapStyleOrnamentPool.setMatrixAt(ornIdx, _mat4);
+          this.mapStyleOrnamentPool.setColorAt(ornIdx, this._atmoColorA.setHex(pal[(i + 2) % pal.length]));
+          ornIdx++;
+        }
+      }
+    }
+
+    this.mapStyleBasePool.count = baseIdx;
+    this.mapStyleMidPool.count = midIdx;
+    this.mapStyleTopPool.count = topIdx;
+    this.mapStyleGiftPool.count = giftIdx;
+    this.mapStyleRibbonPool.count = ribIdx;
+    this.mapStyleStarPool.count = starIdx;
+    this.mapStyleOrnamentPool.count = ornIdx;
+
+    if (baseIdx > 0) {
+      this.mapStyleBasePool.instanceMatrix.needsUpdate = true;
+      if (this.mapStyleBasePool.instanceColor) this.mapStyleBasePool.instanceColor.needsUpdate = true;
+    }
+    if (midIdx > 0) {
+      this.mapStyleMidPool.instanceMatrix.needsUpdate = true;
+      if (this.mapStyleMidPool.instanceColor) this.mapStyleMidPool.instanceColor.needsUpdate = true;
+    }
+    if (topIdx > 0) {
+      this.mapStyleTopPool.instanceMatrix.needsUpdate = true;
+      if (this.mapStyleTopPool.instanceColor) this.mapStyleTopPool.instanceColor.needsUpdate = true;
+    }
+    if (giftIdx > 0) {
+      this.mapStyleGiftPool.instanceMatrix.needsUpdate = true;
+      if (this.mapStyleGiftPool.instanceColor) this.mapStyleGiftPool.instanceColor.needsUpdate = true;
+    }
+    if (ribIdx > 0) {
+      this.mapStyleRibbonPool.instanceMatrix.needsUpdate = true;
+      if (this.mapStyleRibbonPool.instanceColor) this.mapStyleRibbonPool.instanceColor.needsUpdate = true;
+    }
+    if (starIdx > 0) {
+      this.mapStyleStarPool.instanceMatrix.needsUpdate = true;
+      if (this.mapStyleStarPool.instanceColor) this.mapStyleStarPool.instanceColor.needsUpdate = true;
+    }
+    if (ornIdx > 0) {
+      this.mapStyleOrnamentPool.instanceMatrix.needsUpdate = true;
+      if (this.mapStyleOrnamentPool.instanceColor) this.mapStyleOrnamentPool.instanceColor.needsUpdate = true;
+    }
+
+    // 160 themed drifting ambient particles (falling snow for Christmas, rising embers, sakura petals, etc.)
+    const ambCount = this.isMobileDevice ? 90 : 160;
+    const falling = isXmas || isSakura;
+    for (let i = 0; i < ambCount; i++) {
+      const rx = ((i * 19.37) % 52) - 26;
+      const rz = ((i * 29.71) % 52) - 26;
+      const speed = isXmas ? 0.16 + (i % 5) * 0.04 : isEmber ? 0.28 + (i % 6) * 0.05 : 0.14 + (i % 5) * 0.03;
+      const phase = (timeSec * speed + i * 0.173) % 1;
+      const py = falling ? 14.5 * (1 - phase) + 0.3 : 0.4 + phase * 12.5;
+      const driftX = Math.sin(timeSec * (0.9 + (i % 4) * 0.25) + i) * 1.6;
+      const driftZ = Math.cos(timeSec * (0.8 + (i % 3) * 0.3) + i * 0.7) * 1.6;
+      const ps = isXmas ? 0.75 + (i % 4) * 0.24 : 0.65 + (i % 3) * 0.25;
+      _pos.set(centerX + rx + driftX, py, centerZ + rz + driftZ);
+      _euler.set(timeSec * 0.8 + i, timeSec * 1.2 + i, 0);
+      _quat.setFromEuler(_euler);
+      _scale.set(isSakura ? ps * 1.35 : ps, isSakura ? ps * 0.35 : ps, ps);
+      _mat4.compose(_pos, _quat, _scale);
+      this.mapStyleAmbientPool.setMatrixAt(i, _mat4);
+      const colHex =
+        isXmas && i % 9 === 0
+          ? 0xdbeafe
+          : isSakura && i % 4 === 0
+            ? 0xfce7f3
+            : style.ambientParticleHex;
+      this.mapStyleAmbientPool.setColorAt(i, this._atmoColorA.setHex(colHex));
+    }
+    this.mapStyleAmbientPool.count = ambCount;
+    this.mapStyleAmbientPool.instanceMatrix.needsUpdate = true;
+    if (this.mapStyleAmbientPool.instanceColor) this.mapStyleAmbientPool.instanceColor.needsUpdate = true;
   }
 
   public setDynamicResolutionScale(scale: number): void {
@@ -10181,6 +10624,9 @@ export class MonolithSceneRenderer {
         this.fogOverlayMat.uniforms.uFogColor.value.setHex(this.baseFogOverlayHex);
         this.applyFogBlend(this.fogBlend);
       }
+      if (this.katnysHeartPool.count > 0) {
+        this.katnysHeartPool.count = 0;
+      }
       return;
     }
 
@@ -10312,6 +10758,30 @@ export class MonolithSceneRenderer {
       this.hemiLight.groundColor.setHex(this.baseHemiGroundHex);
       this.hemiLight.intensity = this.baseHemiIntensity * (1 + 0.08 * eased);
       this.keyLight.intensity = this.baseKeyIntensity * (1 - 0.14 * eased);
+    } else if (kind === 'katnys') {
+      // Ultra-rare 1% KATNYS troll love event: everything lovely sakura-pink with hearts everywhere!
+      this._atmoColorA.setHex(this.baseFogBgHex);
+      this._atmoColorB.setHex(0xffb7d5);
+      this._atmoColorA.lerp(this._atmoColorB, eased * 0.85);
+      if (this.scene.background instanceof THREE.Color) {
+        this.scene.background.copy(this._atmoColorA);
+      }
+      if (this.scene.fog instanceof THREE.Fog) {
+        this.scene.fog.color.copy(this._atmoColorA);
+        this.scene.fog.near = this.targetFogNear + (46 - this.targetFogNear) * eased;
+        this.scene.fog.far = this.targetFogFar + (128 - this.targetFogFar) * eased;
+      }
+      this.fogOverlayMesh.visible = true;
+      this.fogOverlayMat.uniforms.uFogColor.value.copy(this._atmoColorA);
+      this.fogOverlayMat.uniforms.uDensity.value = Math.min(0.88, this.targetFogDensity + 0.22 * eased);
+      this._atmoColorA.setHex(this.baseHemiHex);
+      this._atmoColorB.setHex(0xff77b7);
+      this.hemiLight.color.copy(this._atmoColorA).lerp(this._atmoColorB, eased * 0.78);
+      this._atmoColorA.setHex(this.baseHemiGroundHex);
+      this._atmoColorB.setHex(0xf472b6);
+      this.hemiLight.groundColor.copy(this._atmoColorA).lerp(this._atmoColorB, eased * 0.65);
+      this.hemiLight.intensity = this.baseHemiIntensity * (1 + 0.24 * eased);
+      this.keyLight.intensity = this.baseKeyIntensity * (1 + 0.14 * eased);
     } else {
       // Prismatic Storm: shifting spectral sky tint + soft ambient flashes on lightning strikes
       const hue = (engine.elapsedSec * 0.075) % 1;
@@ -10333,6 +10803,86 @@ export class MonolithSceneRenderer {
       this.hemiLight.groundColor.setHex(this.baseHemiGroundHex);
       this.hemiLight.intensity = this.baseHemiIntensity * (1 + 0.1 * eased + flash * 0.25);
       this.keyLight.intensity = this.baseKeyIntensity * (1 - 0.06 * eased + flash * 0.38);
+    }
+
+    if (kind === 'katnys') {
+      const t = engine.elapsedSec;
+      const maxH = 260;
+      let idx = 0;
+      const heartPalette = [0xff4d94, 0xff85b8, 0xffb3d9, 0xf43f5e, 0xffffff];
+      const zAxis = this._katnysZAxis;
+
+      // 1) Floating ambient hearts rising & swaying everywhere around the player
+      const ambientCount = 84;
+      for (let i = 0; i < ambientCount && idx < maxH; i++) {
+        const seedA = i * 2.39996323;
+        const radius = 3.5 + ((i * 19) % 34);
+        const angle = seedA + t * (0.08 + (i % 5) * 0.02);
+        const cycle = (t * (0.38 + (i % 7) * 0.06) + i * 0.37) % 1;
+        const hx = engine.playerX + Math.cos(angle) * radius + Math.sin(t * 2.1 + i) * 0.8;
+        const hy = 0.6 + cycle * 9.5;
+        const hz = engine.playerZ + Math.sin(angle) * radius + Math.cos(t * 1.9 + i) * 0.8;
+        const pop = Math.sin(cycle * Math.PI);
+        const s = (0.55 + (i % 4) * 0.22) * (0.35 + pop * 0.85) * eased;
+        _pos.set(hx, hy, hz);
+        _quatSpin.setFromAxisAngle(zAxis, Math.sin(t * 2.6 + i) * 0.32);
+        _quat.copy(this.camera.quaternion).multiply(_quatSpin);
+        _scale.set(s, s, s);
+        _mat4.compose(_pos, _quat, _scale);
+        this.katnysHeartPool.setMatrixAt(idx, _mat4);
+        this._atmoColorA.setHex(heartPalette[i % heartPalette.length]);
+        this.katnysHeartPool.setColorAt(idx, this._atmoColorA);
+        idx++;
+      }
+
+      // 2) Heart halos on kills & shockwave rings
+      for (let r = 0; r < engine.rings.length && idx + 6 <= maxH; r++) {
+        const ring = engine.rings[r];
+        const progress = 1 - Math.max(0, ring.life) / Math.max(0.01, ring.maxLife);
+        const haloR = Math.max(0.7, ring.radius + (ring.maxRadius - ring.radius) * progress * 0.72);
+        const fade = Math.max(0, 1 - progress);
+        const hs = (0.48 + fade * 0.42) * eased;
+        _scale.set(hs, hs, hs);
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI * 2 + progress * 1.4;
+          _pos.set(
+            ring.x + Math.cos(ang) * haloR,
+            0.95 + progress * 1.6,
+            ring.z + Math.sin(ang) * haloR
+          );
+          _mat4.compose(_pos, this.camera.quaternion, _scale);
+          this.katnysHeartPool.setMatrixAt(idx, _mat4);
+          this._atmoColorA.setHex(k % 2 === 0 ? 0xff3b8d : 0xffc2e2);
+          this.katnysHeartPool.setColorAt(idx, this._atmoColorA);
+          idx++;
+        }
+      }
+
+      // 3) Cute orbiting heart halos around active projectiles
+      const ps = 0.42 * eased;
+      _scale.set(ps, ps, ps);
+      for (let p = 0; p < engine.projectiles.length && idx < maxH; p++) {
+        const proj = engine.projectiles[p];
+        const ang = t * 9.0 + proj.id * 1.7;
+        _pos.set(
+          proj.x + Math.cos(ang) * 0.45,
+          1.15 + Math.sin(ang * 0.7) * 0.25,
+          proj.z + Math.sin(ang) * 0.45
+        );
+        _mat4.compose(_pos, this.camera.quaternion, _scale);
+        this.katnysHeartPool.setMatrixAt(idx, _mat4);
+        this._atmoColorA.setHex(p % 2 === 0 ? 0xff66b2 : 0xffffff);
+        this.katnysHeartPool.setColorAt(idx, this._atmoColorA);
+        idx++;
+      }
+
+      this.katnysHeartPool.count = idx;
+      this.katnysHeartPool.instanceMatrix.needsUpdate = true;
+      if (this.katnysHeartPool.instanceColor) {
+        this.katnysHeartPool.instanceColor.needsUpdate = true;
+      }
+    } else if (this.katnysHeartPool.count > 0) {
+      this.katnysHeartPool.count = 0;
     }
   }
 
@@ -10870,6 +11420,7 @@ export class MonolithSceneRenderer {
     this.constellationStarMat.uniforms.uTime.value = timeSec;
     weaponChromaticUniforms.uTime.value = timeSec;
     this.applyFogBlend(0.32);
+    this.updateMapStyleDecor(timeSec, avatar?.x ?? 0, avatar?.z ?? 0);
 
     const avX = avatar?.x ?? 0;
     const avZ = avatar?.z ?? 0;
@@ -11770,50 +12321,117 @@ export class MonolithSceneRenderer {
 
     let ambShadowIdx = 0;
     let plinthIdx = 0;
+    let spireIdx = 0;
     let crystalIdx = 0;
     let haloIdx = 0;
 
-    // 1. Central Launch Dais at (0, 0)
-    _pos.set(0, 0.08, 0);
-    _quat.identity();
-    _scale.set(3.8, 0.28, 3.8);
-    _mat4.compose(_pos, _quat, _scale);
-    this.weaponPlinthPool.main.setMatrixAt(plinthIdx, _mat4);
-    this.weaponPlinthPool.outline.setMatrixAt(plinthIdx, _mat4);
-    _color.setHex(0x1e293b);
-    this.weaponPlinthPool.main.setColorAt(plinthIdx++, _color);
+    const accentByArena: Record<SpawnArenaId, number> = {
+      base: 0x38bdf8,
+      fog_desert: 0xf59e0b,
+      columns_zone: 0xa78bfa,
+      abyss: 0xf43f5e,
+      colossal_island: 0x10b981,
+    };
+    const arenaAccentHex = accentByArena[effectiveArena] ?? 0x38bdf8;
 
-    // Apex spinning monolith crystal hovering above the dais
-    const apexHoverY = 2.45 + Math.sin(timeSec * 2.2) * 0.18;
+    // 1. Multi-Tiered Central Ceremonial Launch Dais at (0, 0)
+    const daisTiers = [
+      { y: 0.14, sx: 4.5, sy: 0.55, sz: 4.5, hex: 0x18181b },
+      { y: 0.42, sx: 3.1, sy: 0.46, sz: 3.1, hex: 0x27272a },
+      { y: 0.66, sx: 1.75, sy: 0.36, sz: 1.75, hex: arenaAccentHex },
+    ];
+    for (const tier of daisTiers) {
+      _pos.set(0, tier.y, 0);
+      _quat.identity();
+      _scale.set(tier.sx, tier.sy, tier.sz);
+      _mat4.compose(_pos, _quat, _scale);
+      this.weaponPlinthPool.main.setMatrixAt(plinthIdx, _mat4);
+      this.weaponPlinthPool.outline.setMatrixAt(plinthIdx, _mat4);
+      _color.setHex(tier.hex);
+      this.weaponPlinthPool.main.setColorAt(plinthIdx++, _color);
+    }
+
+    // 4 Cardinal architectural buttress spires anchored around the central dais
+    for (let c = 0; c < 4 && spireIdx < 28; c++) {
+      const ca = (c / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const cx = Math.cos(ca) * 4.4;
+      const cz = Math.sin(ca) * 4.4;
+      _pos.set(cx, 0.85, cz);
+      _quat.setFromAxisAngle(_up, -ca);
+      _scale.set(0.95, 1.15, 0.95);
+      _mat4.compose(_pos, _quat, _scale);
+      this.weaponPylonSpirePool.main.setMatrixAt(spireIdx, _mat4);
+      this.weaponPylonSpirePool.outline.setMatrixAt(spireIdx, _mat4);
+      _color.setHex(0x3f3f46);
+      this.weaponPylonSpirePool.main.setColorAt(spireIdx++, _color);
+    }
+
+    // Monumental hovering monolith crystal core above the dais
+    const apexHoverY = 2.95 + Math.sin(timeSec * 2.0) * 0.22;
     _pos.set(0, apexHoverY, 0);
-    _quat.setFromAxisAngle(_up, timeSec * 0.8);
-    _scale.set(1.4, 2.8, 1.4);
+    _euler.set(Math.sin(timeSec * 0.9) * 0.08, timeSec * 0.72, Math.cos(timeSec * 0.7) * 0.06);
+    _quat.setFromEuler(_euler);
+    _scale.set(1.55, 3.05, 1.55);
     _mat4.compose(_pos, _quat, _scale);
     this.weaponCrystalPool.main.setMatrixAt(crystalIdx, _mat4);
     this.weaponCrystalPool.outline.setMatrixAt(crystalIdx, _mat4);
-    _color.setHex(0x38bdf8);
+    _color.setHex(arenaAccentHex);
     this.weaponCrystalPool.main.setColorAt(crystalIdx++, _color);
 
-    // Center pulsating launch halo rings
-    const ringRadius = 2.4 + (timeSec % 2.0) * 1.8;
-    _pos.set(0, 0.14, 0);
-    _quat.identity();
-    _scale.set(ringRadius, 1, ringRadius);
-    _mat4.compose(_pos, _quat, _scale);
-    this.weaponPylonHaloPool.setMatrixAt(haloIdx, _mat4);
-    _color.setHex(0x60a5fa);
-    this.weaponPylonHaloPool.setColorAt(haloIdx++, _color);
+    // 2 Counter-rotating gyroscopic halo rings around the floating monolith crystal
+    for (let g = 0; g < 2 && haloIdx < 48; g++) {
+      const sign = g === 0 ? 1 : -1;
+      _pos.set(0, apexHoverY, 0);
+      _euler.set(sign * Math.PI * 0.34 + Math.sin(timeSec * 1.1 + g) * 0.14, timeSec * 0.85 * sign, sign * 0.24);
+      _quat.setFromEuler(_euler);
+      const r = g === 0 ? 1.85 : 1.38;
+      _scale.set(r, r, 1.0);
+      _mat4.compose(_pos, _quat, _scale);
+      this.weaponPylonHaloPool.setMatrixAt(haloIdx, _mat4);
+      _color.setHex(g === 0 ? 0xffffff : arenaAccentHex);
+      this.weaponPylonHaloPool.setColorAt(haloIdx++, _color);
+    }
+
+    // 4 Orbiting satellite crystal shards circling the monolith core
+    for (let s = 0; s < 4 && crystalIdx < 96; s++) {
+      const sa = timeSec * 0.95 + (s / 4) * Math.PI * 2;
+      const sr = 2.65 + Math.sin(timeSec * 1.7 + s * 1.5) * 0.18;
+      const sy = apexHoverY + Math.sin(timeSec * 2.4 + s * 1.6) * 0.42;
+      _pos.set(Math.cos(sa) * sr, sy, Math.sin(sa) * sr);
+      _euler.set(timeSec * 1.4 + s, sa, timeSec * 0.9);
+      _quat.setFromEuler(_euler);
+      _scale.set(0.38, 0.72, 0.38);
+      _mat4.compose(_pos, _quat, _scale);
+      this.weaponCrystalPool.main.setMatrixAt(crystalIdx, _mat4);
+      this.weaponCrystalPool.outline.setMatrixAt(crystalIdx, _mat4);
+      _color.setHex(s % 2 === 0 ? 0xf8fafc : arenaAccentHex);
+      this.weaponCrystalPool.main.setColorAt(crystalIdx++, _color);
+    }
+
+    // 3 Flat concentric ground launch rings laid cleanly on the XZ plane (rotated PI/2 around X!)
+    for (let ringIdx = 0; ringIdx < 3 && haloIdx < 48; ringIdx++) {
+      const pulsePhase = ((timeSec * 0.42 + ringIdx / 3) % 1.0);
+      const ringRadius = ringIdx === 0 ? 4.95 : ringIdx === 1 ? 7.35 : 3.4 + pulsePhase * 5.4;
+      _pos.set(0, ringIdx === 2 ? 0.12 : 0.08, 0);
+      _euler.set(Math.PI * 0.5, 0, 0);
+      _quat.setFromEuler(_euler);
+      _scale.set(ringRadius, ringRadius, 0.55);
+      _mat4.compose(_pos, _quat, _scale);
+      this.weaponPylonHaloPool.setMatrixAt(haloIdx, _mat4);
+      _color.setHex(ringIdx === 1 ? 0x18181b : arenaAccentHex);
+      this.weaponPylonHaloPool.setColorAt(haloIdx++, _color);
+    }
 
     // Dais shadow
     if (ambShadowIdx < MAX_SHADOWS) {
       _pos.set(0, 0.02, 0);
       _quat.identity();
-      _scale.set(4.2, 1, 4.2);
+      _scale.set(6.4, 1, 6.4);
       _mat4.compose(_pos, _quat, _scale);
       this.shadowPool.setMatrixAt(ambShadowIdx++, _mat4);
     }
 
-    // 2. 9 Member Slot Pedestals on an 8.5m perimeter circle
+    // 2. 9 Sculpted Double-Tier Member Slot Pedestals on an 8.5m perimeter circle
     for (let slot = 1; slot <= 9; slot++) {
       const ang = ((slot - 1) / 9) * Math.PI * 2;
       const px = Math.cos(ang) * 8.5;
@@ -11826,27 +12444,101 @@ export class MonolithSceneRenderer {
       const isHost = isMe ? avatar.isHost : Boolean(peer?.isHost);
 
       const pedestalHex = !isOccupied
-        ? 0x334155
+        ? 0x52525b
         : isHost
-          ? 0xfbbf24
+          ? 0xf59e0b
           : isReady
             ? 0x10b981
             : 0x38bdf8;
 
-      const pScale = isOccupied ? 1.55 : 1.25;
-      _pos.set(px, 0.06, pz);
-      _quat.identity();
-      _scale.set(pScale, 0.22, pScale);
-      _mat4.compose(_pos, _quat, _scale);
-      this.weaponPlinthPool.main.setMatrixAt(plinthIdx, _mat4);
-      this.weaponPlinthPool.outline.setMatrixAt(plinthIdx, _mat4);
-      _color.setHex(pedestalHex);
-      this.weaponPlinthPool.main.setColorAt(plinthIdx++, _color);
+      // Lower dark slate architectural base
+      if (plinthIdx < 28) {
+        _pos.set(px, 0.1, pz);
+        _quat.identity();
+        _scale.set(isOccupied ? 1.55 : 1.28, 0.34, isOccupied ? 1.55 : 1.28);
+        _mat4.compose(_pos, _quat, _scale);
+        this.weaponPlinthPool.main.setMatrixAt(plinthIdx, _mat4);
+        this.weaponPlinthPool.outline.setMatrixAt(plinthIdx, _mat4);
+        _color.setHex(0x18181b);
+        this.weaponPlinthPool.main.setColorAt(plinthIdx++, _color);
+      }
+
+      // Upper colored status inlay cap
+      if (plinthIdx < 28) {
+        _pos.set(px, 0.24, pz);
+        _quat.identity();
+        _scale.set(isOccupied ? 1.16 : 0.88, 0.18, isOccupied ? 1.16 : 0.88);
+        _mat4.compose(_pos, _quat, _scale);
+        this.weaponPlinthPool.main.setMatrixAt(plinthIdx, _mat4);
+        this.weaponPlinthPool.outline.setMatrixAt(plinthIdx, _mat4);
+        _color.setHex(pedestalHex);
+        this.weaponPlinthPool.main.setColorAt(plinthIdx++, _color);
+      }
+
+      // Flat XZ glowing beacon ring around occupied slots
+      if (isOccupied && haloIdx < 48) {
+        const pulse = 1.68 + Math.sin(timeSec * 3.4 + slot) * 0.12;
+        _pos.set(px, 0.08, pz);
+        _euler.set(Math.PI * 0.5, 0, 0);
+        _quat.setFromEuler(_euler);
+        _scale.set(pulse, pulse, 0.72);
+        _mat4.compose(_pos, _quat, _scale);
+        this.weaponPylonHaloPool.setMatrixAt(haloIdx, _mat4);
+        _color.setHex(pedestalHex);
+        this.weaponPylonHaloPool.setColorAt(haloIdx++, _color);
+      }
+
+      // Subtle floating marker crystal above empty slots so the circle reads cleanly
+      if (!isOccupied && crystalIdx < 96) {
+        _pos.set(px, 0.92 + Math.sin(timeSec * 1.8 + slot * 0.8) * 0.1, pz);
+        _quat.setFromAxisAngle(_up, timeSec * 0.6 + slot);
+        _scale.set(0.24, 0.42, 0.24);
+        _mat4.compose(_pos, _quat, _scale);
+        this.weaponCrystalPool.main.setMatrixAt(crystalIdx, _mat4);
+        this.weaponCrystalPool.outline.setMatrixAt(crystalIdx, _mat4);
+        _color.setHex(0x94a3b8);
+        this.weaponCrystalPool.main.setColorAt(crystalIdx++, _color);
+      }
 
       if (ambShadowIdx < MAX_SHADOWS) {
         _pos.set(px, 0.02, pz);
         _quat.identity();
-        _scale.set(pScale * 1.3, 1, pScale * 1.3);
+        _scale.set(isOccupied ? 2.15 : 1.7, 1, isOccupied ? 2.15 : 1.7);
+        _mat4.compose(_pos, _quat, _scale);
+        this.shadowPool.setMatrixAt(ambShadowIdx++, _mat4);
+      }
+    }
+
+    // 3. 8 Outer Architectural Monolith Obelisks framing the circular Sanctuary plaza (r = 16.5m)
+    for (let ob = 0; ob < 8; ob++) {
+      const oa = (ob / 8) * Math.PI * 2 + Math.PI * 0.125;
+      const ox = Math.cos(oa) * 16.5;
+      const oz = Math.sin(oa) * 16.5;
+      const obH = ob % 2 === 0 ? 3.2 : 2.35;
+      if (spireIdx < 28) {
+        _pos.set(ox, obH * 0.72, oz);
+        _quat.setFromAxisAngle(_up, -oa);
+        _scale.set(1.25, obH, 1.25);
+        _mat4.compose(_pos, _quat, _scale);
+        this.weaponPylonSpirePool.main.setMatrixAt(spireIdx, _mat4);
+        this.weaponPylonSpirePool.outline.setMatrixAt(spireIdx, _mat4);
+        _color.setHex(ob % 2 === 0 ? 0x18181b : 0x3f3f46);
+        this.weaponPylonSpirePool.main.setColorAt(spireIdx++, _color);
+      }
+      if (crystalIdx < 96 && ob % 2 === 0) {
+        _pos.set(ox, obH * 1.48 + 0.65 + Math.sin(timeSec * 1.5 + ob) * 0.16, oz);
+        _quat.setFromAxisAngle(_up, timeSec * 0.5 + ob);
+        _scale.set(0.45, 0.9, 0.45);
+        _mat4.compose(_pos, _quat, _scale);
+        this.weaponCrystalPool.main.setMatrixAt(crystalIdx, _mat4);
+        this.weaponCrystalPool.outline.setMatrixAt(crystalIdx, _mat4);
+        _color.setHex(arenaAccentHex);
+        this.weaponCrystalPool.main.setColorAt(crystalIdx++, _color);
+      }
+      if (ambShadowIdx < MAX_SHADOWS) {
+        _pos.set(ox, 0.02, oz);
+        _quat.identity();
+        _scale.set(2.4, 1, 2.4);
         _mat4.compose(_pos, _quat, _scale);
         this.shadowPool.setMatrixAt(ambShadowIdx++, _mat4);
       }
@@ -11972,6 +12664,7 @@ export class MonolithSceneRenderer {
     this.syncInstancedMesh(this.coopAllyShieldInst, allyShieldIdx, true);
 
     this.syncPoolCounts(this.weaponPlinthPool, plinthIdx, true);
+    this.syncPoolCounts(this.weaponPylonSpirePool, spireIdx, true);
     this.syncPoolCounts(this.weaponCrystalPool, crystalIdx, true);
     this.syncInstancedMesh(this.weaponPylonHaloPool, haloIdx, true);
 
@@ -12147,6 +12840,7 @@ export class MonolithSceneRenderer {
     // Smoothly clear fog when returning to the main menu
     this.fogBlend = Math.max(0, this.fogBlend - dt * 1.4);
     this.applyFogBlend(this.fogBlend);
+    this.updateMapStyleDecor(timeSec, 0, 0);
 
     // Exact in-game isometric camera framing & lighting at origin so Play transition has zero snap
     this.camX = 0;
@@ -13475,6 +14169,7 @@ export class MonolithSceneRenderer {
       this.fogBlend = Math.min(1, this.fogBlend + dt * 0.62);
     }
     this.applyFogBlend(this.fogBlend);
+    this.updateMapStyleDecor(engine.elapsedSec, engine.playerX, engine.playerZ);
 
     // Keep VFX shader time advancing smoothly during the 0 HP Tesseract death cinematic (50% slow-mo during 0.5s flash)!
     const vfxDeathOffset =
@@ -13812,8 +14507,20 @@ export class MonolithSceneRenderer {
         lIdx++;
       }
 
-      // 3. Active Lasers & Beams (bright light streaks)
-      for (let bIdx = 0; bIdx < engine.beams.length && lIdx < 11; bIdx++) {
+      // 3. Active Solar Beams (warm blazing corridor glow in fixed analytic pool — zero PointLight recompile)
+      for (let sbIdx = 0; sbIdx < engine.solarBeam.beams.length && lIdx < 9; sbIdx++) {
+        const sb = engine.solarBeam.beams[sbIdx];
+        if (sb.phase === 'cooldown') continue;
+        const midDist = sb.phase === 'firing' ? Math.min(20, sb.length * 0.25) : 0;
+        const sx = sb.ox + Math.cos(sb.angle) * midDist;
+        const sz = sb.oz + Math.sin(sb.angle) * midDist;
+        lights[lIdx].set(sx, sz, sb.phase === 'firing' ? 18.0 : 10.5, sb.phase === 'firing' ? 1.45 : 0.95);
+        lCols[lIdx].set(1.0, 0.62, 0.16);
+        lIdx++;
+      }
+
+      // 4. Active Lasers & Beams (bright light streaks)
+      for (let bIdx = 0; bIdx < engine.beams.length && lIdx < 12; bIdx++) {
         const bm = engine.beams[bIdx];
         const mx = (bm.x1 + bm.x2) * 0.5;
         const mz = (bm.z1 + bm.z2) * 0.5;
@@ -13823,6 +14530,17 @@ export class MonolithSceneRenderer {
         const fade = Math.max(0.25, bm.life / Math.max(0.05, bm.maxLife));
         lights[lIdx].set(mx, mz, isEnemy ? 11.5 : 10.2, 1.15 * fade);
         lCols[lIdx].set(_abyssColTmp.r, _abyssColTmp.g, _abyssColTmp.b);
+        lIdx++;
+      }
+
+      // 4b. Active Boss glow in fixed analytic light pool (zero shader recompile on spawn)
+      for (let eIdx = 0; eIdx < engine.enemies.length && lIdx < 13; eIdx++) {
+        const be = engine.enemies[eIdx];
+        if (!be.isBoss || be.hp <= 0) continue;
+        if (!this.isWorldVisible(be.x, be.z, 14, 6)) continue;
+        const sFlash = Math.max(0, 1 - be.spawnAnim / 0.9);
+        lights[lIdx].set(be.x, be.z, 15.0 + sFlash * 6.0, 1.05 + sFlash * 0.65);
+        lCols[lIdx].set(1.0, 0.42 + sFlash * 0.3, 0.36 + sFlash * 0.3);
         lIdx++;
       }
 
@@ -14087,6 +14805,17 @@ export class MonolithSceneRenderer {
         _color.copy(TOON_GRAPHITE);
       } else {
         _color.copy(TOON_SLATE);
+      }
+      if (e.flashTimer <= 0 && this.currentMapStyleId !== 'default') {
+        const ms = getMapStyleDef(this.currentMapStyleId);
+        if (ms.enemyTintStrength > 0) {
+          const targetHex = e.isElite
+            ? ms.enemyEliteHex
+            : e.id % 2 === 0
+              ? ms.enemyPrimaryHex
+              : ms.enemySecondaryHex;
+          _color.lerp(this._atmoColorA.setHex(targetHex), ms.enemyTintStrength);
+        }
       }
       pool.main.setColorAt(idx, _color);
 
@@ -14701,8 +15430,10 @@ export class MonolithSceneRenderer {
     }
 
     // Torus Weaver (Donut) 1.0s visible center energy charge sphere right inside the ring!
+    // Reserve slots so charging spheres can never starve flying enemy_orb projectiles off-screen.
     let donutFlareCount = 0;
-    for (let i = 0; i < engine.enemies.length && enemyOrbIdx < MAX_ENEMY_ORBS; i++) {
+    const maxChargeOrbs = Math.max(enemyOrbIdx, MAX_ENEMY_ORBS - 32);
+    for (let i = 0; i < engine.enemies.length && enemyOrbIdx < maxChargeOrbs; i++) {
       const e = engine.enemies[i];
       if (e.kind === 'torus_weaver' && e.orbChargeTimer && e.orbChargeTimer > 0) {
         if (!this.isWorldVisible(e.x, e.z, 2.2, 4.0)) continue;
@@ -15973,8 +16704,11 @@ export class MonolithSceneRenderer {
     this.syncInstancedMesh(this.whipPool, whipIdx, true);
 
     // Separate Optical Prismatic Lasers / Tethers vs Jagged High-Voltage Lightning Arcs + Width-Matched Start/End Flares
+    // Two-pass priority: hostile enemy_laser beams always render FIRST so busy fights or Low quality never hide threats.
+    for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < engine.beams.length; i++) {
       const b = engine.beams[i];
+      if ((b.kind === 'enemy_laser') !== (pass === 0)) continue;
       const y1 = b.y1 ?? 0.72;
       const y2 = b.y2 ?? 0.72;
       const segHalf = Math.hypot(b.x2 - b.x1, b.z2 - b.z1) * 0.5 + b.width * 2.0 + 1.5;
@@ -16081,6 +16815,7 @@ export class MonolithSceneRenderer {
           this.beamFlarePool.setColorAt(flareIdx++, _color);
         }
       }
+    }
     }
     this.syncInstancedMesh(this.beamInnerPool, beamInnerIdx, true);
     this.syncInstancedMesh(this.arcPool, arcIdx, true);
@@ -16317,24 +17052,69 @@ export class MonolithSceneRenderer {
       this.cloneGroup.visible = false;
     }
 
-    // Co-op Allies (up to 8 remote 4D Tesseracts) + Chromatic Proximity Resonance Particle Chain
+    // Co-op Allies (up to 8 remote 4D Tesseracts) + Real PBR Skins + Enchant Aura + 1000ms Zap Dodge Effect
     const remotePlayers = engine.getRemotePlayers();
     let allyEdgeIdx = 0;
     let allyShieldIdx = 0;
+    let skinSlotUsed = 0;
     const tCoop = engine.elapsedSec + this.runTimeOffset;
+    const nowWallMs = Date.now();
     const maxRemotes = Math.min(MAX_COOP_ALLIES, remotePlayers.length);
 
     for (let rIdx = 0; rIdx < maxRemotes; rIdx++) {
       const rp = remotePlayers[rIdx];
-      if (!rp.connected || !this.isWorldVisible(rp.renderX, rp.renderZ, 2.8, 3.2)) continue;
+      if (!rp.connected) continue;
+
+      // Record lightweight position history for the stylish 1000ms delayed 4D Dodge Zap effect (zero cut/freeze!)
+      let trail = this.coopZapTrails.get(rp.slot);
+      if (!trail) {
+        trail = [];
+        this.coopZapTrails.set(rp.slot, trail);
+      }
+      const lastSample = trail[trail.length - 1];
+      if (!lastSample || nowWallMs - lastSample.t >= 45) {
+        trail.push({ t: nowWallMs, x: rp.renderX, z: rp.renderZ, heading: rp.renderHeading });
+        while (trail.length > 36 && nowWallMs - trail[0].t > 1400) {
+          trail.shift();
+        }
+      }
+
+      const isDodging =
+        rp.status !== 'ghost' && (rp.shiftSeconds ?? 0) * 1000 > nowWallMs - rp.lastPacketAtMs;
+      if (isDodging) {
+        this.coopZapWasActive.set(rp.slot, nowWallMs + 340);
+      }
+      const zapFlashUntil = this.coopZapWasActive.get(rp.slot) ?? 0;
+      const inZapFlash = nowWallMs < zapFlashUntil;
+
+      // Display 1000ms delayed position while remote player is mid-Esquive 4D, then zap straight to live spot!
+      let drawX = rp.renderX;
+      let drawZ = rp.renderZ;
+      let drawHeading = rp.renderHeading;
+      if (isDodging && trail.length > 1) {
+        const targetT = nowWallMs - 1000;
+        let sample = trail[0];
+        for (let k = trail.length - 1; k >= 0; k--) {
+          if (trail[k].t <= targetT) {
+            sample = trail[k];
+            break;
+          }
+        }
+        drawX = sample.x;
+        drawZ = sample.z;
+        drawHeading = sample.heading;
+      }
+
+      if (!this.isWorldVisible(drawX, drawZ, 3.2, 3.6)) continue;
 
       const isGhost = rp.status === 'ghost';
       const isShield = rp.status === 'shield';
+      const hasEnchant = !isGhost && Boolean(rp.enchantEnabled);
       const tier: PlayerFormTier =
         rp.level >= 16 ? 4 : rp.level >= 10 ? 3 : rp.level >= 5 ? 2 : 1;
       const aXW = tCoop * (0.75 + tier * 0.14) + rp.slot * 0.7;
       const aZW = tCoop * (0.52 + tier * 0.1) + rp.slot * 0.45;
-      const aXY = rp.renderHeading * 0.35 + tCoop * 0.32;
+      const aXY = drawHeading * 0.35 + tCoop * 0.32;
       const cXW = Math.cos(aXW);
       const sXW = Math.sin(aXW);
       const cZW = Math.cos(aZW);
@@ -16361,15 +17141,44 @@ export class MonolithSceneRenderer {
         x = x2;
         const persp = (2.75 / (2.75 - w * 0.85)) * baseScale;
         this.coopAllyProjected4D[vIdx].set(
-          rp.renderX + x * persp,
+          drawX + x * persp,
           bobY + y * persp * 0.92,
-          rp.renderZ + z * persp
+          drawZ + z * persp
         );
       }
 
-      const outerHex = isGhost ? 0x94a3b8 : getTesseractColorDef(rp.tesseractColorId).hex;
+      const colorDef = getTesseractColorDef(rp.tesseractColorId);
+      const matDef = getTesseractMaterialDef(rp.tesseractMaterialId);
+      const outerHex = isGhost ? 0x94a3b8 : colorDef.hex;
       const energyHex = isGhost ? 0x67e8f9 : getEnergyColorDef(rp.energyColorId).palette.primaryHex;
+      const enchantHex = getEnchantmentColorDef(rp.enchantColorId ?? 'arcane_violet').hex;
       const edgeT = tier >= 3 ? 0.11 : 0.096;
+
+      // Apply exact remote PBR material skin to dedicated ally slot mesh!
+      const skinMesh = this.coopAllySkinMeshes[skinSlotUsed];
+      const skinMat = this.coopAllySkinMats[skinSlotUsed];
+      skinSlotUsed++;
+      skinMat.color.setHex(outerHex);
+      skinMat.metalness = isGhost ? 0.1 : (matDef.metalness ?? 0.25);
+      skinMat.roughness = isGhost ? 0.7 : (matDef.roughness ?? 0.45);
+      skinMat.clearcoat = isGhost ? 0 : (matDef.clearcoat ?? 0);
+      skinMat.clearcoatRoughness = matDef.clearcoatRoughness ?? 0.35;
+      const wantTrans = isGhost || Boolean(matDef.transparent);
+      if (skinMat.transparent !== wantTrans) {
+        skinMat.transparent = wantTrans;
+        skinMat.needsUpdate = true;
+      }
+      skinMat.opacity = isGhost ? 0.48 : (matDef.opacity ?? 1);
+      if (isDodging || inZapFlash) {
+        skinMat.emissive.setHex(0x38bdf8);
+        skinMat.emissiveIntensity = isDodging ? 0.95 : 0.55;
+      } else if (hasEnchant) {
+        skinMat.emissive.setHex(enchantHex);
+        skinMat.emissiveIntensity = 0.28 + Math.sin(tCoop * 5.2 + rp.slot) * 0.14;
+      } else {
+        skinMat.emissive.setHex(0x000000);
+        skinMat.emissiveIntensity = 0;
+      }
 
       for (let eIdx = 0; eIdx < 32; eIdx++) {
         const [ia, ib] = TESSERACT_EDGES[eIdx];
@@ -16383,36 +17192,48 @@ export class MonolithSceneRenderer {
 
         _scale.set(edgeT, len + edgeT * 0.45, edgeT);
         _mat4.compose(_pos, _quat, _scale);
-        this.coopAllyEdgeInst.setMatrixAt(allyEdgeIdx, _mat4);
-        _color.setHex(outerHex);
-        this.coopAllyEdgeInst.setColorAt(allyEdgeIdx, _color);
+        skinMesh.setMatrixAt(eIdx, _mat4);
 
         _scale.set(edgeT * 0.36, len + edgeT * 0.08, edgeT * 0.36);
         _mat4.compose(_pos, _quat, _scale);
         this.coopAllyInnerInst.setMatrixAt(allyEdgeIdx, _mat4);
-        _color.setHex(energyHex);
+        _color.setHex(isDodging ? 0xffffff : energyHex);
         this.coopAllyInnerInst.setColorAt(allyEdgeIdx, _color);
         allyEdgeIdx++;
 
-        if (isShield || isGhost) {
-          _scale.set(edgeT * 1.48, len + edgeT * 0.56, edgeT * 1.48);
+        if (isShield || isGhost || isDodging || inZapFlash || hasEnchant) {
+          const jitter = isDodging ? 1.56 + Math.sin(tCoop * 42 + eIdx) * 0.26 : 1.48;
+          _scale.set(edgeT * jitter, len + edgeT * 0.58, edgeT * jitter);
           _mat4.compose(_pos, _quat, _scale);
           this.coopAllyShieldInst.setMatrixAt(allyShieldIdx, _mat4);
-          _color.setHex(isGhost ? 0x38bdf8 : 0xffffff);
+          _color.setHex(
+            isDodging || inZapFlash
+              ? (eIdx % 2 === 0 ? 0x38bdf8 : 0xffffff)
+              : isGhost
+                ? 0x38bdf8
+                : hasEnchant
+                  ? enchantHex
+                  : 0xffffff
+          );
           this.coopAllyShieldInst.setColorAt(allyShieldIdx, _color);
           allyShieldIdx++;
         }
       }
+      skinMesh.count = 32;
+      skinMesh.instanceMatrix.needsUpdate = true;
 
       if (!isGhost && shadowIdx < MAX_SHADOWS) {
-        _pos.set(rp.renderX, 0.02, rp.renderZ);
+        _pos.set(drawX, 0.02, drawZ);
         _quat.identity();
         _scale.set(2.3, 1, 2.3);
         _mat4.compose(_pos, _quat, _scale);
         this.shadowPool.setMatrixAt(shadowIdx++, _mat4);
       }
     }
-    this.syncInstancedMesh(this.coopAllyEdgeInst, allyEdgeIdx, true);
+    for (let s = skinSlotUsed; s < this.coopAllySkinMeshes.length; s++) {
+      this.coopAllySkinMeshes[s].count = 0;
+    }
+    this.syncInstancedMesh(this.coopAllyEdgeInst, 0, true);
     this.syncInstancedMesh(this.coopAllyInnerInst, allyEdgeIdx, true);
     this.syncInstancedMesh(this.coopAllyShieldInst, allyShieldIdx, true);
 

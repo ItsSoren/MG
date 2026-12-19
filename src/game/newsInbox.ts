@@ -1,0 +1,373 @@
+import type { MapStyleId, TesseractColorId } from './types';
+
+export interface NewsRewardBundle {
+  polygons: number;
+  mapStyleId?: MapStyleId;
+  tesseractColorId?: TesseractColorId;
+}
+
+export interface NewsEntry {
+  id: string;
+  dateLabelFr: string;
+  dateLabelEn: string;
+  version: string;
+  categoryFr: string;
+  categoryEn: string;
+  titleFr: string;
+  titleEn: string;
+  summaryFr: string;
+  summaryEn: string;
+  highlightsFr: string[];
+  highlightsEn: string[];
+  featured?: boolean;
+  /** ISO timestamp when this gift/entry expires and disappears if unclaimed */
+  expiresAtIso?: string;
+  rewards?: NewsRewardBundle;
+}
+
+// Anchored 15 days from 2026-12-19 release: removed automatically after expiry if unclaimed.
+export const RESET_GIFT_NEWS_ID = 'news_christmas_reset_2026';
+export const RESET_GIFT_EXPIRES_ISO = '2027-01-03T00:00:00.000Z';
+export const RESET_GIFT_RED_COLOR: TesseractColorId = 'vermilion_lacquer';
+export const RESET_GIFT_MAP_STYLE: MapStyleId = 'christmas';
+export const RESET_GIFT_POLYGONS = 100_000;
+
+export const NEWS_ENTRIES: NewsEntry[] = [
+  {
+    id: RESET_GIFT_NEWS_ID,
+    dateLabelFr: '19 déc. 2026',
+    dateLabelEn: 'Dec 19, 2026',
+    version: 'v02.18.123',
+    categoryFr: 'Cadeau & Dédommagement',
+    categoryEn: 'Gift & Compensation',
+    titleFr: 'Dédommagement du reset & Cadeau de Noël',
+    titleEn: 'Reset Compensation & Christmas Gift',
+    summaryFr:
+      'Suite au grand reset de progression et pour fêter la saison, récupérez ce pack offert directement dans la Boîte des News. Il sera retiré automatiquement si non réclamé sous 15 jours.',
+    summaryEn:
+      'Following the progression reset and to celebrate the holidays, claim this free bundle right here. It will be removed automatically if left unclaimed after 15 days.',
+    highlightsFr: [
+      '+100 000 Polygones ajoutés immédiatement à votre solde',
+      'Style de map « Solstice de Noël » (sapins, cadeaux 3D, boules & neige)',
+      'Couleur rouge du Tesseract « Vermilion Lacquer » utilisable dès le niv. 1',
+    ],
+    highlightsEn: [
+      '+100,000 Polygons added immediately to your wallet',
+      '“Christmas Solstice” map style (pines, 3D gifts, ornaments & snow)',
+      'Red Tesseract color “Vermilion Lacquer” usable right from Lv. 1',
+    ],
+    featured: true,
+    expiresAtIso: RESET_GIFT_EXPIRES_ISO,
+    rewards: {
+      polygons: RESET_GIFT_POLYGONS,
+      mapStyleId: RESET_GIFT_MAP_STYLE,
+      tesseractColorId: RESET_GIFT_RED_COLOR,
+    },
+  },
+  {
+    id: 'upd_2026_12_19_map_styles',
+    dateLabelFr: '19 déc. 2026',
+    dateLabelEn: 'Dec 19, 2026',
+    version: 'v02.18.123',
+    categoryFr: 'Cosmétiques & UI',
+    categoryEn: 'Cosmetics & UI',
+    titleFr: '8 Styles de Map & Boîte des News',
+    titleEn: '8 Map Styles & News Inbox',
+    summaryFr:
+      'Une nouvelle section du Studio permet de transformer visuellement toutes vos arènes avec palettes complètes, lumières, brouillard et décors 3D sur mesure.',
+    summaryEn:
+      'A new Studio section lets you transform every arena with custom palettes, lighting, fog depth, and bespoke 3D decorations.',
+    highlightsFr: [
+      '8 styles déblocables à 50 000 Polygones (purement visuels)',
+      'Noël, Sakura, Aurore, Obsidienne, Synthwave, Marbre & Or, Bio-Nébuleuse, Blueprint',
+      'Nouvelle Boîte des News pour suivre les mises à jour et récupérer vos cadeaux',
+    ],
+    highlightsEn: [
+      '8 unlockable styles at 50,000 Polygons each (cosmetic only)',
+      'Christmas, Sakura, Aurora, Obsidian, Synthwave, Gilded, Bio Nebula, Blueprint',
+      'New News Inbox to follow game updates and claim gifts',
+    ],
+  },
+  {
+    id: 'upd_2026_12_14_dodge_coop',
+    dateLabelFr: '14 déc. 2026',
+    dateLabelEn: 'Dec 14, 2026',
+    version: 'v02.17.400',
+    categoryFr: 'Gameplay & Multi',
+    categoryEn: 'Gameplay & Co-op',
+    titleFr: 'Esquive 4D ×2 & Synchronisation Boss',
+    titleEn: '4D Dodge ×2 & Boss Sync',
+    summaryFr:
+      'Refonte du Décalage 4D pour un ressenti explosif sans jamais figer vos alliés, et grosse passe de synchronisation dédiée aux boss en multijoueur.',
+    summaryEn:
+      'Reworked 4D Dodge so it never freezes teammates, alongside a major dedicated boss sync pass in co-op.',
+    highlightsFr: [
+      'Esquive 4D : temps & vitesse en ×2 (1 s par défaut, jusqu’à 2,5 s au rang max)',
+      'Effet Zap électrique 1000 ms en multijoueur sans aucune coupure',
+      'Envoi instantané des attaques/morts de boss et fin de partie si tout le salon tombe',
+      'Skins complets des tesseracts (couleurs, matières PBR et enchantements) visibles entre joueurs',
+    ],
+    highlightsEn: [
+      '4D Dodge: ×2 time & speed (1 s base, up to 2.5 s at max rank)',
+      '1000 ms electric Zap visual delay in co-op with zero teammate freeze',
+      'Instant boss attack/death sync and automatic defeat when all active players fall',
+      'Full tesseract skins (colors, PBR materials, enchantments) visible between players',
+    ],
+  },
+  {
+    id: 'upd_2026_12_06_katnys_economy',
+    dateLabelFr: '6 déc. 2026',
+    dateLabelEn: 'Dec 6, 2026',
+    version: 'v02.16.210',
+    categoryFr: 'Événement & Économie',
+    categoryEn: 'Event & Economy',
+    titleFr: 'Événement KATNYS & Économie 1 000 000 ◆',
+    titleEn: 'KATNYS Event & 1,000,000 ◆ Economy',
+    summaryFr:
+      'Ajout d’un événement rare plein de cœurs roses et refonte exponentielle de toute l’économie jusqu’au million de Polygones.',
+    summaryEn:
+      'Added a rare pink heart-filled event and rebalanced the entire upgrade economy exponentially to 1,000,000 Polygons.',
+    highlightsFr: [
+      'Événement KATNYS (1 % de chance, 30 s) avec ciel sakura et halos de cœurs 3D',
+      'Feuille de route de niveau portée à 300 000 Polygones exponentiels',
+      'Solde de Polygones affiché partout (Menu principal, Pause, Fin de partie, Studio)',
+    ],
+    highlightsEn: [
+      'KATNYS event (1% spawn chance, 30 s) with sakura tint and 3D heart halos',
+      'Level Roadmap scaled exponentially to 300,000 Polygons total',
+      'Polygon wallet now displayed everywhere (Main Menu, Pause, Game Over, Studio)',
+    ],
+  },
+  {
+    id: 'upd_2026_11_28_white_tesseract_vfx',
+    dateLabelFr: '28 nov. 2026',
+    dateLabelEn: 'Nov 28, 2026',
+    version: 'v02.15.080',
+    categoryFr: 'Combats & VFX',
+    categoryEn: 'Combat & VFX',
+    titleFr: 'Tesseract Blanc & Effets de dépense',
+    titleEn: 'White Tesseract & Spend VFX',
+    summaryFr:
+      'Les reliques blanches deviennent de véritables cataclysmes et chaque amélioration déclenche une envolée cinématique de Polygones.',
+    summaryEn:
+      'White Tesseract relics now unleash massive shockwaves and every upgrade fires a cinematic stream of flying Polygons.',
+    highlightsFr: [
+      'Explosion du Tesseract Blanc ×3 en portée (45 m) : réduit les ennemis à 50 % PV',
+      'Animation cinématique de Polygones envolés lors des achats (coût ÷ 10)',
+    ],
+    highlightsEn: [
+      'White Tesseract nova range ×3 (45 m), cutting enemies inside to 50% max HP',
+      'Cinematic flying Polygon spend animation on every upgrade (cost ÷ 10)',
+    ],
+  },
+  {
+    id: 'upd_2026_11_17_offline_solar',
+    dateLabelFr: '17 nov. 2026',
+    dateLabelEn: 'Nov 17, 2026',
+    version: 'v02.14.320',
+    categoryFr: 'Stabilité & Armes',
+    categoryEn: 'Stability & Weapons',
+    titleFr: 'Sauvegarde hors-ligne & Rayon Solaire',
+    titleEn: 'Offline Save Protection & Solar Ray',
+    summaryFr:
+      'Votre progression locale reste totalement sécurisée même sans connexion internet, et le Rayon Solaire gagne en puissance et en défense.',
+    summaryEn:
+      'Your local progression stays fully protected even without internet, and Solar Ray gains major damage and defensive blocking.',
+    highlightsFr: [
+      'Protection anti-crash en mode hors-ligne avec bannière de sauvegarde locale',
+      'Fusion automatique gardant toujours le profil le plus avancé à la reconnexion',
+      'Solar Ray : dégâts ×2 et interception des projectiles/lasers dans son axe',
+      'Correction des projectiles ennemis supprimés à tort en qualité Faible',
+    ],
+    highlightsEn: [
+      'Crash-proof offline fallback with local save notification banner',
+      'Automatic cloud merge preserving whichever profile has the highest progress',
+      'Solar Ray: ×2 damage and blocks enemy projectiles/lasers along its core',
+      'Fixed enemy projectiles being culled early on Low graphics quality',
+    ],
+  },
+  {
+    id: 'upd_2026_11_04_perf_balance',
+    dateLabelFr: '4 nov. 2026',
+    dateLabelEn: 'Nov 4, 2026',
+    version: 'v02.13.150',
+    categoryFr: 'Optimisation',
+    categoryEn: 'Performance',
+    titleFr: 'Optimisation Boss, Raretés & Onde',
+    titleEn: 'Boss Optimization, Rarities & Wave',
+    summaryFr:
+      'Suppression des saccades à l’apparition des boss et au premier tir du Solar Ray, accompagnée d’un rééquilibrage des raretés et du recul.',
+    summaryEn:
+      'Removed frame spikes on boss spawns and first Solar Ray casts, alongside rarity and knockback rebalancing.',
+    highlightsFr: [
+      'Préchauffage des géométries et particules pour des apparitions de boss fluides',
+      'Rééquilibrage des raretés d’armes et du passif Amplitude (réduit de moitié)',
+      'Onde de choc et Ancre gravitationnelle restaurées sur le recul des ennemis',
+    ],
+    highlightsEn: [
+      'Prewarmed geometries and particle pools for stutter-free boss spawns',
+      'Rebalanced weapon rarities and halved passive Area growth',
+      'Restored full knockback behavior on shockwaves and anchor pulses',
+    ],
+  },
+  {
+    id: 'upd_2026_10_21_coop_lobby',
+    dateLabelFr: '21 oct. 2026',
+    dateLabelEn: 'Oct 21, 2026',
+    version: 'v02.12.040',
+    categoryFr: 'Multijoueur',
+    categoryEn: 'Multiplayer',
+    titleFr: 'Salon Co-op WebRTC & Relais Temps Réel',
+    titleEn: 'WebRTC Co-op Lobby & Live Relay',
+    summaryFr:
+      'Lancement du multijoueur coopératif jusqu’à 9 joueurs avec salons publics ou privés, code à 6 chiffres et synchronisation déterministe.',
+    summaryEn:
+      'Launched up to 9-player cooperative multiplayer with public/private rooms, 6-digit codes, and deterministic sync.',
+    highlightsFr: [
+      'Salons publics et privés avec liste des joueurs prêts et aperçu d’arène',
+      'Liaison WebRTC directe à faible latence avec relais Cloud de secours',
+      'Apparition synchronisée des vagues, élites et attaques visibles entre alliés',
+    ],
+    highlightsEn: [
+      'Public and private rooms with live ready roster and arena preview',
+      'Low-latency direct WebRTC links with automatic cloud relay fallback',
+      'Synchronized wave spawns, elites, and visible teammate attacks',
+    ],
+  },
+  {
+    id: 'upd_2026_10_09_arsenal_exp',
+    dateLabelFr: '9 oct. 2026',
+    dateLabelEn: 'Oct 9, 2026',
+    version: 'v02.11.090',
+    categoryFr: 'Arsenal',
+    categoryEn: 'Arsenal',
+    titleFr: 'Barrière 3D, KaléideoD & Concentration Solaire',
+    titleEn: '3D Barrier, KaleideoD & Solar Beam',
+    summaryFr:
+      'Trois nouvelles armes géométriques majeures rejoignent le catalogue avec leurs variantes et ultimes exclusifs.',
+    summaryEn:
+      'Three major geometric weapons join the arsenal with dedicated variants and ultimate evolutions.',
+    highlightsFr: [
+      'Barrière 3D octogonale bloquant et ricochant les tirs ennemis',
+      'KaléideoD à téléportations organiques et rayons prismatiques rapides',
+      'Salve Cubique ajoutée à la progression des armes de départ',
+    ],
+    highlightsEn: [
+      'Octagonal 3D Barrier physically blocking and ricocheting enemy shots',
+      'KaleideoD with organic teleports and crisp prismatic beams',
+      'Cubic Volley added to the starter weapon unlock track',
+    ],
+  },
+  {
+    id: 'upd_2026_09_26_constellation',
+    dateLabelFr: '26 sept. 2026',
+    dateLabelEn: 'Sep 26, 2026',
+    version: 'v02.10.015',
+    categoryFr: 'Progression',
+    categoryEn: 'Progression',
+    titleFr: 'Constellation des Mérites & Arbre d’Armes',
+    titleEn: 'Merit Constellation & Weapon Tree',
+    summaryFr:
+      'Ouverture du Sanctuaire des Mérites, de la forge groupée et des maîtrises permanentes pour personnaliser votre style de jeu.',
+    summaryEn:
+      'Opened the Merit Shrine, batch forging, and permanent mastery branches to shape your build.',
+    highlightsFr: [
+      'Forge d’orbes Normaux, Puissants et Ultimes dans la Constellation 3D',
+      'Déblocage des variantes et ultimes propres à chaque arme',
+      '8 rangs de maîtrise persistants pour affiner vos builds préférés',
+    ],
+    highlightsEn: [
+      'Forge Normal, Powerful, and Ultimate orbs inside the 3D Constellation',
+      'Unlock signature variants and ultimates for every weapon',
+      '8 persistent mastery ranks to fine-tune favorite builds',
+    ],
+  },
+  {
+    id: 'upd_2026_09_11_arenas_codex',
+    dateLabelFr: '11 sept. 2026',
+    dateLabelEn: 'Sep 11, 2026',
+    version: 'v02.09.000',
+    categoryFr: 'Monde & Classement',
+    categoryEn: 'World & Leaderboard',
+    titleFr: '5 Arènes, Codex & Classement Mondial',
+    titleEn: '5 Arenas, Codex & Global Leaderboard',
+    summaryFr:
+      'Introduction des 5 arènes uniques avec multiplicateurs d’XP, du Codex récompensé et du classement en ligne.',
+    summaryEn:
+      'Introduced 5 distinct arenas with XP multipliers, the rewarded Codex, and global online leaderboards.',
+    highlightsFr: [
+      'Base, Désert de Brume, Zone des Colonnes, Abysse et Île Colossale',
+      'Codex complet des formes ennemies avec primes en Polygones',
+      'Studio du Tesseract : couleurs, matières PBR, énergies et enchantements',
+    ],
+    highlightsEn: [
+      'Base, Fog Desert, Columns Zone, Abyss, and Colossal Island',
+      'Complete enemy shape Codex with Polygon discovery bounties',
+      'Tesseract Studio: colors, PBR materials, energies, and enchantments',
+    ],
+  },
+];
+
+export function isNewsEntryExpired(entry: NewsEntry, nowMs = Date.now()): boolean {
+  if (!entry.expiresAtIso) return false;
+  const expiresMs = Date.parse(entry.expiresAtIso);
+  if (!Number.isFinite(expiresMs)) return false;
+  return nowMs >= expiresMs;
+}
+
+export function getVisibleNewsEntries(
+  claimedNewsIds: string[] | undefined,
+  nowMs = Date.now()
+): NewsEntry[] {
+  const claimed = new Set(claimedNewsIds ?? []);
+  return NEWS_ENTRIES.filter((entry) => {
+    if (!entry.expiresAtIso) return true;
+    // Remove expired gift entry automatically if not claimed within 15 days.
+    if (isNewsEntryExpired(entry, nowMs) && !claimed.has(entry.id)) return false;
+    return true;
+  });
+}
+
+export function getGiftRemainingMs(entry: NewsEntry, nowMs = Date.now()): number {
+  if (!entry.expiresAtIso) return 0;
+  return Math.max(0, Date.parse(entry.expiresAtIso) - nowMs);
+}
+
+export function formatGiftCountdown(remainingMs: number, lang: 'fr' | 'en'): string {
+  const totalSec = Math.max(0, Math.floor(remainingMs / 1000));
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  if (days > 0) {
+    return lang === 'fr' ? `${days}j ${hours}h` : `${days}d ${hours}h`;
+  }
+  if (hours > 0) {
+    return lang === 'fr' ? `${hours}h ${mins}m` : `${hours}h ${mins}m`;
+  }
+  return lang === 'fr' ? `${Math.max(1, mins)} min` : `${Math.max(1, mins)} min`;
+}
+
+export function getUnclaimedGiftCount(
+  claimedNewsIds: string[] | undefined,
+  nowMs = Date.now()
+): number {
+  const claimed = new Set(claimedNewsIds ?? []);
+  return getVisibleNewsEntries(claimedNewsIds, nowMs).filter(
+    (entry) => Boolean(entry.rewards) && !claimed.has(entry.id) && !isNewsEntryExpired(entry, nowMs)
+  ).length;
+}
+
+export function getUnreadNewsCount(
+  claimedNewsIds: string[] | undefined,
+  seenNewsIds: string[] | undefined,
+  nowMs = Date.now()
+): number {
+  const claimed = new Set(claimedNewsIds ?? []);
+  const seen = new Set(seenNewsIds ?? []);
+  let count = 0;
+  for (const entry of getVisibleNewsEntries(claimedNewsIds, nowMs)) {
+    const hasPendingGift = Boolean(entry.rewards) && !claimed.has(entry.id) && !isNewsEntryExpired(entry, nowMs);
+    if (hasPendingGift || !seen.has(entry.id)) count++;
+  }
+  return count;
+}

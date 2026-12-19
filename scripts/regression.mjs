@@ -16,6 +16,7 @@ import {
   createDefaultProgressionStore,
   FIVE_STARTER_WEAPONS,
   getClaimableRoadmapLevels,
+  getRoadmapMilestones,
   getRoadmapTierPolygonReward,
   getTotalSkinsPolygonCost,
   isCosmeticOwned,
@@ -141,8 +142,8 @@ e.rng = () => 0;
 e.invulnTimer = 0;
 e.takePlayerHit(10, 0, 1, { id: 55 });
 eq(e.shiftSeconds, 1);
-eq(e.hostileDt(1), 0.05);
-eq(e.computeStats().speedMult / base.speedMult, 1.4 * 1.5);
+eq(e.hostileDt(1), 2);
+eq(e.computeStats().speedMult / base.speedMult, 1.4 * 2);
 assert.equal(e.markedId, 55);
 e.shiftSeconds = 0;
 e.passiveRanks.passive_dimensional_dodge = 0;
@@ -1253,15 +1254,61 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   console.log('Codex 20x per-enemy bounties & synced weapon upgrade stats/tags/localization OK');
 }
 
-// Exact 300k progression + 50k skins, escalating ultimates, per-weapon archetype mastery,
-// pure rarity draft odds, Green Tesseract 25%, Yellow Tesseract x3 + CD lock override, distinct shuriken targets
+// Exact 950k progression + 50k skins = 1,000,000 total, 300k exponential roadmap, escalating ultimates,
+// White Tesseract 45m / 50% HP, per-weapon archetype mastery, Green Tesseract 25%, Yellow Tesseract x3 + CD lock override
 {
   const progCost = getTotalProgressionPolygonCost();
   assert.equal(progCost.merits, 34000, `expected merits=34000, got ${progCost.merits}`);
-  assert.equal(progCost.variants, 19700, `expected variants=19700, got ${progCost.variants}`);
-  assert.equal(progCost.ultimates, 81000, `expected ultimates=81000, got ${progCost.ultimates}`);
-  assert.equal(progCost.mastery, 165300, `expected mastery=165300, got ${progCost.mastery}`);
-  assert.equal(progCost.total, 300000, `expected total progression=300000, got ${progCost.total}`);
+  assert.equal(progCost.variants, 60000, `expected variants=60000, got ${progCost.variants}`);
+  assert.equal(progCost.ultimates, 264740, `expected ultimates=264740, got ${progCost.ultimates}`);
+  assert.equal(progCost.mastery, 591260, `expected mastery=591260, got ${progCost.mastery}`);
+  assert.equal(progCost.total, 950000, `expected total progression=950000, got ${progCost.total}`);
+
+  // Leveling roadmap exponential rewards total exact 300,000 polygons and increase monotonically
+  const rmTiers = getRoadmapMilestones();
+  const rmRewards = rmTiers.map((t) => getRoadmapTierPolygonReward(t.level));
+  const rmSum = rmRewards.reduce((a, b) => a + b, 0);
+  assert.equal(rmSum, 300000, `expected roadmap total=300000, got ${rmSum}`);
+  for (let i = 1; i < rmRewards.length; i++) {
+    assert.ok(rmRewards[i] > rmRewards[i - 1], `roadmap reward must increase at tier ${rmTiers[i].level}`);
+  }
+
+  // Verify halved Amplitude copy, Solar Ray 2x damage copy, Bifrost 90° cone & blocking helpers
+  assert.ok(PASSIVE_DEFS.passive_area.title.includes('8,5%'), 'Amplitude passive title should reflect halved 8.5%');
+  assert.ok(getAbilityStatsLine('solar_beam', 1).includes('DMG'), 'Solar beam stats line renders');
+  {
+    const sb = make();
+    sb.weaponRanks = { solar_beam: 6 };
+    sb.weaponUltimates = { solar_beam: 'solar_beam_ult_bifrost' };
+    sb.solarBeam.cast(0, 0, 0, 6, 100, 1.0, undefined, 'solar_beam_ult_bifrost', true, false);
+    const beam = sb.solarBeam.beams[0];
+    assert.equal(beam.damage, 100 * 0.84 * (1 + 5 * 0.22), 'Solar Ray base tick damage must be doubled (0.84)');
+    beam.phase = 'firing';
+    beam.chargeTimer = 0;
+    assert.equal(sb.solarBeam.blocksPoint(10, 0, 0.4), true, 'Firing Solar Ray blocks hostile projectile on centerline');
+    const clip = sb.solarBeam.clipLaserSegment(12, -10, 12, 10);
+    assert.equal(clip.hit, true, 'Firing Solar Ray clips hostile laser crossing centerline');
+    assert.ok(Math.abs(clip.z) < 0.01, `Clipped laser must stop at Solar Ray centerline z=0, got ${clip.z}`);
+    // Rotate player 180° behind beam; Bifrost must stay clamped within ±45° (PI/4)
+    for (let s = 0; s < 60; s++) {
+      sb.solarBeam.update(0.05, 0, 0, Math.PI, sb.grid, () => {}, () => {});
+    }
+    const offset = Math.abs(Math.atan2(Math.sin(beam.angle - beam.baseAngle), Math.cos(beam.angle - beam.baseAngle)));
+    assert.ok(offset <= Math.PI * 0.25 + 0.02, `Bifrost sweep must stay within ±45°, got ${(offset * 180 / Math.PI).toFixed(1)}°`);
+  }
+  {
+    const qe = make();
+    qe.weaponRanks = { quake: 1 };
+    const victim = qe.spawnEnemyAt('tetra_dart', 4, 0, false, false);
+    assert.ok(victim);
+    const beforeX = victim.x;
+    qe.enemies = [victim];
+    qe.grid.clear();
+    qe.grid.insert(victim);
+    fire(qe, 'quake', 1);
+    assert.ok(victim.x - beforeX >= 4.5, `Onde must strongly knock back enemies, moved ${victim.x - beforeX}`);
+    assert.ok((victim.stunTimer ?? 0) >= 0.4, 'Onde knockback must apply brief stagger');
+  }
 
   const skinsCost = getTotalSkinsPolygonCost();
   assert.equal(skinsCost.total, 50000, `expected total skins=50000, got ${skinsCost.total}`);
@@ -1274,7 +1321,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(isCosmeticOwned(bought.progressionStore, 'color', 'crimson'), true);
   assert.equal(bought.meritStore.killBank, 2000 - bought.cost);
 
-  // Ultimate escalation rises globally (+25) and on the same weapon (+300)
+  // Ultimate escalation rises globally (+80) and on the same weapon (+1000)
   const t0 = createDefaultWeaponTreeStore();
   const lanceAlt = WEAPON_DEFS.lance.ultimates[1].id;
   const lanceAlt2 = WEAPON_DEFS.lance.ultimates[2].id;
@@ -1282,8 +1329,8 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   const baseLance2 = getUltimateCost('lance', lanceAlt2, t0);
   const baseSolar = getUltimateCost('solar_beam', solarAlt, t0);
   const t1 = { ...t0, unlockedUltimates: [...t0.unlockedUltimates, lanceAlt] };
-  assert.equal(getUltimateCost('lance', lanceAlt2, t1), baseLance2 + 325);
-  assert.equal(getUltimateCost('solar_beam', solarAlt, t1), baseSolar + 25);
+  assert.equal(getUltimateCost('lance', lanceAlt2, t1), baseLance2 + 1080);
+  assert.equal(getUltimateCost('solar_beam', solarAlt, t1), baseSolar + 80);
 
   // Dynamic per-weapon maxRank mastery & escalating step weights
   for (const [wid, def] of Object.entries(WEAPON_DEFS)) {
@@ -1320,9 +1367,57 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   eg.updateCrystals(0.016);
   eq(eg.hp, 200);
 
-  // Yellow Tesseract: x3 reloadMult + overrides active-attack lock to allow concurrent Solar Beams
+  // White Tesseract: 3x range (45m) cuts enemies inside to exact 50% max HP (never heals)
+  const ew = make();
+  const nearFull = ew.spawnEnemyAt('cube_heavy', 42, 0, false, false);
+  const nearLow = ew.spawnEnemyAt('cube_heavy', 10, 0, false, false);
+  const farOut = ew.spawnEnemyAt('cube_heavy', 52, 0, false, false);
+  nearFull.maxHp = 1000;
+  nearFull.hp = 1000;
+  nearLow.maxHp = 1000;
+  nearLow.hp = 250;
+  farOut.maxHp = 1000;
+  farOut.hp = 1000;
+  ew.enemies = [nearFull, nearLow, farOut];
+  ew.grid.clear();
+  ew.grid.insert(nearFull);
+  ew.grid.insert(nearLow);
+  ew.grid.insert(farOut);
+  ew.crystals.push({
+    id: 88002,
+    x: ew.playerX,
+    z: ew.playerZ,
+    vx: 0,
+    vz: 0,
+    value: 0,
+    tier: 1,
+    phase: 0,
+    magnetized: true,
+    suckProgress: 0,
+    relicType: 'nova',
+  });
+  ew.updateCrystals(0.016);
+  eq(nearFull.hp, 500);
+  eq(nearLow.hp, 250);
+  eq(farOut.hp, 1000);
+
+  // Yellow Tesseract: 6s duration (-33% from 9s), x3 reloadMult + overrides active-attack lock
   const ef = make();
-  ef.frenzyTimer = 9.0;
+  ef.crystals.push({
+    id: 88003,
+    x: ef.playerX,
+    z: ef.playerZ,
+    vx: 0,
+    vz: 0,
+    value: 0,
+    tier: 1,
+    phase: 0,
+    magnetized: true,
+    suckProgress: 0,
+    relicType: 'frenzy',
+  });
+  ef.updateCrystals(0.016);
+  eq(ef.frenzyTimer, 6.0);
   assert.ok(Math.abs(ef.computeStats().reloadMult / make().computeStats().reloadMult - 3.0) < 0.01);
   ef.weaponRanks = { solar_beam: 6 };
   ef.enemies.push({ id: 88010, kind: 'cube_heavy', x: 10, z: 0, hp: 50000, maxHp: 50000, radius: 0.7 });

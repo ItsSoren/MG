@@ -16,8 +16,9 @@ import {
   getUnlockKey,
   isCosmeticOwned,
 } from '../game/progression';
+import { CUSTOM_MAP_STYLES, MAP_STYLES, getMapStyleDef } from '../game/mapStyles';
 import { gameAudio } from '../game/sound';
-import type { PlayerProgressionStore } from '../game/types';
+import type { MapStyleId, PlayerProgressionStore } from '../game/types';
 import { PolygonResourceIcon } from './AstralIcons';
 import { UiIcon } from './MonolithIcons';
 import {
@@ -30,7 +31,7 @@ import {
 } from './PolygonUi';
 import { NotifyBadge, ScrollArea } from './ScrollArea';
 
-export type CubeStudioTab = 'hue' | 'material' | 'energy' | 'aura';
+export type CubeStudioTab = 'hue' | 'material' | 'energy' | 'aura' | 'style';
 
 function CubeSpecimenPreview({
   hullCss,
@@ -94,6 +95,7 @@ interface TesseractStudioModalProps {
   unseenKeys: Set<string>;
   lang: Language;
   t: (key: TranslationKey) => string;
+  initialTab?: CubeStudioTab;
   onUpdateProgression: (patch: Partial<PlayerProgressionStore>) => void;
   onPurchaseCosmetic: (category: CosmeticCategory, id: string) => void;
   onAcknowledgeKeys: (keys: string[]) => void;
@@ -106,18 +108,20 @@ export function TesseractStudioModal({
   unseenKeys,
   lang,
   t,
+  initialTab = 'hue',
   onUpdateProgression,
   onPurchaseCosmetic,
   onAcknowledgeKeys,
   onClose,
 }: TesseractStudioModalProps) {
-  const [activeTab, setActiveTab] = useState<CubeStudioTab>('hue');
+  const [activeTab, setActiveTab] = useState<CubeStudioTab>(initialTab);
   const [peek3D, setPeek3D] = useState(false);
 
   const activeColor = getTesseractColorDef(progression.selectedTesseractColor);
   const activeMaterial = getTesseractMaterialDef(progression.selectedTesseractMaterial);
   const activeEnergy = getEnergyColorDef(progression.selectedEnergyColor);
   const activeEnchant = getEnchantmentColorDef(progression.selectedEnchantColor);
+  const activeMapStyle = getMapStyleDef(progression.selectedMapStyle ?? 'default');
 
   const getSkinState = (
     category: CosmeticCategory,
@@ -125,11 +129,11 @@ export function TesseractStudioModal({
     unlockLevel: number,
     isEquipped: boolean
   ): { state: PurchaseVisualState; cost: number; owned: boolean; levelMet: boolean } => {
-    const levelMet = progression.level >= unlockLevel;
-    const owned = levelMet && isCosmeticOwned(progression, category, id);
+    const owned = isCosmeticOwned(progression, category, id);
+    const levelMet = owned || progression.level >= unlockLevel;
     const cost = getCosmeticPolygonCost(category, id);
-    if (!levelMet) return { state: 'locked', cost, owned: false, levelMet: false };
     if (owned) return { state: isEquipped ? 'equipped' : 'owned', cost: 0, owned: true, levelMet: true };
+    if (!levelMet) return { state: 'locked', cost, owned: false, levelMet: false };
     return {
       state: polygonBank >= cost ? 'affordable' : 'unaffordable',
       cost,
@@ -139,7 +143,7 @@ export function TesseractStudioModal({
   };
 
   const tabStats = useMemo(() => {
-    const countUnseen = (cat: CosmeticCategory, ids: string[], levels: number[]) =>
+    const countUnseen = (cat: Exclude<CosmeticCategory, 'style'>, ids: string[], levels: number[]) =>
       ids.reduce((acc, id, idx) => {
         if (progression.level >= levels[idx] && unseenKeys.has(getUnlockKey(cat, id))) {
           return acc + 1;
@@ -172,30 +176,21 @@ export function TesseractStudioModal({
         ENERGY_COLORS.map((e) => e.id),
         ENERGY_COLORS.map((e) => e.unlockLevel)
       ),
-      auraOwned: ENCHANTMENT_COLORS.filter(
-        (a) => progression.level >= a.unlockLevel && isCosmeticOwned(progression, 'enchant', a.id)
-      ).length,
+      auraOwned: ENCHANTMENT_COLORS.filter((a) => isCosmeticOwned(progression, 'enchant', a.id)).length,
       auraUnseen: countUnseen(
         'enchant',
         ENCHANTMENT_COLORS.map((a) => a.id),
         ENCHANTMENT_COLORS.map((a) => a.unlockLevel)
       ),
+      styleOwned: CUSTOM_MAP_STYLES.filter((s) => isCosmeticOwned(progression, 'style', s.id)).length,
     };
   }, [progression, unseenKeys]);
 
   const handleRandomize = () => {
-    const colors = TESSERACT_COLORS.filter(
-      (c) => progression.level >= c.unlockLevel && isCosmeticOwned(progression, 'color', c.id)
-    );
-    const mats = TESSERACT_MATERIALS.filter(
-      (m) => progression.level >= m.unlockLevel && isCosmeticOwned(progression, 'material', m.id)
-    );
-    const energies = ENERGY_COLORS.filter(
-      (e) => progression.level >= e.unlockLevel && isCosmeticOwned(progression, 'energy', e.id)
-    );
-    const enchants = ENCHANTMENT_COLORS.filter(
-      (a) => progression.level >= a.unlockLevel && isCosmeticOwned(progression, 'enchant', a.id)
-    );
+    const colors = TESSERACT_COLORS.filter((c) => isCosmeticOwned(progression, 'color', c.id));
+    const mats = TESSERACT_MATERIALS.filter((m) => isCosmeticOwned(progression, 'material', m.id));
+    const energies = ENERGY_COLORS.filter((e) => isCosmeticOwned(progression, 'energy', e.id));
+    const enchants = ENCHANTMENT_COLORS.filter((a) => isCosmeticOwned(progression, 'enchant', a.id));
 
     const pick = <T,>(arr: T[], fallback: T): T =>
       arr.length > 0 ? arr[Math.floor(Math.random() * arr.length)] : fallback;
@@ -254,6 +249,7 @@ export function TesseractStudioModal({
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <div
+                data-polygon-wallet="true"
                 className="h-10 px-2.5 bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] flex items-center gap-1.5 font-mono text-xs font-extrabold text-[#0E0E10] tabular-nums"
                 title={t('miniTesseractsUnit')}
               >
@@ -326,9 +322,9 @@ export function TesseractStudioModal({
             </div>
           </div>
 
-          {/* 4-Layer Studio Tabs */}
+          {/* 5-Layer Studio Tabs */}
           {!peek3D && (
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-5 gap-1">
               {(
                 [
                   {
@@ -354,6 +350,12 @@ export function TesseractStudioModal({
                     label: t('cubeTabAura'),
                     count: `${tabStats.auraOwned}/${ENCHANTMENT_COLORS.length}`,
                     unseen: tabStats.auraUnseen,
+                  },
+                  {
+                    id: 'style' as CubeStudioTab,
+                    label: lang === 'fr' ? 'Map' : 'Map',
+                    count: `${tabStats.styleOwned}/${CUSTOM_MAP_STYLES.length}`,
+                    unseen: 0,
                   },
                 ] as const
               ).map((tab) => {
@@ -735,6 +737,102 @@ export function TesseractStudioModal({
                                 lang={lang}
                               />
                             )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.section>
+              )}
+
+              {activeTab === 'style' && (
+                <motion.section
+                  key="studio-map-style"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15 }}
+                  className="space-y-3"
+                >
+                  <div className="flex items-center justify-between text-[11px] font-mono text-[#52525B] gap-2">
+                    <span className="font-bold">
+                      {lang === 'fr'
+                        ? 'Styles de Map · Purement visuels'
+                        : 'Map Styles · Purely visual'}
+                    </span>
+                    <span className="truncate">
+                      {lang === 'fr' ? activeMapStyle.nameFr : activeMapStyle.nameEn}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {MAP_STYLES.map((style) => {
+                      const isEquipped = (progression.selectedMapStyle ?? 'default') === style.id;
+                      const { state, cost, owned } = getSkinState('style', style.id, 1, isEquipped);
+                      const clickable = owned || state === 'affordable';
+                      const name = lang === 'fr' ? style.nameFr : style.nameEn;
+                      const desc = lang === 'fr' ? style.descFr : style.descEn;
+                      const decor = lang === 'fr' ? style.decorLabelFr : style.decorLabelEn;
+                      return (
+                        <button
+                          key={style.id}
+                          type="button"
+                          disabled={!clickable}
+                          onClick={() => {
+                            if (owned) {
+                              gameAudio.playUiSelect();
+                              onUpdateProgression({ selectedMapStyle: style.id as MapStyleId });
+                            } else if (state === 'affordable') {
+                              gameAudio.playUltimate();
+                              onPurchaseCosmetic('style', style.id);
+                            }
+                          }}
+                          className={`relative p-2.5 border-[2.5px] text-left flex flex-col gap-2 transition-all ${getPurchaseSurfaceClasses(state)}`}
+                        >
+                          {state === 'affordable' && (
+                            <span className="absolute inset-x-0 top-0 h-1 bg-[#FACC15]" aria-hidden="true" />
+                          )}
+                          <div
+                            className="relative h-14 w-full border-2 border-[#0E0E10] overflow-hidden flex items-end justify-between p-1.5"
+                            style={{ background: style.previewGradient }}
+                          >
+                            <div className="flex items-center gap-1">
+                              {style.swatches.map((hex) => (
+                                <span
+                                  key={hex}
+                                  className="w-3 h-3 border border-[#0E0E10]"
+                                  style={{ backgroundColor: hex }}
+                                />
+                              ))}
+                            </div>
+                            <PurchaseStateCornerGlyph state={state} unlockLevel={1} />
+                          </div>
+
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-extrabold text-[#0E0E10] truncate">
+                                {name}
+                              </span>
+                              {!owned && cost > 0 && (
+                                <PolygonBadge
+                                  amount={cost}
+                                  variant={state === 'affordable' ? 'affordable' : 'unaffordable'}
+                                  size="xs"
+                                  lang={lang}
+                                />
+                              )}
+                            </div>
+                            <p className="text-[10.5px] leading-snug text-[#52525B] line-clamp-2">
+                              {desc}
+                            </p>
+                            <div className="flex items-center justify-between text-[10px] font-mono text-[#3F3F46] pt-0.5">
+                              <span className="truncate">{decor}</span>
+                              {style.isGiftable && !owned && (
+                                <span className="font-bold text-[#DC2626] shrink-0">
+                                  {lang === 'fr' ? 'Offert · News' : 'Free · News'}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </button>
                       );

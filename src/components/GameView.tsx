@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import type { User } from 'firebase/auth';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Trophy, Users } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Newspaper, Trophy, Users } from 'lucide-react';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ARENA_LABELS,
@@ -79,6 +79,7 @@ import {
   computeLevelProgress,
   computeUnseenUnlockInfo,
   getClaimableRoadmapLevels,
+  getCosmeticKey,
   getEnchantmentColorDef,
   getEnergyColorDef,
   getSpawnArenaDef,
@@ -97,6 +98,14 @@ import {
   saveProgressionStore,
   type CosmeticCategory,
 } from '../game/progression';
+import {
+  RESET_GIFT_MAP_STYLE,
+  RESET_GIFT_RED_COLOR,
+  getUnclaimedGiftCount,
+  getUnreadNewsCount,
+  getVisibleNewsEntries,
+  type NewsEntry,
+} from '../game/newsInbox';
 import {
   INTRO_CONTROL_UNLOCK_SEC,
   INTRO_DURATION_SEC,
@@ -143,7 +152,10 @@ import type {
   WeaponTreeStore,
   WeaponVariantId,
 } from '../game/types';
-import { MeritOrbVisual } from './AstralIcons';
+import { MeritOrbVisual, PolygonResourceIcon } from './AstralIcons';
+import { PolygonSpendVfx } from './PolygonSpendVfx';
+import { formatPolygonAmount } from './PolygonUi';
+import { emitPolygonSpendVfx } from '../game/polygonSpendVfx';
 import {
   ChromeTiltButton,
   ChromeTiltCard,
@@ -188,6 +200,9 @@ const SettingsModal = lazy(() =>
 );
 const TesseractStudioModal = lazy(() =>
   import('./TesseractStudioModal').then((m) => ({ default: m.TesseractStudioModal }))
+);
+const NewsInboxModal = lazy(() =>
+  import('./NewsInboxModal').then((m) => ({ default: m.NewsInboxModal }))
 );
 
 let monolithEngineModPromise: Promise<typeof import('../game/monolithEngine')> | null = null;
@@ -760,6 +775,7 @@ export function GameView() {
   const [arenaModalOpen, setArenaModalOpen] = useState<boolean>(false);
   const [cubeStudioOpen, setCubeStudioOpen] = useState<boolean>(false);
   const [roadmapOpen, setRoadmapOpen] = useState<boolean>(false);
+  const [newsOpen, setNewsOpen] = useState<boolean>(false);
   const [mobileDimOpen, setMobileDimOpen] = useState<boolean>(false);
   const [advancedDimOpen, setAdvancedDimOpen] = useState<boolean>(false);
   const [runXpBreakdown, setRunXpBreakdown] = useState<RunXpBreakdown | null>(null);
@@ -1174,7 +1190,9 @@ export function GameView() {
             }
           });
         }
-      );
+      ).catch(() => {
+        // Offline or blocked network: keep playing seamlessly on localStorage save
+      });
     }, 60);
 
     return () => {
@@ -1182,10 +1200,91 @@ export function GameView() {
       window.clearTimeout(timer);
       if (unsubAuth) unsubAuth();
       if (turboWarpModPromise) {
-        void loadTurboWarp().then((tw) => tw.turboWarpRelay.disconnect());
+        void loadTurboWarp().then((tw) => tw.turboWarpRelay.disconnect()).catch(() => {});
       }
     };
   }, []);
+
+  // Offline status toast + automatic safe cloud reconciliation on reconnect (highest level wins)
+  useEffect(() => {
+    const showOfflineBanner = () => {
+      showTimedToast(
+        lang === 'fr'
+          ? 'Hors connexion · Données sauvegardées localement · synchro automatique à la reconnexion.'
+          : 'Offline · Progress saved locally · will auto-sync when back online.',
+        4200
+      );
+    };
+
+    const onOnline = () => {
+      const u = cloudUserRef.current;
+      showTimedToast(
+        lang === 'fr'
+          ? u
+            ? 'Connexion rétablie · Synchronisation de la sauvegarde la plus avancée...'
+            : 'Connexion rétablie · Mode en ligne disponible.'
+          : u
+            ? 'Back online · Syncing highest-level save...'
+            : 'Back online · Online features ready.',
+        3200
+      );
+      if (u && !isDebugSandboxActive()) {
+        void loadCloudSync()
+          .then((cs) =>
+            cs.hydrateFromCloudOnLogin({
+              user: u,
+              localProgression: progressionRef.current,
+              localCareer: careerRef.current,
+              localMerits: meritsRef.current,
+              localWeaponTree: weaponTreeRef.current,
+              localCodex: codexRef.current,
+            })
+          )
+          .then(({ progression: mp, career: mc, merits: mm, weaponTree: mw, codex: mcx }) => {
+            setProgression(mp);
+            setCareer(mc);
+            if (mm) setMerits(mm);
+            if (mw) setWeaponTree(mw);
+            if (mcx) setCodex(mcx);
+          })
+          .catch(() => {});
+      }
+    };
+
+    const bootTimer =
+      typeof navigator !== 'undefined' && !navigator.onLine
+        ? window.setTimeout(showOfflineBanner, 900)
+        : null;
+
+    window.addEventListener('offline', showOfflineBanner);
+    window.addEventListener('online', onOnline);
+    return () => {
+      if (bootTimer !== null) window.clearTimeout(bootTimer);
+      window.removeEventListener('offline', showOfflineBanner);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [lang, showTimedToast]);
+
+  const openLeaderboardSafe = useCallback(
+    (tab: 'global' | 'v2_relay', options?: { rejoinCode?: string | null; closeMobileDim?: boolean; closeSettings?: boolean }) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        gameAudio.playUiModal(false);
+        showTimedToast(
+          lang === 'fr'
+            ? 'Mode en ligne impossible hors connexion · ta sauvegarde locale reste intacte.'
+            : 'Online mode unavailable while offline · your local save remains safe.',
+          3400
+        );
+        return;
+      }
+      if (options?.closeMobileDim) setMobileDimOpen(false);
+      if (options?.closeSettings) setSettingsOpen(false);
+      if (options?.rejoinCode) setAutoRejoinRoomCode(options.rejoinCode);
+      setLeaderboardInitialTab(tab);
+      setLeaderboardOpen(true);
+    },
+    [lang, showTimedToast]
+  );
 
   useEffect(() => {
     const flushCloudSync = (bypassCooldown: boolean) => {
@@ -1241,15 +1340,32 @@ export function GameView() {
       showTimedToast('Rechargez la page (F5) pour quitter le mode Debug et vous reconnecter.', 3000);
       return;
     }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showTimedToast(
+        lang === 'fr'
+          ? 'Connexion impossible hors ligne · ta sauvegarde locale reste intacte.'
+          : 'Sign-in unavailable offline · your local save remains safe.',
+        3200
+      );
+      return;
+    }
     setAuthBusy(true);
     setAuthError(null);
-    const fb = await loadFirebaseClient();
     try {
+      const fb = await loadFirebaseClient();
       await fb.signInWithGooglePopup();
       showTimedToast(translate('googleSyncedToast'), 2400);
     } catch (err) {
-      const parsed = fb.parseFirebaseAuthError(err, lang);
-      setAuthError(parsed.message);
+      try {
+        const fb = await loadFirebaseClient();
+        setAuthError(fb.parseFirebaseAuthError(err, lang).message);
+      } catch {
+        setAuthError(
+          lang === 'fr'
+            ? 'Aucune connexion disponible (sauvegarde locale conservée).'
+            : 'No connection available (local save preserved).'
+        );
+      }
     } finally {
       setAuthBusy(false);
     }
@@ -1273,38 +1389,55 @@ export function GameView() {
       showTimedToast('Synchronisation désactivée en mode Debug (F5 pour rejouer normalement).', 2800);
       return;
     }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showTimedToast(
+        lang === 'fr'
+          ? 'Hors connexion · progression enregistrée localement, synchro à la reconnexion.'
+          : 'Offline · progress saved locally, will sync when back online.',
+        3200
+      );
+      return;
+    }
     const user = cloudUserRef.current;
     if (!user) return;
-    const [cs, fb] = await Promise.all([loadCloudSync(), loadFirebaseClient()]);
     try {
-      const res = await cs.syncProfileAndLeaderboard({
-        user,
-        progression: progressionRef.current,
-        career: careerRef.current,
-        merits: meritsRef.current,
-        weaponTree: weaponTreeRef.current,
-        codex: codexRef.current,
-        arenaId: progressionRef.current.selectedArena,
-      });
-      if (res.synced) {
-        setAuthError(null);
-        showTimedToast(translate('googleSyncedToast'), 2200);
-      } else if (res.reason === 'cooldown') {
-        showTimedToast(
-          lang === 'fr'
-            ? `Anti-spam actif · Patientez ${res.cooldownRemainingSec}s`
-            : `Quota guard · Wait ${res.cooldownRemainingSec}s`,
-          2000
-        );
-      } else if (res.reason === 'unchanged') {
-        setAuthError(null);
-        showTimedToast(
-          lang === 'fr' ? 'Profil déjà à jour sur le Cloud' : 'Cloud profile already up to date',
-          1800
-        );
+      const [cs, fb] = await Promise.all([loadCloudSync(), loadFirebaseClient()]);
+      try {
+        const res = await cs.syncProfileAndLeaderboard({
+          user,
+          progression: progressionRef.current,
+          career: careerRef.current,
+          merits: meritsRef.current,
+          weaponTree: weaponTreeRef.current,
+          codex: codexRef.current,
+          arenaId: progressionRef.current.selectedArena,
+        });
+        if (res.synced) {
+          setAuthError(null);
+          showTimedToast(translate('googleSyncedToast'), 2200);
+        } else if (res.reason === 'cooldown') {
+          showTimedToast(
+            lang === 'fr'
+              ? `Anti-spam actif · Patientez ${res.cooldownRemainingSec}s`
+              : `Quota guard · Wait ${res.cooldownRemainingSec}s`,
+            2000
+          );
+        } else if (res.reason === 'unchanged') {
+          setAuthError(null);
+          showTimedToast(
+            lang === 'fr' ? 'Profil déjà à jour sur le Cloud' : 'Cloud profile already up to date',
+            1800
+          );
+        }
+      } catch (err) {
+        setAuthError(fb.formatFirestoreErrorForUser(err, lang));
       }
-    } catch (err) {
-      setAuthError(fb.formatFirestoreErrorForUser(err, lang));
+    } catch {
+      setAuthError(
+        lang === 'fr'
+          ? 'Synchronisation indisponible hors ligne (sauvegarde locale conservée).'
+          : 'Sync unavailable offline (local save preserved).'
+      );
     }
   }, [showTimedToast, lang]);
 
@@ -1340,6 +1473,94 @@ export function GameView() {
       rendererRef.current.setCameraMode(cameraMode);
     }
   }, [cameraMode]);
+
+  useEffect(() => {
+    if (rendererRef.current) {
+      rendererRef.current.setMapStyle(progression.selectedMapStyle ?? 'default');
+    }
+  }, [progression.selectedMapStyle]);
+
+  const unreadNewsCount = useMemo(
+    () => getUnreadNewsCount(progression.claimedNewsIds, progression.seenNewsIds),
+    [progression.claimedNewsIds, progression.seenNewsIds]
+  );
+
+  const unclaimedGiftCount = useMemo(
+    () => getUnclaimedGiftCount(progression.claimedNewsIds),
+    [progression.claimedNewsIds]
+  );
+
+  const openNewsInbox = useCallback(() => {
+    gameAudio.playUiModal(true);
+    setMobileDimOpen(false);
+    setArenaModalOpen(false);
+    setCubeStudioOpen(false);
+    setRoadmapOpen(false);
+    setNewsOpen(true);
+    const visibleIds = getVisibleNewsEntries(progression.claimedNewsIds).map((e) => e.id);
+    setProgression((prev) =>
+      saveProgressionStore({
+        ...prev,
+        seenNewsIds: Array.from(new Set([...(prev.seenNewsIds ?? []), ...visibleIds])),
+      })
+    );
+  }, [progression.claimedNewsIds]);
+
+  const handleClaimNewsReward = useCallback(
+    (entry: NewsEntry) => {
+      if (!entry.rewards) return;
+      const alreadyClaimed = (progression.claimedNewsIds ?? []).includes(entry.id);
+      if (alreadyClaimed) return;
+
+      const rewardPolygons = Math.max(0, Math.floor(entry.rewards.polygons || 0));
+      if (rewardPolygons > 0) {
+        setMerits((prev) =>
+          saveMeritStore({
+            ...prev,
+            killBank: prev.killBank + rewardPolygons,
+          })
+        );
+      }
+
+      const ownedSet = new Set<string>(progression.purchasedCosmetics ?? []);
+      if (entry.rewards.mapStyleId) {
+        ownedSet.add(getCosmeticKey('style', entry.rewards.mapStyleId));
+      }
+      if (entry.rewards.tesseractColorId) {
+        ownedSet.add(getCosmeticKey('color', entry.rewards.tesseractColorId));
+      }
+
+      const nextProg = saveProgressionStore({
+        ...progression,
+        purchasedCosmetics: Array.from(ownedSet),
+        claimedNewsIds: Array.from(new Set([...(progression.claimedNewsIds ?? []), entry.id])),
+        seenNewsIds: Array.from(new Set([...(progression.seenNewsIds ?? []), entry.id])),
+      });
+      setProgression(nextProg);
+      showTimedToast(
+        lang === 'fr'
+          ? `Cadeau réclamé : +${rewardPolygons.toLocaleString()} ◆ · Style Noël · Tesseract Rouge`
+          : `Gift claimed: +${rewardPolygons.toLocaleString()} ◆ · Christmas Style · Red Tesseract`,
+        4200
+      );
+    },
+    [progression, lang, showTimedToast]
+  );
+
+  const handleEquipChristmasPack = useCallback(() => {
+    setProgression((prev) =>
+      saveProgressionStore({
+        ...prev,
+        selectedMapStyle: RESET_GIFT_MAP_STYLE,
+        selectedTesseractColor: RESET_GIFT_RED_COLOR,
+      })
+    );
+    setNewsOpen(false);
+    showTimedToast(
+      lang === 'fr' ? 'Style Noël & Tesseract Rouge équipés !' : 'Christmas Style & Red Tesseract equipped!',
+      2800
+    );
+  }, [lang, showTimedToast]);
 
   const handleResetAccount = useCallback(() => {
     cleanupActiveCoop();
@@ -1509,8 +1730,13 @@ export function GameView() {
 
   const handlePurchaseCosmetic = useCallback(
     (category: CosmeticCategory, id: string) => {
+      const prevBank = merits.killBank;
       const res = purchaseCosmetic(progression, merits, category, id);
       if (res.bought) {
+        const spent = Math.max(0, prevBank - res.meritStore.killBank);
+        if (spent > 0) {
+          emitPolygonSpendVfx({ cost: spent, color: '#FACC15' });
+        }
         setProgression(res.progressionStore);
         setMerits(saveMeritStore(res.meritStore));
       }
@@ -2883,6 +3109,7 @@ export function GameView() {
         }
         renderer.screenShakeEnabled = screenShakeEnabled;
         renderer.setCameraMode(cameraModeRef.current);
+        renderer.setMapStyle(progressionRef.current.selectedMapStyle ?? 'default');
         rendererRef.current = renderer;
 
         let contextLostBannerTimer: number | null = null;
@@ -4253,6 +4480,16 @@ export function GameView() {
                   </div>
                   <button
                     type="button"
+                    data-polygon-wallet="true"
+                    onClick={() => openConstellation('TITLE_MENU')}
+                    aria-label={`${merits.killBank} ${t('miniTesseractsUnit')}`}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#FEF9C3] hover:bg-[#FDE047] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[10px] font-mono font-extrabold text-[#0E0E10] tabular-nums shrink-0 transition-colors cursor-pointer"
+                  >
+                    <PolygonResourceIcon size={11} animate={false} />
+                    <span>{formatPolygonAmount(merits.killBank, lang)}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       gameAudio.playUiModal(true);
                       setMobileDimOpen(false);
@@ -4362,11 +4599,24 @@ export function GameView() {
                   </button>
                   <button
                     type="button"
+                    onClick={openNewsInbox}
+                    aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
+                    className="relative w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
+                  >
+                    <Newspaper size={15} strokeWidth={2.2} />
+                    {unreadNewsCount > 0 && (
+                      <NotifyBadge
+                        count={unreadNewsCount}
+                        tone={unclaimedGiftCount > 0 ? 'amber' : 'cyan'}
+                        className="absolute -top-1.5 -right-1.5"
+                      />
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       gameAudio.playUiModal(true);
-                      setMobileDimOpen(false);
-                      setLeaderboardInitialTab('v2_relay');
-                      setLeaderboardOpen(true);
+                      openLeaderboardSafe('v2_relay', { closeMobileDim: true });
                     }}
                     aria-label={t('coopBtn')}
                     className="relative w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center"
@@ -4377,9 +4627,7 @@ export function GameView() {
                     type="button"
                     onClick={() => {
                       gameAudio.playUiModal(true);
-                      setMobileDimOpen(false);
-                      setLeaderboardInitialTab('global');
-                      setLeaderboardOpen(true);
+                      openLeaderboardSafe('global', { closeMobileDim: true });
                     }}
                     aria-label={t('leaderboardBtn')}
                     className="relative w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center"
@@ -4747,9 +4995,27 @@ export function GameView() {
                       <h1 className="font-[family-name:var(--font-display)] text-[13px] xl:text-[13.5px] font-extrabold tracking-[-0.03em] text-[#0E0E10] leading-none whitespace-nowrap chromatic-title">
                         MAGIC GEOMETRY
                       </h1>
-                      <span className="px-1.5 py-[2px] bg-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[9px] font-mono font-extrabold tracking-tight text-[#3F3F46] tabular-nums leading-none shrink-0">
-                        {GAME_VERSION}
-                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={openNewsInbox}
+                          aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
+                          title={lang === 'fr' ? 'Boîte des News & Cadeaux' : 'News Inbox & Gifts'}
+                          className="relative w-6 h-6 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                        >
+                          <Newspaper size={12} strokeWidth={2.2} />
+                          {unreadNewsCount > 0 && (
+                            <NotifyBadge
+                              count={unreadNewsCount}
+                              tone={unclaimedGiftCount > 0 ? 'amber' : 'cyan'}
+                              className="absolute -top-1.5 -right-1.5 h-[13px] min-w-[13px] px-0.5 text-[7.5px]"
+                            />
+                          )}
+                        </button>
+                        <span className="px-1.5 py-[2px] bg-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[9px] font-mono font-extrabold tracking-tight text-[#3F3F46] tabular-nums leading-none shrink-0">
+                          {GAME_VERSION}
+                        </span>
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -4784,6 +5050,21 @@ export function GameView() {
                           {levelProgress.totalXp.toLocaleString()} / {levelProgress.nextThresholdXp.toLocaleString()} XP
                         </div>
                       )}
+                    </button>
+                    <button
+                      type="button"
+                      data-polygon-wallet="true"
+                      onClick={() => openConstellation('TITLE_MENU')}
+                      title={lang === 'fr' ? 'Vos Polygones (cliquer pour améliorer)' : 'Your Polygons (click to upgrade)'}
+                      className="mt-2 w-full px-2.5 py-1.5 bg-[#FEF9C3] hover:bg-[#FDE047] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-1.5 text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#0E0E10]">
+                        <PolygonResourceIcon size={14} animate={false} />
+                        <span>{t('miniTesseractsUnit')}</span>
+                      </span>
+                      <span className="text-xs font-mono font-black text-[#0E0E10] tabular-nums">
+                        {formatPolygonAmount(merits.killBank, lang)}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -4927,8 +5208,7 @@ export function GameView() {
                     tiltDeg={6.5}
                     onClick={() => {
                       gameAudio.playUiModal(true);
-                      setLeaderboardInitialTab('v2_relay');
-                      setLeaderboardOpen(true);
+                      openLeaderboardSafe('v2_relay');
                     }}
                     title={t('coopTab')}
                     className="w-full min-h-[38px] px-3 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer"
@@ -5037,9 +5317,7 @@ export function GameView() {
                 <span className="flex items-center gap-1.5">
                   <NotifyBadge count={unseenInfo.constellationsCount} tone="cyan" />
                   <span className="font-mono text-[10px] tabular-nums opacity-80">
-                    {merits.killBank >= MERIT_KILLS_COST
-                      ? `+${Math.floor(merits.killBank / MERIT_KILLS_COST)}`
-                      : `${merits.killBank}/${MERIT_KILLS_COST}`}
+                    {formatPolygonAmount(merits.killBank, lang)} ◆
                   </span>
                 </span>
               </ChromeTiltButton>
@@ -5048,8 +5326,7 @@ export function GameView() {
                 type="button"
                 onClick={() => {
                   gameAudio.playUiModal(true);
-                  setLeaderboardInitialTab('global');
-                  setLeaderboardOpen(true);
+                  openLeaderboardSafe('global');
                 }}
                 className="w-full min-h-[44px] px-3.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] text-[#0E0E10] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold flex items-center justify-between gap-2 transition-colors whitespace-nowrap"
               >
@@ -5667,14 +5944,20 @@ export function GameView() {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -6, scale: 0.95 }}
                         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                        className="bg-[#F7F7F5]/92 text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] px-3 py-1 min-w-[210px] space-y-1"
+                        className={`px-3 py-1 min-w-[210px] space-y-1 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] ${
+                          hud.atmosphericEvent.kind === 'katnys'
+                            ? 'bg-[#FCE7F3]/95 text-[#831843]'
+                            : 'bg-[#F7F7F5]/92 text-[#0E0E10]'
+                        }`}
                         style={{ opacity: Math.max(0.4, Math.min(1, hud.atmosphericEvent.blend * 1.4)) }}
                       >
                         <div className="flex items-center justify-between gap-2 text-[10px] font-mono font-extrabold uppercase tracking-wider tabular-nums">
                           <span className="flex items-center gap-1.5">
                             <span
                               className={`w-2 h-2 inline-block border border-[#0E0E10] ${
-                                hud.atmosphericEvent.kind === 'fog'
+                                hud.atmosphericEvent.kind === 'katnys'
+                                  ? 'bg-[#EC4899]'
+                                  : hud.atmosphericEvent.kind === 'fog'
                                   ? 'bg-[#94A3B8]'
                                   : hud.atmosphericEvent.kind === 'eclipse'
                                     ? 'bg-[#312E81]'
@@ -5689,7 +5972,9 @@ export function GameView() {
                                             : 'prism-spectrum-bar'
                               }`}
                             />
-                            {hud.atmosphericEvent.kind === 'fog'
+                            {hud.atmosphericEvent.kind === 'katnys'
+                              ? '♥ KATNYS ♥'
+                              : hud.atmosphericEvent.kind === 'fog'
                               ? lang === 'fr'
                                 ? 'Brouillard'
                                 : 'Dense Fog'
@@ -5717,12 +6002,16 @@ export function GameView() {
                                           ? 'Orage Prismatique'
                                           : 'Prismatic Storm'}
                           </span>
-                          <span className="text-[#52525B]">
+                          <span className={hud.atmosphericEvent.kind === 'katnys' ? 'text-[#BE185D]' : 'text-[#52525B]'}>
                             {Math.ceil(hud.atmosphericEvent.remainingSec)}s
                           </span>
                         </div>
-                        <div className="text-[9px] font-mono font-bold text-[#3F4147]">
-                          {hud.atmosphericEvent.kind === 'fog'
+                        <div className={`text-[9px] font-mono font-bold ${hud.atmosphericEvent.kind === 'katnys' ? 'text-[#9D174D]' : 'text-[#3F4147]'}`}>
+                          {hud.atmosphericEvent.kind === 'katnys'
+                            ? lang === 'fr'
+                              ? 'Tout est rose · Halos de cœurs partout ♥'
+                              : 'All pink · Heart halos everywhere ♥'
+                            : hud.atmosphericEvent.kind === 'fog'
                             ? lang === 'fr'
                               ? 'Ennemis -14% vit. · +15% Crit'
                               : 'Foes -14% spd · +15% Crit'
@@ -5753,7 +6042,9 @@ export function GameView() {
                         <div className="w-full h-1 bg-[#E4E4E7] overflow-hidden">
                           <div
                             className={
-                              hud.atmosphericEvent.kind === 'prismatic_storm'
+                              hud.atmosphericEvent.kind === 'katnys'
+                                ? 'h-full bg-[#EC4899]'
+                                : hud.atmosphericEvent.kind === 'prismatic_storm'
                                 ? 'h-full prism-spectrum-bar'
                                 : hud.atmosphericEvent.kind === 'eclipse'
                                   ? 'h-full bg-[#312E81]'
@@ -6010,8 +6301,16 @@ export function GameView() {
                           </span>
                         )}
                         {hud.atmosphericEvent && (
-                          <span className="bg-[#F7F7F5]/95 text-[#0E0E10] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
-                            {hud.atmosphericEvent.kind === 'fog'
+                          <span
+                            className={`border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums ${
+                              hud.atmosphericEvent.kind === 'katnys'
+                                ? 'bg-[#FCE7F3] text-[#BE185D]'
+                                : 'bg-[#F7F7F5]/95 text-[#0E0E10]'
+                            }`}
+                          >
+                            {hud.atmosphericEvent.kind === 'katnys'
+                              ? '♥ KATNYS'
+                              : hud.atmosphericEvent.kind === 'fog'
                               ? lang === 'fr'
                                 ? 'Brouillard'
                                 : 'Fog'
@@ -6762,14 +7061,24 @@ export function GameView() {
                   {localizeArenaModifier(activeConfig.modifier, lang)}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleTogglePause}
-                style={{ backgroundColor: activeConfig.biome.uiAccent }}
-                className="self-start sm:self-auto min-h-[38px] px-4 text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[2px] active:shadow-none text-xs font-extrabold transition-all"
-              >
-                {t('resume')} [P]
-              </button>
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                <div
+                  data-polygon-wallet="true"
+                  className="min-h-[38px] px-2.5 bg-[#FEF9C3] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] flex items-center gap-1.5 font-mono text-xs font-black text-[#0E0E10] tabular-nums"
+                  title={t('miniTesseractsUnit')}
+                >
+                  <PolygonResourceIcon size={13} animate={false} />
+                  <span>{formatPolygonAmount(merits.killBank, lang)}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleTogglePause}
+                  style={{ backgroundColor: activeConfig.biome.uiAccent }}
+                  className="min-h-[38px] px-4 text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[2px] active:shadow-none text-xs font-extrabold transition-all"
+                >
+                  {t('resume')} [P]
+                </button>
+              </div>
             </div>
 
             {/* Quick Run Metrics */}
@@ -7346,11 +7655,7 @@ export function GameView() {
                     onClick={() => {
                       gameAudio.playUiSelect();
                       const code = lastCoopRoom?.roomCode ?? activeConfig.coop?.roomCode ?? null;
-                      if (code) {
-                        setAutoRejoinRoomCode(code);
-                      }
-                      setLeaderboardInitialTab('v2_relay');
-                      setLeaderboardOpen(true);
+                      openLeaderboardSafe('v2_relay', { rejoinCode: code });
                     }}
                     className="w-full min-h-[48px] px-4 bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs sm:text-sm font-extrabold uppercase flex items-center justify-center gap-2 transition-all cursor-pointer"
                   >
@@ -7372,7 +7677,7 @@ export function GameView() {
                         size={13}
                       />
                       <span className="truncate">
-                        {t('catConstellation')} ({merits.killBank}/{MERIT_KILLS_COST})
+                        {t('catConstellation')} · {formatPolygonAmount(merits.killBank, lang)} ◆
                       </span>
                     </button>
                     <button
@@ -7428,15 +7733,14 @@ export function GameView() {
                         size={13}
                       />
                       <span className="truncate">
-                        {t('catConstellation')} ({merits.killBank}/{MERIT_KILLS_COST})
+                        {t('catConstellation')} · {formatPolygonAmount(merits.killBank, lang)} ◆
                       </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         gameAudio.playUiModal(true);
-                        setLeaderboardInitialTab('global');
-                        setLeaderboardOpen(true);
+                        openLeaderboardSafe('global');
                       }}
                       className="min-h-[40px] px-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold text-[#0E0E10] flex items-center justify-center gap-1.5 transition-all"
                     >
@@ -7502,6 +7806,24 @@ export function GameView() {
               gameAudio.playUiModal(false);
               acknowledgeUnlockKeys(unseenInfo.hypercubeKeys);
               setCubeStudioOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+      {newsOpen && status === 'TITLE_MENU' && (
+        <Suspense fallback={null}>
+          <NewsInboxModal
+            key="news-inbox-modal"
+            claimedNewsIds={progression.claimedNewsIds ?? []}
+            lang={lang}
+            onClaimReward={handleClaimNewsReward}
+            onEquipChristmasPack={handleEquipChristmasPack}
+            onClose={() => {
+              gameAudio.playUiModal(false);
+              setNewsOpen(false);
             }}
           />
         </Suspense>
@@ -7619,8 +7941,7 @@ export function GameView() {
             onSignOutGoogle={() => void handleSignOutGoogle()}
             onSyncCloudNow={() => void handleSyncCloudNow()}
             onOpenLeaderboard={() => {
-              setSettingsOpen(false);
-              setLeaderboardOpen(true);
+              openLeaderboardSafe('global', { closeSettings: true });
             }}
             onClose={() => {
               gameAudio.playUiModal(false);
@@ -7874,6 +8195,7 @@ export function GameView() {
           />
         </Suspense>
       )}
+      <PolygonSpendVfx />
     </div>
   );
 }

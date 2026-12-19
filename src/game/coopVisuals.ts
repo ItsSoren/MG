@@ -453,7 +453,7 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
         const dist = targetDist;
         const tx = ox + Math.cos(angle) * dist;
         const tz = oz + Math.sin(angle) * dist;
-        if (this.zones.length < 48) {
+        if (this.zones.length < 96) {
           this.zones.push({
             id: this.nextId++,
             kind: 'guillotine_frame',
@@ -482,7 +482,7 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
       case 'pylon': {
         const tx = ox + Math.cos(angle) * Math.min(10, targetDist);
         const tz = oz + Math.sin(angle) * Math.min(10, targetDist);
-        if (this.zones.length < 48) {
+        if (this.zones.length < 96) {
           this.zones.push({
             id: this.nextId++,
             kind: 'pylon',
@@ -505,7 +505,7 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
       }
 
       case 'trail': {
-        if (this.zones.length < 48) {
+        if (this.zones.length < 96) {
           const rHead = remote.renderHeading;
           const cosH = Math.cos(rHead);
           const sinH = Math.sin(rHead);
@@ -539,7 +539,7 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
       case 'prism_array': {
         const tx = ox + Math.cos(angle) * targetDist;
         const tz = oz + Math.sin(angle) * targetDist;
-        if (this.zones.length < 48) {
+        if (this.zones.length < 96) {
           this.zones.push({
             id: this.nextId++,
             kind: 'prism_node',

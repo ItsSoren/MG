@@ -900,8 +900,8 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: 
     en: { name: 'Infinite Origami', tagline: '3 cascading folds growing on kills', description: 'Chains up to 3 cascading folds that expand larger with every kill.' },
   },
   solar_beam_ult_bifrost: {
-    fr: { name: 'Bifrost Solaire', tagline: 'Largeur 6 unités · Balayage orientable · ×2 dégâts boss', description: 'Élargit le rayon à 6 unités et pivote dynamiquement avec la visée, incinérant les boss avec des dégâts doublés.' },
-    en: { name: 'Solar Bifrost', tagline: '6-unit width · Tracking aim sweep · 2× boss DMG', description: 'Expands beam to 6 units and dynamically sweeps with player aim, melting bosses with doubled damage.' },
+    fr: { name: 'Bifrost Solaire', tagline: 'Largeur 6 u · Balayage 90° · ×2 dégâts boss', description: 'Élargit le rayon à 6 unités, pivote dans un cône de 90° (±45°), vaporise tirs/lasers ennemis au centre et double les dégâts sur les boss.' },
+    en: { name: 'Solar Bifrost', tagline: '6-unit width · 90° sweep · 2× boss DMG', description: 'Expands beam to 6 units, sweeps within a 90° cone (±45°), blocks enemy shots/lasers at its core, and doubles damage vs bosses.' },
   },
   solar_beam_ult_singularity: {
     fr: { name: 'Singularité d’Hélios', tagline: 'Effondrement optique final · Implosion gravitationnelle 8,5 m', description: 'À la fin du tir, l’ouverture s’effondre sur elle-même en un trou noir optique qui aspire et broie les formes de vie.' },

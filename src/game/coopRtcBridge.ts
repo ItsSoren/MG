@@ -1,6 +1,7 @@
 import { WEAPON_DEFS, WEAPON_ORDER } from './catalog';
 import type { EnemySample, FireSample } from './coopProtocol';
 import type {
+  AtmosphericEventKind,
   BossKind,
   CoopHostBossState,
   CoopPlayerStatus,
@@ -19,6 +20,17 @@ export const RTC_MSG_PLAYER_STATE = 1;
 export const RTC_MSG_HOST_SYNC = 2;
 export const RTC_MSG_PING = 3;
 export const RTC_MSG_PONG = 4;
+
+const WEATHER_KINDS: readonly AtmosphericEventKind[] = [
+  'fog',
+  'eclipse',
+  'prismatic_storm',
+  'sand_gust',
+  'pillar_resonance',
+  'abyss_surge',
+  'void_tides',
+  'katnys',
+];
 
 const ARENA_IDS: readonly SpawnArenaId[] = [
   'base',
@@ -214,7 +226,7 @@ export function encodeBinaryPlayerState(
   input: BinaryPlayerStateInput,
   includeMeta: boolean
 ): ArrayBuffer {
-  const events = input.events && input.events.length > 0 ? input.events.slice(-4) : null;
+  const events = input.events && input.events.length > 0 ? input.events.slice(-6) : null;
   const hasTail =
     includeMeta ||
     Boolean(events) ||
@@ -230,9 +242,9 @@ export function encodeBinaryPlayerState(
       tailObj.tc = input.tesseractColorId;
       tailObj.ec = input.energyColorId;
       tailObj.tm = input.tesseractMaterialId ?? 'matte_clay';
-      if (input.enchantEnabled) {
-        tailObj.ee = 1;
-        tailObj.en = input.enchantColorId ?? 'prism_white';
+      tailObj.ee = input.enchantEnabled ? 1 : 0;
+      if (input.enchantColorId) {
+        tailObj.en = input.enchantColorId;
       }
       if (input.accountLevel !== undefined) tailObj.al = input.accountLevel;
       if (input.lobbyEmote) tailObj.le = input.lobbyEmote;
@@ -499,6 +511,8 @@ export function encodeBinaryHostSync(params: {
   arenaId: SpawnArenaId;
   elapsedSec: number;
   tsModMs: number;
+  weatherKind?: AtmosphericEventKind | null;
+  weatherRemainSec?: number;
   bosses?: CoopHostBossState[];
   enemies?: EnemySample[];
 }): ArrayBuffer {
@@ -518,7 +532,11 @@ export function encodeBinaryHostSync(params: {
   dv.setUint32(o, params.seed >>> 0, true); o += 4;
   dv.setFloat32(o, params.elapsedSec, true); o += 4;
   dv.setUint32(o, params.tsModMs >>> 0, true); o += 4;
-  dv.setUint16(o, 0, true); o += 2;
+  const weatherByte =
+    params.weatherKind ? Math.max(0, WEATHER_KINDS.indexOf(params.weatherKind)) + 1 : 0;
+  const weatherRemByte = Math.max(0, Math.min(255, Math.round(params.weatherRemainSec ?? 0)));
+  dv.setUint8(o++, weatherByte);
+  dv.setUint8(o++, weatherRemByte);
 
   for (const b of bosses) {
     dv.setUint32(o, b.syncId % 100000, true); o += 4;
@@ -561,7 +579,10 @@ export function decodeBinaryHostSync(buf: ArrayBuffer): CoopHostSignal | null {
   const seed = dv.getUint32(o, true); o += 4;
   const elapsedSec = dv.getFloat32(o, true); o += 4;
   const tsModMs = dv.getUint32(o, true); o += 4;
-  o += 2;
+  const weatherByte = dv.getUint8(o++);
+  const weatherRemainSec = dv.getUint8(o++);
+  const weatherKind: AtmosphericEventKind | null =
+    weatherByte > 0 ? (WEATHER_KINDS[weatherByte - 1] ?? null) : null;
 
   const expectedSize = 18 + bossCount * 24 + enemyCount * 13;
   if (buf.byteLength < expectedSize) return null;
@@ -594,7 +615,7 @@ export function decodeBinaryHostSync(buf: ArrayBuffer): CoopHostSignal | null {
     }
   }
 
-  return { runState, seed, arenaId, elapsedSec, tsModMs, bosses, enemies };
+  return { runState, seed, arenaId, elapsedSec, tsModMs, weatherKind, weatherRemainSec, bosses, enemies };
 }
 
 export function encodeBinaryPingPong(type: 3 | 4, sentAtMs: number): ArrayBuffer {

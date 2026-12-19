@@ -4,6 +4,7 @@ import type {
   EnemyKind,
   EnergyColorId,
   EnergyColorPalette,
+  MapStyleId,
   MeritSkillId,
   MeritStore,
   PlayerProgressionStore,
@@ -13,6 +14,7 @@ import type {
   TesseractMaterialId,
   WeaponId,
 } from './types';
+import { MAP_STYLES, getMapStyleCost } from './mapStyles';
 
 const PROGRESSION_STORAGE_KEY = 'magic_geometry_progression_v3';
 const LEGACY_PROGRESSION_STORAGE_KEY_V2 = 'magic_geometry_progression_v2';
@@ -905,7 +907,7 @@ export function getBaselineStarterSeenKeys(): string[] {
   ];
 }
 
-export type CosmeticCategory = 'color' | 'material' | 'energy' | 'enchant';
+export type CosmeticCategory = 'color' | 'material' | 'energy' | 'enchant' | 'style';
 
 export function getCosmeticKey(category: CosmeticCategory, id: string): string {
   return `${category}:${id}`;
@@ -918,6 +920,7 @@ export function getDefaultOwnedCosmeticKeys(): string[] {
     getCosmeticKey('energy', 'prism_classic'),
     getCosmeticKey('energy', 'cyan_flux'),
     getCosmeticKey('enchant', 'arcane_violet'),
+    getCosmeticKey('style', 'default'),
   ];
 }
 
@@ -965,12 +968,16 @@ export function getCosmeticPolygonCost(category: CosmeticCategory, id: string): 
     if (!def || def.unlockLevel <= 1) return 0;
     return SKIN_COST_BY_RARITY_LABEL[def.rarityLabel] ?? 600;
   }
+  if (category === 'style') {
+    return getMapStyleCost(id);
+  }
   const def = ENCHANTMENT_COLORS.find((e) => e.id === id);
   if (!def || def.unlockLevel <= 1) return 0;
   return SKIN_COST_BY_RARITY_LABEL[def.rarityLabel] ?? 600;
 }
 
 export function getCosmeticUnlockLevel(category: CosmeticCategory, id: string): number {
+  if (category === 'style') return 1;
   if (category === 'color') return TESSERACT_COLORS.find((c) => c.id === id)?.unlockLevel ?? 1;
   if (category === 'material') return TESSERACT_MATERIALS.find((m) => m.id === id)?.unlockLevel ?? 1;
   if (category === 'energy') return ENERGY_COLORS.find((e) => e.id === id)?.unlockLevel ?? 1;
@@ -1017,6 +1024,7 @@ export function purchaseCosmetic(
     ...(category === 'color' ? { selectedTesseractColor: id as TesseractColorId } : {}),
     ...(category === 'material' ? { selectedTesseractMaterial: id as TesseractMaterialId } : {}),
     ...(category === 'energy' ? { selectedEnergyColor: id as EnergyColorId } : {}),
+    ...(category === 'style' ? { selectedMapStyle: id as MapStyleId } : {}),
     ...(category === 'enchant'
       ? { selectedEnchantColor: id as EnchantmentColorId, enchantEnabled: true }
       : {}),
@@ -1139,11 +1147,14 @@ export function createDefaultProgressionStore(): PlayerProgressionStore {
     selectedTesseractMaterial: 'matte_clay',
     selectedEnergyColor: 'prism_classic',
     selectedArena: 'base',
+    selectedMapStyle: 'default',
     enchantEnabled: false,
     selectedEnchantColor: 'arcane_violet',
     seenUnlockIds: getBaselineStarterSeenKeys(),
     claimedRoadmapLevels: [],
     purchasedCosmetics: getDefaultOwnedCosmeticKeys(),
+    claimedNewsIds: [],
+    seenNewsIds: [],
   };
 }
 
@@ -1165,7 +1176,6 @@ export function loadProgressionStore(): PlayerProgressionStore {
     const tesseractColorValid = TESSERACT_COLORS.some(
       (c) =>
         c.id === parsed.selectedTesseractColor &&
-        level >= c.unlockLevel &&
         purchasedSet.has(getCosmeticKey('color', c.id))
     )
       ? (parsed.selectedTesseractColor as TesseractColorId)
@@ -1174,7 +1184,6 @@ export function loadProgressionStore(): PlayerProgressionStore {
     const tesseractMaterialValid = TESSERACT_MATERIALS.some(
       (m) =>
         m.id === parsed.selectedTesseractMaterial &&
-        level >= m.unlockLevel &&
         purchasedSet.has(getCosmeticKey('material', m.id))
     )
       ? (parsed.selectedTesseractMaterial as TesseractMaterialId)
@@ -1183,7 +1192,6 @@ export function loadProgressionStore(): PlayerProgressionStore {
     const colorValid = ENERGY_COLORS.some(
       (c) =>
         c.id === parsed.selectedEnergyColor &&
-        level >= c.unlockLevel &&
         purchasedSet.has(getCosmeticKey('energy', c.id))
     )
       ? (parsed.selectedEnergyColor as EnergyColorId)
@@ -1195,10 +1203,17 @@ export function loadProgressionStore(): PlayerProgressionStore {
       ? (parsed.selectedArena as SpawnArenaId)
       : 'base';
 
+    const mapStyleValid = MAP_STYLES.some(
+      (s) =>
+        s.id === parsed.selectedMapStyle &&
+        (s.id === 'default' || purchasedSet.has(getCosmeticKey('style', s.id)))
+    )
+      ? (parsed.selectedMapStyle as MapStyleId)
+      : 'default';
+
     const enchantColorValid = ENCHANTMENT_COLORS.some(
       (e) =>
         e.id === parsed.selectedEnchantColor &&
-        level >= e.unlockLevel &&
         purchasedSet.has(getCosmeticKey('enchant', e.id))
     )
       ? (parsed.selectedEnchantColor as EnchantmentColorId)
@@ -1223,6 +1238,14 @@ export function loadProgressionStore(): PlayerProgressionStore {
         ).sort((a, b) => a - b)
       : [];
 
+    const claimedNewsIds = Array.isArray(parsed.claimedNewsIds)
+      ? Array.from(new Set(parsed.claimedNewsIds.filter((s): s is string => typeof s === 'string')))
+      : [];
+
+    const seenNewsIds = Array.isArray(parsed.seenNewsIds)
+      ? Array.from(new Set(parsed.seenNewsIds.filter((s): s is string => typeof s === 'string')))
+      : [];
+
     return {
       totalXp,
       level,
@@ -1230,11 +1253,14 @@ export function loadProgressionStore(): PlayerProgressionStore {
       selectedTesseractMaterial: tesseractMaterialValid,
       selectedEnergyColor: colorValid,
       selectedArena: arenaValid,
+      selectedMapStyle: mapStyleValid,
       enchantEnabled: Boolean(parsed.enchantEnabled),
       selectedEnchantColor: enchantColorValid,
       seenUnlockIds: Array.from(seenSet),
       claimedRoadmapLevels: claimedLevels,
       purchasedCosmetics: Array.from(purchasedSet),
+      claimedNewsIds,
+      seenNewsIds,
     };
   } catch {
     return createDefaultProgressionStore();
@@ -1647,13 +1673,13 @@ const CONSTELLATION_DISPLAY_NAMES: Record<MeritSkillId, string> = {
   pact_void: 'Serment du Monolithe',
 };
 
+// Smooth strictly-increasing exponential curve across all 54 roadmap tiers:
+//   Lv.1 = 360, Lv.10 = 530, Lv.25 = 1,020, Lv.50 = 3,070, Lv.75 = 9,230, Lv.100 = 27,720
+//   EXACT SUM = 300,000 Polygons!
 export function getRoadmapTierPolygonReward(level: number): number {
   const lv = Math.max(1, Math.min(MAX_ACCOUNT_LEVEL, Math.floor(level)));
-  if (lv <= 1) return 150;
-  if (lv === MAX_ACCOUNT_LEVEL) return 5000;
-  const milestoneBonus = lv % 25 === 0 ? 600 : lv % 10 === 0 ? 250 : lv % 5 === 0 ? 100 : 0;
-  const base = Math.round((120 + lv * 26 + Math.pow(lv, 1.32) * 3.5) / 10) * 10;
-  return base + milestoneBonus;
+  if (lv === MAX_ACCOUNT_LEVEL) return 27720;
+  return Math.round((339.975173 * Math.pow(1.045, lv)) / 10) * 10;
 }
 
 export function getClaimableRoadmapLevels(store: PlayerProgressionStore): number[] {

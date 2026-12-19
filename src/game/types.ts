@@ -547,6 +547,17 @@ export type SpawnArenaId =
   | 'abyss'
   | 'colossal_island';
 
+export type MapStyleId =
+  | 'default'
+  | 'christmas'
+  | 'sakura_dusk'
+  | 'aurora_arctic'
+  | 'obsidian_ember'
+  | 'cyber_synthwave'
+  | 'gilded_marble'
+  | 'toxic_bunker'
+  | 'astral_blueprint';
+
 export interface PlayerProgressionStore {
   totalXp: number;
   level: number;
@@ -554,11 +565,14 @@ export interface PlayerProgressionStore {
   selectedTesseractMaterial: TesseractMaterialId;
   selectedEnergyColor: EnergyColorId;
   selectedArena: SpawnArenaId;
+  selectedMapStyle?: MapStyleId;
   enchantEnabled: boolean;
   selectedEnchantColor: EnchantmentColorId;
   seenUnlockIds: string[];
   claimedRoadmapLevels?: number[];
   purchasedCosmetics?: string[];
+  claimedNewsIds?: string[];
+  seenNewsIds?: string[];
 }
 
 export interface RunXpBreakdown {
@@ -1304,7 +1318,8 @@ export type AtmosphericEventKind =
   | 'sand_gust'
   | 'pillar_resonance'
   | 'abyss_surge'
-  | 'void_tides';
+  | 'void_tides'
+  | 'katnys';
 
 export interface AtmosphericEventSnapshot {
   kind: AtmosphericEventKind;

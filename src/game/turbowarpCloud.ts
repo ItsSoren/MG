@@ -16,6 +16,7 @@ import { WEAPON_ORDER } from './catalog';
 import { isDebugSandboxActive } from './debugSandbox';
 import { recordTurboWarpReceive, recordTurboWarpSend } from './firebaseQuota';
 import type {
+  AtmosphericEventKind,
   BossKind,
   CoopHostBossState,
   CoopPlayerStatus,
@@ -147,6 +148,8 @@ export interface CoopHostSignal {
   arenaId: SpawnArenaId;
   elapsedSec: number;
   tsModMs: number;
+  weatherKind?: AtmosphericEventKind | null;
+  weatherRemainSec?: number;
   bosses?: CoopHostBossState[];
   enemies?: EnemySample[];
 }
@@ -1455,6 +1458,8 @@ export class CoopTurboWarpSession {
     seed: number;
     arenaId: SpawnArenaId;
     elapsedSec: number;
+    weatherKind?: AtmosphericEventKind | null;
+    weatherRemainSec?: number;
     bosses?: CoopHostBossState[];
     enemies?: EnemySample[];
   }): void {
@@ -1466,6 +1471,8 @@ export class CoopTurboWarpSession {
       arenaId: params.arenaId,
       elapsedSec: params.elapsedSec,
       tsModMs,
+      weatherKind: params.weatherKind,
+      weatherRemainSec: params.weatherRemainSec,
       bosses: params.bosses,
     };
 

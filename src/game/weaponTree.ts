@@ -88,41 +88,41 @@ export function hasUltimatePrerequisiteMet(
 }
 
 // =========================================================================
-// Exact 300,000-Polygon gameplay economy (order-independent):
+// Exact 950,000-Polygon gameplay economy (order-independent):
 //   - Merits (170 normal-equivalent orbs):  34,000
-//   - Variants (28 purchasable):            19,700
-//   - Ultimates (53 purchasable, escal.):   81,000
-//   - Weapon Mastery (dynamic maxRank 5..8):165,300
-//   TOTAL PROGRESSION:                     300,000 exact
-// Plus 50,000 exact for all skins/cosmetics in progression.ts!
+//   - Variants (28 purchasable):            60,000
+//   - Ultimates (53 purchasable, escal.):  264,740
+//   - Weapon Mastery (dynamic maxRank 5..8):591,260
+//   TOTAL PROGRESSION:                     950,000 exact
+// Plus 50,000 exact for all skins/cosmetics in progression.ts = 1,000,000!
 // =========================================================================
 const VARIANT_COST_BY_RARITY: Record<AbilityRarity, number> = {
-  common: 400,
-  rare: 600,
-  epic: 850,
-  mythic: 1200,
+  common: 800,
+  rare: 1400,
+  epic: 2400,
+  mythic: 4200,
 };
 
 const ULTIMATE_COST_BY_RARITY: Record<AbilityRarity, number> = {
-  common: 400,
-  rare: 600,
-  epic: 850,
-  mythic: 1200,
+  common: 1000,
+  rare: 1600,
+  epic: 2600,
+  mythic: 4500,
 };
 
-export const ULTIMATE_GLOBAL_ESCALATION = 25;
-export const ULTIMATE_WEAPON_ESCALATION = 300;
+export const ULTIMATE_GLOBAL_ESCALATION = 80;
+export const ULTIMATE_WEAPON_ESCALATION = 1000;
 
-// Escalating mastery curve covering ranks 1..8 (weapons use the prefix [0 .. maxRank-1]).
+// Exponential mastery curve covering ranks 1..8 (weapons use the prefix [0 .. maxRank-1]).
 const BASE_MASTERY_RANK_COSTS: readonly number[] = [
-  160,
-  320,
-  560,
-  900,
-  1340,
-  1860,
-  2500,
-  3245,
+  200,
+  420,
+  880,
+  1820,
+  3700,
+  7400,
+  14100,
+  23100,
 ];
 
 const MASTERY_RARITY_SCALE: Record<AbilityRarity, number> = {

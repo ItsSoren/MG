@@ -6,6 +6,7 @@ export interface SolarBeamInstance {
   ox: number;
   oz: number;
   angle: number;
+  baseAngle: number;
   phase: 'charging' | 'firing' | 'cooldown';
   chargeTimer: number;   // 2.0s
   fireTimer: number;     // 3.0s
@@ -62,15 +63,16 @@ export class SolarBeamSystem {
     if (branch === 'solar_beam_var_focal') beamWidth *= 1.35;
     if (ult === 'solar_beam_ult_bifrost') beamWidth *= 1.5; // up to 6.0 units
 
-    // Damage scaling
+    // Damage scaling (doubled base Solar Ray punch)
     const rankMult = 1.0 + (rank - 1) * 0.22;
-    const tickDmg = baseDmg * 0.42 * rankMult;
+    const tickDmg = baseDmg * 0.84 * rankMult;
 
     this.beams.push({
       id: this.nextId++,
       ox: ox + Math.cos(angle) * 2.0,
       oz: oz + Math.sin(angle) * 2.0,
       angle,
+      baseAngle: angle,
       phase: 'charging',
       chargeTimer: 2.0,
       fireTimer: 3.0,
@@ -146,10 +148,17 @@ export class SolarBeamSystem {
       if (b.phase === 'firing') {
         b.fireTimer -= dt;
 
-        // Ultimate: Bifrost Solaire pivots angle around its fixed world anchor
+        // Ultimate: Bifrost Solaire pivots smoothly within a strict 90° cone (±45°) around its initial angle
         if (b.isPlayer && b.ult === 'solar_beam_ult_bifrost') {
-          const diff = Math.atan2(Math.sin(playerHeading - b.angle), Math.cos(playerHeading - b.angle));
-          b.angle += diff * Math.min(1.0, dt * 2.8);
+          const rawOffset = Math.atan2(
+            Math.sin(playerHeading - b.baseAngle),
+            Math.cos(playerHeading - b.baseAngle)
+          );
+          const halfCone = Math.PI * 0.25; // ±45° = 90° total sweep
+          const clampedOffset = Math.max(-halfCone, Math.min(halfCone, rawOffset));
+          const targetAngle = b.baseAngle + clampedOffset;
+          const diff = Math.atan2(Math.sin(targetAngle - b.angle), Math.cos(targetAngle - b.angle));
+          b.angle += diff * Math.min(1.0, dt * 3.2);
         }
 
         // Damage tick interval (every 0.12s scaled by Cadence)
@@ -260,5 +269,56 @@ export class SolarBeamSystem {
         }
       }
     }
+  }
+
+  /** Returns true if a circle (hostile projectile) intersects any firing Solar Beam center corridor. */
+  blocksPoint(px: number, pz: number, radius = 0): boolean {
+    for (let i = 0; i < this.beams.length; i++) {
+      const b = this.beams[i];
+      if (b.phase !== 'firing' || b.isVisualOnly) continue;
+      const cosA = Math.cos(b.angle);
+      const sinA = Math.sin(b.angle);
+      const dx = px - b.ox;
+      const dz = pz - b.oz;
+      const fwd = dx * cosA + dz * sinA;
+      if (fwd < -0.5 || fwd > b.length) continue;
+      const lat = Math.abs(-dx * sinA + dz * cosA);
+      if (lat <= b.width * 0.48 + radius) return true;
+    }
+    return false;
+  }
+
+  /** Clips a hostile laser segment at the closest intersection with any firing Solar Beam centerline. */
+  clipLaserSegment(
+    x1: number,
+    z1: number,
+    x2: number,
+    z2: number
+  ): { hit: boolean; x: number; z: number } {
+    let bestT = Infinity;
+    let bestX = x2;
+    let bestZ = z2;
+    const rx = x2 - x1;
+    const rz = z2 - z1;
+
+    for (let i = 0; i < this.beams.length; i++) {
+      const b = this.beams[i];
+      if (b.phase !== 'firing' || b.isVisualOnly) continue;
+      const sx = Math.cos(b.angle) * b.length;
+      const sz = Math.sin(b.angle) * b.length;
+      const denom = rx * sz - rz * sx;
+      if (Math.abs(denom) < 1e-6) continue;
+      const qpx = b.ox - x1;
+      const qpz = b.oz - z1;
+      const t = (qpx * sz - qpz * sx) / denom;
+      const u = (qpx * rz - qpz * rx) / denom;
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && t < bestT) {
+        bestT = t;
+        bestX = x1 + t * rx;
+        bestZ = z1 + t * rz;
+      }
+    }
+
+    return bestT <= 1 ? { hit: true, x: bestX, z: bestZ } : { hit: false, x: x2, z: z2 };
   }
 }
