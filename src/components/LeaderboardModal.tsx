@@ -30,9 +30,7 @@ import { generateDimensionWord, hashDimensionWord } from '../game/catalog';
 import { formatFirestoreErrorForUser } from '../game/firebaseClient';
 import { useTranslation } from '../game/i18n';
 import {
-  MAX_ACCOUNT_LEVEL,
   SPAWN_ARENAS,
-  computeLevelProgress,
   getEnergyColorDef,
   getSpawnArenaDef,
   getTesseractColorDef,
@@ -460,13 +458,13 @@ export function LeaderboardModal({
             { key: 'totalPlayTimeSec', label: t('leaderboardSortTime') },
             { key: 'totalRuns', label: t('leaderboardSortRuns') },
             { key: 'bestTimeSec', label: t('leaderboardSortBestRun') },
-            { key: 'totalXp', label: t('leaderboardSortXp') },
+            { key: 'totalXp', label: isFr ? 'Score Global' : 'Career Score' },
           ]
         : [
             { key: 'totalKills', label: isFr ? 'Record Élim.' : 'Best Kills' },
             { key: 'bestTimeSec', label: isFr ? 'Meilleur Temps' : 'Best Time' },
             { key: 'totalRuns', label: isFr ? 'Colosses Vaincus' : 'Bosses Slain' },
-            { key: 'totalXp', label: isFr ? 'Niveau Max' : 'Max Level' },
+            { key: 'totalXp', label: isFr ? 'Niveau Run Max' : 'Max Run Lv.' },
           ],
     [t, arenaFilter, isFr]
   );
@@ -1040,7 +1038,7 @@ export function LeaderboardModal({
       case 'bestTimeSec':
         return formatDurationClock(entry.bestTimeSec);
       case 'totalXp':
-        return `${entry.totalXp.toLocaleString()} XP`;
+        return entry.totalXp.toLocaleString();
     }
   };
 
@@ -1682,7 +1680,6 @@ export function LeaderboardModal({
                     {podiumEntries.map((entry, idx) => {
                       const skinDef = getTesseractColorDef(entry.tesseractColorId);
                       const energyDef = getEnergyColorDef(entry.energyColorId);
-                      const xpProg = computeLevelProgress(entry.totalXp);
                       const isMe = entry.uid === cloudUser.uid;
                       const rankStyles =
                         idx === 0
@@ -1707,10 +1704,7 @@ export function LeaderboardModal({
                                 #{idx + 1}
                               </span>
                               <span className="text-[10px] font-mono font-extrabold text-[#52525B]">
-                                Niv. {entry.accountLevel}
-                                {entry.accountLevel >= MAX_ACCOUNT_LEVEL && xpProg.overdriveTier > 0
-                                  ? ` (+${xpProg.overdriveTier})`
-                                  : ''}
+                                {isFr ? 'Palier' : 'Tier'} {Math.min(20, Math.floor(entry.accountLevel / 5))}
                               </span>
                             </div>
                             <div className="text-xs font-extrabold text-[#0E0E10] truncate flex items-center gap-1">
@@ -1751,7 +1745,7 @@ export function LeaderboardModal({
                                 {t('leaderboardSortRuns')}
                               </th>
                               <th className="py-2 px-3 text-right">{t('leaderboardSortBestRun')}</th>
-                              <th className="py-2 px-3 text-right">{t('leaderboardSortXp')}</th>
+                              <th className="py-2 px-3 text-right">{isFr ? 'Score' : 'Score'}</th>
                             </>
                           ) : (
                             <>
@@ -1760,7 +1754,7 @@ export function LeaderboardModal({
                               <th className="py-2 px-3 text-right hidden sm:table-cell">
                                 {isFr ? 'Colosses' : 'Bosses'}
                               </th>
-                              <th className="py-2 px-3 text-right">{isFr ? 'Niv. Max' : 'Max Lv.'}</th>
+                              <th className="py-2 px-3 text-right">{isFr ? 'Niv. Run' : 'Run Lv.'}</th>
                             </>
                           )}
                         </tr>
@@ -1794,7 +1788,7 @@ export function LeaderboardModal({
                                     {entry.displayName}
                                   </span>
                                   <span className="text-[10px] text-[#71717A] shrink-0">
-                                    Lv.{entry.accountLevel}
+                                    P.{Math.min(20, Math.floor(entry.accountLevel / 5))}
                                   </span>
                                   {isMe && (
                                     <span className="px-1 bg-[#059669] text-[#FFFFFF] text-[8px] uppercase shrink-0">
@@ -1995,7 +1989,7 @@ export function LeaderboardModal({
                           {getSpawnArenaDef(activeRoom.arenaId).name}
                         </span>
                         <span className="px-1.5 py-0.5 bg-[#DCFCE7] text-[#166534] border border-[#16A34A] text-[10px] font-extrabold">
-                          XP {getSpawnArenaDef(activeRoom.arenaId).accountXpPct}%
+                          ×{getSpawnArenaDef(activeRoom.arenaId).difficultyMult}
                         </span>
                         <span>·</span>
                         <span className="font-extrabold text-[#0E0E10] select-all">
@@ -2074,22 +2068,21 @@ export function LeaderboardModal({
                           {isFr ? 'Carte & Graine de la partie (Hôte)' : 'Match Map & Seed (Host)'}
                         </span>
                         <span className="text-[10px] font-mono text-[#52525B]">
-                          {isFr ? `Votre niveau : ${accountLevel}` : `Your level: ${accountLevel}`}
+                          {isFr ? 'Déblocage Paliers 1–4' : 'Unlocks Tiers 1–4'}
                         </span>
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">
                         {SPAWN_ARENAS.map((arena) => {
-                          const unlocked = accountLevel >= arena.unlockLevel;
+                          const locked = accountLevel < arena.unlockLevel;
                           const selected = activeRoom.arenaId === arena.id;
-                          const xpPct = arena.accountXpPct;
                           return (
                             <button
                               key={arena.id}
                               type="button"
-                              disabled={!unlocked || lobbyConfigSaving}
+                              disabled={lobbyConfigSaving || locked}
                               onClick={() => {
-                                if (!unlocked) return;
+                                if (locked) return;
                                 gameAudio.playUiSelect();
                                 void handleHostUpdateRoomConfig(
                                   arena.id,
@@ -2097,8 +2090,8 @@ export function LeaderboardModal({
                                 );
                               }}
                               className={`p-2 border-2 text-left transition-all ${
-                                !unlocked
-                                  ? 'bg-[#E4E4E7] border-[#A1A1AA] text-[#71717A] opacity-70 cursor-not-allowed'
+                                locked
+                                  ? 'bg-[#E4E4E7] text-[#71717A] border-[#A1A1AA] cursor-not-allowed opacity-75'
                                   : selected
                                     ? 'bg-[#18181B] text-[#FFFFFF] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] cursor-pointer'
                                     : 'bg-[#FFFFFF] hover:bg-[#ECECE8] text-[#0E0E10] border-[#0E0E10] cursor-pointer'
@@ -2106,13 +2099,15 @@ export function LeaderboardModal({
                             >
                               <div className="flex items-center justify-between gap-1">
                                 <span
-                                  className="w-2.5 h-2.5 border border-[#0E0E10] shrink-0"
+                                  className={`w-2.5 h-2.5 border border-[#0E0E10] shrink-0 ${
+                                    locked ? 'grayscale opacity-60' : ''
+                                  }`}
                                   style={{ backgroundColor: arena.accentCss }}
                                 />
-                                {!unlocked ? (
-                                  <span className="text-[9px] font-mono font-extrabold inline-flex items-center gap-0.5">
-                                    <Lock size={9} />
-                                    {isFr ? `Niv.${arena.unlockLevel}` : `Lv.${arena.unlockLevel}`}
+                                {locked ? (
+                                  <span className="text-[9px] font-mono font-extrabold text-[#52525B] inline-flex items-center gap-0.5">
+                                    <Lock size={9} strokeWidth={2.5} />
+                                    P.{arena.unlockTier}
                                   </span>
                                 ) : (
                                   <span
@@ -2120,7 +2115,7 @@ export function LeaderboardModal({
                                       selected ? 'text-[#86EFAC]' : 'text-[#15803D]'
                                     }`}
                                   >
-                                    {xpPct}%
+                                    ×{arena.difficultyMult}
                                   </span>
                                 )}
                               </div>
@@ -2352,27 +2347,26 @@ export function LeaderboardModal({
                             {isFr ? 'Carte / Arène' : 'Arena / Map'}
                           </span>
                           <span className="text-[10px] font-bold text-[#15803D]">
-                            XP {getSpawnArenaDef(createArenaId).accountXpPct}%
+                            ×{getSpawnArenaDef(createArenaId).difficultyMult}
                           </span>
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                           {SPAWN_ARENAS.map((arena) => {
-                            const unlocked = accountLevel >= arena.unlockLevel;
-                            const active = createArenaId === arena.id && unlocked;
-                            const xpPct = arena.accountXpPct;
+                            const locked = accountLevel < arena.unlockLevel;
+                            const active = !locked && createArenaId === arena.id;
                             return (
                               <button
                                 key={arena.id}
                                 type="button"
-                                disabled={!unlocked}
+                                disabled={locked}
                                 onClick={() => {
-                                  if (!unlocked) return;
+                                  if (locked) return;
                                   gameAudio.playUiClick();
                                   setCreateArenaId(arena.id);
                                 }}
                                 className={`px-2 py-1.5 border-2 text-left transition-all ${
-                                  !unlocked
-                                    ? 'bg-[#E4E4E7] border-[#A1A1AA] text-[#71717A] opacity-70 cursor-not-allowed'
+                                  locked
+                                    ? 'bg-[#E4E4E7] text-[#71717A] border-[#A1A1AA] cursor-not-allowed opacity-75'
                                     : active
                                       ? 'bg-[#18181B] text-[#FFFFFF] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] cursor-pointer'
                                       : 'bg-[#F5F5F3] hover:bg-[#ECECE8] text-[#0E0E10] border-[#0E0E10] cursor-pointer'
@@ -2380,13 +2374,15 @@ export function LeaderboardModal({
                               >
                                 <div className="flex items-center justify-between gap-1">
                                   <span
-                                    className="w-2 h-2 border border-[#0E0E10] shrink-0"
+                                    className={`w-2 h-2 border border-[#0E0E10] shrink-0 ${
+                                      locked ? 'grayscale opacity-60' : ''
+                                    }`}
                                     style={{ backgroundColor: arena.accentCss }}
                                   />
-                                  {!unlocked ? (
-                                    <span className="text-[9px] font-mono font-extrabold inline-flex items-center gap-0.5">
-                                      <Lock size={9} />
-                                      {isFr ? `Niv.${arena.unlockLevel}` : `Lv.${arena.unlockLevel}`}
+                                  {locked ? (
+                                    <span className="text-[9px] font-mono font-extrabold text-[#52525B] inline-flex items-center gap-0.5">
+                                      <Lock size={9} strokeWidth={2.5} />
+                                      P.{arena.unlockTier}
                                     </span>
                                   ) : (
                                     <span
@@ -2394,7 +2390,7 @@ export function LeaderboardModal({
                                         active ? 'text-[#86EFAC]' : 'text-[#15803D]'
                                       }`}
                                     >
-                                      {xpPct}%
+                                      ×{arena.difficultyMult}
                                     </span>
                                   )}
                                 </div>

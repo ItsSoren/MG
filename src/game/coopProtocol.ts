@@ -7,8 +7,13 @@ export type FireSample = {
   angle:number; targetDist:number; radius:number; variant?:UltimateVariantId;
 };
 export type EnemySample = {syncId:number;kind:StandardEnemyKind;x:number;z:number};
-const kinds: StandardEnemyKind[] = ['tetra_dart','octa_drone','cube_heavy','prism_turret',
-  'orb_caster','spike_star','dodeca_guard','obelisk_colossus','torus_weaver','chrono_sentinel'];
+const kinds: StandardEnemyKind[] = [
+  'tetra_dart', 'octa_drone', 'cube_heavy', 'prism_turret',
+  'orb_caster', 'spike_star', 'dodeca_guard', 'obelisk_colossus',
+  'torus_weaver', 'chrono_sentinel',
+  'cube_scout', 'cube_artillery', 'tetra_archer', 'torus_disc',
+  'torus_sentinel', 'octa_prism', 'pylon_spark', 'pylon_warden',
+];
 function digits(v:number,n:number) {
   return String(Math.min(10**n-1,Math.max(0,Math.round(v)||0))).padStart(n,'0');
 }
@@ -43,19 +48,19 @@ export function decodeExtension(s:string){
   return {shiftSeconds:Math.min(5,Number(s.slice(169,172))/100),events,
     bossDmgTargetSyncId:Number(s.slice(172,179))};
 }
-// Host packet: 90 legacy digits (or 123 when 3 simultaneous bosses) plus 18-digit enemy corrections.
-export function encodeEnemies(samples:EnemySample[]=[], maxCount = 9){
+// Host packet: 90 legacy digits (or 123 when 3 simultaneous bosses) plus 19-digit enemy corrections.
+export function encodeEnemies(samples:EnemySample[]=[], maxCount = 8){
   let out='';
-  for(const e of samples.slice(0,maxCount))out+=digits(e.syncId,7)+digits(kinds.indexOf(e.kind),1)+
+  for(const e of samples.slice(0,maxCount))out+=digits(e.syncId,7)+digits(Math.max(0,kinds.indexOf(e.kind)),2)+
     digits((e.x+1000)*20,5)+digits((e.z+1000)*20,5);
   return out;
 }
 export function decodeEnemies(packet:string, startOffset = 90){
   const out:EnemySample[]=[];
-  for(let i=startOffset;i+18<=Math.min(packet.length,252);i+=18){
-    const syncId=Number(packet.slice(i,i+7)),kind=kinds[Number(packet[i+7])];
-    if(syncId&&kind)out.push({syncId,kind,x:Number(packet.slice(i+8,i+13))/20-1000,
-      z:Number(packet.slice(i+13,i+18))/20-1000});
+  for(let i=startOffset;i+19<=Math.min(packet.length,256);i+=19){
+    const syncId=Number(packet.slice(i,i+7)),kind=kinds[Number(packet.slice(i+7,i+9))];
+    if(syncId&&kind)out.push({syncId,kind,x:Number(packet.slice(i+9,i+14))/20-1000,
+      z:Number(packet.slice(i+14,i+19))/20-1000});
   }
   return out;
 }

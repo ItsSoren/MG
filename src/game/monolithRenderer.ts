@@ -7,7 +7,9 @@ import { KaleideodVisuals } from './kaleideodVisuals';
 import { Barrier3DVisuals } from './barrier3dVisuals';
 import * as THREE from 'three';
 import {
+  type ArenaMonolithObstacle,
   type ColumnObstacle,
+  getArenaMonolithsAround,
   getColossalHoleSeedOffset,
   getColumnsAround,
   isOnColossalTerrain,
@@ -191,6 +193,8 @@ const MAX_STAR_BOOMERANGS = 36;
 const MAX_TESSERACT_MINES = 36;
 const MAX_MORTARS = 24;
 const MAX_ENEMY_ORBS = 128;
+const MAX_ENEMY_LOBS = 64;
+const MAX_ENEMY_ARROWS = 96;
 const MAX_CRYSTALS = 1200;
 const MAX_RELICS = 28;
 const MAX_SHARDS_PER_SHAPE = 140;
@@ -222,6 +226,14 @@ const STANDARD_ENEMY_KINDS: readonly StandardEnemyKind[] = [
   'obelisk_colossus',
   'torus_weaver',
   'chrono_sentinel',
+  'cube_scout',
+  'cube_artillery',
+  'tetra_archer',
+  'torus_disc',
+  'torus_sentinel',
+  'octa_prism',
+  'pylon_spark',
+  'pylon_warden',
 ];
 
 const SHARD_SHAPES: readonly ShardShape[] = ['cube', 'wedge', 'slab', 'prism'];
@@ -758,6 +770,134 @@ function createHourglassGeometry(): THREE.BufferGeometry {
   geo.setAttribute('position', new THREE.BufferAttribute(merged, 3));
   geo.computeVertexNormals();
   return geo;
+}
+
+/**
+ * Cube pierced by a central square aperture (cube_artillery Elite).
+ */
+function createHollowCubeGeometry(): THREE.BufferGeometry {
+  const outer = 0.64;
+  const hole = 0.28;
+  const shape = new THREE.Shape();
+  shape.moveTo(-outer, -outer);
+  shape.lineTo(outer, -outer);
+  shape.lineTo(outer, outer);
+  shape.lineTo(-outer, outer);
+  shape.closePath();
+
+  const inner = new THREE.Path();
+  inner.moveTo(-hole, -hole);
+  inner.lineTo(-hole, hole);
+  inner.lineTo(hole, hole);
+  inner.lineTo(hole, -hole);
+  inner.closePath();
+  shape.holes.push(inner);
+
+  const raw = new THREE.ExtrudeGeometry(shape, {
+    depth: 1.06,
+    bevelEnabled: true,
+    bevelThickness: 0.09,
+    bevelSize: 0.09,
+    bevelSegments: 1,
+  });
+  raw.translate(0, 0, -0.53);
+  return toFlatGeometry(raw);
+}
+
+/**
+ * Extruded 3D relief triangle with a genuine hollow triangular center (tetra_archer Elite).
+ */
+function createHollowTriangleGeometry(): THREE.BufferGeometry {
+  const rOut = 0.94;
+  const rIn = 0.42;
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 3; i++) {
+    const a = Math.PI * 0.5 + (i * Math.PI * 2) / 3;
+    const x = Math.cos(a) * rOut;
+    const y = Math.sin(a) * rOut;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+
+  const hole = new THREE.Path();
+  for (let i = 0; i < 3; i++) {
+    // Opposite winding for interior cutout
+    const a = Math.PI * 0.5 - (i * Math.PI * 2) / 3;
+    const x = Math.cos(a) * rIn;
+    const y = Math.sin(a) * rIn;
+    if (i === 0) hole.moveTo(x, y);
+    else hole.lineTo(x, y);
+  }
+  hole.closePath();
+  shape.holes.push(hole);
+
+  const raw = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.44,
+    bevelEnabled: true,
+    bevelThickness: 0.09,
+    bevelSize: 0.08,
+    bevelSegments: 1,
+  });
+  raw.translate(0, 0, -0.22);
+  return toFlatGeometry(raw);
+}
+
+/**
+ * Gyroscopic dual interlocking torus sentinel (torus_sentinel Elite).
+ */
+function createGyroTorusGeometry(): THREE.BufferGeometry {
+  const r1 = new THREE.TorusGeometry(0.84, 0.21, 5, 10);
+  r1.rotateX(0.58);
+  const r2 = new THREE.TorusGeometry(0.68, 0.17, 5, 10);
+  r2.rotateY(Math.PI * 0.5);
+  r2.rotateZ(-0.58);
+  const core = new THREE.OctahedronGeometry(0.32, 0);
+  return mergeFlatGeometries([r1, r2, core]);
+}
+
+/**
+ * Crystalline twin-pyramid with equatorial diamond bezel (octa_prism Elite).
+ */
+function createOctaPrismGeometry(): THREE.BufferGeometry {
+  const crystal = new THREE.OctahedronGeometry(0.76, 0);
+  crystal.scale(0.82, 1.48, 0.82);
+  const bezel = new THREE.CylinderGeometry(0.96, 0.96, 0.18, 4);
+  bezel.rotateY(Math.PI / 4);
+  return mergeFlatGeometries([crystal, bezel]);
+}
+
+/**
+ * Stepped monumental pylon obelisk crowned with an angled square collar (pylon_warden Elite).
+ */
+function createPylonWardenGeometry(): THREE.BufferGeometry {
+  const shaft = new THREE.CylinderGeometry(0.42, 0.92, 2.75, 4);
+  const collar = new THREE.CylinderGeometry(0.88, 0.88, 0.22, 4);
+  collar.rotateY(Math.PI / 4);
+  collar.translate(0, 0.92, 0);
+  const apex = new THREE.OctahedronGeometry(0.36, 0);
+  apex.translate(0, 1.62, 0);
+  return mergeFlatGeometries([shaft, collar, apex]);
+}
+
+/**
+ * Crisp 3D glowing arrow projectile pointing along +Z (fired by tetra_archer).
+ */
+function createEnemyArrowGeometry(): THREE.BufferGeometry {
+  const head = new THREE.ConeGeometry(0.28, 0.72, 4);
+  head.rotateY(Math.PI / 4);
+  head.rotateX(Math.PI / 2);
+  head.translate(0, 0, 0.44);
+
+  const shaft = new THREE.BoxGeometry(0.11, 0.11, 0.86);
+  shaft.translate(0, 0, -0.22);
+
+  const fletch = new THREE.ConeGeometry(0.22, 0.34, 4);
+  fletch.rotateY(Math.PI / 4);
+  fletch.rotateX(Math.PI / 2);
+  fletch.translate(0, 0, -0.58);
+
+  return mergeFlatGeometries([head, shaft, fletch]);
 }
 
 /**
@@ -1793,18 +1933,30 @@ function createSlabFloorTexture(
 
   const base = new THREE.Color(biome.floorHex);
   if (arenaId === 'abyss') {
-    base.setHex(0x232838);
+    base.setHex(0x262d42);
   } else if (arenaId === 'fog_desert') {
-    base.lerp(new THREE.Color(0xe5dfd1), 0.35);
+    base.setHex(0xe5dac2);
   } else if (arenaId === 'colossal_island') {
-    base.lerp(new THREE.Color(0xd7dad8), 0.25);
+    base.setHex(0xd4dfda);
+  } else if (arenaId === 'columns_zone') {
+    base.setHex(0xcccfd6);
+  } else {
+    base.setHex(0xe4e5e8);
   }
-  const darker = base.clone().multiplyScalar(arenaId === 'abyss' ? 0.84 : 0.935);
-  const deepSeam = base.clone().multiplyScalar(arenaId === 'abyss' ? 0.62 : 0.84);
-  const lighter = base.clone().lerp(new THREE.Color(0xffffff), arenaId === 'abyss' ? 0.16 : 0.22);
+  const darker = base.clone().multiplyScalar(arenaId === 'abyss' ? 0.85 : 0.935);
+  const deepSeam = base.clone().multiplyScalar(arenaId === 'abyss' ? 0.64 : 0.84);
+  const lighter = base.clone().lerp(new THREE.Color(0xffffff), arenaId === 'abyss' ? 0.18 : 0.22);
   const line = new THREE.Color(biome.gridHex);
   if (arenaId === 'abyss') {
-    line.setHex(0x495370);
+    line.setHex(0x6172a3);
+  } else if (arenaId === 'fog_desert') {
+    line.setHex(0xb0986d);
+  } else if (arenaId === 'colossal_island') {
+    line.setHex(0x768d83);
+  } else if (arenaId === 'columns_zone') {
+    line.setHex(0x7a808e);
+  } else {
+    line.setHex(0x8890a0);
   }
 
   ctx.fillStyle = `#${base.getHexString()}`;
@@ -1845,7 +1997,7 @@ function createSlabFloorTexture(
       ctx.stroke();
 
       // Subtle inner architectural hairline inset
-      ctx.strokeStyle = `rgba(0,0,0,0.045)`;
+      ctx.strokeStyle = `rgba(0,0,0,0.05)`;
       ctx.lineWidth = 1.5;
       ctx.strokeRect(sx + 18, sy + 18, step - 36, step - 36);
     }
@@ -1858,9 +2010,56 @@ function createSlabFloorTexture(
     ctx.fillRect(0, 0, size, size);
   }
 
-  // Style-specific incised neutral architectural geometry (zero blue dots)
-  ctx.strokeStyle = `rgba(${Math.round(line.r * 255)}, ${Math.round(line.g * 255)}, ${Math.round(line.b * 255)}, 0.42)`;
-  if (biome.floorStyle === 'circuit_matrix') {
+  // Faction-specific incised architectural floor geometry
+  ctx.strokeStyle = `rgba(${Math.round(line.r * 255)}, ${Math.round(line.g * 255)}, ${Math.round(line.b * 255)}, ${arenaId === 'abyss' ? 0.56 : 0.46})`;
+  if (arenaId === 'fog_desert') {
+    // Triangular / Tetrahedral grid incisions
+    ctx.lineWidth = 2.6;
+    for (let gz = 0; gz < 4; gz++) {
+      const rowOffset = gz % 2 === 1 ? step * 0.5 : 0;
+      for (let gx = -1; gx < 5; gx++) {
+        const sx = gx * step + rowOffset;
+        const sy = gz * step;
+        ctx.beginPath();
+        ctx.moveTo(sx + step * 0.5, sy + 24);
+        ctx.lineTo(sx + step - 24, sy + step - 24);
+        ctx.lineTo(sx + 24, sy + step - 24);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+  } else if (arenaId === 'abyss') {
+    // Concentric Torus ring engravings per quadrant + central medallion
+    ctx.lineWidth = 2.8;
+    for (let gz = 0; gz < 2; gz++) {
+      for (let gx = 0; gx < 2; gx++) {
+        const cx = gx * (size * 0.5) + size * 0.25;
+        const cy = gz * (size * 0.5) + size * 0.25;
+        for (const r of [56, 128, 200]) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+  } else if (arenaId === 'colossal_island') {
+    // Octahedral diamond + hexagonal prism facets
+    ctx.lineWidth = 2.5;
+    for (let gx = 0; gx < 4; gx++) {
+      for (let gz = 0; gz < 4; gz++) {
+        const cx = gx * step + step * 0.5;
+        const cy = gz * step + step * 0.5;
+        const r = step * 0.34;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - r);
+        ctx.lineTo(cx + r, cy);
+        ctx.lineTo(cx, cy + r);
+        ctx.lineTo(cx - r, cy);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+  } else if (biome.floorStyle === 'circuit_matrix') {
     ctx.lineWidth = 2.5;
     for (let i = 0; i < 4; i++) {
       const c = i * step + step * 0.5;
@@ -1907,6 +2106,17 @@ function createSlabFloorTexture(
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.stroke();
+    }
+  } else {
+    // Kingdoms of Cubes (base): Crisp nested cube bezels inside slabs
+    ctx.lineWidth = 2.2;
+    for (let gz = 0; gz < 4; gz++) {
+      const rowOffset = gz % 2 === 1 ? step * 0.5 : 0;
+      for (let gx = -1; gx < 5; gx++) {
+        const sx = gx * step + rowOffset;
+        const sy = gz * step;
+        ctx.strokeRect(sx + 48, sy + 48, step - 96, step - 96);
+      }
     }
   }
 
@@ -5374,10 +5584,15 @@ export class MonolithSceneRenderer {
   private pillarPool: OutlinedInstancedPool;
   private spirePool: OutlinedInstancedPool;
   private anchorPool: OutlinedInstancedPool;
+  private tetraPropPool: OutlinedInstancedPool;
+  private torusPropPool: OutlinedInstancedPool;
   private anchorMat: THREE.MeshToonMaterial;
 
   // Arena-specific pools, procedural floor holes & fog layer
   private tallColumnPool: OutlinedInstancedPool;
+  private solidPyramidPool: OutlinedInstancedPool;
+  private solidTorusPool: OutlinedInstancedPool;
+  private solidOctaPool: OutlinedInstancedPool;
   private floorHoleUniforms: FloorHoleUniforms = {
     uHolesEnabled: { value: 0 },
     uHoleOffset: { value: new THREE.Vector2(0, 0) },
@@ -5542,6 +5757,8 @@ export class MonolithSceneRenderer {
   private starBoomerangMat!: THREE.MeshToonMaterial;
   private tesseractMineMat!: THREE.MeshToonMaterial;
   private enemyOrbPool!: THREE.InstancedMesh;
+  private enemyLobPool!: OutlinedInstancedPool;
+  private enemyArrowPool!: OutlinedInstancedPool;
   private orbitPool!: OutlinedInstancedPool;
   private familiarPool!: OutlinedInstancedPool;
   private familiarBoltPool!: OutlinedInstancedPool;
@@ -5841,11 +6058,20 @@ export class MonolithSceneRenderer {
     obelisk_colossus: 0,
     torus_weaver: 0,
     chrono_sentinel: 0,
+    cube_scout: 0,
+    cube_artillery: 0,
+    tetra_archer: 0,
+    torus_disc: 0,
+    torus_sentinel: 0,
+    octa_prism: 0,
+    pylon_spark: 0,
+    pylon_warden: 0,
   };
   private _shardCounts: Record<ShardShape, number> = { cube: 0, wedge: 0, slab: 0, prism: 0 };
   private _shardOutlineCounts: Record<ShardShape, number> = { cube: 0, wedge: 0, slab: 0, prism: 0 };
   private _pylonTierCounts = [0, 0, 0, 0, 0];
   private _columnsScratch: ColumnObstacle[] = [];
+  private _monolithsScratch: ArenaMonolithObstacle[] = [];
 
   constructor(
     container: HTMLElement,
@@ -6104,9 +6330,14 @@ export class MonolithSceneRenderer {
       gradientMap: this.toonGradient,
     });
     this.anchorPool = this.createOutlinedPool(anchorGeo, this.anchorMat, MAX_PROPS, 0.11, false);
+
+    const tetraPropGeo = toFlatGeometry(new THREE.CylinderGeometry(0, 1.08, 2.35, 3));
+    this.tetraPropPool = this.createOutlinedPool(tetraPropGeo, spireMat, MAX_PROPS, 0.14, true);
+    const torusPropGeo = toFlatGeometry(new THREE.TorusGeometry(1.12, 0.25, 6, 14));
+    this.torusPropPool = this.createOutlinedPool(torusPropGeo, this.anchorMat, MAX_PROPS, 0.12, true);
     this.currentBiomeId = initialBiome.id;
 
-    // Arena-specific architectural pools (Tall Columns mark Stencil=1 so X-ray ONLY reveals the tesseract behind columns)
+    // Arena-specific architectural pools (Tall solid obstacles mark Stencil=1 so X-ray reveals the tesseract behind them)
     const tallColGeo = toFlatGeometry(new THREE.BoxGeometry(1, 1, 1));
     const tallColMat = new THREE.MeshToonMaterial({
       color: 0x9ca0aa,
@@ -6122,6 +6353,73 @@ export class MonolithSceneRenderer {
     this.tallColumnPool.main.renderOrder = 1;
     this.tallColumnPool.outline.renderOrder = 1;
 
+    // Solid Pyramid Obelisk (Tetrahedron City cover)
+    const solidPyrBase = new THREE.CylinderGeometry(1.02, 1.08, 0.14, 3);
+    solidPyrBase.translate(0, 0.07, 0);
+    const solidPyrBody = new THREE.CylinderGeometry(0.06, 0.98, 0.88, 3);
+    solidPyrBody.translate(0, 0.56, 0);
+    const solidPyrGeo = mergeFlatGeometries([solidPyrBase, solidPyrBody]);
+    const solidPyrMat = new THREE.MeshToonMaterial({
+      color: 0xb45309,
+      gradientMap: this.toonGradient,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.ReplaceStencilOp,
+    });
+    this.solidPyramidPool = this.createOutlinedPool(solidPyrGeo, solidPyrMat, 96, 0.08, true);
+    this.solidPyramidPool.main.renderOrder = 1;
+    this.solidPyramidPool.outline.renderOrder = 1;
+
+    // Solid Torus Sanctum Monolith (Arène des Tores cover — crisp un-stretched circular ring on pedestal)
+    const solidTorusBase = new THREE.CylinderGeometry(0.94, 1.04, 0.18, 12);
+    solidTorusBase.translate(0, 0.09, 0);
+    const solidTorusRing = new THREE.TorusGeometry(0.62, 0.19, 8, 16);
+    solidTorusRing.translate(0, 0.94, 0);
+    const solidTorusCore = new THREE.OctahedronGeometry(0.24, 0);
+    solidTorusCore.translate(0, 0.94, 0);
+    const solidTorusGeo = mergeFlatGeometries([solidTorusBase, solidTorusRing, solidTorusCore]);
+    const solidTorusMat = new THREE.MeshToonMaterial({
+      color: 0x4f46e5,
+      gradientMap: this.toonGradient,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.ReplaceStencilOp,
+    });
+    this.solidTorusPool = this.createOutlinedPool(solidTorusGeo, solidTorusMat, 96, 0.08, true);
+    this.solidTorusPool.main.renderOrder = 1;
+    this.solidTorusPool.outline.renderOrder = 1;
+
+    // Solid Octahedron Crystal Monolith (Citadelle des Octaèdres cover)
+    const solidOctaBase = new THREE.CylinderGeometry(0.94, 1.06, 0.14, 4);
+    solidOctaBase.rotateY(Math.PI / 4);
+    solidOctaBase.translate(0, 0.07, 0);
+    const solidOctaLower = new THREE.CylinderGeometry(0.96, 0.34, 0.36, 4);
+    solidOctaLower.rotateY(Math.PI / 4);
+    solidOctaLower.translate(0, 0.32, 0);
+    const solidOctaUpper = new THREE.CylinderGeometry(0.05, 0.96, 0.50, 4);
+    solidOctaUpper.rotateY(Math.PI / 4);
+    solidOctaUpper.translate(0, 0.75, 0);
+    const solidOctaGeo = mergeFlatGeometries([solidOctaBase, solidOctaLower, solidOctaUpper]);
+    const solidOctaMat = new THREE.MeshToonMaterial({
+      color: 0x059669,
+      gradientMap: this.toonGradient,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.ReplaceStencilOp,
+    });
+    this.solidOctaPool = this.createOutlinedPool(solidOctaGeo, solidOctaMat, 96, 0.08, true);
+    this.solidOctaPool.main.renderOrder = 1;
+    this.solidOctaPool.outline.renderOrder = 1;
+
     const fogPlaneGeo = new THREE.PlaneGeometry(180, 180);
     fogPlaneGeo.rotateX(-Math.PI / 2);
     this.fogOverlayMat = createPerlinFogOverlayMaterial();
@@ -6131,7 +6429,17 @@ export class MonolithSceneRenderer {
     this.fogOverlayMesh.visible = true;
     this.scene.add(this.fogOverlayMesh);
     this.disposableGeos.push(fogPlaneGeo);
-    this.disposableMats.push(tallColMat, this.fogOverlayMat, this.outlineMat, pillarMat, spireMat, this.anchorMat);
+    this.disposableMats.push(
+      tallColMat,
+      solidPyrMat,
+      solidTorusMat,
+      solidOctaMat,
+      this.fogOverlayMat,
+      this.outlineMat,
+      pillarMat,
+      spireMat,
+      this.anchorMat
+    );
 
     // Lightweight uniforms touched by applyBiome() on Title Screen switches
     this.bossAccentMat = new THREE.MeshBasicMaterial({
@@ -6733,6 +7041,17 @@ export class MonolithSceneRenderer {
     const torusGeo = toFlatGeometry(new THREE.TorusGeometry(0.84, 0.27, 5, 8));
     const hourglassGeo = createHourglassGeometry();
 
+    const cubeScoutGeo = toFlatGeometry(new THREE.BoxGeometry(0.92, 0.92, 0.92));
+    const hollowCubeGeo = createHollowCubeGeometry();
+    const hollowTriGeo = createHollowTriangleGeometry();
+    const torusDiscRaw = new THREE.TorusGeometry(0.76, 0.21, 5, 10);
+    torusDiscRaw.rotateX(Math.PI / 2);
+    const torusDiscGeo = toFlatGeometry(torusDiscRaw);
+    const gyroTorusGeo = createGyroTorusGeometry();
+    const octaPrismGeo = createOctaPrismGeometry();
+    const pylonSparkGeo = toFlatGeometry(new THREE.CylinderGeometry(0.16, 0.5, 1.65, 4));
+    const pylonWardenGeo = createPylonWardenGeometry();
+
     this.enemyPools = {
       tetra_dart: this.createOutlinedPool(tetraGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.195, true),
       octa_drone: this.createOutlinedPool(octaGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.19, true),
@@ -6744,6 +7063,14 @@ export class MonolithSceneRenderer {
       obelisk_colossus: this.createOutlinedPool(obeliskGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.195, true),
       torus_weaver: this.createOutlinedPool(torusGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.155, true),
       chrono_sentinel: this.createOutlinedPool(hourglassGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
+      cube_scout: this.createOutlinedPool(cubeScoutGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.185, true),
+      cube_artillery: this.createOutlinedPool(hollowCubeGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      tetra_archer: this.createOutlinedPool(hollowTriGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      torus_disc: this.createOutlinedPool(torusDiscGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.17, true),
+      torus_sentinel: this.createOutlinedPool(gyroTorusGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.155, true),
+      octa_prism: this.createOutlinedPool(octaPrismGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
+      pylon_spark: this.createOutlinedPool(pylonSparkGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.185, true),
+      pylon_warden: this.createOutlinedPool(pylonWardenGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
     };
 
     const attachAttr = (
@@ -6766,6 +7093,14 @@ export class MonolithSceneRenderer {
       obelisk_colossus: attachAttr(this.enemyPools.obelisk_colossus, 'aFracture'),
       torus_weaver: attachAttr(this.enemyPools.torus_weaver, 'aFracture'),
       chrono_sentinel: attachAttr(this.enemyPools.chrono_sentinel, 'aFracture'),
+      cube_scout: attachAttr(this.enemyPools.cube_scout, 'aFracture'),
+      cube_artillery: attachAttr(this.enemyPools.cube_artillery, 'aFracture'),
+      tetra_archer: attachAttr(this.enemyPools.tetra_archer, 'aFracture'),
+      torus_disc: attachAttr(this.enemyPools.torus_disc, 'aFracture'),
+      torus_sentinel: attachAttr(this.enemyPools.torus_sentinel, 'aFracture'),
+      octa_prism: attachAttr(this.enemyPools.octa_prism, 'aFracture'),
+      pylon_spark: attachAttr(this.enemyPools.pylon_spark, 'aFracture'),
+      pylon_warden: attachAttr(this.enemyPools.pylon_warden, 'aFracture'),
     };
     this.enemyGlitchAttrs = {
       tetra_dart: attachAttr(this.enemyPools.tetra_dart, 'aGlitch'),
@@ -6778,6 +7113,14 @@ export class MonolithSceneRenderer {
       obelisk_colossus: attachAttr(this.enemyPools.obelisk_colossus, 'aGlitch'),
       torus_weaver: attachAttr(this.enemyPools.torus_weaver, 'aGlitch'),
       chrono_sentinel: attachAttr(this.enemyPools.chrono_sentinel, 'aGlitch'),
+      cube_scout: attachAttr(this.enemyPools.cube_scout, 'aGlitch'),
+      cube_artillery: attachAttr(this.enemyPools.cube_artillery, 'aGlitch'),
+      tetra_archer: attachAttr(this.enemyPools.tetra_archer, 'aGlitch'),
+      torus_disc: attachAttr(this.enemyPools.torus_disc, 'aGlitch'),
+      torus_sentinel: attachAttr(this.enemyPools.torus_sentinel, 'aGlitch'),
+      octa_prism: attachAttr(this.enemyPools.octa_prism, 'aGlitch'),
+      pylon_spark: attachAttr(this.enemyPools.pylon_spark, 'aGlitch'),
+      pylon_warden: attachAttr(this.enemyPools.pylon_warden, 'aGlitch'),
     };
 
     this.liquidMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -7187,6 +7530,18 @@ export class MonolithSceneRenderer {
     this.enemyOrbPool.castShadow = false;
     this.enemyOrbPool.renderOrder = 6;
 
+    const enemyLobMat = new THREE.MeshBasicMaterial({ color: 0xff8a24 });
+    const enemyLobGeo = createChamferedCubeGeometry(0.76);
+    this.enemyLobPool = this.createOutlinedPool(enemyLobGeo, enemyLobMat, MAX_ENEMY_LOBS, 0.08, false);
+    this.enemyLobPool.main.renderOrder = 6;
+    this.disposableMats.push(enemyLobMat);
+
+    const enemyArrowMat = new THREE.MeshBasicMaterial({ color: 0xff2b6d });
+    const enemyArrowGeo = createEnemyArrowGeometry();
+    this.enemyArrowPool = this.createOutlinedPool(enemyArrowGeo, enemyArrowMat, MAX_ENEMY_ARROWS, 0.07, false);
+    this.enemyArrowPool.main.renderOrder = 6;
+    this.disposableMats.push(enemyArrowMat);
+
     const orbitGeo = createOrbitSatelliteGeometry();
     this.orbitPool = this.createOutlinedPool(orbitGeo, this.playerOrbitMat, MAX_ORBITS, 0.055, true);
 
@@ -7268,7 +7623,7 @@ export class MonolithSceneRenderer {
 
     const bossSlamPlaneGeo = new THREE.PlaneGeometry(2, 2);
     bossSlamPlaneGeo.rotateX(-Math.PI / 2);
-    this.slamTelegraphPool = this.createSimplePool(bossSlamPlaneGeo, this.slamTelegraphMat, 32);
+    this.slamTelegraphPool = this.createSimplePool(bossSlamPlaneGeo, this.slamTelegraphMat, 64);
     this.slamTelegraphPool.setColorAt(0, new THREE.Color(0xffffff));
     this.slamTelegraphPool.renderOrder = 4;
 
@@ -9262,7 +9617,7 @@ export class MonolithSceneRenderer {
   }
 
   private buildBossRig(kind: BossKind): BossRigInstance {
-    // Distinct per-boss PBR identity palette so no two bosses share the same gray monolith aesthetic
+    // Distinct per-boss PBR identity palette aligned to the 5 Geometric Factions
     const BOSS_PALETTES: Record<
       BossKind,
       {
@@ -9277,26 +9632,26 @@ export class MonolithSceneRenderer {
         sigilSegs: number;
       }
     > = {
-      // Base — Architectural Monoliths
-      boss_architect: { dark: 0x1e222b, darkMetal: 0.72, darkRough: 0.34, light: 0xcfd5de, lightMetal: 0.85, lightRough: 0.24, accent: 0x38bdf8, sigilSegs: 6 },
-      boss_seraph: { dark: 0x2c2822, darkMetal: 0.35, darkRough: 0.58, light: 0xf0eadc, lightMetal: 0.82, lightRough: 0.22, accent: 0xfde68a, emissive: 0x4b3b18, sigilSegs: 12 },
-      boss_leviathan: { dark: 0x262930, darkMetal: 0.82, darkRough: 0.42, light: 0x8e96a3, lightMetal: 0.78, lightRough: 0.32, accent: 0xf43f5e, sigilSegs: 6 },
-      // Dunes — Solar Relics
-      boss_mirage: { dark: 0x241d1c, darkMetal: 0.45, darkRough: 0.62, light: 0xc79263, lightMetal: 0.55, lightRough: 0.44, accent: 0xfb7185, sigilSegs: 4 },
-      boss_dunespire: { dark: 0x3d2e1e, darkMetal: 0.68, darkRough: 0.48, light: 0xe0aa54, lightMetal: 0.86, lightRough: 0.26, accent: 0xfbbf24, emissive: 0x3d2805, sigilSegs: 4 },
-      boss_sirocco: { dark: 0x233835, darkMetal: 0.72, darkRough: 0.42, light: 0xd8a84e, lightMetal: 0.88, lightRough: 0.22, accent: 0x2dd4bf, sigilSegs: 8 },
-      // Columns — Ancient Sanctuary
-      boss_caryatid: { dark: 0x3b3936, darkMetal: 0.18, darkRough: 0.76, light: 0xeae4d6, lightMetal: 0.25, lightRough: 0.54, accent: 0x34d399, sigilSegs: 4 },
-      boss_keystone: { dark: 0x272a32, darkMetal: 0.78, darkRough: 0.38, light: 0xc8c2b4, lightMetal: 0.32, lightRough: 0.62, accent: 0xf97316, emissive: 0x3d1904, sigilSegs: 12 },
-      boss_architrave: { dark: 0x363038, darkMetal: 0.32, darkRough: 0.68, light: 0xd8cfc4, lightMetal: 0.42, lightRough: 0.48, accent: 0xa78bfa, sigilSegs: 4 },
-      // Abyss — Void Cathedral
+      // 1. Cubes Realms — Chamfered/Stepped Cubic Monoliths
+      boss_architect: { dark: 0x1e222b, darkMetal: 0.72, darkRough: 0.34, light: 0xcfd5de, lightMetal: 0.85, lightRough: 0.24, accent: 0x38bdf8, sigilSegs: 4 },
+      boss_seraph: { dark: 0x2c2822, darkMetal: 0.35, darkRough: 0.58, light: 0xf0eadc, lightMetal: 0.82, lightRough: 0.22, accent: 0xfde68a, emissive: 0x4b3b18, sigilSegs: 4 },
+      boss_leviathan: { dark: 0x262930, darkMetal: 0.82, darkRough: 0.42, light: 0x8e96a3, lightMetal: 0.78, lightRough: 0.32, accent: 0xf43f5e, sigilSegs: 4 },
+      // 2. Tetrahedron City — Sharp 3-Faced Pyramids & Blades
+      boss_mirage: { dark: 0x241d1c, darkMetal: 0.45, darkRough: 0.62, light: 0xc79263, lightMetal: 0.55, lightRough: 0.44, accent: 0xfb7185, sigilSegs: 3 },
+      boss_dunespire: { dark: 0x3d2e1e, darkMetal: 0.68, darkRough: 0.48, light: 0xe0aa54, lightMetal: 0.86, lightRough: 0.26, accent: 0xfbbf24, emissive: 0x3d2805, sigilSegs: 3 },
+      boss_sirocco: { dark: 0x233835, darkMetal: 0.72, darkRough: 0.42, light: 0xd8a84e, lightMetal: 0.88, lightRough: 0.22, accent: 0x2dd4bf, sigilSegs: 3 },
+      // 3. Torus Arena — Concentric & Gyroscopic Toroids
       boss_eclipse: { dark: 0x11121a, darkMetal: 0.88, darkRough: 0.20, light: 0x5c6375, lightMetal: 0.90, lightRough: 0.25, accent: 0xfde047, emissive: 0x453506, sigilSegs: 32 },
-      boss_abyssal_bell: { dark: 0x1b242c, darkMetal: 0.76, darkRough: 0.36, light: 0x5d828a, lightMetal: 0.80, lightRough: 0.28, accent: 0x22d3ee, sigilSegs: 24 },
-      boss_null_hydra: { dark: 0x161426, darkMetal: 0.65, darkRough: 0.34, light: 0x6b5c8c, lightMetal: 0.74, lightRough: 0.30, accent: 0xe879f9, sigilSegs: 3 },
-      // Colossal — Apex Sovereigns
-      boss_bridgebreaker: { dark: 0x1f2124, darkMetal: 0.86, darkRough: 0.38, light: 0x767c85, lightMetal: 0.84, lightRough: 0.28, accent: 0xf59e0b, emissive: 0x3d2202, sigilSegs: 8 },
-      boss_maelstrom: { dark: 0x17202b, darkMetal: 0.80, darkRough: 0.28, light: 0x7ea2c9, lightMetal: 0.90, lightRough: 0.18, accent: 0x00e5ff, sigilSegs: 24 },
+      boss_abyssal_bell: { dark: 0x1b242c, darkMetal: 0.76, darkRough: 0.36, light: 0x5d828a, lightMetal: 0.80, lightRough: 0.28, accent: 0x22d3ee, sigilSegs: 32 },
+      boss_null_hydra: { dark: 0x161426, darkMetal: 0.65, darkRough: 0.34, light: 0x6b5c8c, lightMetal: 0.74, lightRough: 0.30, accent: 0xe879f9, sigilSegs: 24 },
+      // 4. Octahedron Citadel — Twin-Pyramid Diamonds & Crystals
+      boss_bridgebreaker: { dark: 0x1f2124, darkMetal: 0.86, darkRough: 0.38, light: 0x767c85, lightMetal: 0.84, lightRough: 0.28, accent: 0xf59e0b, emissive: 0x3d2202, sigilSegs: 4 },
+      boss_maelstrom: { dark: 0x17202b, darkMetal: 0.80, darkRough: 0.28, light: 0x7ea2c9, lightMetal: 0.90, lightRough: 0.18, accent: 0x00e5ff, sigilSegs: 8 },
       boss_sovereign: { dark: 0x121218, darkMetal: 0.92, darkRough: 0.18, light: 0xeab308, lightMetal: 0.96, lightRough: 0.16, accent: 0xfff8dc, emissive: 0x523b08, sigilSegs: 8 },
+      // 5. Pylon Sanctuary — Monumental Pillars & Arches
+      boss_caryatid: { dark: 0x3b3936, darkMetal: 0.18, darkRough: 0.76, light: 0xeae4d6, lightMetal: 0.25, lightRough: 0.54, accent: 0x34d399, sigilSegs: 6 },
+      boss_keystone: { dark: 0x272a32, darkMetal: 0.78, darkRough: 0.38, light: 0xc8c2b4, lightMetal: 0.32, lightRough: 0.62, accent: 0xf97316, emissive: 0x3d1904, sigilSegs: 4 },
+      boss_architrave: { dark: 0x363038, darkMetal: 0.32, darkRough: 0.68, light: 0xd8cfc4, lightMetal: 0.42, lightRough: 0.48, accent: 0xa78bfa, sigilSegs: 4 },
     };
     const pal = BOSS_PALETTES[kind] ?? BOSS_PALETTES.boss_sovereign;
 
@@ -9377,256 +9732,195 @@ export class MonolithSceneRenderer {
     const accentLight: THREE.PointLight | undefined = undefined;
 
     switch (kind) {
+      // ==================== FACTION 1: CUBES REALMS ====================
       case 'boss_architect': {
-        const core = this.createOutlinedMesh(new THREE.OctahedronGeometry(1.75, 0), darkMat, 0.24);
-        core.position.y = 2.45;
-        core.scale.set(1.05, 1.45, 1.05);
-        group.add(core);
-        primary = this.createOutlinedMesh(new THREE.IcosahedronGeometry(0.95, 0), accentMat, 0.16, false);
-        primary.position.y = 2.45;
+        // Nested Monolithic Cube Citadel + rotating glowing cube core + square frame + 4 cube bastions
+        const outerCube = this.createOutlinedMesh(new THREE.BoxGeometry(2.7, 2.7, 2.7), darkMat, 0.24);
+        outerCube.position.y = 2.5;
+        group.add(outerCube);
+        primary = this.createOutlinedMesh(new THREE.BoxGeometry(1.45, 1.45, 1.45), accentMat, 0.16, false);
+        primary.position.y = 2.5;
         group.add(primary);
-        const rGeo = new THREE.TorusGeometry(2.75, 0.18, 6, 32);
-        rGeo.rotateX(Math.PI / 2);
-        ringA = this.createOutlinedMesh(rGeo, lightMat, 0.14, false);
-        ringA.position.y = 2.15;
+        const sqFrameGeo = new THREE.TorusGeometry(2.85, 0.22, 4, 4);
+        sqFrameGeo.rotateX(Math.PI / 2);
+        ringA = this.createOutlinedMesh(sqFrameGeo, lightMat, 0.14, false);
+        ringA.position.y = 2.25;
         group.add(ringA);
-        const oGeo = new THREE.TorusGeometry(3.45, 0.12, 6, 36);
-        oGeo.rotateX(Math.PI / 3);
-        ringB = this.createOutlinedMesh(oGeo, accentMat, 0.11, false);
-        ringB.position.y = 2.45;
+        const tiltSqGeo = new THREE.TorusGeometry(3.45, 0.14, 4, 4);
+        ringB = this.createOutlinedMesh(tiltSqGeo, accentMat, 0.11, false);
+        ringB.position.y = 2.55;
         group.add(ringB);
-        ringC = this.createOutlinedMesh(new THREE.ConeGeometry(0.92, 1.65, 4), lightMat, 0.17);
-        ringC.position.y = 5.05;
+        ringC = this.createOutlinedMesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), lightMat, 0.17);
+        ringC.position.y = 4.95;
         group.add(ringC);
-        const colGeo = new THREE.CylinderGeometry(0.32, 0.54, 2.75, 4);
+        const bastionGeo = new THREE.BoxGeometry(0.86, 2.15, 0.86);
         for (let i = 0; i < 4; i++) {
-          const col = this.createOutlinedMesh(colGeo, darkMat, 0.15);
+          const col = this.createOutlinedMesh(bastionGeo, darkMat, 0.15);
           orbiters.push(col);
           group.add(col);
         }
-        sigil = addSigil(2.8, 3.25, 32);
+        sigil = addSigil(2.8, 3.3, 4);
         shadowSize = 5.6;
         baseY = 0.42;
         break;
       }
 
       case 'boss_seraph': {
-        primary = this.createOutlinedMesh(new THREE.OctahedronGeometry(1.38, 0), accentMat, 0.18, true);
+        // Cuboctahedral Gyro-Frame: spinning glowing core cube inside 3 tilted square-frames + 6 wing cube-slabs
+        primary = this.createOutlinedMesh(new THREE.BoxGeometry(1.65, 1.65, 1.65), accentMat, 0.18, true);
         primary.position.y = 2.85;
         group.add(primary);
-        ringA = this.createOutlinedMesh(new THREE.TorusGeometry(2.15, 0.17, 6, 28), lightMat, 0.13, false);
+        ringA = this.createOutlinedMesh(new THREE.TorusGeometry(2.25, 0.18, 4, 4), lightMat, 0.13, false);
         ringA.position.y = 2.85;
         group.add(ringA);
-        ringB = this.createOutlinedMesh(new THREE.TorusGeometry(2.85, 0.15, 6, 32), darkMat, 0.13, false);
+        ringB = this.createOutlinedMesh(new THREE.TorusGeometry(2.95, 0.16, 4, 4), darkMat, 0.13, false);
         ringB.position.y = 2.85;
         group.add(ringB);
-        ringC = this.createOutlinedMesh(new THREE.TorusGeometry(3.45, 0.11, 6, 36), accentMat, 0.1, false);
+        ringC = this.createOutlinedMesh(new THREE.TorusGeometry(3.55, 0.12, 4, 4), accentMat, 0.1, false);
         ringC.position.y = 2.85;
         group.add(ringC);
-        const wingGeo = new THREE.OctahedronGeometry(0.72, 0);
-        wingGeo.scale(0.38, 1.85, 0.65);
+        const slabGeo = new THREE.BoxGeometry(0.42, 1.75, 0.92);
         for (let i = 0; i < 6; i++) {
-          const w = this.createOutlinedMesh(wingGeo, i % 2 === 0 ? lightMat : darkMat, 0.14);
+          const w = this.createOutlinedMesh(slabGeo, i % 2 === 0 ? lightMat : darkMat, 0.14);
           orbiters.push(w);
           group.add(w);
         }
-        sigil = addSigil(2.7, 3.15, 6);
+        sigil = addSigil(2.7, 3.15, 4);
         shadowSize = 5.4;
         baseY = 0.55;
         break;
       }
 
       case 'boss_leviathan': {
-        const baseTier = this.createOutlinedMesh(new THREE.CylinderGeometry(2.35, 2.75, 1.35, 6), darkMat, 0.24);
+        // Colossal Stepped Cube Fortress (3 stacked cube tiers + crown cube + 6 heavy cube monolith shields)
+        const baseTier = this.createOutlinedMesh(new THREE.BoxGeometry(4.1, 1.35, 4.1), darkMat, 0.24);
         baseTier.position.y = 1.05;
         group.add(baseTier);
-        const midTier = this.createOutlinedMesh(new THREE.CylinderGeometry(1.72, 2.08, 1.45, 6), lightMat, 0.2);
+        const midTier = this.createOutlinedMesh(new THREE.BoxGeometry(3.0, 1.4, 3.0), lightMat, 0.2);
         midTier.position.y = 2.45;
         group.add(midTier);
-        primary = this.createOutlinedMesh(new THREE.CylinderGeometry(0.95, 1.15, 1.35, 6), accentMat, 0.16, false);
-        primary.position.y = 3.7;
+        primary = this.createOutlinedMesh(new THREE.BoxGeometry(1.75, 1.35, 1.75), accentMat, 0.16, false);
+        primary.position.y = 3.8;
         group.add(primary);
-        const spireGeo = new THREE.ConeGeometry(1.05, 2.25, 6);
-        spireGeo.rotateX(Math.PI);
-        ringA = this.createOutlinedMesh(spireGeo, darkMat, 0.18);
-        ringA.position.y = 5.4;
+        ringA = this.createOutlinedMesh(new THREE.BoxGeometry(1.25, 1.25, 1.25), darkMat, 0.18);
+        ringA.position.y = 5.25;
         group.add(ringA);
-        const shieldGeo = new THREE.BoxGeometry(0.55, 2.35, 1.42);
+        const shieldGeo = new THREE.BoxGeometry(0.75, 2.25, 1.35);
         for (let i = 0; i < 6; i++) {
           const slab = this.createOutlinedMesh(shieldGeo, i % 2 === 0 ? darkMat : lightMat, 0.16);
           orbiters.push(slab);
           group.add(slab);
         }
-        sigil = addSigil(3.2, 3.75, 6);
+        sigil = addSigil(3.2, 3.75, 4);
         shadowSize = 6.4;
         baseY = 0.2;
         break;
       }
 
+      // ==================== FACTION 2: TETRAHEDRON CITY ====================
       case 'boss_mirage': {
-        // Split obsidian needle obelisk hovering around pulsing crimson prism
-        const lowerNeedle = this.createOutlinedMesh(new THREE.CylinderGeometry(0.95, 0.25, 2.4, 4), darkMat, 0.2);
-        lowerNeedle.position.y = 1.45;
-        group.add(lowerNeedle);
-        const upperNeedle = this.createOutlinedMesh(new THREE.ConeGeometry(1.05, 2.9, 4), lightMat, 0.2);
-        upperNeedle.position.y = 4.95;
-        ringA = upperNeedle;
-        group.add(upperNeedle);
-        primary = this.createOutlinedMesh(new THREE.OctahedronGeometry(0.92, 0), accentMat, 0.15, false);
+        // Twin Opposed Mirage Tetrahedra (3-sided sharp pyramids) + crimson prism core + 4 spinning triangular shard blades
+        const lowerTetra = this.createOutlinedMesh(new THREE.ConeGeometry(1.65, 2.35, 3), darkMat, 0.2);
+        lowerTetra.rotation.x = Math.PI;
+        lowerTetra.position.y = 1.4;
+        group.add(lowerTetra);
+        const upperTetra = this.createOutlinedMesh(new THREE.ConeGeometry(1.45, 2.85, 3), lightMat, 0.2);
+        upperTetra.position.y = 4.9;
+        ringA = upperTetra;
+        group.add(upperTetra);
+        primary = this.createOutlinedMesh(new THREE.ConeGeometry(0.95, 1.4, 3), accentMat, 0.15, false);
         primary.position.y = 3.1;
         group.add(primary);
-        const shardGeo = new THREE.BoxGeometry(0.28, 2.1, 0.72);
+        const bladeGeo = new THREE.ConeGeometry(0.46, 2.0, 3);
         for (let i = 0; i < 4; i++) {
-          const sh = this.createOutlinedMesh(shardGeo, i % 2 === 0 ? darkMat : lightMat, 0.13);
+          const sh = this.createOutlinedMesh(bladeGeo, i % 2 === 0 ? darkMat : lightMat, 0.13);
           orbiters.push(sh);
           group.add(sh);
         }
-        sigil = addSigil(2.5, 2.95, 4);
+        sigil = addSigil(2.5, 2.95, 3);
         shadowSize = 5.0;
         baseY = 0.45;
         break;
       }
 
       case 'boss_dunespire': {
-        // Monumental rotating hourglass double-pyramid + sandstone halo
-        const botPyr = this.createOutlinedMesh(new THREE.ConeGeometry(2.35, 2.4, 4), darkMat, 0.24);
-        botPyr.position.y = 1.3;
-        group.add(botPyr);
-        const topPyrGeo = new THREE.ConeGeometry(2.15, 2.6, 4);
-        topPyrGeo.rotateX(Math.PI);
-        ringA = this.createOutlinedMesh(topPyrGeo, lightMat, 0.22);
+        // Monumental Hourglass Tetrahedra + triangular halo + 4 orbiting tetra spikes
+        const botTetra = this.createOutlinedMesh(new THREE.ConeGeometry(2.45, 2.4, 3), darkMat, 0.24);
+        botTetra.position.y = 1.3;
+        group.add(botTetra);
+        const topTetraGeo = new THREE.ConeGeometry(2.25, 2.65, 3);
+        topTetraGeo.rotateX(Math.PI);
+        ringA = this.createOutlinedMesh(topTetraGeo, lightMat, 0.22);
         ringA.position.y = 4.35;
         group.add(ringA);
-        primary = this.createOutlinedMesh(new THREE.OctahedronGeometry(1.05, 0), accentMat, 0.15, false);
+        primary = this.createOutlinedMesh(new THREE.ConeGeometry(1.05, 1.55, 3), accentMat, 0.15, false);
         primary.position.y = 2.85;
         group.add(primary);
-        const haloGeo = new THREE.TorusGeometry(3.15, 0.2, 5, 4);
-        haloGeo.rotateX(Math.PI / 2);
-        ringB = this.createOutlinedMesh(haloGeo, darkMat, 0.14, false);
+        const triHaloGeo = new THREE.TorusGeometry(3.15, 0.2, 4, 3);
+        triHaloGeo.rotateX(Math.PI / 2);
+        ringB = this.createOutlinedMesh(triHaloGeo, darkMat, 0.14, false);
         ringB.position.y = 2.85;
         group.add(ringB);
-        const spikeGeo = new THREE.ConeGeometry(0.42, 1.9, 4);
+        const spikeGeo = new THREE.ConeGeometry(0.48, 1.9, 3);
         for (let i = 0; i < 4; i++) {
           const sp = this.createOutlinedMesh(spikeGeo, lightMat, 0.14);
           orbiters.push(sp);
           group.add(sp);
         }
-        sigil = addSigil(3.0, 3.55, 4);
+        sigil = addSigil(3.0, 3.55, 3);
         shadowSize = 6.0;
         baseY = 0.28;
         break;
       }
 
       case 'boss_sirocco': {
-        // Twin counter-rotating 4-blade cyclotron turbines around central spindle
-        primary = this.createOutlinedMesh(new THREE.CylinderGeometry(0.75, 0.75, 4.4, 8), darkMat, 0.2);
+        // Double Triangular-Prism Spire + Counter-Rotating Tri-Blade Pyramid Rotors
+        primary = this.createOutlinedMesh(new THREE.CylinderGeometry(0.85, 0.85, 4.4, 3), darkMat, 0.2);
         primary.position.y = 2.6;
         group.add(primary);
-        const makeTurbine = (mat: THREE.Material, yPos: number) => {
+        const makeTriRotor = (mat: THREE.Material, yPos: number) => {
           const tGroup = new THREE.Group();
           tGroup.position.y = yPos;
-          const b1 = this.createOutlinedMesh(new THREE.BoxGeometry(5.8, 0.34, 0.85), mat, 0.15);
-          const b2 = this.createOutlinedMesh(new THREE.BoxGeometry(0.85, 0.34, 5.8), mat, 0.15);
-          tGroup.add(b1, b2);
+          const armGeo = new THREE.ConeGeometry(0.55, 2.75, 3);
+          for (let k = 0; k < 3; k++) {
+            const ang = (k / 3) * Math.PI * 2;
+            const arm = this.createOutlinedMesh(armGeo, mat, 0.14);
+            arm.rotation.z = -Math.PI / 2;
+            arm.rotation.y = ang;
+            arm.position.set(Math.cos(ang) * 1.55, 0, Math.sin(ang) * 1.55);
+            tGroup.add(arm);
+          }
           group.add(tGroup);
           return tGroup;
         };
-        ringA = makeTurbine(lightMat, 2.0);
-        ringB = makeTurbine(darkMat, 3.45);
-        const capGeo = new THREE.TorusGeometry(3.25, 0.14, 6, 24);
+        ringA = makeTriRotor(lightMat, 2.0);
+        ringB = makeTriRotor(darkMat, 3.45);
+        const capGeo = new THREE.TorusGeometry(3.25, 0.14, 4, 3);
         capGeo.rotateX(Math.PI / 2);
         ringC = this.createOutlinedMesh(capGeo, accentMat, 0.1, false);
         ringC.position.y = 2.7;
         group.add(ringC);
-        sigil = addSigil(2.9, 3.4, 16);
+        sigil = addSigil(2.9, 3.4, 3);
         shadowSize = 5.8;
         baseY = 0.4;
         break;
       }
 
-      case 'boss_caryatid': {
-        // Floating temple pediment canopy + 4 stately fluted stone columns
-        const canopy = this.createOutlinedMesh(new THREE.BoxGeometry(4.4, 0.85, 4.4), lightMat, 0.22);
-        canopy.position.y = 4.6;
-        ringA = canopy;
-        group.add(canopy);
-        const roof = this.createOutlinedMesh(new THREE.ConeGeometry(3.15, 1.45, 4), darkMat, 0.2);
-        roof.rotation.y = Math.PI / 4;
-        roof.position.y = 5.75;
-        group.add(roof);
-        primary = this.createOutlinedMesh(new THREE.CylinderGeometry(0.85, 0.85, 2.4, 8), accentMat, 0.16, false);
-        primary.position.y = 2.6;
-        group.add(primary);
-        const colGeo = new THREE.CylinderGeometry(0.46, 0.56, 3.8, 8);
-        for (let i = 0; i < 4; i++) {
-          const col = this.createOutlinedMesh(colGeo, i % 2 === 0 ? lightMat : darkMat, 0.16);
-          orbiters.push(col);
-          group.add(col);
-        }
-        sigil = addSigil(3.0, 3.5, 4);
-        shadowSize = 6.2;
-        baseY = 0.22;
-        break;
-      }
-
-      case 'boss_keystone': {
-        // Suspended monumental stone arch framing a heavy swinging pendulum axe
-        const leftPier = this.createOutlinedMesh(new THREE.BoxGeometry(0.95, 4.6, 1.15), darkMat, 0.2);
-        leftPier.position.set(-2.2, 2.4, 0);
-        const rightPier = this.createOutlinedMesh(new THREE.BoxGeometry(0.95, 4.6, 1.15), darkMat, 0.2);
-        rightPier.position.set(2.2, 2.4, 0);
-        const archTop = this.createOutlinedMesh(new THREE.BoxGeometry(5.6, 1.05, 1.35), lightMat, 0.22);
-        archTop.position.set(0, 5.05, 0);
-        group.add(leftPier, rightPier, archTop);
-        primary = new THREE.Group();
-        primary.position.set(0, 4.65, 0);
-        const rod = this.createOutlinedMesh(new THREE.CylinderGeometry(0.16, 0.16, 2.8, 6), lightMat, 0.1);
-        rod.position.y = -1.4;
-        const axeHead = this.createOutlinedMesh(new THREE.BoxGeometry(1.9, 1.45, 0.55), accentMat, 0.16);
-        axeHead.position.y = -3.05;
-        primary.add(rod, axeHead);
-        group.add(primary);
-        sigil = addSigil(2.8, 3.3, 12);
-        shadowSize = 5.8;
-        baseY = 0.2;
-        break;
-      }
-
-      case 'boss_architrave': {
-        // Massive horizontal monumental lintel + twin counterweights + 4 orbiting lattice cubes
-        const lintel = this.createOutlinedMesh(new THREE.BoxGeometry(6.2, 1.25, 1.85), darkMat, 0.24);
-        lintel.position.y = 3.85;
-        ringA = lintel;
-        group.add(lintel);
-        primary = this.createOutlinedMesh(new THREE.BoxGeometry(1.45, 1.45, 1.45), accentMat, 0.16, false);
-        primary.position.y = 2.05;
-        group.add(primary);
-        const cubeGeo = new THREE.BoxGeometry(0.92, 0.92, 0.92);
-        for (let i = 0; i < 4; i++) {
-          const cb = this.createOutlinedMesh(cubeGeo, lightMat, 0.15);
-          orbiters.push(cb);
-          group.add(cb);
-        }
-        sigil = addSigil(3.1, 3.65, 4);
-        shadowSize = 6.2;
-        baseY = 0.35;
-        break;
-      }
-
+      // ==================== FACTION 3: TORUS ARENA ====================
       case 'boss_eclipse': {
-        // Pitch-obsidian icosahedron sphere + blazing solar corona ring + 2 crescent arcs
-        primary = this.createOutlinedMesh(new THREE.IcosahedronGeometry(1.85, 1), darkMat, 0.22);
+        // Pitch-obsidian void core inside 2 intersecting golden/steel torus rings + 4 curved half-torus crescents
+        primary = this.createOutlinedMesh(new THREE.SphereGeometry(1.65, 16, 12), darkMat, 0.22);
         primary.position.y = 2.85;
         group.add(primary);
-        ringA = this.createOutlinedMesh(new THREE.TorusGeometry(2.75, 0.2, 6, 28), accentMat, 0.13, false);
+        ringA = this.createOutlinedMesh(new THREE.TorusGeometry(2.75, 0.22, 8, 28), accentMat, 0.13, false);
         ringA.position.y = 2.85;
         group.add(ringA);
-        ringB = this.createOutlinedMesh(new THREE.TorusGeometry(3.4, 0.14, 6, 32), lightMat, 0.12, false);
+        ringB = this.createOutlinedMesh(new THREE.TorusGeometry(3.4, 0.16, 8, 32), lightMat, 0.12, false);
         ringB.position.y = 2.85;
         group.add(ringB);
-        const cresGeo = new THREE.BoxGeometry(0.42, 2.2, 1.15);
+        const arcGeo = new THREE.TorusGeometry(0.9, 0.2, 6, 14, Math.PI);
         for (let i = 0; i < 4; i++) {
-          const cr = this.createOutlinedMesh(cresGeo, i % 2 === 0 ? accentMat : lightMat, 0.14);
+          const cr = this.createOutlinedMesh(arcGeo, i % 2 === 0 ? accentMat : lightMat, 0.13);
           orbiters.push(cr);
           group.add(cr);
         }
@@ -9637,120 +9931,141 @@ export class MonolithSceneRenderer {
       }
 
       case 'boss_abyssal_bell': {
-        // Giant inverted stepped cathedral bell + oscillating glowing clapper + dual sonar rings
-        const bellCrown = this.createOutlinedMesh(new THREE.CylinderGeometry(1.15, 2.05, 2.2, 8), darkMat, 0.22);
-        bellCrown.position.y = 3.85;
-        const bellRim = this.createOutlinedMesh(new THREE.CylinderGeometry(2.05, 2.85, 1.45, 8), lightMat, 0.22);
-        bellRim.position.y = 2.1;
-        group.add(bellCrown, bellRim);
-        primary = this.createOutlinedMesh(new THREE.OctahedronGeometry(0.98, 0), accentMat, 0.16, false);
-        primary.position.y = 1.55;
+        // Stacked Monumental Toroid Resonator Bell + central pulsing torus clapper + twin ground shock toroids
+        const botTorusGeo = new THREE.TorusGeometry(2.45, 0.45, 10, 28);
+        botTorusGeo.rotateX(Math.PI / 2);
+        const midTorusGeo = new THREE.TorusGeometry(1.85, 0.4, 10, 26);
+        midTorusGeo.rotateX(Math.PI / 2);
+        const topTorusGeo = new THREE.TorusGeometry(1.18, 0.34, 10, 22);
+        topTorusGeo.rotateX(Math.PI / 2);
+        const tBot = this.createOutlinedMesh(botTorusGeo, lightMat, 0.2);
+        tBot.position.y = 1.95;
+        const tMid = this.createOutlinedMesh(midTorusGeo, darkMat, 0.2);
+        tMid.position.y = 3.05;
+        const tTop = this.createOutlinedMesh(topTorusGeo, lightMat, 0.18);
+        tTop.position.y = 4.05;
+        group.add(tBot, tMid, tTop);
+        primary = this.createOutlinedMesh(new THREE.TorusGeometry(0.85, 0.26, 8, 20), accentMat, 0.16, false);
+        primary.position.y = 1.75;
         group.add(primary);
-        const sr1 = new THREE.TorusGeometry(3.15, 0.14, 6, 28);
+        const sr1 = new THREE.TorusGeometry(3.2, 0.16, 8, 28);
         sr1.rotateX(Math.PI / 2);
         ringA = this.createOutlinedMesh(sr1, accentMat, 0.1, false);
-        ringA.position.y = 1.1;
+        ringA.position.y = 1.05;
         group.add(ringA);
-        const sr2 = new THREE.TorusGeometry(3.85, 0.1, 6, 32);
+        const sr2 = new THREE.TorusGeometry(3.9, 0.12, 8, 32);
         sr2.rotateX(Math.PI / 2);
         ringB = this.createOutlinedMesh(sr2, lightMat, 0.1, false);
-        ringB.position.y = 0.65;
+        ringB.position.y = 0.62;
         group.add(ringB);
-        sigil = addSigil(3.1, 3.65, 24);
+        sigil = addSigil(3.1, 3.65, 32);
         shadowSize = 6.2;
         baseY = 0.35;
         break;
       }
 
       case 'boss_null_hydra': {
-        // Central void nexus ring + 3 large tethered orbiting octahedral hydra cores
-        primary = this.createOutlinedMesh(new THREE.TorusGeometry(1.45, 0.22, 6, 18), accentMat, 0.14, false);
+        // Central Void Nexus Torus + Outer Orbital Torus + 3 Gyroscopic Double-Torus Hydra Heads
+        primary = this.createOutlinedMesh(new THREE.TorusGeometry(1.45, 0.24, 8, 24), accentMat, 0.14, false);
         primary.position.y = 2.65;
         group.add(primary);
-        const ringGeo = new THREE.TorusGeometry(2.85, 0.12, 5, 3);
+        const ringGeo = new THREE.TorusGeometry(2.85, 0.14, 8, 28);
         ringGeo.rotateX(Math.PI / 2);
         ringA = this.createOutlinedMesh(ringGeo, lightMat, 0.12, false);
         ringA.position.y = 2.65;
         group.add(ringA);
-        const headGeo = new THREE.OctahedronGeometry(1.18, 0);
+        const headOuterGeo = new THREE.TorusGeometry(0.95, 0.2, 8, 18);
+        const headInnerGeo = new THREE.TorusGeometry(0.55, 0.14, 6, 16);
+        headInnerGeo.rotateY(Math.PI / 2);
         for (let i = 0; i < 3; i++) {
-          const head = this.createOutlinedMesh(headGeo, i === 0 ? lightMat : darkMat, 0.18);
-          orbiters.push(head);
-          group.add(head);
+          const headGroup = new THREE.Group();
+          const hOut = this.createOutlinedMesh(headOuterGeo, i === 0 ? lightMat : darkMat, 0.15);
+          const hIn = this.createOutlinedMesh(headInnerGeo, accentMat, 0.1, false);
+          headGroup.add(hOut, hIn);
+          orbiters.push(headGroup);
+          group.add(headGroup);
         }
-        sigil = addSigil(2.8, 3.3, 3);
+        sigil = addSigil(2.8, 3.3, 24);
         shadowSize = 5.8;
         baseY = 0.45;
         break;
       }
 
+      // ==================== FACTION 4: OCTAHEDRON CITADEL ====================
       case 'boss_bridgebreaker': {
-        // Twin-hulled brutalist basalt catamaran + central ram prism + 4 swept wing-fins
-        const leftHull = this.createOutlinedMesh(new THREE.BoxGeometry(1.25, 2.2, 4.8), darkMat, 0.22);
-        leftHull.position.set(-2.1, 1.85, 0);
-        const rightHull = this.createOutlinedMesh(new THREE.BoxGeometry(1.25, 2.2, 4.8), darkMat, 0.22);
-        rightHull.position.set(2.1, 1.85, 0);
-        const deck = this.createOutlinedMesh(new THREE.BoxGeometry(4.6, 0.72, 2.8), lightMat, 0.2);
-        deck.position.set(0, 2.75, 0);
-        group.add(leftHull, rightHull, deck);
-        primary = this.createOutlinedMesh(new THREE.ConeGeometry(1.15, 2.6, 4), accentMat, 0.18);
-        primary.position.y = 4.2;
+        // Elongated Twin-Pyramid Octahedron Hull + Dual Flanking Octahedra + 4 Crystalline Octahedron Wing Fins
+        const centerOcta = this.createOutlinedMesh(new THREE.OctahedronGeometry(2.15, 0), darkMat, 0.22);
+        centerOcta.scale.set(1.25, 1.35, 1.65);
+        centerOcta.position.y = 2.55;
+        const leftOcta = this.createOutlinedMesh(new THREE.OctahedronGeometry(1.18, 0), lightMat, 0.18);
+        leftOcta.position.set(-2.25, 2.25, 0);
+        const rightOcta = this.createOutlinedMesh(new THREE.OctahedronGeometry(1.18, 0), lightMat, 0.18);
+        rightOcta.position.set(2.25, 2.25, 0);
+        group.add(centerOcta, leftOcta, rightOcta);
+        primary = this.createOutlinedMesh(new THREE.OctahedronGeometry(1.05, 0), accentMat, 0.18);
+        primary.scale.set(0.85, 1.55, 0.85);
+        primary.position.y = 4.65;
         group.add(primary);
-        const finGeo = new THREE.BoxGeometry(1.6, 0.32, 0.85);
+        const finGeo = new THREE.OctahedronGeometry(0.82, 0);
+        finGeo.scale(1.45, 0.35, 0.85);
         for (let i = 0; i < 4; i++) {
           const fin = this.createOutlinedMesh(finGeo, lightMat, 0.14);
           orbiters.push(fin);
           group.add(fin);
         }
-        sigil = addSigil(3.2, 3.75, 8);
+        sigil = addSigil(3.2, 3.75, 4);
         shadowSize = 6.5;
         baseY = 0.24;
         break;
       }
 
       case 'boss_maelstrom': {
-        // 3 nested counter-spinning tilted vortex toroids + singularity octahedron + 6 needles
-        primary = this.createOutlinedMesh(new THREE.OctahedronGeometry(1.25, 0), accentMat, 0.16, false);
+        // Stellated Star-Octahedron Vortex + 3 Tilted Octahedral Diamond Frames + 6 Orbiting Octa-Needles
+        const stellatedOuter = this.createOutlinedMesh(new THREE.OctahedronGeometry(1.85, 0), darkMat, 0.2);
+        stellatedOuter.position.y = 2.85;
+        stellatedOuter.rotation.y = Math.PI / 4;
+        group.add(stellatedOuter);
+        primary = this.createOutlinedMesh(new THREE.OctahedronGeometry(1.45, 0), accentMat, 0.16, false);
         primary.position.y = 2.85;
         group.add(primary);
-        ringA = this.createOutlinedMesh(new THREE.TorusGeometry(2.1, 0.24, 6, 20), darkMat, 0.15, false);
+        ringA = this.createOutlinedMesh(new THREE.TorusGeometry(2.35, 0.2, 4, 4), darkMat, 0.14, false);
         ringA.position.y = 2.85;
         group.add(ringA);
-        ringB = this.createOutlinedMesh(new THREE.TorusGeometry(2.95, 0.2, 6, 24), lightMat, 0.14, false);
+        ringB = this.createOutlinedMesh(new THREE.TorusGeometry(3.15, 0.17, 4, 4), lightMat, 0.13, false);
         ringB.position.y = 2.85;
         group.add(ringB);
-        ringC = this.createOutlinedMesh(new THREE.TorusGeometry(3.7, 0.14, 6, 28), accentMat, 0.11, false);
+        ringC = this.createOutlinedMesh(new THREE.TorusGeometry(3.85, 0.13, 4, 4), accentMat, 0.1, false);
         ringC.position.y = 2.85;
         group.add(ringC);
-        const ndGeo = new THREE.ConeGeometry(0.28, 1.45, 4);
+        const ndGeo = new THREE.OctahedronGeometry(0.45, 0);
+        ndGeo.scale(0.55, 1.9, 0.55);
         for (let i = 0; i < 6; i++) {
           const nd = this.createOutlinedMesh(ndGeo, i % 2 === 0 ? lightMat : darkMat, 0.12);
           orbiters.push(nd);
           group.add(nd);
         }
-        sigil = addSigil(3.0, 3.6, 24);
+        sigil = addSigil(3.0, 3.6, 8);
         shadowSize = 6.2;
         baseY = 0.45;
         break;
       }
 
-      case 'boss_sovereign':
-      default: {
-        // Apex 4D nested hyper-octahedron + dual orthogonal rings + 8 crown blades
-        const outerPoly = this.createOutlinedMesh(new THREE.OctahedronGeometry(2.05, 0), darkMat, 0.24);
+      case 'boss_sovereign': {
+        // Apex 4D Hyper-Octahedron + Dual Orthogonal Diamond Frames + 8 Octahedral Crown Satellites
+        const outerPoly = this.createOutlinedMesh(new THREE.OctahedronGeometry(2.15, 0), darkMat, 0.24);
         outerPoly.position.y = 3.1;
         group.add(outerPoly);
-        primary = this.createOutlinedMesh(new THREE.IcosahedronGeometry(1.18, 0), accentMat, 0.16, false);
+        primary = this.createOutlinedMesh(new THREE.OctahedronGeometry(1.18, 0), accentMat, 0.16, false);
         primary.position.y = 3.1;
         group.add(primary);
-        ringA = this.createOutlinedMesh(new THREE.TorusGeometry(2.85, 0.18, 6, 32), lightMat, 0.14, false);
+        ringA = this.createOutlinedMesh(new THREE.TorusGeometry(2.95, 0.17, 4, 4), lightMat, 0.14, false);
         ringA.position.y = 3.1;
         group.add(ringA);
-        ringB = this.createOutlinedMesh(new THREE.TorusGeometry(3.65, 0.15, 6, 36), accentMat, 0.12, false);
+        ringB = this.createOutlinedMesh(new THREE.TorusGeometry(3.75, 0.14, 4, 4), accentMat, 0.12, false);
         ringB.position.y = 3.1;
         group.add(ringB);
         const crownBladeGeo = new THREE.OctahedronGeometry(0.55, 0);
-        crownBladeGeo.scale(0.45, 2.0, 0.45);
+        crownBladeGeo.scale(0.5, 2.0, 0.5);
         for (let i = 0; i < 8; i++) {
           const bl = this.createOutlinedMesh(crownBladeGeo, i % 2 === 0 ? lightMat : darkMat, 0.13);
           orbiters.push(bl);
@@ -9759,6 +10074,76 @@ export class MonolithSceneRenderer {
         sigil = addSigil(3.3, 3.9, 8);
         shadowSize = 6.8;
         baseY = 0.5;
+        break;
+      }
+
+      // ==================== FACTION 5: PYLONS SANCTUARY ====================
+      case 'boss_caryatid': {
+        // Quad-Pylon Sanctuary: stepped pylon capstone + 4 stately tall obelisk pylons around glowing pillar core
+        const canopy = this.createOutlinedMesh(new THREE.CylinderGeometry(2.4, 2.8, 0.85, 6), lightMat, 0.22);
+        canopy.position.y = 4.75;
+        ringA = canopy;
+        group.add(canopy);
+        const roof = this.createOutlinedMesh(new THREE.ConeGeometry(2.3, 1.55, 6), darkMat, 0.2);
+        roof.position.y = 5.95;
+        group.add(roof);
+        primary = this.createOutlinedMesh(new THREE.CylinderGeometry(0.75, 0.95, 2.7, 6), accentMat, 0.16, false);
+        primary.position.y = 2.6;
+        group.add(primary);
+        const colGeo = new THREE.CylinderGeometry(0.42, 0.62, 4.1, 6);
+        for (let i = 0; i < 4; i++) {
+          const col = this.createOutlinedMesh(colGeo, i % 2 === 0 ? lightMat : darkMat, 0.16);
+          orbiters.push(col);
+          group.add(col);
+        }
+        sigil = addSigil(3.0, 3.5, 6);
+        shadowSize = 6.2;
+        baseY = 0.22;
+        break;
+      }
+
+      case 'boss_keystone': {
+        // Monolithic Pylon Portal Arch framing a swinging pylon hammer pendulum
+        const leftPier = this.createOutlinedMesh(new THREE.CylinderGeometry(0.58, 0.78, 4.8, 6), darkMat, 0.2);
+        leftPier.position.set(-2.2, 2.4, 0);
+        const rightPier = this.createOutlinedMesh(new THREE.CylinderGeometry(0.58, 0.78, 4.8, 6), darkMat, 0.2);
+        rightPier.position.set(2.2, 2.4, 0);
+        const archTop = this.createOutlinedMesh(new THREE.BoxGeometry(5.8, 1.05, 1.45), lightMat, 0.22);
+        archTop.position.set(0, 5.1, 0);
+        group.add(leftPier, rightPier, archTop);
+        primary = new THREE.Group();
+        primary.position.set(0, 4.65, 0);
+        const rod = this.createOutlinedMesh(new THREE.CylinderGeometry(0.18, 0.18, 2.8, 6), lightMat, 0.1);
+        rod.position.y = -1.4;
+        const pylonHead = this.createOutlinedMesh(new THREE.CylinderGeometry(0.85, 0.35, 1.85, 4), accentMat, 0.16);
+        pylonHead.position.y = -3.05;
+        primary.add(rod, pylonHead);
+        group.add(primary);
+        sigil = addSigil(2.8, 3.3, 4);
+        shadowSize = 5.8;
+        baseY = 0.2;
+        break;
+      }
+
+      case 'boss_architrave':
+      default: {
+        // Hypostyle Lintel Lattice: hovering lintel + vertical glowing energy pylon core + 4 tall mini-pylons
+        const lintel = this.createOutlinedMesh(new THREE.BoxGeometry(6.2, 1.25, 1.85), darkMat, 0.24);
+        lintel.position.y = 4.35;
+        ringA = lintel;
+        group.add(lintel);
+        primary = this.createOutlinedMesh(new THREE.CylinderGeometry(0.65, 0.85, 2.75, 4), accentMat, 0.16, false);
+        primary.position.y = 2.05;
+        group.add(primary);
+        const pylonGeo = new THREE.CylinderGeometry(0.36, 0.55, 3.35, 4);
+        for (let i = 0; i < 4; i++) {
+          const cb = this.createOutlinedMesh(pylonGeo, lightMat, 0.15);
+          orbiters.push(cb);
+          group.add(cb);
+        }
+        sigil = addSigil(3.1, 3.65, 4);
+        shadowSize = 6.2;
+        baseY = 0.35;
         break;
       }
     }
@@ -9796,15 +10181,15 @@ export class MonolithSceneRenderer {
     switch (rig.kind) {
       case 'boss_architect':
         rig.primary.rotation.set(tt * 1.4, tt * 2.2, 0);
-        if (rig.ringA) rig.ringA.rotation.z = tt * 1.3;
+        if (rig.ringA) rig.ringA.rotation.z = tt * 1.2;
         if (rig.ringB) {
           rig.ringB.rotation.y = -tt * 1.1;
           rig.ringB.rotation.z = tt * 0.8;
         }
-        if (rig.ringC) rig.ringC.rotation.y = -tt * 1.8;
+        if (rig.ringC) rig.ringC.rotation.set(tt * 0.7, -tt * 1.8, 0);
         for (let p = 0; p < rig.orbiters.length; p++) {
           const ang = tt * 0.9 + (p / 4) * Math.PI * 2;
-          rig.orbiters[p].position.set(Math.cos(ang) * 2.45, 1.9 + Math.sin(tt * 2.4 + p) * 0.3, Math.sin(ang) * 2.45);
+          rig.orbiters[p].position.set(Math.cos(ang) * 2.55, 1.9 + Math.sin(tt * 2.4 + p) * 0.3, Math.sin(ang) * 2.55);
           rig.orbiters[p].rotation.y = -ang;
         }
         break;
@@ -9825,12 +10210,12 @@ export class MonolithSceneRenderer {
       case 'boss_leviathan':
         rig.primary.rotation.y = tt * 1.2;
         if (rig.ringA) {
-          rig.ringA.rotation.y = -tt * 1.9;
-          rig.ringA.position.y = 5.4 + Math.sin(tt * 2.6) * 0.22;
+          rig.ringA.rotation.set(Math.sin(tt * 1.1) * 0.25, -tt * 1.9, Math.cos(tt * 1.1) * 0.25);
+          rig.ringA.position.y = 5.25 + Math.sin(tt * 2.6) * 0.22;
         }
         for (let sh = 0; sh < rig.orbiters.length; sh++) {
           const ang = -tt * 0.72 + (sh / 6) * Math.PI * 2;
-          rig.orbiters[sh].position.set(Math.cos(ang) * 3.15, 2.05 + Math.sin(tt * 2.0 + sh * 1.1) * 0.18, Math.sin(ang) * 3.15);
+          rig.orbiters[sh].position.set(Math.cos(ang) * 3.25, 2.05 + Math.sin(tt * 2.0 + sh * 1.1) * 0.18, Math.sin(ang) * 3.25);
           rig.orbiters[sh].rotation.y = -ang;
         }
         break;
@@ -9838,7 +10223,7 @@ export class MonolithSceneRenderer {
       case 'boss_mirage':
         rig.primary.rotation.set(tt * 1.8, tt * 2.6, 0);
         if (rig.ringA) {
-          rig.ringA.position.y = 4.95 + Math.sin(tt * 2.8) * 0.32;
+          rig.ringA.position.y = 4.9 + Math.sin(tt * 2.8) * 0.32;
           rig.ringA.rotation.y = -tt * 0.9;
         }
         for (let i = 0; i < rig.orbiters.length; i++) {
@@ -9868,7 +10253,7 @@ export class MonolithSceneRenderer {
 
       case 'boss_caryatid':
         rig.primary.rotation.y = tt * 1.4;
-        if (rig.ringA) rig.ringA.position.y = 4.6 + Math.sin(tt * 2.0) * 0.16;
+        if (rig.ringA) rig.ringA.position.y = 4.75 + Math.sin(tt * 2.0) * 0.16;
         for (let i = 0; i < rig.orbiters.length; i++) {
           const ang = tt * 0.55 + (i / 4) * Math.PI * 2 + Math.PI / 4;
           rig.orbiters[i].position.set(Math.cos(ang) * 2.4, 2.25, Math.sin(ang) * 2.4);
@@ -9882,12 +10267,12 @@ export class MonolithSceneRenderer {
         break;
 
       case 'boss_architrave':
-        rig.primary.rotation.set(tt * 1.2, tt * 1.6, 0);
+        rig.primary.rotation.y = tt * 1.6;
         if (rig.ringA) rig.ringA.rotation.y = Math.sin(tt * 0.7) * 0.55;
         for (let i = 0; i < rig.orbiters.length; i++) {
           const ang = tt * 1.0 + (i / 4) * Math.PI * 2;
-          rig.orbiters[i].position.set(Math.cos(ang) * 2.9, 2.1 + Math.cos(tt * 2.4 + i) * 0.4, Math.sin(ang) * 2.9);
-          rig.orbiters[i].rotation.set(tt * 1.1, tt * 1.5, 0);
+          rig.orbiters[i].position.set(Math.cos(ang) * 2.9, 2.15 + Math.cos(tt * 2.4 + i) * 0.32, Math.sin(ang) * 2.9);
+          rig.orbiters[i].rotation.y = -ang;
         }
         break;
 
@@ -9898,13 +10283,13 @@ export class MonolithSceneRenderer {
         for (let i = 0; i < rig.orbiters.length; i++) {
           const ang = tt * 1.25 + (i / 4) * Math.PI * 2;
           rig.orbiters[i].position.set(Math.cos(ang) * 3.1, 2.85 + Math.sin(tt * 2.5 + i) * 0.35, Math.sin(ang) * 3.1);
-          rig.orbiters[i].rotation.y = -ang;
+          rig.orbiters[i].rotation.set(Math.PI / 2, -ang, tt * 1.4);
         }
         break;
 
       case 'boss_abyssal_bell':
-        rig.primary.position.set(Math.sin(tt * 3.1) * 0.42, 1.55, Math.cos(tt * 3.1) * 0.42);
-        rig.primary.rotation.y = tt * 2.2;
+        rig.primary.position.set(Math.sin(tt * 3.1) * 0.38, 1.75, Math.cos(tt * 3.1) * 0.38);
+        rig.primary.rotation.set(Math.PI / 2, tt * 2.2, 0);
         if (rig.ringA) {
           const s1 = 0.9 + Math.sin(tt * 3.0) * 0.14;
           rig.ringA.scale.setScalar(s1);
@@ -9920,7 +10305,7 @@ export class MonolithSceneRenderer {
         if (rig.ringA) rig.ringA.rotation.z = tt * 1.1;
         for (let i = 0; i < rig.orbiters.length; i++) {
           const ang = tt * 1.35 + (i / 3) * Math.PI * 2;
-          rig.orbiters[i].position.set(Math.cos(ang) * 2.65, 2.65 + Math.sin(tt * 2.8 + i * 2) * 0.35, Math.sin(ang) * 2.65);
+          rig.orbiters[i].position.set(Math.cos(ang) * 2.75, 2.65 + Math.sin(tt * 2.8 + i * 2) * 0.35, Math.sin(ang) * 2.75);
           rig.orbiters[i].rotation.set(tt * 1.6, -ang, tt * 1.2);
         }
         break;
@@ -10506,68 +10891,70 @@ export class MonolithSceneRenderer {
     this.currentArenaId = arenaId;
 
     if (arenaId === 'abyss') {
-      // Ultra-dark Abyssal Void: minimal ambient light; ONLY players, projectiles, and lasers illuminate the scene!
-      this.targetFogNear = 54;
-      this.targetFogFar = 134;
-      this.targetFogDensity = 0.24;
-      this.setSceneFogAndBg(0x03050a, this.targetFogNear, this.targetFogFar);
-      this.hemiLight.color.setHex(0x1f2b44);
-      this.hemiLight.groundColor.setHex(0x05070e);
-      this.hemiLight.intensity = 0.14;
-      this.keyLight.intensity = 0.12;
+      // Torus Arena: Luminous indigo-cobalt twilight sanctuary with legible concentric ring floor & annular props
+      this.targetFogNear = 66;
+      this.targetFogFar = 160;
+      this.targetFogDensity = 0.18;
+      this.setSceneFogAndBg(0x161c2c, this.targetFogNear, this.targetFogFar);
+      this.hemiLight.color.setHex(0x8fa8ff);
+      this.hemiLight.groundColor.setHex(0x111524);
+      this.hemiLight.intensity = 0.56;
+      this.keyLight.intensity = 0.88;
       this.abyssLight.intensity = 0;
-      abyssLightUniforms.uAbyssMode.value = 1.0;
+      abyssLightUniforms.uAbyssMode.value = 0.24;
       this.floorMesh.visible = true;
       this.floorHoleUniforms.uHolesEnabled.value = 0;
       this.fogOverlayMesh.visible = true;
-      this.fogOverlayMat.uniforms.uFogColor.value.setHex(0x040710);
-      this.fogOverlayMat.uniforms.uNoiseScale.value = 0.068;
-      this.fogOverlayMat.uniforms.uWindSpeed.value = 1.1;
-      this.fogOverlayMat.uniforms.uDetail.value = 0.45;
+      this.fogOverlayMat.uniforms.uFogColor.value.setHex(0x1b2338);
+      this.fogOverlayMat.uniforms.uNoiseScale.value = 0.055;
+      this.fogOverlayMat.uniforms.uWindSpeed.value = 0.9;
+      this.fogOverlayMat.uniforms.uDetail.value = 0.4;
       this.fogOverlayMat.uniforms.uMinAlpha.value = 0.0;
-      this.baseFogBgHex = 0x03050a;
-      this.baseFogOverlayHex = 0x040710;
-      this.baseHemiHex = 0x1f2b44;
-      this.baseHemiGroundHex = 0x05070e;
-      this.baseHemiIntensity = 0.14;
-      this.baseKeyIntensity = 0.12;
+      this.fogOverlayMat.uniforms.uMaxAlpha.value = 0.45;
+      this.baseFogBgHex = 0x161c2c;
+      this.baseFogOverlayHex = 0x1b2338;
+      this.baseHemiHex = 0x8fa8ff;
+      this.baseHemiGroundHex = 0x111524;
+      this.baseHemiIntensity = 0.56;
+      this.baseKeyIntensity = 0.88;
     } else if (arenaId === 'fog_desert') {
+      // Tetrahedron City: Warm sunlit sandstone dunes & drifting golden mist (kept crisp for combat legibility)
       abyssLightUniforms.uAbyssMode.value = 0.0;
-      this.targetFogNear = 80;
-      this.targetFogFar = 184;
-      this.targetFogDensity = 0.75;
-      this.setSceneFogAndBg(0xdad4c6, this.targetFogNear, this.targetFogFar);
-      this.hemiLight.color.setHex(0xffffff);
-      this.hemiLight.groundColor.setHex(0x5c5e66);
-      this.hemiLight.intensity = 0.88;
-      this.keyLight.intensity = 1.5;
+      this.targetFogNear = 78;
+      this.targetFogFar = 178;
+      this.targetFogDensity = 0.42;
+      this.setSceneFogAndBg(0xdfd1b4, this.targetFogNear, this.targetFogFar);
+      this.hemiLight.color.setHex(0xfff5e0);
+      this.hemiLight.groundColor.setHex(0x6e5d45);
+      this.hemiLight.intensity = 0.9;
+      this.keyLight.intensity = 1.54;
       this.abyssLight.intensity = 0;
       this.floorMesh.visible = true;
       this.floorHoleUniforms.uHolesEnabled.value = 0;
       this.fogOverlayMesh.visible = true;
-      this.fogOverlayMat.uniforms.uFogColor.value.setHex(0xebe5d7);
-      this.fogOverlayMat.uniforms.uNoiseScale.value = 0.022;
+      this.fogOverlayMat.uniforms.uFogColor.value.setHex(0xeadbc0);
+      this.fogOverlayMat.uniforms.uNoiseScale.value = 0.025;
       this.fogOverlayMat.uniforms.uWindSpeed.value = 0.72;
-      this.fogOverlayMat.uniforms.uDetail.value = 0.72;
-      this.fogOverlayMat.uniforms.uMinAlpha.value = 0.22;
-      this.fogOverlayMat.uniforms.uMaxAlpha.value = 0.94;
-      this.baseFogBgHex = 0xdad4c6;
-      this.baseFogOverlayHex = 0xebe5d7;
-      this.baseHemiHex = 0xffffff;
-      this.baseHemiGroundHex = 0x5c5e66;
-      this.baseHemiIntensity = 0.88;
-      this.baseKeyIntensity = 1.5;
+      this.fogOverlayMat.uniforms.uDetail.value = 0.65;
+      this.fogOverlayMat.uniforms.uMinAlpha.value = 0.10;
+      this.fogOverlayMat.uniforms.uMaxAlpha.value = 0.68;
+      this.baseFogBgHex = 0xdfd1b4;
+      this.baseFogOverlayHex = 0xeadbc0;
+      this.baseHemiHex = 0xfff5e0;
+      this.baseHemiGroundHex = 0x6e5d45;
+      this.baseHemiIntensity = 0.9;
+      this.baseKeyIntensity = 1.54;
     } else if (arenaId === 'colossal_island') {
       abyssLightUniforms.uAbyssMode.value = 0.0;
-      // Exact Base Map floor & lighting with procedural 3D holes carved right out of the slabs
+      // Octahedron Citadel: Prismatic floor & lighting with procedural 3D void chasms
       this.targetFogNear = 78;
       this.targetFogFar = 172;
       this.targetFogDensity = 0.09;
       this.setSceneFogAndBg(biome.fogHex, this.targetFogNear, this.targetFogFar);
-      this.hemiLight.color.setHex(0xffffff);
-      this.hemiLight.groundColor.setHex(0x5c5e66);
-      this.hemiLight.intensity = 0.86;
-      this.keyLight.intensity = 1.56;
+      this.hemiLight.color.setHex(0xe8fff6);
+      this.hemiLight.groundColor.setHex(0x4b5c56);
+      this.hemiLight.intensity = 0.88;
+      this.keyLight.intensity = 1.58;
       this.abyssLight.intensity = 0;
       this.floorMesh.visible = true;
       this.floorHoleUniforms.uHolesEnabled.value = 1;
@@ -10580,20 +10967,21 @@ export class MonolithSceneRenderer {
       this.fogOverlayMat.uniforms.uMaxAlpha.value = 0.54;
       this.baseFogBgHex = biome.fogHex;
       this.baseFogOverlayHex = biome.fogHex;
-      this.baseHemiHex = 0xffffff;
-      this.baseHemiGroundHex = 0x5c5e66;
-      this.baseHemiIntensity = 0.86;
-      this.baseKeyIntensity = 1.56;
+      this.baseHemiHex = 0xe8fff6;
+      this.baseHemiGroundHex = 0x4b5c56;
+      this.baseHemiIntensity = 0.88;
+      this.baseKeyIntensity = 1.58;
     } else if (arenaId === 'columns_zone') {
       abyssLightUniforms.uAbyssMode.value = 0.0;
-      this.targetFogNear = 78;
-      this.targetFogFar = 172;
-      this.targetFogDensity = 0.1;
+      // The Pylons: Monumental slate fortress with imposing towering monoliths
+      this.targetFogNear = 74;
+      this.targetFogFar = 166;
+      this.targetFogDensity = 0.11;
       this.setSceneFogAndBg(biome.fogHex, this.targetFogNear, this.targetFogFar);
-      this.hemiLight.color.setHex(0xffffff);
-      this.hemiLight.groundColor.setHex(0x5c5e66);
-      this.hemiLight.intensity = 0.86;
-      this.keyLight.intensity = 1.56;
+      this.hemiLight.color.setHex(0xf4f6fa);
+      this.hemiLight.groundColor.setHex(0x474a54);
+      this.hemiLight.intensity = 0.84;
+      this.keyLight.intensity = 1.52;
       this.abyssLight.intensity = 0;
       this.floorMesh.visible = true;
       this.floorHoleUniforms.uHolesEnabled.value = 0;
@@ -10606,10 +10994,10 @@ export class MonolithSceneRenderer {
       this.fogOverlayMat.uniforms.uMaxAlpha.value = 0.54;
       this.baseFogBgHex = biome.fogHex;
       this.baseFogOverlayHex = biome.fogHex;
-      this.baseHemiHex = 0xffffff;
-      this.baseHemiGroundHex = 0x5c5e66;
-      this.baseHemiIntensity = 0.86;
-      this.baseKeyIntensity = 1.56;
+      this.baseHemiHex = 0xf4f6fa;
+      this.baseHemiGroundHex = 0x474a54;
+      this.baseHemiIntensity = 0.84;
+      this.baseKeyIntensity = 1.52;
     } else {
       abyssLightUniforms.uAbyssMode.value = 0.0;
       this.targetFogNear = 78;
@@ -10666,6 +11054,9 @@ export class MonolithSceneRenderer {
     const pMat = this.pillarPool.main.material as THREE.MeshToonMaterial;
     const sMat = this.spirePool.main.material as THREE.MeshToonMaterial;
     const tcMat = this.tallColumnPool.main.material as THREE.MeshToonMaterial;
+    const spMat = this.solidPyramidPool.main.material as THREE.MeshToonMaterial;
+    const stMat = this.solidTorusPool.main.material as THREE.MeshToonMaterial;
+    const soMat = this.solidOctaPool.main.material as THREE.MeshToonMaterial;
 
     const mapStyle = getMapStyleDef(this.currentMapStyleId);
     if (mapStyle.id !== 'default') {
@@ -10713,6 +11104,9 @@ export class MonolithSceneRenderer {
       pMat.color.setHex(mapStyle.pillarHex);
       sMat.color.setHex(mapStyle.spireHex);
       tcMat.color.setHex(mapStyle.tallColHex);
+      spMat.color.setHex(mapStyle.spireHex);
+      stMat.color.setHex(mapStyle.tallColHex);
+      soMat.color.setHex(mapStyle.anchorHex);
       this.anchorMat.color.setHex(mapStyle.anchorHex);
       this.bossAccentMat.color.setHex(mapStyle.anchorHex);
       this.trailTileMat.uniforms.uSlabColor.value.setHex(mapStyle.trailSlabHex);
@@ -10723,14 +11117,23 @@ export class MonolithSceneRenderer {
     } else {
       mat.color.setHex(0xffffff);
       this.keyLight.color.setHex(0xffffff);
-      pMat.color.setHex(arenaId === 'abyss' ? 0x4b556b : biome.pillarHex);
-      sMat.color.setHex(0x4b4e57);
-      tcMat.color.setHex(0x9ca0aa);
+      pMat.color.setHex(arenaId === 'abyss' ? 0x3b4664 : biome.pillarHex);
+      sMat.color.setHex(
+        arenaId === 'fog_desert'
+          ? 0xb45309
+          : arenaId === 'colossal_island'
+            ? 0x047857
+            : 0x4b4e57
+      );
+      tcMat.color.setHex(0x888f9e);
+      spMat.color.setHex(0xb45309);
+      stMat.color.setHex(0x4338ca);
+      soMat.color.setHex(0x059669);
       this.anchorMat.color.setHex(biome.accentHex);
       this.bossAccentMat.color.setHex(biome.accentHex);
       this.trailTileMat.uniforms.uSlabColor.value
-        .setHex(arenaId === 'abyss' ? 0x22283a : biome.floorHex)
-        .lerp(new THREE.Color(0x23262e), arenaId === 'abyss' ? 0.42 : 0.62);
+        .setHex(arenaId === 'abyss' ? 0x2a3350 : biome.floorHex)
+        .lerp(new THREE.Color(0x23262e), arenaId === 'abyss' ? 0.38 : 0.62);
       this.fogOverlayMesh.visible =
         (!this.isMobileDevice && this.qualityConfig.fogOverlayAllArenas) || arenaId === 'fog_desert';
     }
@@ -13965,6 +14368,8 @@ export class MonolithSceneRenderer {
       this.beamFlarePool.count = 0;
       this.pylonOrbPool.count = 0;
       this.enemyOrbPool.count = 0;
+      this.syncPoolCounts(this.enemyLobPool, 0);
+      this.syncPoolCounts(this.enemyArrowPool, 0);
       this.deathSpikePool.count = 0;
       this.relicEdgeInst.count = 0;
       this.relicCoreInst.count = 0;
@@ -14243,7 +14648,12 @@ export class MonolithSceneRenderer {
     this.syncPoolCounts(this.pillarPool, 0);
     this.syncPoolCounts(this.spirePool, 0);
     this.syncPoolCounts(this.anchorPool, 0);
+    this.syncPoolCounts(this.tetraPropPool, 0);
+    this.syncPoolCounts(this.torusPropPool, 0);
     this.syncPoolCounts(this.tallColumnPool, 0);
+    this.syncPoolCounts(this.solidPyramidPool, 0);
+    this.syncPoolCounts(this.solidTorusPool, 0);
+    this.syncPoolCounts(this.solidOctaPool, 0);
 
     // Zero enemies in the Sanctuary — calm geometric exploration space
     this.constellationPassers.length = 0;
@@ -15039,7 +15449,12 @@ export class MonolithSceneRenderer {
     this.syncPoolCounts(this.pillarPool, 0);
     this.syncPoolCounts(this.spirePool, 0);
     this.syncPoolCounts(this.anchorPool, 0);
+    this.syncPoolCounts(this.tetraPropPool, 0);
+    this.syncPoolCounts(this.torusPropPool, 0);
     this.syncPoolCounts(this.tallColumnPool, 0);
+    this.syncPoolCounts(this.solidPyramidPool, 0);
+    this.syncPoolCounts(this.solidTorusPool, 0);
+    this.syncPoolCounts(this.solidOctaPool, 0);
     if (this.meritShrineGroup) this.meritShrineGroup.visible = false;
     if (this.sanctuaryDropPool) this.syncInstancedMesh(this.sanctuaryDropPool, 0);
     if (this.shrineShatterDebrisPool) this.syncPoolCounts(this.shrineShatterDebrisPool, 0);
@@ -15056,11 +15471,11 @@ export class MonolithSceneRenderer {
     let haloIdx = 0;
 
     const accentByArena: Record<SpawnArenaId, number> = {
-      base: 0x38bdf8,
-      fog_desert: 0xf59e0b,
-      columns_zone: 0xa78bfa,
-      abyss: 0xf43f5e,
-      colossal_island: 0x10b981,
+      base: 0x2563eb,
+      fog_desert: 0xd97706,
+      abyss: 0x6366f1,
+      colossal_island: 0x059669,
+      columns_zone: 0xe11d48,
     };
     const arenaAccentHex = accentByArena[effectiveArena] ?? 0x38bdf8;
 
@@ -15666,7 +16081,12 @@ export class MonolithSceneRenderer {
     this.syncPoolCounts(this.pillarPool, 0);
     this.syncPoolCounts(this.spirePool, 0);
     this.syncPoolCounts(this.anchorPool, 0);
+    this.syncPoolCounts(this.tetraPropPool, 0);
+    this.syncPoolCounts(this.torusPropPool, 0);
     this.syncPoolCounts(this.tallColumnPool, 0);
+    this.syncPoolCounts(this.solidPyramidPool, 0);
+    this.syncPoolCounts(this.solidTorusPool, 0);
+    this.syncPoolCounts(this.solidOctaPool, 0);
     this.clearGameplayWorldPools();
     if (this.bootStage >= 1) {
       (Object.keys(this.enemyPools) as StandardEnemyKind[]).forEach((kind) => {
@@ -15729,6 +16149,14 @@ export class MonolithSceneRenderer {
       obelisk_colossus: 0,
       torus_weaver: 0,
       chrono_sentinel: 0,
+      cube_scout: 0,
+      cube_artillery: 0,
+      tetra_archer: 0,
+      torus_disc: 0,
+      torus_sentinel: 0,
+      octa_prism: 0,
+      pylon_spark: 0,
+      pylon_warden: 0,
     };
     const shardCounts: Record<ShardShape, number> = { cube: 0, wedge: 0, slab: 0, prism: 0 };
 
@@ -15798,7 +16226,12 @@ export class MonolithSceneRenderer {
       this.syncPoolCounts(this.pillarPool, 0);
       this.syncPoolCounts(this.spirePool, 0);
       this.syncPoolCounts(this.anchorPool, 0);
+      this.syncPoolCounts(this.tetraPropPool, 0);
+      this.syncPoolCounts(this.torusPropPool, 0);
       this.syncPoolCounts(this.tallColumnPool, 0);
+      this.syncPoolCounts(this.solidPyramidPool, 0);
+      this.syncPoolCounts(this.solidTorusPool, 0);
+      this.syncPoolCounts(this.solidOctaPool, 0);
     }
 
     this.fogOverlayMesh.visible = t >= 19.2;
@@ -17271,9 +17704,16 @@ export class MonolithSceneRenderer {
         const pr = engine.projectiles[pIdx];
         if (pr.kind === 'mortar_shell' && pr.y > 14) continue;
         if (!this.isWorldVisible(pr.x, pr.z, 10, 4)) continue;
-        const isOrb = pr.kind === 'enemy_orb';
-        _abyssColTmp.setHex(isOrb ? 0xff3055 : pr.visualColorHex ?? pPal.primaryHex).lerp(_introWhiteCol, isOrb ? 0.15 : 0.36);
-        lights[lIdx].set(pr.x, pr.z, isOrb ? 7.8 : 8.6, isOrb ? 0.96 : 0.92);
+        const isHostile =
+          pr.kind === 'enemy_orb' || pr.kind === 'enemy_lob' || pr.kind === 'enemy_arrow';
+        _abyssColTmp.setHex(
+          pr.kind === 'enemy_lob'
+            ? 0xff8a24
+            : isHostile
+              ? 0xff3055
+              : pr.visualColorHex ?? pPal.primaryHex
+        ).lerp(_introWhiteCol, isHostile ? 0.15 : 0.36);
+        lights[lIdx].set(pr.x, pr.z, isHostile ? 7.8 : 8.6, isHostile ? 0.96 : 0.92);
         lCols[lIdx].set(_abyssColTmp.r, _abyssColTmp.g, _abyssColTmp.b);
         lIdx++;
       }
@@ -17311,7 +17751,7 @@ export class MonolithSceneRenderer {
       engine.deathPhase === 'spasm'
         ? Math.min(1, Math.max(0.15, (engine.deathTimer - 0.6) / 0.8))
         : 0;
-    const enableColumnXray = engine.config.arenaId === 'columns_zone';
+    const enableColumnXray = engine.config.arenaId !== 'base';
     const localCoopStatus = engine.getLocalCoopStatus();
     const isLocalGhost = localCoopStatus === 'ghost';
     const shieldReady =
@@ -17448,20 +17888,34 @@ export class MonolithSceneRenderer {
       const s = e.radius * 1.25 * spawnScale;
       const yMult = cSpec ? cSpec.sy : 1;
       const yBob =
-        (stdKind === 'obelisk_colossus'
+        (stdKind === 'obelisk_colossus' || stdKind === 'pylon_warden'
           ? 1.62 * s + Math.sin(engine.elapsedSec * 1.8 + e.id) * 0.08
-          : stdKind === 'prism_turret' || stdKind === 'chrono_sentinel'
+          : stdKind === 'prism_turret' || stdKind === 'chrono_sentinel' || stdKind === 'octa_prism'
             ? 1.18 * s + Math.sin(engine.elapsedSec * 2.2 + e.id) * 0.08
-            : stdKind === 'torus_weaver'
+            : stdKind === 'torus_weaver' || stdKind === 'torus_sentinel'
               ? 1.22 * s + Math.sin(engine.elapsedSec * 3.4 + e.id) * 0.14
-              : 1.04 * s + Math.sin(engine.elapsedSec * 2.8 + e.id) * 0.1) *
+              : stdKind === 'tetra_archer'
+                ? 1.16 * s + Math.sin(engine.elapsedSec * 2.6 + e.id) * 0.09
+                : stdKind === 'torus_disc'
+                  ? 0.65 * s + Math.sin(engine.elapsedSec * 4.2 + e.id) * 0.06
+                  : 1.04 * s + Math.sin(engine.elapsedSec * 2.8 + e.id) * 0.1) *
         (cSpec ? 0.55 + 0.45 * yMult : 1);
 
       _pos.set(e.x, yBob, e.z);
-      if (stdKind === 'obelisk_colossus' || stdKind === 'prism_turret' || stdKind === 'chrono_sentinel') {
+      if (
+        stdKind === 'obelisk_colossus' ||
+        stdKind === 'pylon_warden' ||
+        stdKind === 'prism_turret' ||
+        stdKind === 'chrono_sentinel' ||
+        stdKind === 'octa_prism' ||
+        stdKind === 'cube_artillery' ||
+        stdKind === 'tetra_archer'
+      ) {
         _euler.set(0, e.rotY, 0);
-      } else if (stdKind === 'torus_weaver') {
+      } else if (stdKind === 'torus_weaver' || stdKind === 'torus_sentinel') {
         _euler.set(e.rotX * 1.6, e.rotY * 1.3, e.rotZ * 0.9);
+      } else if (stdKind === 'torus_disc') {
+        _euler.set(0.14 * Math.sin(engine.elapsedSec * 3.8 + e.id), e.rotY * 1.6, 0.14 * Math.cos(engine.elapsedSec * 3.8 + e.id));
       } else {
         _euler.set(e.rotX, e.rotY, e.rotZ);
       }
@@ -17518,12 +17972,19 @@ export class MonolithSceneRenderer {
         _color.setHex(e.waveTintHex);
       } else if (e.isElite) {
         _color.copy(TOON_ELITE);
-      } else if (stdKind === 'torus_weaver') {
+      } else if (stdKind === 'torus_weaver' || stdKind === 'torus_sentinel' || stdKind === 'torus_disc') {
         _color.copy(TOON_TORUS_AMETHYST);
-      } else if (stdKind === 'cube_heavy' || stdKind === 'dodeca_guard' || stdKind === 'chrono_sentinel') {
+      } else if (
+        stdKind === 'cube_heavy' ||
+        stdKind === 'cube_artillery' ||
+        stdKind === 'dodeca_guard' ||
+        stdKind === 'chrono_sentinel'
+      ) {
         _color.copy(TOON_CONCRETE);
-      } else if (stdKind === 'obelisk_colossus') {
+      } else if (stdKind === 'obelisk_colossus' || stdKind === 'pylon_warden' || stdKind === 'pylon_spark') {
         _color.copy(TOON_GRAPHITE);
+      } else if (stdKind === 'tetra_archer' || stdKind === 'octa_prism') {
+        _color.copy(TOON_ELITE);
       } else {
         _color.copy(TOON_SLATE);
       }
@@ -17647,7 +18108,7 @@ export class MonolithSceneRenderer {
       const satR = (2.6 + Math.min(1.4, rp.orbitRank * 0.1)) * 1.25;
       const satScale = (0.72 + Math.min(0.42, rp.orbitRank * 0.03)) * 1.33;
       for (let s = 0; s < satCount && orbCount < MAX_ORBITS; s++) {
-        const ang = engine.elapsedSec * 2.02 + rp.slot * 0.8 + (s / satCount) * Math.PI * 2;
+        const ang = engine.elapsedSec * (2.02 * 0.67) + rp.slot * 0.8 + (s / satCount) * Math.PI * 2;
         _pos.set(rp.renderX + Math.cos(ang) * satR, 1.24, rp.renderZ + Math.sin(ang) * satR);
         _euler.set(0.34, -ang + Math.PI * 0.5, engine.elapsedSec * 1.35 + s);
         _quat.setFromEuler(_euler);
@@ -17932,6 +18393,8 @@ export class MonolithSceneRenderer {
     let discIdx = 0;
     let mortarIdx = 0;
     let enemyOrbIdx = 0;
+    let enemyLobIdx = 0;
+    let enemyArrowIdx = 0;
     let famBoltIdx = 0;
     this.focusVisuals?.update(engine, this.tesseractPhase, this.smoothTesseractHeading);
     this.solarBeamVisuals?.update(engine.solarBeam, engine.elapsedSec);
@@ -18181,6 +18644,50 @@ export class MonolithSceneRenderer {
         _scale.setScalar(orbS);
         _mat4.compose(_pos, _quat, _scale);
         this.enemyOrbPool.setMatrixAt(enemyOrbIdx++, _mat4);
+      } else if (p.kind === 'enemy_lob' && enemyLobIdx < MAX_ENEMY_LOBS) {
+        const lVis = this.isWorldVisible(p.x, p.z, 2.0, p.y + 3.0, Math.max(0, p.y - 2.0));
+        if (lVis) {
+          _pos.set(p.x, p.y, p.z);
+          _euler.set(p.spin * 0.7, p.spin * 1.1, p.spin * 0.5);
+          _quat.setFromEuler(_euler);
+          const lobS = Math.max(0.85, p.radius * 1.65);
+          _scale.setScalar(lobS);
+          _mat4.compose(_pos, _quat, _scale);
+          this.enemyLobPool.main.setMatrixAt(enemyLobIdx, _mat4);
+          this.enemyLobPool.outline.setMatrixAt(enemyLobIdx, _mat4);
+          enemyLobIdx++;
+        }
+        if (
+          p.targetX !== undefined &&
+          p.targetZ !== undefined &&
+          this.isWorldVisible(p.targetX, p.targetZ, (p.aoeRadius ?? 2.3) + 1.0, 1.0) &&
+          mortarDropCount < MAX_MORTARS
+        ) {
+          const prog = Math.max(0, Math.min(1, 1 - p.life / Math.max(0.1, p.maxLife)));
+          let ds = this._mortarDropShadows[mortarDropCount];
+          if (!ds) {
+            ds = { x: p.targetX, z: p.targetZ, radius: p.aoeRadius ?? 2.3, prog };
+            this._mortarDropShadows[mortarDropCount] = ds;
+          } else {
+            ds.x = p.targetX;
+            ds.z = p.targetZ;
+            ds.radius = p.aoeRadius ?? 2.3;
+            ds.prog = prog;
+          }
+          mortarDropCount++;
+        }
+      } else if (p.kind === 'enemy_arrow' && enemyArrowIdx < MAX_ENEMY_ARROWS) {
+        if (!this.isWorldVisible(p.x, p.z, p.radius + 1.2, 2.2)) continue;
+        const yaw = Math.atan2(p.vx, p.vz);
+        _pos.set(p.x, p.y, p.z);
+        _euler.set(0, yaw, p.spin * 0.35);
+        _quat.setFromEuler(_euler);
+        const arrowS = Math.max(1.05, p.radius * 2.1);
+        _scale.setScalar(arrowS);
+        _mat4.compose(_pos, _quat, _scale);
+        this.enemyArrowPool.main.setMatrixAt(enemyArrowIdx, _mat4);
+        this.enemyArrowPool.outline.setMatrixAt(enemyArrowIdx, _mat4);
+        enemyArrowIdx++;
       } else if (p.kind === 'star_boomerang' && starBoomerangIdx < MAX_STAR_BOOMERANGS) {
         if (!this.isWorldVisible(p.x, p.z, p.radius + 1.2, 2.0)) continue;
         const age = Math.max(0, p.maxLife - p.life);
@@ -18239,15 +18746,22 @@ export class MonolithSceneRenderer {
     const maxChargeOrbs = Math.max(enemyOrbIdx, MAX_ENEMY_ORBS - 32);
     for (let i = 0; i < engine.enemies.length && enemyOrbIdx < maxChargeOrbs; i++) {
       const e = engine.enemies[i];
-      if (e.kind === 'torus_weaver' && e.orbChargeTimer && e.orbChargeTimer > 0) {
+      if (
+        (e.kind === 'torus_weaver' || e.kind === 'torus_sentinel' || e.kind === 'tetra_archer') &&
+        e.orbChargeTimer &&
+        e.orbChargeTimer > 0
+      ) {
         if (!this.isWorldVisible(e.x, e.z, 2.2, 4.0)) continue;
         const charge = 1 - Math.max(0, Math.min(1, e.orbChargeTimer / (e.orbChargeMax ?? 1.0)));
         const s = e.radius * 1.25 * Math.min(1, e.spawnAnim / 0.3);
-        const yBob = 1.22 * s + Math.sin(engine.elapsedSec * 3.4 + e.id) * 0.14;
+        const yBob =
+          e.kind === 'tetra_archer'
+            ? 1.16 * s + Math.sin(engine.elapsedSec * 2.6 + e.id) * 0.09
+            : 1.22 * s + Math.sin(engine.elapsedSec * 3.4 + e.id) * 0.14;
         _pos.set(e.x, yBob, e.z);
         _euler.set(engine.elapsedSec * 4.0, engine.elapsedSec * 5.2, 0);
         _quat.setFromEuler(_euler);
-        _scale.setScalar(0.32 + charge * 1.35);
+        _scale.setScalar(0.3 + charge * 1.25);
         _mat4.compose(_pos, _quat, _scale);
         this.enemyOrbPool.setMatrixAt(enemyOrbIdx++, _mat4);
         let df = this._donutChargeFlares[donutFlareCount];
@@ -18291,6 +18805,8 @@ export class MonolithSceneRenderer {
     this.syncInstancedMesh(this.starMeteorFirePool, starMeteorFireIdx);
     this.syncPoolCounts(this.tesseractMinePool, tesseractMineIdx);
     this.syncInstancedMesh(this.enemyOrbPool, enemyOrbIdx);
+    this.syncPoolCounts(this.enemyLobPool, enemyLobIdx);
+    this.syncPoolCounts(this.enemyArrowPool, enemyArrowIdx);
 
     const pylonTierCounts = this._pylonTierCounts;
     pylonTierCounts.fill(0);
@@ -19068,7 +19584,7 @@ export class MonolithSceneRenderer {
         _color.setRGB(fade, moltenFlash, 0.52 + ((z.id * 19) % 46) / 100);
         this.monolithCrackPool.setColorAt(monolithCrackIdx, _color);
         monolithCrackIdx++;
-      } else if (z.kind === 'boss_slam_telegraph' && slamTeleIdx < 32) {
+      } else if (z.kind === 'boss_slam_telegraph' && slamTeleIdx < 64) {
         if (!this.isWorldVisible(z.x, z.z, z.radius + 1.2, 0.8)) continue;
         const prog = Math.max(0, Math.min(1, 1 - z.life / Math.max(0.01, z.maxLife)));
         const innerRatio =
@@ -19092,7 +19608,7 @@ export class MonolithSceneRenderer {
         const fadeCode = 0.5 * THREE.MathUtils.smoothstep(z.maxLife - z.life, 0, Math.min(1, z.maxLife));
         _color.setRGB(charge, 0.0, 1 + fadeCode);
         this.telegraphPool.setColorAt(teleIdx++, _color);
-      } else if (z.kind === 'boss_pull_well' && slamTeleIdx < 32) {
+      } else if (z.kind === 'boss_pull_well' && slamTeleIdx < 64) {
         if (!this.isWorldVisible(z.x, z.z, z.radius + 1.0, 0.8)) continue;
         const isPush = (z.pullStrength ?? 1) < 0;
         _pos.set(z.x, 0.06, z.z);
@@ -19116,6 +19632,21 @@ export class MonolithSceneRenderer {
         this.barrierPool.outline.setMatrixAt(barrierIdx, _mat4);
         barrierIdx++;
       }
+    }
+    // Red warning impact rings for enemy_lob parabolic artillery shells!
+    for (let pi = 0; pi < engine.projectiles.length && slamTeleIdx < 64; pi++) {
+      const pr = engine.projectiles[pi];
+      if (pr.kind !== 'enemy_lob' || pr.targetX === undefined || pr.targetZ === undefined) continue;
+      const aoeR = pr.aoeRadius ?? 2.3;
+      if (!this.isWorldVisible(pr.targetX, pr.targetZ, aoeR + 1.0, 0.8)) continue;
+      const prog = Math.max(0, Math.min(1, 1 - pr.life / Math.max(0.05, pr.maxLife)));
+      _pos.set(pr.targetX, 0.08 + (pr.id % 4) * 0.004, pr.targetZ);
+      _quat.identity();
+      _scale.setScalar(aoeR);
+      _mat4.compose(_pos, _quat, _scale);
+      this.slamTelegraphPool.setMatrixAt(slamTeleIdx, _mat4);
+      _color.setRGB(prog, 0.0, 1.0);
+      this.slamTelegraphPool.setColorAt(slamTeleIdx++, _color);
     }
     // Friendly player-tinted impact target ring under falling Monolith (mortar) shells — distinct from enemy red slam rings!
     let mortarTeleIdx = 0;
@@ -20454,13 +20985,15 @@ export class MonolithSceneRenderer {
     let plinthIdx = 0;
     let spireIdx = 0;
     let anchorIdx = 0;
+    let tetraIdx = 0;
+    let torusIdx = 0;
     const propMode = this.qualityConfig.decorativeProps;
     const drawOutlines = this.qualityConfig.enemyOutlines;
 
     if (propMode !== 'off') {
       const minHash =
         arenaId === 'fog_desert'
-          ? 10
+          ? 8
           : arenaId === 'abyss'
             ? 7
             : arenaId === 'columns_zone'
@@ -20511,37 +21044,79 @@ export class MonolithSceneRenderer {
           }
           plinthIdx++;
 
-          if (propMode === 'full' && hash >= 8 && spireIdx < MAX_PROPS) {
+          if (propMode === 'full' && hash >= 8) {
             const rSpireH = cellRand(gx, gz, 107);
             const rSpireW = cellRand(gx, gz, 131);
             const rSpireRot = cellRand(gx, gz, 149);
             const spireH = 0.65 + rSpireH * 1.05;
             const spireW = 0.56 + rSpireW * 0.68;
-            _pos.set(wx, 1.52 * spireH + 0.14 * sy, wz);
-            _euler.set(0, rSpireRot * Math.PI * 2, 0);
-            _quat.setFromEuler(_euler);
-            _scale.set(spireW, spireH, spireW);
-            _mat4.compose(_pos, _quat, _scale);
-            this.spirePool.main.setMatrixAt(spireIdx, _mat4);
-            if (drawOutlines) {
-              this.spirePool.outline.setMatrixAt(spireIdx, _mat4);
-            }
-            spireIdx++;
 
-            if (hash >= 10 && anchorIdx < MAX_PROPS) {
-              const rAnchS = cellRand(gx, gz, 173);
-              const rAnchRot = cellRand(gx, gz, 197);
-              const anchS = 0.65 + rAnchS * 0.72;
-              _pos.set(wx, 3.55 * spireH + 0.14 * sy, wz);
-              _euler.set(0.25 + rAnchS * 0.5, rAnchRot * Math.PI * 2, 0.2 + rSpireW * 0.4);
+            if (arenaId === 'base' && plinthIdx < MAX_PROPS) {
+              // Cube Realm: Stacked stepped cubes & hovering tilted cube block
+              const cubeS = 0.42 + rSpireW * 0.36;
+              _pos.set(wx, 0.56 * sy + 0.28 * cubeS * 3.0, wz);
+              _euler.set(0, rSpireRot * Math.PI * 2, 0);
               _quat.setFromEuler(_euler);
-              _scale.setScalar(anchS);
+              _scale.set(cubeS, cubeS * 3.0, cubeS);
               _mat4.compose(_pos, _quat, _scale);
-              this.anchorPool.main.setMatrixAt(anchorIdx, _mat4);
+              this.pillarPool.main.setMatrixAt(plinthIdx, _mat4);
               if (drawOutlines) {
-                this.anchorPool.outline.setMatrixAt(anchorIdx, _mat4);
+                this.pillarPool.outline.setMatrixAt(plinthIdx, _mat4);
               }
-              anchorIdx++;
+              plinthIdx++;
+            } else if (arenaId === 'fog_desert' && tetraIdx < MAX_PROPS) {
+              // Tetrahedron City: Triangular pyramids & hovering tetrahedra
+              _pos.set(wx, 1.15 * spireH + 0.16 * sy, wz);
+              _euler.set(0, rSpireRot * Math.PI * 2, 0);
+              _quat.setFromEuler(_euler);
+              _scale.set(spireW * 1.15, spireH, spireW * 1.15);
+              _mat4.compose(_pos, _quat, _scale);
+              this.tetraPropPool.main.setMatrixAt(tetraIdx, _mat4);
+              if (drawOutlines) {
+                this.tetraPropPool.outline.setMatrixAt(tetraIdx, _mat4);
+              }
+              tetraIdx++;
+            } else if (arenaId === 'abyss' && torusIdx < MAX_PROPS) {
+              // Torus Arena: Standing & tilted annular Torus arches
+              const ringS = 0.72 + rSpireW * 0.62;
+              _pos.set(wx, 1.25 * ringS + 0.24 * sy, wz);
+              _euler.set(0.18, rSpireRot * Math.PI * 2, 0.12);
+              _quat.setFromEuler(_euler);
+              _scale.setScalar(ringS);
+              _mat4.compose(_pos, _quat, _scale);
+              this.torusPropPool.main.setMatrixAt(torusIdx, _mat4);
+              if (drawOutlines) {
+                this.torusPropPool.outline.setMatrixAt(torusIdx, _mat4);
+              }
+              torusIdx++;
+            } else if (spireIdx < MAX_PROPS) {
+              // Octahedron Citadel / The Pylons: Tapered spires + Octahedron crystal anchors
+              _pos.set(wx, 1.52 * spireH + 0.14 * sy, wz);
+              _euler.set(0, rSpireRot * Math.PI * 2, 0);
+              _quat.setFromEuler(_euler);
+              _scale.set(spireW, spireH, spireW);
+              _mat4.compose(_pos, _quat, _scale);
+              this.spirePool.main.setMatrixAt(spireIdx, _mat4);
+              if (drawOutlines) {
+                this.spirePool.outline.setMatrixAt(spireIdx, _mat4);
+              }
+              spireIdx++;
+
+              if (hash >= 10 && anchorIdx < MAX_PROPS && arenaId === 'colossal_island') {
+                const rAnchS = cellRand(gx, gz, 173);
+                const rAnchRot = cellRand(gx, gz, 197);
+                const anchS = 0.85 + rAnchS * 0.78;
+                _pos.set(wx, 3.55 * spireH + 0.14 * sy, wz);
+                _euler.set(0.25 + rAnchS * 0.5, rAnchRot * Math.PI * 2, 0.2 + rSpireW * 0.4);
+                _quat.setFromEuler(_euler);
+                _scale.setScalar(anchS);
+                _mat4.compose(_pos, _quat, _scale);
+                this.anchorPool.main.setMatrixAt(anchorIdx, _mat4);
+                if (drawOutlines) {
+                  this.anchorPool.outline.setMatrixAt(anchorIdx, _mat4);
+                }
+                anchorIdx++;
+              }
             }
           }
         }
@@ -20553,6 +21128,10 @@ export class MonolithSceneRenderer {
     this.syncInstancedMesh(this.spirePool.outline, drawOutlines ? spireIdx : 0);
     this.syncInstancedMesh(this.anchorPool.main, anchorIdx);
     this.syncInstancedMesh(this.anchorPool.outline, drawOutlines ? anchorIdx : 0);
+    this.syncInstancedMesh(this.tetraPropPool.main, tetraIdx);
+    this.syncInstancedMesh(this.tetraPropPool.outline, drawOutlines ? tetraIdx : 0);
+    this.syncInstancedMesh(this.torusPropPool.main, torusIdx);
+    this.syncInstancedMesh(this.torusPropPool.outline, drawOutlines ? torusIdx : 0);
 
     // Tall Monumental Column Clusters (Columns Zone — gameplay obstacles, ALWAYS rendered)
     if (arenaId === 'columns_zone') {
@@ -20577,6 +21156,56 @@ export class MonolithSceneRenderer {
       this.syncInstancedMesh(this.tallColumnPool.outline, drawOutlines ? colWrite : 0);
     } else {
       this.syncPoolCounts(this.tallColumnPool, 0);
+    }
+
+    // Solid Faction Monoliths (Tetrahedron Pyramids, Torus Sanctums, Octahedron Crystals)
+    if (arenaId === 'fog_desert' || arenaId === 'abyss' || arenaId === 'colossal_island') {
+      const mons = getArenaMonolithsAround(arenaId, cx, cz, 95, arenaSeed, this._monolithsScratch);
+      let pyrWrite = 0;
+      let torWrite = 0;
+      let octWrite = 0;
+      for (let i = 0; i < mons.length; i++) {
+        const m = mons[i];
+        if (cullToIsoViewport && !this.isWorldVisible(m.x, m.z, m.radius * 1.5 + 1.0, m.height + 1.0)) {
+          continue;
+        }
+        _pos.set(m.x, 0, m.z);
+        _euler.set(0, m.yaw, 0);
+        _quat.setFromEuler(_euler);
+        const sy = m.kind === 'torus_pillar' ? m.radius * 1.08 : m.height;
+        _scale.set(m.radius, sy, m.radius);
+        _mat4.compose(_pos, _quat, _scale);
+
+        if (m.kind === 'pyramid' && pyrWrite < 96) {
+          this.solidPyramidPool.main.setMatrixAt(pyrWrite, _mat4);
+          if (drawOutlines) {
+            this.solidPyramidPool.outline.setMatrixAt(pyrWrite, _mat4);
+          }
+          pyrWrite++;
+        } else if (m.kind === 'torus_pillar' && torWrite < 96) {
+          this.solidTorusPool.main.setMatrixAt(torWrite, _mat4);
+          if (drawOutlines) {
+            this.solidTorusPool.outline.setMatrixAt(torWrite, _mat4);
+          }
+          torWrite++;
+        } else if (m.kind === 'octa_crystal' && octWrite < 96) {
+          this.solidOctaPool.main.setMatrixAt(octWrite, _mat4);
+          if (drawOutlines) {
+            this.solidOctaPool.outline.setMatrixAt(octWrite, _mat4);
+          }
+          octWrite++;
+        }
+      }
+      this.syncInstancedMesh(this.solidPyramidPool.main, pyrWrite);
+      this.syncInstancedMesh(this.solidPyramidPool.outline, drawOutlines ? pyrWrite : 0);
+      this.syncInstancedMesh(this.solidTorusPool.main, torWrite);
+      this.syncInstancedMesh(this.solidTorusPool.outline, drawOutlines ? torWrite : 0);
+      this.syncInstancedMesh(this.solidOctaPool.main, octWrite);
+      this.syncInstancedMesh(this.solidOctaPool.outline, drawOutlines ? octWrite : 0);
+    } else {
+      this.syncPoolCounts(this.solidPyramidPool, 0);
+      this.syncPoolCounts(this.solidTorusPool, 0);
+      this.syncPoolCounts(this.solidOctaPool, 0);
     }
   }
 

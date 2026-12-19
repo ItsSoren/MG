@@ -49,12 +49,12 @@ const WEAPON_BASE_LOCALE: Record<WeaponId, { fr?: LocalizedWeaponBase; en: Local
     fr: {
       shortName: 'Orbites',
       title: 'Lames rotatives',
-      description: 'Des cristaux gravitent autour de vous, traversent la foule sans recul et parent les tirs.',
+      description: 'Des cristaux gravitent autour de vous et traversent la foule sans recul.',
     },
     en: {
       shortName: 'Orbit',
       title: 'Rotating Blades',
-      description: 'Polyhedra orbit your core, slicing cleanly through threats without knockback while blocking shots.',
+      description: 'Polyhedra orbit your core, slicing cleanly through threats without knockback.',
     },
   },
   familiar: {
@@ -576,8 +576,8 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: 
     en: { name: 'Prismatic Overbeam', tagline: '3 heavy rays + shock rings', description: 'Three overcharged beams trigger shock rings along every hit.' },
   },
   orbit_fortress: {
-    fr: { name: 'Forteresse Prismatique', tagline: '6 cristaux · 2 anneaux liés par lasers', description: 'Double couronne contrarotative reliée par des faisceaux tranchants traversant la foule.' },
-    en: { name: 'Prismatic Fortress', tagline: '6 crystals · 2 laser-linked rings', description: 'Counter-rotating dual ring joined by slicing laser tethers passing through packs.' },
+    fr: { name: 'Forteresse Prismatique', tagline: '6 cristaux · 2 anneaux liés · Bloque les tirs', description: 'Double couronne contrarotative reliée par des faisceaux tranchants détruisant les projectiles ennemis.' },
+    en: { name: 'Prismatic Fortress', tagline: '6 crystals · 2 linked rings · Blocks shots', description: 'Counter-rotating dual ring joined by slicing laser tethers that destroy incoming enemy projectiles.' },
   },
   orbit_ram: {
     fr: { name: 'Fronde Perforante', tagline: 'Poussées orbitales + ondes au 3e passage', description: 'Les satellites s’élargissent cycliquement à travers la foule sans recul et libèrent une onde tous les 3 impacts.' },
@@ -704,8 +704,8 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: 
     en: { name: 'Resonance Spire', tagline: 'Twin spires · 4-jump arcs', description: 'Plants twin spires firing cascading 4-jump arcs.' },
   },
   scythe_whirl: {
-    fr: { name: 'Orbite Frontale', tagline: 'Balayage 180° rapide + onde de choc', description: 'Balaie tout le demi-cercle devant vous à cadence accrue avec choc d’arc.' },
-    en: { name: 'Barrier Orbit', tagline: 'Fast 180° sweep + arc shock', description: 'Sweeps the entire frontal semicircle at faster cadence with heavy arc impact.' },
+    fr: { name: 'Orbite Frontale', tagline: 'Balayage 180° · Renvoie les projectiles', description: 'Balaie tout le demi-cercle devant vous avec choc d’arc et renvoie les tirs ennemis.' },
+    en: { name: 'Barrier Orbit', tagline: 'Fast 180° sweep · Reflects shots', description: 'Sweeps the frontal semicircle with arc shock and deflects hostile projectiles.' },
   },
   scythe_phantom: {
     fr: { name: 'Égide Boomerang', tagline: 'Double balayage aller-retour boosté', description: 'Tranche à l’aller sur 180° puis revient violemment avec dégâts amplifiés au retour.' },
@@ -856,8 +856,8 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: 
     en: { name: 'Armed Reflections', tagline: '+12% size · +15% HP · Rapid fire + bolts', description: 'Reinforces doubles with faster primary fire and homing shards.' },
   },
   minkowski_implosion: {
-    fr: { name: 'Implosion Chrono', tagline: '+30% taille · +45% PV · Gel 0,7 s + blasts', description: 'Transforme les doubles en colosses qui figent les ennemis et explosent en 4D.' },
-    en: { name: 'Chrono Implosion', tagline: '+30% size · +45% HP · 0.7s freeze + blasts', description: 'Turns doubles into giant tanks that freeze packs and detonate in 4D.' },
+    fr: { name: 'Implosion Chrono', tagline: '+30% taille · +45% PV · Pare les tirs + Gel', description: 'Transforme les doubles en colosses bloquant les projectiles ennemis, figeant la foule et explosant en 4D.' },
+    en: { name: 'Chrono Implosion', tagline: '+30% size · +45% HP · Blocks shots + Freeze', description: 'Turns doubles into giant tanks that intercept enemy shots, freeze packs, and detonate in 4D.' },
   },
   prism_cathedral: {
     fr: { name: 'Cathédrale de Lumière', tagline: '4 prismes · Lasers permanents', description: 'Déploie 4 prismes reliés en continu par des rayons spectraux tranchants.' },

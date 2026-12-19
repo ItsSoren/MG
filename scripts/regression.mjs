@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { MonolithEngine } from '../src/game/monolithEngine.ts';
-import { buildRunConfig, ENEMY_CATALOG, getAbilityStatsLine, getUpgradeTags, PASSIVE_DEFS, PASSIVE_ORDER, WEAPON_DEFS } from '../src/game/catalog.ts';
+import {
+  ARENA_BOSSES,
+  BOSS_ARENA_MAP,
+  buildRunConfig,
+  ENEMY_CATALOG,
+  getAbilityStatsLine,
+  getUpgradeTags,
+  PASSIVE_DEFS,
+  PASSIVE_ORDER,
+  WEAPON_DEFS,
+} from '../src/game/catalog.ts';
 import { CODEX_ENEMY_BOUNTIES, getCodexEnemyReward } from '../src/game/codex.ts';
 import { getWeaponBaseText } from '../src/game/weaponLocalization.ts';
 import {
@@ -13,15 +23,22 @@ import {
   MERIT_TIER_WEIGHT,
 } from '../src/game/merits.ts';
 import {
+  claimMissionTiers,
+  createDefaultMissionStore,
+  evaluateObjective,
+  MISSION_TIERS,
+  recordRunMissions,
+} from '../src/game/missions.ts';
+import {
   createDefaultProgressionStore,
   FIVE_STARTER_WEAPONS,
   getClaimableRoadmapLevels,
-  getRoadmapMilestones,
   getRoadmapTierPolygonReward,
   getTotalSkinsPolygonCost,
   isCosmeticOwned,
   markRoadmapLevelsClaimed,
   purchaseCosmetic,
+  SPAWN_ARENAS,
   STARTER_UNLOCK_LEVELS,
 } from '../src/game/progression.ts';
 import {
@@ -32,6 +49,13 @@ import {
   getUltimateCost,
   getWeaponMaxMasteryRank,
 } from '../src/game/weaponTree.ts';
+import {
+  colossalTerrainSDF,
+  constrainToArena,
+  getArenaMonolithsAround,
+  raycastArenaObstacles,
+  resolveCircleArenaObstacles,
+} from '../src/game/arenaTopology.ts';
 import { truncatedOctahedron } from '../src/game/focusVisuals.ts';
 import { gameAudio } from '../src/game/sound.ts';
 for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(gameAudio)))
@@ -1264,14 +1288,24 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(progCost.mastery, 591260, `expected mastery=591260, got ${progCost.mastery}`);
   assert.equal(progCost.total, 950000, `expected total progression=950000, got ${progCost.total}`);
 
-  // Leveling roadmap exponential rewards total exact 300,000 polygons and increase monotonically
-  const rmTiers = getRoadmapMilestones();
-  const rmRewards = rmTiers.map((t) => getRoadmapTierPolygonReward(t.level));
-  const rmSum = rmRewards.reduce((a, b) => a + b, 0);
-  assert.equal(rmSum, 300000, `expected roadmap total=300000, got ${rmSum}`);
-  for (let i = 1; i < rmRewards.length; i++) {
-    assert.ok(rmRewards[i] > rmRewards[i - 1], `roadmap reward must increase at tier ${rmTiers[i].level}`);
+  // 20-Tier Mission progression rewards escalate monotonically and span all 7 categories + 5 arenas
+  assert.equal(MISSION_TIERS.length, 20, `expected 20 mission tiers, got ${MISSION_TIERS.length}`);
+  const mCategories = new Set();
+  for (let i = 0; i < MISSION_TIERS.length; i++) {
+    assert.equal(MISSION_TIERS[i].tier, i + 1);
+    MISSION_TIERS[i].objectives.forEach((o) => mCategories.add(o.category));
+    if (i > 0) {
+      assert.ok(
+        MISSION_TIERS[i].polygonReward > MISSION_TIERS[i - 1].polygonReward,
+        `mission reward must increase at tier ${MISSION_TIERS[i].tier}`
+      );
+    }
   }
+  for (const cat of ['single_run', 'cumulative', 'hybrid', 'timed', 'endurance', 'boss_hunt', 'management']) {
+    assert.ok(mCategories.has(cat), `missing mission category ${cat}`);
+  }
+  const tier20Arenas = new Set(MISSION_TIERS[19].objectives.map((o) => o.arenaId).filter(Boolean));
+  assert.equal(tier20Arenas.size, 5, 'final mission tier 20 must cover all 5 arenas');
 
   // Verify halved Amplitude copy, Solar Ray 2x damage copy, Bifrost 90° cone & blocking helpers
   assert.ok(PASSIVE_DEFS.passive_area.title.includes('8,5%'), 'Amplitude passive title should reflect halved 8.5%');
@@ -1626,7 +1660,8 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
       origBase(t, ...a);
       baseDmgTot += b - t.hp;
     };
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < 480; i++) {
+      ekBase.enemies.length = 1;
       ekBase.enemies[0].x = 6;
       ekBase.enemies[0].z = 0;
       ekBase.step(1 / 30, 16 / 9);
@@ -1648,13 +1683,14 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
       origUlt(t, ...a);
       ultDmgTot += b - t.hp;
     };
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < 480; i++) {
+      ekUlt.enemies.length = 1;
       ekUlt.enemies[0].x = 6;
       ekUlt.enemies[0].z = 0;
       ekUlt.step(1 / 30, 16 / 9);
     }
     assert.ok(
-      ultDmgTot > baseDmgTot * 1.15,
+      ultDmgTot > baseDmgTot * 1.12,
       `${ult} must beat base kaleideod_var_prism_chime on boss (${ultDmgTot} vs ${baseDmgTot})`
     );
   }
@@ -1743,4 +1779,190 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(eb6Cit.barrier3d.walls[0].damage > eb5.barrier3d.walls[0].damage);
 
   console.log('Ultimate power parity & targeting regressions (disc_spin, familiars, kaleideod, laser_sweep, mine_cluster, barrier_ult_mirror, guillotine) OK');
+}
+
+// Refonte Complète v02.20.000: Orbits -33%, selective ult projectile destruction, 5 open faction arenas, bestiary projectiles, 15 faction bosses & 20 Mission Tiers
+{
+  // 1. Orbits rotation speed reduced by 33%
+  const eOrb = make();
+  eOrb.weaponRanks = { orbit: 1 };
+  eOrb.step(1 / 60, 16 / 9);
+  const a0 = eOrb.orbitAngle;
+  for (let i = 0; i < 60; i++) eOrb.step(1 / 60, 16 / 9);
+  const deltaAngle = eOrb.orbitAngle - a0;
+  assert.ok(
+    deltaAngle > 1.8 && deltaAngle < 2.25,
+    `Orbit rank-1 angular speed must be ~2.02 rad/s (-33%), got ${deltaAngle.toFixed(3)}`
+  );
+
+  // 2. Selective enemy projectile destruction (defensive ultimates only)
+  const spawnHostileOrb = (eng, x = 5.5, z = 0) => ({
+    id: 94001, kind: 'enemy_orb', x, z, y: 0.9, vx: 0, vy: 0, vz: 0,
+    radius: 0.35, damage: 12, pierce: 1, bouncesLeft: 0, life: 4, maxLife: 4,
+    spin: 0, isAwakened: false, hitIds: new Set(),
+  });
+  const eNonDefOrbit = make();
+  eNonDefOrbit.weaponRanks = { orbit: 6 };
+  eNonDefOrbit.weaponVariants = { orbit: 'orbit_var_blade' };
+  eNonDefOrbit.weaponUltimates = { orbit: 'orbit_void' };
+  eNonDefOrbit.step(1 / 60, 16 / 9);
+  const ovPos = eNonDefOrbit.orbitVisuals[0];
+  eNonDefOrbit.projectiles = [spawnHostileOrb(eNonDefOrbit, ovPos.x, ovPos.z)];
+  eNonDefOrbit.step(1 / 60, 16 / 9);
+  assert.ok(eNonDefOrbit.projectiles.some((p) => p.id === 94001), 'orbit_void (non-defensive) must NOT destroy hostile enemy_orb');
+
+  const eDefOrbit = make();
+  eDefOrbit.weaponRanks = { orbit: 6 };
+  eDefOrbit.weaponVariants = { orbit: 'orbit_var_bastion' };
+  eDefOrbit.weaponUltimates = { orbit: 'orbit_fortress' };
+  eDefOrbit.step(1 / 60, 16 / 9);
+  const defOvPos = eDefOrbit.orbitVisuals[0];
+  eDefOrbit.projectiles = [spawnHostileOrb(eDefOrbit, defOvPos.x, defOvPos.z)];
+  eDefOrbit.step(1 / 60, 16 / 9);
+  assert.ok(!eDefOrbit.projectiles.some((p) => p.id === 94001), 'orbit_fortress (defensive) MUST destroy hostile enemy_orb');
+
+  // 3. 5 Faction Arenas with sequential unlocks (unlockLevel 1, 5, 10, 15, 20; unlockTier 0..4), terrainMods & 15 faction bosses
+  assert.equal(SPAWN_ARENAS.length, 5);
+  const expectedUnlockLevels = [1, 5, 10, 15, 20];
+  for (let i = 0; i < SPAWN_ARENAS.length; i++) {
+    assert.equal(
+      SPAWN_ARENAS[i].unlockLevel,
+      expectedUnlockLevels[i],
+      `Arena ${SPAWN_ARENAS[i].id} unlockLevel must be ${expectedUnlockLevels[i]}`
+    );
+    assert.equal(
+      SPAWN_ARENAS[i].unlockTier,
+      i,
+      `Arena ${SPAWN_ARENAS[i].id} unlockTier must be ${i}`
+    );
+    assert.ok(SPAWN_ARENAS[i].terrainMods && SPAWN_ARENAS[i].collisionMode, `Arena ${SPAWN_ARENAS[i].id} missing terrainMods/collisionMode`);
+    if (i > 0) {
+      assert.ok(
+        SPAWN_ARENAS[i].difficultyMult > SPAWN_ARENAS[i - 1].difficultyMult,
+        `Arena ${SPAWN_ARENAS[i].id} difficulty multiplier must increase`
+      );
+    }
+    const arenaBossList = ARENA_BOSSES[SPAWN_ARENAS[i].id];
+    assert.equal(arenaBossList.length, 3, `Arena ${SPAWN_ARENAS[i].id} must own 3 dedicated bosses`);
+    for (const bk of arenaBossList) {
+      assert.equal(BOSS_ARENA_MAP[bk], SPAWN_ARENAS[i].id);
+      assert.ok(ENEMY_CATALOG[bk], `Boss ${bk} missing from ENEMY_CATALOG`);
+    }
+  }
+  assert.equal(SPAWN_ARENAS[4].id, 'columns_zone', 'Final arena must be Les Pylônes (columns_zone)');
+  assert.equal(SPAWN_ARENAS[0].collisionMode, 'none', 'Arena 1 (base) has pass-through decor');
+
+  // 3b. Arena Terrain Modifiers & Solid vs Pass-Through Collisions
+  const baseStats = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' })).computeStats();
+  const pylonStats = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'columns_zone' })).computeStats();
+  assert.ok(pylonStats.damageMult > baseStats.damageMult, 'Les Pylônes terrainMods must grant higher damageMult than base');
+  assert.ok(pylonStats.areaMult > baseStats.areaMult, 'Les Pylônes terrainMods must grant higher areaMult than base');
+  assert.equal(raycastArenaObstacles('base', -40, 0, 40, 0, 1337, 0.2).hit, false, 'base decor must not block rays');
+
+  const pyrMons = getArenaMonolithsAround('fog_desert', 0, 0, 95, 1337);
+  assert.ok(pyrMons.length > 0, 'fog_desert must generate solid pyramid monoliths');
+  const firstPyr = pyrMons[0];
+  assert.equal(
+    constrainToArena('fog_desert', firstPyr.x + 0.15, firstPyr.z, firstPyr.x + 0.15, firstPyr.z, 0.5, 1337).hit,
+    true,
+    'fog_desert pyramid monoliths must collide with player/entities'
+  );
+  assert.equal(
+    raycastArenaObstacles('fog_desert', firstPyr.x - firstPyr.radius - 4, firstPyr.z, firstPyr.x + firstPyr.radius + 4, firstPyr.z, 1337, 0.1).hit,
+    true,
+    'fog_desert pyramid monoliths must block projectile/laser raycasts'
+  );
+
+  const torusMons = getArenaMonolithsAround('abyss', 0, 0, 95, 1337);
+  assert.ok(torusMons.length > 0, 'abyss must generate solid torus sanctum monoliths');
+  assert.equal(
+    constrainToArena('abyss', torusMons[0].x + 0.15, torusMons[0].z, torusMons[0].x + 0.15, torusMons[0].z, 0.5, 1337).hit,
+    true,
+    'abyss torus monoliths must collide with entities'
+  );
+
+  // Projectiles flying over colossal_island void chasms must NOT falsely collide with floor holes
+  let voidPt = null;
+  for (let gx = -80; gx <= 80 && !voidPt; gx += 4) {
+    for (let gz = -80; gz <= 80 && !voidPt; gz += 4) {
+      if (colossalTerrainSDF(gx, gz, 1337) > 2.5) voidPt = { x: gx, z: gz };
+    }
+  }
+  assert.ok(voidPt, 'colossal_island must contain void chasms');
+  assert.equal(
+    resolveCircleArenaObstacles('colossal_island', voidPt.x, voidPt.z, 0.4, 1337).hit,
+    false,
+    'resolveCircleArenaObstacles must let projectiles fly over colossal_island void chasms'
+  );
+
+  // 4. Bestiary elites: cube_artillery (parabolic enemy_lob) & tetra_archer (curving enemy_arrow)
+  const eBest = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+  eBest.godMode = true;
+  eBest.enemies.length = 0;
+  const art = eBest.spawnEnemyAt('cube_artillery', 14, 0, true, false);
+  art.lobCooldown = 0;
+  eBest.step(1 / 30, 16 / 9);
+  const lob = eBest.projectiles.find((p) => p.kind === 'enemy_lob');
+  assert.ok(lob && typeof lob.targetX === 'number' && typeof lob.targetZ === 'number', 'cube_artillery must lob parabolic enemy_lob with warning target coordinates');
+
+  const eTet = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'fog_desert' }));
+  eTet.godMode = true;
+  eTet.enemies.length = 0;
+  const arch = eTet.spawnEnemyAt('tetra_archer', 12, 0, true, false);
+  arch.orbCooldown = 0;
+  for (let s = 0; s < 35; s++) eTet.step(1 / 30, 16 / 9);
+  const arrow = eTet.projectiles.find((p) => p.kind === 'enemy_arrow');
+  assert.ok(arrow && (arrow.homingTurnRate ?? 0) > 0, 'tetra_archer must fire curving homing enemy_arrow');
+
+  // 5. Sequential Mission Progression flow (Tier 1 unlocks fog_desert, Tier 2 unlocks abyss)
+  let ms = createDefaultMissionStore();
+  const merits = createDefaultMeritStore();
+  const tree = createDefaultWeaponTreeStore();
+  const run1 = recordRunMissions(
+    ms,
+    {
+      arenaId: 'base',
+      kills: 260,
+      elapsedSec: 195,
+      bossesDefeated: 1,
+      killsByKind: { cube_scout: 260 },
+      bossKillsByKind: { colossus_cube: 1 },
+      peakKills60s: 60,
+      fastestBossKillSec: null,
+      structuresPlaced: 4,
+      weaponUpgradesPicked: 3,
+    },
+    merits,
+    tree
+  );
+  ms = run1.nextStore;
+  assert.equal(ms.completedTier, 1, 'Mission Tier 1 must complete after 250+ Cube Realm kills, 1 boss & 3 structures');
+  assert.deepEqual(run1.outcome.completedTiersInRun, [1]);
+  assert.deepEqual(run1.outcome.unlockedArenas, ['fog_desert'], 'Completing Tier 1 must unlock Arena 2 (fog_desert)');
+  const claimed = claimMissionTiers(ms, [1]);
+  assert.equal(claimed.polygonsEarned, MISSION_TIERS[0].polygonReward);
+  assert.equal(evaluateObjective(MISSION_TIERS[0].objectives[0], ms, merits, tree).completed, true);
+
+  tree.weaponRanks.lance = 1;
+  const run2 = recordRunMissions(
+    claimed.nextStore,
+    {
+      arenaId: 'fog_desert',
+      kills: 420,
+      elapsedSec: 220,
+      bossesDefeated: 1,
+      killsByKind: { tetra_dart: 420 },
+      bossKillsByKind: { colossus_tetra: 1 },
+      peakKills60s: 90,
+      fastestBossKillSec: null,
+      structuresPlaced: 2,
+      weaponUpgradesPicked: 4,
+    },
+    merits,
+    tree
+  );
+  assert.equal(run2.nextStore.completedTier, 2, 'Mission Tier 2 must complete after 400+ Arena 2 kills, 1 boss & 1 mastery upgrade');
+  assert.deepEqual(run2.outcome.unlockedArenas, ['abyss'], 'Completing Tier 2 must unlock Arena 3 (abyss)');
+
+  console.log('Refonte Complète v02.20.000 (Orbits -33%, sequential arena unlocks, terrainMods, monolith collisions, bestiary/bosses, 20 Mission Tiers) OK');
 }

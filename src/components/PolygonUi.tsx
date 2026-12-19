@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { getUnlockTierForLevel } from '../game/progression';
 import { PolygonResourceIcon } from './AstralIcons';
 
 export type PolygonBadgeVariant =
@@ -120,6 +121,7 @@ export function PurchaseStateCornerGlyph({
   unlockLevel?: number;
   size?: number;
 }) {
+  const reqTier = unlockLevel !== undefined ? getUnlockTierForLevel(unlockLevel) : 0;
   if (state === 'equipped') {
     return (
       <span
@@ -178,7 +180,7 @@ export function PurchaseStateCornerGlyph({
         <rect x="4" y="9" width="12" height="8.5" rx="1.2" stroke="currentColor" strokeWidth="2" />
         <path d="M6.5 9V6.5a3.5 3.5 0 0 1 7 0V9" stroke="currentColor" strokeWidth="2" />
       </svg>
-      {unlockLevel !== undefined && unlockLevel > 1 && <span>Lv.{unlockLevel}</span>}
+      {reqTier > 0 && <span>P.{reqTier}</span>}
     </span>
   );
 }

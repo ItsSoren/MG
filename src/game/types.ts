@@ -321,6 +321,14 @@ export type EnemyKind =
   | 'obelisk_colossus'
   | 'torus_weaver'
   | 'chrono_sentinel'
+  | 'cube_scout'
+  | 'cube_artillery'
+  | 'tetra_archer'
+  | 'torus_disc'
+  | 'torus_sentinel'
+  | 'octa_prism'
+  | 'pylon_spark'
+  | 'pylon_warden'
   | BossKind;
 
 export type StandardEnemyKind = Exclude<EnemyKind, BossKind>;
@@ -398,6 +406,8 @@ export interface Enemy {
   orbCooldown?: number;
   orbChargeTimer?: number;
   orbChargeMax?: number;
+  lobCooldown?: number;
+  lobChargeTimer?: number;
   pulseCooldown?: number;
   isChargingSquad?: boolean;
   chargeVx?: number;
@@ -562,6 +572,7 @@ export type MapStyleId =
 export interface PlayerProgressionStore {
   totalXp: number;
   level: number;
+  missionTier?: number;
   selectedTesseractColor: TesseractColorId;
   selectedTesseractMaterial: TesseractMaterialId;
   selectedEnergyColor: EnergyColorId;
@@ -574,6 +585,83 @@ export interface PlayerProgressionStore {
   purchasedCosmetics?: string[];
   claimedNewsIds?: string[];
   seenNewsIds?: string[];
+}
+
+export type MissionCategory =
+  | 'single_run'
+  | 'cumulative'
+  | 'hybrid'
+  | 'timed'
+  | 'endurance'
+  | 'boss_hunt'
+  | 'management';
+
+export type MissionObjectiveKind =
+  | 'single_run_kills_arena'
+  | 'single_run_time_arena'
+  | 'single_run_bosses'
+  | 'cumulative_arena_kills'
+  | 'cumulative_kind_kills'
+  | 'cumulative_bosses'
+  | 'cumulative_arena_bosses'
+  | 'timed_kills_60s'
+  | 'timed_boss_before_sec'
+  | 'cumulative_structures'
+  | 'management_upgrades'
+  | 'management_merits_equipped';
+
+export interface RunMissionTelemetry {
+  arenaId: SpawnArenaId;
+  kills: number;
+  elapsedSec: number;
+  bossesDefeated: number;
+  peakKills60s: number;
+  fastestBossKillSec: number | null;
+  structuresPlaced: number;
+  weaponUpgradesPicked: number;
+  killsByKind: Partial<Record<EnemyKind, number>>;
+  bossKillsByKind: Partial<Record<BossKind, number>>;
+}
+
+export interface MissionProgressStore {
+  completedTier: number; // 0..20
+  claimedTiers: number[]; // claimed tier numbers 1..20
+  cumulativeArenaKills: Record<SpawnArenaId, number>;
+  cumulativeKindKills: Partial<Record<EnemyKind, number>>;
+  cumulativeBossesTotal: number;
+  cumulativeArenaBosses: Record<SpawnArenaId, number>;
+  cumulativeStructuresBuilt: number;
+  bestSingleRunKillsByArena: Record<SpawnArenaId, number>;
+  bestSingleRunTimeByArena: Record<SpawnArenaId, number>;
+  bestSingleRunBosses: number;
+  bestPeakKills60s: number;
+  fastestBossKillSec: number | null;
+}
+
+export interface RunMissionObjectiveOutcome {
+  id: string;
+  labelFr: string;
+  labelEn: string;
+  current: number;
+  target: number;
+  completed: boolean;
+  justCompleted: boolean;
+}
+
+export interface RunMissionOutcome {
+  oldTier: number;
+  newTier: number;
+  completedTiersInRun: number[];
+  activeTierAfter: number | null;
+  activeObjectives: RunMissionObjectiveOutcome[];
+  unlockedArenas: SpawnArenaId[];
+  unlockedStarters: WeaponId[];
+  unlockedColors: TesseractColorId[];
+  unlockedMaterials: TesseractMaterialId[];
+  unlockedEnergies: EnergyColorId[];
+  unlockedEnchants: EnchantmentColorId[];
+  unlockedMapStyles: MapStyleId[];
+  unlockedConstellations: MeritSkillId[];
 }
 
 export interface RunXpBreakdown {
@@ -601,6 +689,8 @@ export interface ActiveProjectile {
     | 'disc'
     | 'mortar_shell'
     | 'enemy_orb'
+    | 'enemy_lob'
+    | 'enemy_arrow'
     | 'scythe_wave'
     | 'vortex_orb'
     | 'star_boomerang'
@@ -658,6 +748,8 @@ export interface ActiveProjectile {
   orbitAngle?: number;
   homingPlayer?: boolean;
   homingTurnRate?: number;
+  gravity?: number;
+  aoeRadius?: number;
   shockwaveWall?: boolean;
   subTickTimer?: number;
   isVisualOnly?: boolean;

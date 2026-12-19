@@ -206,7 +206,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
     rarity: 'rare',
     shortName: 'Orbites',
     title: 'Lames rotatives',
-    description: 'Des cristaux tournent autour de vous, traversent la foule sans recul et bloquent les tirs.',
+    description: 'Des cristaux tournent autour de vous et traversent la foule sans recul.',
     awakenedDescription: 'Variante Niv. 4 · Ultime Niv. 6.',
     maxRank: 6,
     variantRank: 4,
@@ -235,9 +235,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
         id: 'orbit_fortress',
         weaponId: 'orbit',
         name: 'Prismatic Fortress',
-        tagline: '6 satellites · 2 laser-linked rings',
-        description: 'Counter-rotating dual ring of 6 polyhedra joined by slicing laser tethers passing cleanly through swarms.',
-        tags: ['6 satellites', 'Laser tethers', '2 rings'],
+        tagline: '6 satellites · 2 laser-linked rings · Blocks enemy shots',
+        description: 'Counter-rotating dual ring of 6 polyhedra joined by slicing laser tethers that destroy incoming enemy projectiles.',
+        tags: ['6 satellites', 'Blocks shots', '2 rings'],
       },
       {
         id: 'orbit_magnet',
@@ -1884,33 +1884,33 @@ export const RELIC_POWER_CATALOG: RelicPowerCatalogEntry[] = [
 export const ARENA_ORDER: SpawnArenaId[] = [
   'base',
   'fog_desert',
-  'columns_zone',
   'abyss',
   'colossal_island',
+  'columns_zone',
 ];
 
 export const ARENA_LABELS: Record<SpawnArenaId, string> = {
-  base: 'Euclidean Plane',
-  fog_desert: 'The Fog Desert',
-  columns_zone: 'Hypostyle Columns',
-  abyss: 'Abyss',
-  colossal_island: 'Archipelago Manifold',
+  base: 'Cube Realm',
+  fog_desert: 'Tetrahedron City',
+  abyss: 'Torus Arena',
+  colossal_island: 'Octahedron Citadel',
+  columns_zone: 'The Pylons',
 };
 
 export const ARENA_BOSSES: Record<SpawnArenaId, BossKind[]> = {
   base: ['boss_architect', 'boss_seraph', 'boss_leviathan'],
   fog_desert: ['boss_mirage', 'boss_dunespire', 'boss_sirocco'],
-  columns_zone: ['boss_caryatid', 'boss_keystone', 'boss_architrave'],
   abyss: ['boss_eclipse', 'boss_abyssal_bell', 'boss_null_hydra'],
   colossal_island: ['boss_bridgebreaker', 'boss_maelstrom', 'boss_sovereign'],
+  columns_zone: ['boss_caryatid', 'boss_keystone', 'boss_architrave'],
 };
 
 export const BOSS_ORDER: BossKind[] = [
   ...ARENA_BOSSES.base,
   ...ARENA_BOSSES.fog_desert,
-  ...ARENA_BOSSES.columns_zone,
   ...ARENA_BOSSES.abyss,
   ...ARENA_BOSSES.colossal_island,
+  ...ARENA_BOSSES.columns_zone,
 ];
 
 export const BOSS_ARENA_MAP: Record<BossKind, SpawnArenaId> = {
@@ -1932,21 +1932,21 @@ export const BOSS_ARENA_MAP: Record<BossKind, SpawnArenaId> = {
 };
 
 export const BOSS_DISPLAY_NAMES: Record<BossKind, string> = {
-  boss_architect: 'Icosahedral Warden',
-  boss_seraph: 'Merkaba Seraph',
-  boss_leviathan: 'Citadel Leviathan',
-  boss_mirage: 'Mirage Obelisk',
-  boss_dunespire: 'Dunespire Monolith',
-  boss_sirocco: 'Sirocco Cyclotron',
-  boss_caryatid: 'Caryatid Colonnade',
-  boss_keystone: 'Keystone Pendulum',
-  boss_architrave: 'Architrave Lattice',
-  boss_eclipse: 'Eclipse Corona',
-  boss_abyssal_bell: 'Abyssal Resonator',
-  boss_null_hydra: 'Null Polyhedron',
-  boss_bridgebreaker: 'Chasm Colossus',
-  boss_maelstrom: 'Void Maelstrom',
-  boss_sovereign: 'Manifold Sovereign',
+  boss_architect: 'Cubic Architect',
+  boss_seraph: 'Cuboctahedral Seraph',
+  boss_leviathan: 'Cube Fortress Leviathan',
+  boss_mirage: 'Mirage Tetrahedron',
+  boss_dunespire: 'Inverted Tetrahedron',
+  boss_sirocco: 'Sirocco Tri-Pyramid',
+  boss_caryatid: 'Quad-Pylon Sanctuary',
+  boss_keystone: 'Keystone Pylon Arch',
+  boss_architrave: 'Hypostyle Pylon Lattice',
+  boss_eclipse: 'Eclipse Corona Torus',
+  boss_abyssal_bell: 'Gyro-Torus Resonator',
+  boss_null_hydra: 'Tri-Torus Hydra',
+  boss_bridgebreaker: 'Winged Octa-Colossus',
+  boss_maelstrom: 'Stellated Octa-Vortex',
+  boss_sovereign: 'Hyper-Octa Sovereign',
 };
 
 export function isBossKind(kind: EnemyKind): kind is BossKind {
@@ -1958,13 +1958,35 @@ export const ENEMY_CATALOG: Record<EnemyKind, { description: string; trait: stri
     description: 'Tetrahedral Dart',
     trait: 'Converges rapidly in tight polyhedral swarms.',
   },
+  cube_scout: {
+    description: 'Cubic Scout',
+    trait: 'Agile mini-cube swarming flanks in crisp orthogonal packs.',
+  },
+  torus_disc: {
+    description: 'Annular Skimmer',
+    trait: 'Low-profile sliding torus carving rapid curved approaches.',
+  },
   octa_drone: {
     description: 'Octahedral Drone',
     trait: 'Advances steadily in disciplined geometric formation.',
   },
+  pylon_spark: {
+    description: 'Pylon Shard',
+    trait: 'High-speed monolithic splinter surging from pylon battlements.',
+  },
   cube_heavy: {
     description: 'Hexahedral Heavy',
-    trait: 'Fractures into 2 swift Tetrahedral Darts upon destruction.',
+    trait: 'Fractures into 2 swift Cubic Scouts upon destruction.',
+  },
+  cube_artillery: {
+    description: 'Elite · Cubic Mortar',
+    trait: 'Hollowed cube lobbing glowing parabolic squares onto marked ground warning zones.',
+    arenaId: 'base',
+  },
+  tetra_archer: {
+    description: 'Elite · Hollow Tetrahedron',
+    trait: 'Relief triangle with hollow core launching curving homing arrows.',
+    arenaId: 'fog_desert',
   },
   prism_turret: {
     description: 'Triangular Prism Turret',
@@ -1982,90 +2004,105 @@ export const ENEMY_CATALOG: Record<EnemyKind, { description: string; trait: stri
     description: 'Dodecahedral Sentinel',
     trait: 'Absorbs heavy impacts to clear a path for trailing swarms.',
   },
-  obelisk_colossus: {
-    description: 'Monolithic Obelisk',
-    trait: 'Imposing geometric mass exerting relentless melee pressure.',
-  },
   torus_weaver: {
     description: 'Toroidal Weaver',
     trait: 'Orbits at mid-range, charges a core orb for 1 s, then hurls it at you.',
+  },
+  torus_sentinel: {
+    description: 'Elite · Gyroscopic Torus',
+    trait: 'Double interlocking rings pulsing annular shocks and radial volleys.',
+    arenaId: 'abyss',
   },
   chrono_sentinel: {
     description: 'Chronos Hourglass',
     trait: 'Armored sentinel unleashing telegraphed seismic shocks and radial volleys.',
   },
+  octa_prism: {
+    description: 'Elite · Twin Octa-Prism',
+    trait: 'Crystalline twin-pyramid firing tri-rail prism bursts and orb fans.',
+    arenaId: 'colossal_island',
+  },
+  obelisk_colossus: {
+    description: 'Monolithic Obelisk',
+    trait: 'Imposing geometric mass exerting relentless melee pressure.',
+  },
+  pylon_warden: {
+    description: 'Elite · Pylon Warden',
+    trait: 'Monolithic obelisk firing sniper lasers and parabolic barrage blocks.',
+    arenaId: 'columns_zone',
+  },
   boss_architect: {
-    description: 'Colossus · Icosahedral Warden',
-    trait: 'Composite colossus with orbital pillars: crossed lasers, charges, and seismic shocks.',
+    description: 'Colossus · Cubic Architect',
+    trait: 'Nested cube citadel unleashing cubic mortar salvos, cross-grid cleaves, and jump slams.',
     arenaId: 'base',
   },
   boss_seraph: {
-    description: 'Colossus · Merkaba Seraph',
-    trait: 'Bladed 3D astrolabe: sweeping beams, crossed pincers, and orb spirals.',
+    description: 'Colossus · Cuboctahedral Seraph',
+    trait: 'Gyroscopic square-frame astrolabe firing parabolic cube-slabs, sweeping beams, and orb spirals.',
     arenaId: 'base',
   },
   boss_leviathan: {
-    description: 'Colossus · Citadel Leviathan',
-    trait: 'Armored hexagonal fortress: triple seismic waves, 6-beam star, and heavy escort.',
+    description: 'Colossus · Cube Fortress Leviathan',
+    trait: 'Stepped cube fortress unleashing triple seismic waves, parabolic cube barrages, and heavy escorts.',
     arenaId: 'base',
   },
   boss_mirage: {
-    description: 'Colossus · Mirage Obelisk',
-    trait: 'Split obsidian needle that mist-blinks, projects rushing decoys, and fans crimson curtains.',
+    description: 'Colossus · Mirage Tetrahedron',
+    trait: 'Opposed twin pyramids that mist-blink, project rushing tetra-decoys, and fire curving arrows.',
     arenaId: 'fog_desert',
   },
   boss_dunespire: {
-    description: 'Colossus · Dunespire Monolith',
-    trait: 'Rotating hourglass pyramid creating pulling quicksand gravity wells and delayed spike rings.',
+    description: 'Colossus · Inverted Tetrahedron',
+    trait: 'Rotating hourglass tetrahedra summoning pulling sand wells, spike rings, and homing arrows.',
     arenaId: 'fog_desert',
   },
   boss_sirocco: {
-    description: 'Colossus · Sirocco Cyclotron',
-    trait: 'Twin counter-rotating turbines sweeping lateral wind corridors and tangential shard arcs.',
+    description: 'Colossus · Sirocco Tri-Pyramid',
+    trait: 'Tri-blade pyramid rotors sweeping wind corridors and tangential curving arrow spirals.',
     arenaId: 'fog_desert',
   },
   boss_caryatid: {
-    description: 'Colossus · Caryatid Colonnade',
-    trait: 'Four-column sanctuary raising stone pylons and firing angular ricochet laser corridors.',
+    description: 'Colossus · Quad-Pylon Sanctuary',
+    trait: 'Four-pylon temple raising temporary stone pillars and firing ricochet laser corridors.',
     arenaId: 'columns_zone',
   },
   boss_keystone: {
-    description: 'Colossus · Keystone Pendulum',
-    trait: 'Suspended stone arch swinging telegraphed linear cleave corridors and radial ground slams.',
+    description: 'Colossus · Keystone Pylon Arch',
+    trait: 'Twin-pylon arch swinging linear cleave corridors and invulnerable ground slams.',
     arenaId: 'columns_zone',
   },
   boss_architrave: {
-    description: 'Colossus · Architrave Lattice',
-    trait: 'Floating monumental lintel projecting closing laser-grid cages with a single escape gap.',
+    description: 'Colossus · Hypostyle Pylon Lattice',
+    trait: 'Suspended monumental lintel projecting closing laser-grid cages and parabolic pylon lobs.',
     arenaId: 'columns_zone',
   },
   boss_eclipse: {
-    description: 'Colossus · Eclipse Corona',
-    trait: 'Obsidian sphere ringed by solar crescents releasing pulsing shadow rings and homing void orbs.',
+    description: 'Colossus · Eclipse Corona Torus',
+    trait: 'Obsidian core encircled by triple glowing torus rings pulsing donut shocks and homing void orbs.',
     arenaId: 'abyss',
   },
   boss_abyssal_bell: {
-    description: 'Colossus · Abyssal Resonator',
-    trait: 'Inverted cathedral bell tolling alternating inner-danger and outer-ring sonar shockwaves.',
+    description: 'Colossus · Gyro-Torus Resonator',
+    trait: 'Concentric toroid bell resonating alternating inner-blast and outer-torus sonar rings.',
     arenaId: 'abyss',
   },
   boss_null_hydra: {
-    description: 'Colossus · Null Polyhedron',
-    trait: 'Three tethered octahedral cores sweeping an accelerating rotating triangle of laser beams.',
+    description: 'Colossus · Tri-Torus Hydra',
+    trait: 'Three orbiting gyro-torus heads sweeping an accelerating triangle of void laser beams.',
     arenaId: 'abyss',
   },
   boss_bridgebreaker: {
-    description: 'Colossus · Chasm Colossus',
-    trait: 'Winged basalt catamaran unleashing rolling bridge-wide shock walls and twin flank volleys.',
+    description: 'Colossus · Winged Octa-Colossus',
+    trait: 'Crystalline twin-pyramid hull unleashing rolling bridge shock walls and twin flank volleys.',
     arenaId: 'colossal_island',
   },
   boss_maelstrom: {
-    description: 'Colossus · Void Maelstrom',
-    trait: 'Nested spinning toroids alternating gravitational pull/repel tides with rapid needle spirals.',
+    description: 'Colossus · Stellated Octa-Vortex',
+    trait: 'Interpenetrating octahedral diamonds alternating gravitational tides with prism needle spirals.',
     arenaId: 'colossal_island',
   },
   boss_sovereign: {
-    description: 'Colossus · Manifold Sovereign',
+    description: 'Colossus · Hyper-Octa Sovereign',
     trait: 'Apex 4D hyper-octahedron cycling Prism Star rays, Orbital Siege rings, and Convergence Slams.',
     arenaId: 'colossal_island',
   },
@@ -2315,41 +2352,70 @@ export function buildRunConfig(
     propStyle,
   };
 
-  if (arenaId === 'fog_desert') {
+  if (arenaId === 'base') {
     biome = {
       ...biome,
-      description: 'Perlin fog desert',
-      floorHex: 0xe3dccb,
-      gridHex: 0xb2a791,
-      fogHex: 0xddd4c0,
-      pillarHex: 0xa0957e,
+      description: 'Cube Realm orthogonal ashlar citadel',
+      floorHex: 0xe4e5e8,
+      gridHex: 0x8f94a0,
+      fogHex: 0xdadce0,
+      pillarHex: 0x737885,
+      accentHex: 0x2563eb,
+      uiAccent: '#2563EB',
+      floorStyle: 'grid_slabs',
+      propStyle: 'stepped_plinths',
+    };
+  } else if (arenaId === 'fog_desert') {
+    biome = {
+      ...biome,
+      description: 'Tetrahedron City sandstone necropolis',
+      floorHex: 0xe5dac2,
+      gridHex: 0xb09b75,
+      fogHex: 0xdfd1b4,
+      pillarHex: 0x9c8662,
+      accentHex: 0xd97706,
+      uiAccent: '#D97706',
+      floorStyle: 'hex_mosaic',
+      propStyle: 'monolith_spires',
     };
   } else if (arenaId === 'abyss') {
     biome = {
       ...biome,
-      description: 'Dark obsidian subterranean vault',
-      floorHex: 0x22252f,
-      gridHex: 0x3b4052,
-      fogHex: 0x13151c,
-      pillarHex: 0x313544,
-    };
-  } else if (arenaId === 'columns_zone') {
-    biome = {
-      ...biome,
-      description: 'Hypostyle column chamber',
-      floorHex: 0xd4d6dc,
-      gridHex: 0x8d919c,
-      fogHex: 0xcfd2d9,
-      pillarHex: 0x5c606c,
+      description: 'Torus Arena indigo ring sanctuary',
+      floorHex: 0x262d42,
+      gridHex: 0x52618c,
+      fogHex: 0x161c2c,
+      pillarHex: 0x3b4664,
+      accentHex: 0x6366f1,
+      uiAccent: '#6366F1',
+      floorStyle: 'concentric_rings',
+      propStyle: 'broken_arches',
     };
   } else if (arenaId === 'colossal_island') {
     biome = {
       ...biome,
-      description: 'Archipelago islands & void bridges',
-      floorHex: 0xd8dad6,
-      gridHex: 0x89908a,
-      fogHex: 0xc2c9c5,
-      pillarHex: 0x626965,
+      description: 'Octahedron Citadel prismatic void islands',
+      floorHex: 0xd4dfda,
+      gridHex: 0x7a8d85,
+      fogHex: 0xc1d0ca,
+      pillarHex: 0x566a62,
+      accentHex: 0x059669,
+      uiAccent: '#059669',
+      floorStyle: 'hex_mosaic',
+      propStyle: 'crystal_clusters',
+    };
+  } else if (arenaId === 'columns_zone') {
+    biome = {
+      ...biome,
+      description: 'The Pylons monumental monolith fortress',
+      floorHex: 0xcccfd6,
+      gridHex: 0x7e8390,
+      fogHex: 0xc3c7d0,
+      pillarHex: 0x525662,
+      accentHex: 0xe11d48,
+      uiAccent: '#E11D48',
+      floorStyle: 'strata_plates',
+      propStyle: 'monolith_spires',
     };
   }
 
@@ -2809,7 +2875,7 @@ export function getAbilityStatsLine(
     case 'orbit': {
       const count = isAwakened ? 5 : Math.min(6, Math.max(2, 1 + Math.ceil(effRank * 0.92)));
       const radiusM = ((3.95 + effRank * 0.42) * 1.25 * Math.min(2.6, areaScale)).toFixed(1);
-      const speedPct = Math.round(75 * ((3.45 + effRank * 0.36) / 3.45) * reloadScale);
+      const speedPct = Math.round(50 * ((3.45 + effRank * 0.36) / 3.45) * reloadScale);
       return isFr
         ? `DÉG ${Math.round(dmg * 1.8)} · Sat. ×${count} · Orbite ${radiusM} m · Vit. ${speedPct}%`
         : `DMG ${Math.round(dmg * 1.8)} · Sat. ×${count} · Orbit ${radiusM} m · Spd ${speedPct}%`;
@@ -3040,7 +3106,7 @@ export function getUpgradeTags(id: AbilityId, currRank: number, nextRank: number
       const tags: string[] = [];
       if (isNew) tags.push('+weapon');
       pushTierTag(tags);
-      tags.push('Pass-through', 'Blocks projectiles', '+orbit power');
+      tags.push('Pass-through', '+orbit power');
       return tags;
     }
     case 'familiar': {
@@ -3227,15 +3293,15 @@ export function localizeArenaLabel(arenaId: SpawnArenaId, lang: 'fr' | 'en'): st
   if (lang !== 'fr') return ARENA_LABELS[arenaId] ?? arenaId;
   switch (arenaId) {
     case 'base':
-      return 'Plan Euclidien';
+      return 'Royaume des Cubes';
     case 'fog_desert':
-      return 'Le Désert de Brume';
-    case 'columns_zone':
-      return 'Salle Hypostyle';
+      return 'Cité des Tétraèdres';
     case 'abyss':
-      return 'Abysse';
+      return 'Arène des Tores';
     case 'colossal_island':
-      return 'Archipel Manifold';
+      return 'Citadelle des Octaèdres';
+    case 'columns_zone':
+      return 'Les Pylônes';
   }
 }
 
@@ -3374,13 +3440,33 @@ export function localizeEnemyCatalogEntry(
       description: 'Dard Tétraédrique',
       trait: 'Converge rapidement en essaims polyédriques serrés.',
     },
+    cube_scout: {
+      description: 'Éclaireur Cubique',
+      trait: 'Mini-cube véloce chargeant en meutes orthogonales.',
+    },
+    torus_disc: {
+      description: 'Disque Annulaire',
+      trait: 'Anneau plat rapide décrivant des approches courbes.',
+    },
     octa_drone: {
       description: 'Drone Octaédrique',
       trait: 'Avance régulièrement en formation géométrique disciplinée.',
     },
+    pylon_spark: {
+      description: 'Éclat de Pylône',
+      trait: 'Aiguille monolithique rapide surgissant des bastions.',
+    },
     cube_heavy: {
       description: 'Lourd Hexaédrique',
-      trait: 'Se fracture en 2 Dards Tétraédriques rapides à sa destruction.',
+      trait: 'Se fracture en 2 Éclaireurs Cubiques rapides à sa destruction.',
+    },
+    cube_artillery: {
+      description: 'Élite · Artilleur Cubique',
+      trait: 'Cube percé tirant un carré lumineux en cloche sur zone d’avertissement au sol.',
+    },
+    tetra_archer: {
+      description: 'Élite · Tétraèdre Évidé',
+      trait: 'Triangle en relief à centre creux tirant une flèche lumineuse à trajectoire courbe.',
     },
     prism_turret: {
       description: 'Tourelle Prisme Triangulaire',
@@ -3398,76 +3484,88 @@ export function localizeEnemyCatalogEntry(
       description: 'Sentinelle Dodécaédrique',
       trait: 'Encaisse de lourds impacts pour ouvrir la voie aux essaims.',
     },
-    obelisk_colossus: {
-      description: 'Obélisque Monolithique',
-      trait: 'Masse géométrique imposante exerçant une pression constante au contact.',
-    },
     torus_weaver: {
       description: 'Tisseur Toroïdal',
       trait: 'Orbite à mi-distance, charge un cœur 1 s puis le projette vers vous.',
+    },
+    torus_sentinel: {
+      description: 'Élite · Tore Gyroscopique',
+      trait: 'Double anneau gyroscopique libérant ondes annulaires et salves radiales.',
     },
     chrono_sentinel: {
       description: 'Sablier Chronos',
       trait: 'Sentinelle blindée déclenchant ondes sismiques et salves radiales télégraphées.',
     },
+    octa_prism: {
+      description: 'Élite · Prisme Octaédrique',
+      trait: 'Double pyramide cristalline tirant des rafales triples et éventails d’orbes.',
+    },
+    obelisk_colossus: {
+      description: 'Obélisque Monolithique',
+      trait: 'Masse géométrique imposante exerçant une pression constante au contact.',
+    },
+    pylon_warden: {
+      description: 'Élite · Gardien Pylône',
+      trait: 'Obélisque d’élite combinant lasers de précision et tirs paraboliques.',
+    },
     boss_architect: {
-      description: 'Colosse · Gardien Icosaédrique',
-      trait: 'Colosse composite à piliers orbitaux : lasers croisés, charges et chocs sismiques.',
+      description: 'Colosse · Architecte Cubique',
+      trait: 'Citadelle de cubes imbriqués tirant des mortiers cubiques, fentes croisées et sauts.',
     },
     boss_seraph: {
-      description: 'Colosse · Séraphin Merkaba',
-      trait: 'Astrolabe 3D tranchant : rayons balayants, pinces croisées et spirales d’orbes.',
+      description: 'Colosse · Séraphin Cubique',
+      trait: 'Astrolabe à cadres carrés projetant des blocs paraboliques et rayons balayants.',
     },
     boss_leviathan: {
-      description: 'Colosse · Léviathan Citadelle',
-      trait: 'Forteresse hexagonale blindée : triple onde sismique, étoile 6 rayons et escorte.',
+      description: 'Colosse · Léviathan Forteresse',
+      trait: 'Forteresse cubique à gradins : triple onde sismique, barrages paraboliques et escorte.',
     },
     boss_mirage: {
-      description: 'Colosse · Obélisque Mirage',
-      trait: 'Aiguille d’obsidienne scindée qui téléporte dans la brume et projette des leurres.',
+      description: 'Colosse · Tétraèdre Mirage',
+      trait: 'Doubles pyramides se téléportant dans la brume en tirant des flèches incurvées.',
     },
     boss_dunespire: {
-      description: 'Colosse · Monolithe Dunespire',
-      trait: 'Pyramide-sablier créant des puits gravitationnels et anneaux d’épines différés.',
+      description: 'Colosse · Tétraèdre Inversé',
+      trait: 'Pyramide-sablier créant des puits gravitationnels, anneaux et salves de flèches.',
     },
     boss_sirocco: {
-      description: 'Colosse · Cyclotron Sirocco',
-      trait: 'Doubles turbines balayant des couloirs de vent et arcs d’éclats tangentiels.',
+      description: 'Colosse · Pyramide Sirocco',
+      trait: 'Rotors pyramidaux contrarotatifs balayant des couloirs de vent et flèches spirales.',
     },
     boss_caryatid: {
-      description: 'Colosse · Colonnade Cariatide',
-      trait: 'Sanctuaire à 4 colonnes érigeant des pylônes et tirant des lasers à ricochet.',
+      description: 'Colosse · Sanctuaire des Pylônes',
+      trait: 'Sanctuaire à 4 pylônes érigeant des piliers et tirant des lasers à ricochet.',
     },
     boss_keystone: {
-      description: 'Colosse · Pendule Clef-de-Voûte',
-      trait: 'Arche suspendue fendant l’arène en couloirs linéaires et impacts radiaux.',
+      description: 'Colosse · Arche des Pylônes',
+      trait: 'Arche monolithique fendant l’arène en couloirs linéaires et impacts radiaux.',
     },
     boss_architrave: {
-      description: 'Colosse · Treillis Architrave',
-      trait: 'Linteau monumental projetant des cages de lasers avec une seule brèche.',
+      description: 'Colosse · Treillis Hypostyle',
+      trait: 'Linteau monumental projetant des cages de lasers et blocs paraboliques.',
     },
     boss_eclipse: {
-      description: 'Colosse · Couronne Éclipse',
-      trait: 'Sphère d’obsidienne cerclée de croissants solaires et d’orbes du vide guidées.',
+      description: 'Colosse · Tore Éclipse',
+      trait: 'Noyau d’obsidienne cerclé de tores incandescents, ondes annulaires et orbes guidées.',
     },
     boss_abyssal_bell: {
-      description: 'Colosse · Résonateur Abyssal',
-      trait: 'Cloche cathédrale inversée sonnant des ondes sonar internes puis externes.',
+      description: 'Colosse · Résonateur Torique',
+      trait: 'Cloche à tores concentriques sonnant des ondes sonar internes puis externes.',
     },
     boss_null_hydra: {
-      description: 'Colosse · Polyèdre Zéro',
-      trait: 'Trois noyaux octaédriques liés balayant un triangle rotatif de lasers.',
+      description: 'Colosse · Hydre des Tores',
+      trait: 'Trois têtes gyro-toriques balayant un triangle rotatif de lasers du vide.',
     },
     boss_bridgebreaker: {
-      description: 'Colosse · Colosse des Abîmes',
-      trait: 'Catamaran basaltique déchaînant des murs sismiques et doubles salves latérales.',
+      description: 'Colosse · Colosse Octaédrique',
+      trait: 'Octaèdre ailé cristallin déchaînant des murs sismiques et salves latérales.',
     },
     boss_maelstrom: {
-      description: 'Colosse · Maelström du Vide',
-      trait: 'Tores imbriqués alternant marées d’attraction/répulsion et spirales d’aiguilles.',
+      description: 'Colosse · Vortex Octa-Stellé',
+      trait: 'Octaèdres stellés alternant marées d’attraction/répulsion et spirales d’aiguilles.',
     },
     boss_sovereign: {
-      description: 'Colosse · Souverain Manifold',
+      description: 'Colosse · Souverain Hyper-Octaèdre',
       trait: 'Hyper-octaèdre 4D enchaînant Étoile Prismatique, Siège Orbital et Convergence.',
     },
   };

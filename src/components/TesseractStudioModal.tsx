@@ -8,12 +8,14 @@ import {
   ENERGY_COLORS,
   TESSERACT_COLORS,
   TESSERACT_MATERIALS,
+  getCompatLevelForMissionTier,
   getCosmeticPolygonCost,
   getEnchantmentColorDef,
   getEnergyColorDef,
   getTesseractColorDef,
   getTesseractMaterialDef,
   getUnlockKey,
+  getUnlockTierForLevel,
   isCosmeticOwned,
 } from '../game/progression';
 import { CUSTOM_MAP_STYLES, MAP_STYLES, getMapStyleDef } from '../game/mapStyles';
@@ -123,6 +125,8 @@ export function TesseractStudioModal({
   const activeEnchant = getEnchantmentColorDef(progression.selectedEnchantColor);
   const activeMapStyle = getMapStyleDef(progression.selectedMapStyle ?? 'default');
 
+  const effectiveUnlockLevel = getCompatLevelForMissionTier(progression.missionTier ?? 0);
+
   const getSkinState = (
     category: CosmeticCategory,
     id: string,
@@ -130,7 +134,7 @@ export function TesseractStudioModal({
     isEquipped: boolean
   ): { state: PurchaseVisualState; cost: number; owned: boolean; levelMet: boolean } => {
     const owned = isCosmeticOwned(progression, category, id);
-    const levelMet = owned || progression.level >= unlockLevel;
+    const levelMet = owned || effectiveUnlockLevel >= unlockLevel;
     const cost = getCosmeticPolygonCost(category, id);
     if (owned) return { state: isEquipped ? 'equipped' : 'owned', cost: 0, owned: true, levelMet: true };
     if (!levelMet) return { state: 'locked', cost, owned: false, levelMet: false };
@@ -145,7 +149,7 @@ export function TesseractStudioModal({
   const tabStats = useMemo(() => {
     const countUnseen = (cat: Exclude<CosmeticCategory, 'style'>, ids: string[], levels: number[]) =>
       ids.reduce((acc, id, idx) => {
-        if (progression.level >= levels[idx] && unseenKeys.has(getUnlockKey(cat, id))) {
+        if (effectiveUnlockLevel >= levels[idx] && unseenKeys.has(getUnlockKey(cat, id))) {
           return acc + 1;
         }
         return acc;
@@ -153,7 +157,7 @@ export function TesseractStudioModal({
 
     return {
       hueOwned: TESSERACT_COLORS.filter(
-        (c) => progression.level >= c.unlockLevel && isCosmeticOwned(progression, 'color', c.id)
+        (c) => effectiveUnlockLevel >= c.unlockLevel && isCosmeticOwned(progression, 'color', c.id)
       ).length,
       hueUnseen: countUnseen(
         'color',
@@ -161,7 +165,7 @@ export function TesseractStudioModal({
         TESSERACT_COLORS.map((c) => c.unlockLevel)
       ),
       matOwned: TESSERACT_MATERIALS.filter(
-        (m) => progression.level >= m.unlockLevel && isCosmeticOwned(progression, 'material', m.id)
+        (m) => effectiveUnlockLevel >= m.unlockLevel && isCosmeticOwned(progression, 'material', m.id)
       ).length,
       matUnseen: countUnseen(
         'material',
@@ -169,7 +173,7 @@ export function TesseractStudioModal({
         TESSERACT_MATERIALS.map((m) => m.unlockLevel)
       ),
       energyOwned: ENERGY_COLORS.filter(
-        (e) => progression.level >= e.unlockLevel && isCosmeticOwned(progression, 'energy', e.id)
+        (e) => effectiveUnlockLevel >= e.unlockLevel && isCosmeticOwned(progression, 'energy', e.id)
       ).length,
       energyUnseen: countUnseen(
         'energy',
@@ -184,7 +188,7 @@ export function TesseractStudioModal({
       ),
       styleOwned: CUSTOM_MAP_STYLES.filter((s) => isCosmeticOwned(progression, 'style', s.id)).length,
     };
-  }, [progression, unseenKeys]);
+  }, [progression, unseenKeys, effectiveUnlockLevel]);
 
   const handleRandomize = () => {
     const colors = TESSERACT_COLORS.filter((c) => isCosmeticOwned(progression, 'color', c.id));
@@ -834,15 +838,19 @@ export function TesseractStudioModal({
                               <span className="truncate">{decor}</span>
                               {state === 'locked' ? (
                                 <span className="font-extrabold text-[#71717A] shrink-0">
-                                  {lang === 'fr' ? `Niv. ${style.unlockLevel}` : `Lv. ${style.unlockLevel}`}
+                                  {lang === 'fr'
+                                    ? `Palier ${getUnlockTierForLevel(style.unlockLevel)}`
+                                    : `Tier ${getUnlockTierForLevel(style.unlockLevel)}`}
                                 </span>
                               ) : style.isGiftable && !owned ? (
                                 <span className="font-bold text-[#DC2626] shrink-0">
-                                  {lang === 'fr' ? 'Offert · News' : 'Free · News'}
+                                  {lang === 'fr' ? 'Offert · Libre' : 'Free · Unlocked'}
                                 </span>
-                              ) : style.unlockLevel > 1 && !owned ? (
+                              ) : getUnlockTierForLevel(style.unlockLevel) > 0 && !owned ? (
                                 <span className="font-bold text-[#15803D] shrink-0">
-                                  {lang === 'fr' ? `Niv. ${style.unlockLevel} ✓` : `Lv. ${style.unlockLevel} ✓`}
+                                  {lang === 'fr'
+                                    ? `Palier ${getUnlockTierForLevel(style.unlockLevel)} ✓`
+                                    : `Tier ${getUnlockTierForLevel(style.unlockLevel)} ✓`}
                                 </span>
                               ) : null}
                             </div>

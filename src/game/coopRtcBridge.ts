@@ -54,6 +54,14 @@ const STANDARD_ENEMY_KINDS: readonly StandardEnemyKind[] = [
   'obelisk_colossus',
   'torus_weaver',
   'chrono_sentinel',
+  'cube_scout',
+  'cube_artillery',
+  'tetra_archer',
+  'torus_disc',
+  'torus_sentinel',
+  'octa_prism',
+  'pylon_spark',
+  'pylon_warden',
 ];
 
 const BOSS_KINDS: readonly BossKind[] = [

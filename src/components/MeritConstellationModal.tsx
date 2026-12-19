@@ -28,6 +28,7 @@ import {
 import {
   CONSTELLATION_UNLOCK_LEVELS,
   getUnlockKey,
+  getUnlockTierForLevel,
   isConstellationSkillUnlocked,
 } from '../game/progression';
 import {
@@ -155,6 +156,7 @@ interface MeritConstellationModalProps {
   store: MeritStore;
   weaponTree: WeaponTreeStore;
   accountLevel: number;
+  missionTier?: number;
   unseenKeys?: Set<string>;
   onAcknowledgeKeys?: (keys: string[]) => void;
   rendererRef: RefObject<MonolithSceneRenderer | null>;
@@ -427,6 +429,7 @@ export function MeritConstellationModal({
   store,
   weaponTree,
   accountLevel,
+  missionTier,
   unseenKeys,
   onAcknowledgeKeys,
   rendererRef,
@@ -1993,7 +1996,11 @@ export function MeritConstellationModal({
                     }
                     setPinnedSkill((prev) => (prev === skillId ? null : skillId));
                   }}
-                  aria-label={unlocked ? def.name : `${def.name} — Lv. ${reqLevel}`}
+                  aria-label={
+                    unlocked
+                      ? def.name
+                      : `${def.name} — ${lang === 'fr' ? 'Palier' : 'Tier'} ${getUnlockTierForLevel(reqLevel)}`
+                  }
                   className={`relative z-20 w-14 h-14 rounded-full bg-transparent border-0 flex items-center justify-center transition-transform duration-150 ${
                     isActiveStar ? 'scale-115' : 'hover:scale-110'
                   }`}
@@ -2085,7 +2092,9 @@ export function MeritConstellationModal({
                     </div>
                   ) : (
                     <span className="mt-0.5 text-[9.5px] font-mono font-extrabold text-[#52525B]">
-                      Lv. {reqLevel}
+                      {lang === 'fr'
+                        ? `Palier ${getUnlockTierForLevel(reqLevel)}`
+                        : `Tier ${getUnlockTierForLevel(reqLevel)}`}
                     </span>
                   )}
                 </div>
@@ -2328,7 +2337,9 @@ export function MeritConstellationModal({
                   <div className="flex items-center justify-between text-xs font-extrabold text-[#0E0E10]">
                     <span>{lang === 'fr' ? 'Étoile verrouillée' : 'Star Locked'}</span>
                     <span className="font-mono text-[#52525B] tabular-nums">
-                      Lv. {accountLevel}/{CONSTELLATION_UNLOCK_LEVELS[activeDef.id]}
+                      {lang === 'fr' ? 'Palier' : 'Tier'}{' '}
+                      {missionTier ?? (accountLevel <= 1 ? 0 : Math.floor(accountLevel / 5))}/
+                      {getUnlockTierForLevel(CONSTELLATION_UNLOCK_LEVELS[activeDef.id])}
                     </span>
                   </div>
                   <div className="w-full h-2 bg-[#FFFFFF] border border-[#0E0E10] overflow-hidden">
@@ -2337,7 +2348,9 @@ export function MeritConstellationModal({
                       style={{
                         width: `${Math.min(
                           100,
-                          (accountLevel / CONSTELLATION_UNLOCK_LEVELS[activeDef.id]) * 100
+                          ((missionTier ?? (accountLevel <= 1 ? 0 : Math.floor(accountLevel / 5))) /
+                            Math.max(1, getUnlockTierForLevel(CONSTELLATION_UNLOCK_LEVELS[activeDef.id]))) *
+                            100
                         )}%`,
                       }}
                     />
@@ -3260,7 +3273,10 @@ export function MeritConstellationModal({
           <div className="pointer-events-auto bg-[#F7F7F5] border-2 sm:border-[3px] border-[#0E0E10] chromatic-plinth-sm px-2.5 py-1.5 sm:px-3 sm:py-1.5 ui-panel-enter flex items-center gap-2 sm:gap-3 min-w-0 max-w-[calc(100vw-1.25rem)]">
             <div className="min-w-0">
               <h2 className="text-xs sm:text-sm font-extrabold tracking-tight text-[#0E0E10] leading-tight">
-                {t('sanctuaryTitle')} · Lv.{accountLevel}
+                {t('sanctuaryTitle')} ·{' '}
+                {lang === 'fr'
+                  ? `Palier ${missionTier ?? (accountLevel <= 1 ? 0 : Math.floor(accountLevel / 5))}`
+                  : `Tier ${missionTier ?? (accountLevel <= 1 ? 0 : Math.floor(accountLevel / 5))}`}
               </h2>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[9px] sm:text-[9.5px] font-mono font-bold text-[#4C4E54] tabular-nums leading-tight">
                 <span>HP ×{bonuses.hpMult.toFixed(2)}</span>

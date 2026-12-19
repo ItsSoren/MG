@@ -14,6 +14,7 @@ import type {
   TesseractMaterialId,
   WeaponId,
 } from './types';
+import { isDebugSandboxActive } from './debugSandbox';
 import { MAP_STYLES, getMapStyleCost, getMapStyleUnlockLevel } from './mapStyles';
 
 const PROGRESSION_STORAGE_KEY = 'magic_geometry_progression_v3';
@@ -21,6 +22,17 @@ const LEGACY_PROGRESSION_STORAGE_KEY_V2 = 'magic_geometry_progression_v2';
 const LEGACY_PROGRESSION_STORAGE_KEY = 'magic_geometry_progression_v1';
 
 export const MAX_ACCOUNT_LEVEL = 100;
+export const MAX_MISSION_TIER = 20;
+
+export function getUnlockTierForLevel(unlockLevel: number): number {
+  if (unlockLevel <= 1) return 0;
+  return Math.max(1, Math.min(MAX_MISSION_TIER, Math.ceil(unlockLevel / 5)));
+}
+
+export function getCompatLevelForMissionTier(missionTier: number): number {
+  const cleanTier = Math.max(0, Math.min(MAX_MISSION_TIER, Math.floor(missionTier)));
+  return cleanTier <= 0 ? 1 : Math.min(MAX_ACCOUNT_LEVEL, cleanTier * 5);
+}
 
 export const STARTER_UNLOCK_LEVELS: Record<WeaponId, number> = {
   lance: 1,
@@ -768,6 +780,16 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
   },
 ];
 
+export interface ArenaTerrainModifiers {
+  damageMult: number;
+  reloadMult: number;
+  areaMult: number;
+  speedMult: number;
+  critBonus: number;
+  magnetMult: number;
+  projSpeedMult: number;
+}
+
 export interface SpawnArenaDef {
   id: SpawnArenaId;
   arenaIndex: number;
@@ -780,9 +802,16 @@ export interface SpawnArenaDef {
   eventLabel: string;
   enemyPool: EnemyKind[];
   unlockLevel: number;
+  unlockTier: number;
   accentCss: string;
   difficultyMult: number;
   difficultyBadge: string;
+  collisionMode: 'none' | 'mixed' | 'strong';
+  collisionSummary: string;
+  collisionSummaryEn: string;
+  terrainVarsSummary: string;
+  terrainVarsSummaryEn: string;
+  terrainMods: ArenaTerrainModifiers;
 }
 
 export const SPAWN_ARENAS: SpawnArenaDef[] = [
@@ -791,80 +820,155 @@ export const SPAWN_ARENAS: SpawnArenaDef[] = [
     arenaIndex: 0,
     accountXpMult: 1,
     accountXpPct: 100,
-    name: 'Plan Euclidien',
-    subtitle: 'Dalles géométriques équilibrées',
-    mechanicHint: 'Arène ouverte rythmée par des secteurs tesselés et lignes de tir nettes',
-    passiveSummary: '+6% Portée d’armes · +4% Vitesse',
+    name: 'Royaume des Cubes',
+    subtitle: 'Citadelle orthogonale · Cubes, éclaireurs & artilleurs',
+    mechanicHint: 'Surface orthogonale ouverte : décors cubiques sans collision et projectiles accélérés',
+    passiveSummary: '+6% Cadence · +6% Critique · +8% Vit. projectiles',
     eventLabel: 'Brume & Éclipses équilibrées',
-    enemyPool: ['tetra_dart', 'octa_drone', 'cube_heavy', 'prism_turret', 'spike_star', 'dodeca_guard'],
+    enemyPool: ['cube_scout', 'cube_heavy', 'cube_artillery'],
     unlockLevel: 1,
-    accentCss: '#18181B',
+    unlockTier: 0,
+    accentCss: '#2563EB',
     difficultyMult: 1.0,
     difficultyBadge: '×1.0 · Standard',
+    collisionMode: 'none',
+    collisionSummary: 'Décors cubiques sans collision (champ libre)',
+    collisionSummaryEn: 'Non-colliding cube props (open field)',
+    terrainVarsSummary: 'Visibilité 100% · Gravité stable · +8% Vitesse projectiles',
+    terrainVarsSummaryEn: '100% Visibility · Stable gravity · +8% Projectile speed',
+    terrainMods: {
+      damageMult: 1.0,
+      reloadMult: 1.06,
+      areaMult: 1.0,
+      speedMult: 1.0,
+      critBonus: 0.06,
+      magnetMult: 1.08,
+      projSpeedMult: 1.08,
+    },
   },
   {
     id: 'fog_desert',
     arenaIndex: 1,
-    accountXpMult: 3,
-    accountXpPct: 300,
-    name: 'Le Désert de Brume',
-    subtitle: 'Bourrasques de sable · 95% d’occultation',
-    mechanicHint: 'Rafales opaques réduisant la visibilité tout en accélérant les déplacements',
-    passiveSummary: '+12% Vitesse · +15% Aimant · XP Compte 300%',
-    eventLabel: 'Rafale de Sable (Vitesse +10% & Visibilité réduite)',
-    enemyPool: ['tetra_dart', 'octa_drone', 'spike_star', 'orb_caster', 'torus_weaver'],
-    unlockLevel: 15,
-    accentCss: '#B45309',
+    accountXpMult: 1,
+    accountXpPct: 100,
+    name: 'Cité des Tétraèdres',
+    subtitle: 'Dunes pyramidales · Tétraèdres & flèches guidées',
+    mechanicHint: 'Obélisques pyramidaux solides servant de couvert contre les flèches guidées + tétraèdres flottants libres',
+    passiveSummary: '+12% Vitesse · +10% Zone · Couvert pyramidal',
+    eventLabel: 'Rafale de Sable (+18% Vitesse & Brume dorée)',
+    enemyPool: ['tetra_dart', 'spike_star', 'tetra_archer', 'prism_turret'],
+    unlockLevel: 5,
+    unlockTier: 1,
+    accentCss: '#D97706',
     difficultyMult: 1.25,
     difficultyBadge: '×1.25 · Modéré',
-  },
-  {
-    id: 'columns_zone',
-    arenaIndex: 2,
-    accountXpMult: 6,
-    accountXpPct: 600,
-    name: 'Colonnes Hypostyles',
-    subtitle: 'Piliers colossaux · Silhouette Rayons-X',
-    mechanicHint: 'Piliers monumentaux coupant les lignes de vue avec résonance harmonique',
-    passiveSummary: '+14% Armure & Dégâts · -8% Recharge · XP Compte 600%',
-    eventLabel: 'Résonance des Piliers (Onde & Dégâts +12%)',
-    enemyPool: ['tetra_dart', 'cube_heavy', 'prism_turret', 'dodeca_guard', 'obelisk_colossus'],
-    unlockLevel: 35,
-    accentCss: '#0284C7',
-    difficultyMult: 1.45,
-    difficultyBadge: '×1.45 · Élevé',
+    collisionMode: 'mixed',
+    collisionSummary: 'Pyramides obélisques (collision) & tétraèdres flottants (libre)',
+    collisionSummaryEn: 'Pyramid obelisks (solid cover) & floating tetrahedra (pass-through)',
+    terrainVarsSummary: 'Brume dorée légère · Vents porteurs (+12% Vitesse, +10% Zone)',
+    terrainVarsSummaryEn: 'Golden mist · Tailwind currents (+12% Speed, +10% Area)',
+    terrainMods: {
+      damageMult: 1.0,
+      reloadMult: 1.0,
+      areaMult: 1.1,
+      speedMult: 1.12,
+      critBonus: 0,
+      magnetMult: 1.05,
+      projSpeedMult: 1.04,
+    },
   },
   {
     id: 'abyss',
-    arenaIndex: 3,
-    accountXpMult: 9,
-    accountXpPct: 900,
-    name: 'Abysse',
-    subtitle: 'Obscurité totale · Lueurs de combat',
-    mechanicHint: 'Noir absolu éclairé uniquement par vos tirs, lasers et joueurs',
-    passiveSummary: '+18% Dégâts · +10% Recharge · XP Compte 900%',
-    eventLabel: 'Montée Abyssale (+18% Dégâts & Surcharge)',
-    enemyPool: ['octa_drone', 'orb_caster', 'spike_star', 'torus_weaver', 'chrono_sentinel', 'obelisk_colossus'],
-    unlockLevel: 60,
-    accentCss: '#6D28D9',
-    difficultyMult: 1.75,
-    difficultyBadge: '×1.75 · Très Élevé',
+    arenaIndex: 2,
+    accountXpMult: 1,
+    accountXpPct: 100,
+    name: 'Arène des Tores',
+    subtitle: 'Sanctuaire annulaire · Tores, anneaux & sentinelles',
+    mechanicHint: 'Pénombre nocturne illuminée par vos armes, monolithes toriques solides et anneaux orbitaux sans collision',
+    passiveSummary: '+18% Zone · +12% Critique · +25% Aimant',
+    eventLabel: 'Montée Annulaire (+22% Cadence & Surcharge)',
+    enemyPool: ['torus_disc', 'torus_weaver', 'torus_sentinel'],
+    unlockLevel: 10,
+    unlockTier: 2,
+    accentCss: '#6366F1',
+    difficultyMult: 1.45,
+    difficultyBadge: '×1.45 · Élevé',
+    collisionMode: 'mixed',
+    collisionSummary: 'Sanctuaires toriques (collision) & anneaux orbitaux (libre)',
+    collisionSummaryEn: 'Torus sanctums (solid) & orbital rings (pass-through)',
+    terrainVarsSummary: 'Pénombre lumineuse · Résonance annulaire (+18% Zone, +25% Aimant)',
+    terrainVarsSummaryEn: 'Twilight aura · Annular resonance (+18% Area, +25% Magnet)',
+    terrainMods: {
+      damageMult: 1.04,
+      reloadMult: 1.0,
+      areaMult: 1.18,
+      speedMult: 1.02,
+      critBonus: 0.12,
+      magnetMult: 1.25,
+      projSpeedMult: 1.0,
+    },
   },
   {
     id: 'colossal_island',
-    arenaIndex: 4,
-    accountXpMult: 12,
-    accountXpPct: 1200,
-    name: 'Archipel du Vide',
-    subtitle: 'Îlots organiques suspendus au-dessus du néant',
-    mechanicHint: 'Plateaux sinueux bordés de gouffres naturels et passages organiques',
-    passiveSummary: '+22% Dégâts · +18% Zone · XP Compte 1200%',
-    eventLabel: 'Marées du Néant (Gravité accrue & Tempêtes)',
-    enemyPool: ['tetra_dart', 'cube_heavy', 'dodeca_guard', 'obelisk_colossus', 'torus_weaver', 'chrono_sentinel'],
-    unlockLevel: 85,
+    arenaIndex: 3,
+    accountXpMult: 1,
+    accountXpPct: 100,
+    name: 'Citadelle des Octaèdres',
+    subtitle: 'Plateaux fracturés · Failles & cristaux octaédriques',
+    mechanicHint: 'Plateaux suspendus entre des failles infranchissables, hérissés de cristaux octaédriques solides et d’éclats flottants',
+    passiveSummary: '+18% Dégâts · +12% Cadence · +8% Critique',
+    eventLabel: 'Marées du Néant (+14% Vitesse & +18% Critique)',
+    enemyPool: ['octa_drone', 'orb_caster', 'octa_prism', 'dodeca_guard'],
+    unlockLevel: 15,
+    unlockTier: 3,
     accentCss: '#059669',
+    difficultyMult: 1.75,
+    difficultyBadge: '×1.75 · Très Élevé',
+    collisionMode: 'mixed',
+    collisionSummary: 'Failles du néant & cristaux octaédriques (collision) + éclats (libre)',
+    collisionSummaryEn: 'Void rifts & octahedron crystals (solid) + hovering shards (pass-through)',
+    terrainVarsSummary: 'Sol fracturé · Flux prismatique (+18% Dégâts, +12% Cadence)',
+    terrainVarsSummaryEn: 'Fractured ground · Prismatic flux (+18% Damage, +12% Fire rate)',
+    terrainMods: {
+      damageMult: 1.18,
+      reloadMult: 1.12,
+      areaMult: 1.05,
+      speedMult: 1.04,
+      critBonus: 0.08,
+      magnetMult: 1.1,
+      projSpeedMult: 1.06,
+    },
+  },
+  {
+    id: 'columns_zone',
+    arenaIndex: 4,
+    accountXpMult: 1,
+    accountXpPct: 100,
+    name: 'Les Pylônes',
+    subtitle: 'Forteresse finale · Pylônes géants, obélisques & gardiens',
+    mechanicHint: 'Arène ultime parsemée de grands pylônes monolithiques (collision, Rayons-X, ricochets) et de flèches flottantes libres',
+    passiveSummary: '+24% Dégâts · +15% Cadence · +14% Zone · Ricochets',
+    eventLabel: 'Résonance des Pylônes (+18% Dégâts & +15% Zone)',
+    enemyPool: ['pylon_spark', 'obelisk_colossus', 'chrono_sentinel', 'pylon_warden'],
+    unlockLevel: 20,
+    unlockTier: 4,
+    accentCss: '#E11D48',
     difficultyMult: 2.15,
     difficultyBadge: '×2.15 · Extrême',
+    collisionMode: 'strong',
+    collisionSummary: 'Grands pylônes monolithiques (collision, X-Ray) & flèches (libre)',
+    collisionSummaryEn: 'Monumental pylons (solid, X-Ray, ricochet) & floating spires (pass-through)',
+    terrainVarsSummary: 'Rayons-X actifs · Ricochets pinball +18% · Résonance d’ondes',
+    terrainVarsSummaryEn: 'Active X-Ray · Pinball ricochets +18% · Shockwave resonance',
+    terrainMods: {
+      damageMult: 1.24,
+      reloadMult: 1.15,
+      areaMult: 1.14,
+      speedMult: 1.05,
+      critBonus: 0.06,
+      magnetMult: 1.15,
+      projSpeedMult: 1.08,
+    },
   },
 ];
 
@@ -999,10 +1103,17 @@ export function purchaseCosmetic(
   progStore: PlayerProgressionStore,
   meritStore: MeritStore,
   category: CosmeticCategory,
-  id: string
+  id: string,
+  missionTier?: number
 ): { progressionStore: PlayerProgressionStore; meritStore: MeritStore; bought: boolean; cost: number } {
   const unlockLevel = getCosmeticUnlockLevel(category, id);
-  if (progStore.level < unlockLevel) {
+  const effectiveLevel =
+    missionTier !== undefined
+      ? getCompatLevelForMissionTier(missionTier)
+      : progStore.missionTier !== undefined
+        ? getCompatLevelForMissionTier(progStore.missionTier)
+        : progStore.level;
+  if (effectiveLevel < unlockLevel) {
     return { progressionStore: progStore, meritStore, bought: false, cost: 0 };
   }
   if (isCosmeticOwned(progStore, category, id)) {
@@ -1143,6 +1254,7 @@ export function createDefaultProgressionStore(): PlayerProgressionStore {
   return {
     totalXp: 0,
     level: 1,
+    missionTier: 0,
     selectedTesseractColor: 'obsidian',
     selectedTesseractMaterial: 'matte_clay',
     selectedEnergyColor: 'prism_classic',
@@ -1165,6 +1277,10 @@ export function loadProgressionStore(): PlayerProgressionStore {
     const parsed = JSON.parse(raw) as Partial<PlayerProgressionStore>;
     const totalXp = Math.max(0, Math.floor(Number(parsed.totalXp) || 0));
     const { level } = computeLevelProgress(totalXp);
+    const missionTier =
+      parsed.missionTier !== undefined
+        ? Math.max(0, Math.min(MAX_MISSION_TIER, Math.floor(Number(parsed.missionTier) || 0)))
+        : 0;
 
     const purchasedSet = new Set<string>(getDefaultOwnedCosmeticKeys());
     if (Array.isArray(parsed.purchasedCosmetics)) {
@@ -1197,8 +1313,10 @@ export function loadProgressionStore(): PlayerProgressionStore {
       ? (parsed.selectedEnergyColor as EnergyColorId)
       : 'prism_classic';
 
+    const effectiveArenaCheckLevel =
+      parsed.missionTier !== undefined ? getCompatLevelForMissionTier(missionTier) : level;
     const arenaValid = SPAWN_ARENAS.some(
-      (a) => a.id === parsed.selectedArena && level >= a.unlockLevel
+      (a) => a.id === parsed.selectedArena && effectiveArenaCheckLevel >= a.unlockLevel
     )
       ? (parsed.selectedArena as SpawnArenaId)
       : 'base';
@@ -1249,6 +1367,7 @@ export function loadProgressionStore(): PlayerProgressionStore {
     return {
       totalXp,
       level,
+      missionTier,
       selectedTesseractColor: tesseractColorValid,
       selectedTesseractMaterial: tesseractMaterialValid,
       selectedEnergyColor: colorValid,
@@ -1266,8 +1385,6 @@ export function loadProgressionStore(): PlayerProgressionStore {
     return createDefaultProgressionStore();
   }
 }
-
-import { isDebugSandboxActive } from './debugSandbox';
 
 export function saveProgressionStore(store: PlayerProgressionStore): PlayerProgressionStore {
   if (isDebugSandboxActive()) return store;
@@ -1299,9 +1416,35 @@ export function markUnlockKeysSeen(
   });
 }
 
+export function syncProgressionWithMissionTier(
+  store: PlayerProgressionStore,
+  completedTier: number
+): PlayerProgressionStore {
+  const cleanTier = Math.max(0, Math.min(MAX_MISSION_TIER, Math.floor(completedTier)));
+  const compatLevel = getCompatLevelForMissionTier(cleanTier);
+  const compatMinXp = getTotalXpForLevel(compatLevel);
+  // Keep totalXp monotonically non-decreasing for Firestore rules consistency
+  const nextTotalXp = Math.max(store.totalXp, compatMinXp);
+  const { level: syncedLevel } = computeLevelProgress(nextTotalXp);
+  if (
+    store.missionTier === cleanTier &&
+    store.totalXp === nextTotalXp &&
+    store.level === syncedLevel
+  ) {
+    return store;
+  }
+  return saveProgressionStore({
+    ...store,
+    missionTier: cleanTier,
+    totalXp: nextTotalXp,
+    level: syncedLevel,
+  });
+}
+
 export function grantLevel100Progression(store: PlayerProgressionStore): PlayerProgressionStore {
   return saveProgressionStore({
     ...store,
+    missionTier: MAX_MISSION_TIER,
     totalXp: getTotalXpForLevel(MAX_ACCOUNT_LEVEL),
     level: MAX_ACCOUNT_LEVEL,
   });
@@ -1474,14 +1617,21 @@ export interface UnseenUnlockInfo {
 
 export function computeUnseenUnlockInfo(
   store: PlayerProgressionStore,
-  codex: CodexStore
+  codex: CodexStore,
+  missionTierOverride?: number
 ): UnseenUnlockInfo {
   const seen = new Set(store.seenUnlockIds);
   const unseenKeys = new Set<string>();
+  const effectiveLevel =
+    missionTierOverride !== undefined
+      ? getCompatLevelForMissionTier(missionTierOverride)
+      : store.missionTier !== undefined
+        ? getCompatLevelForMissionTier(store.missionTier)
+        : store.level;
 
   const starterKeys: string[] = [];
   for (const w of FIVE_STARTER_WEAPONS) {
-    if (store.level >= STARTER_UNLOCK_LEVELS[w]) {
+    if (effectiveLevel >= STARTER_UNLOCK_LEVELS[w]) {
       const k = getUnlockKey('starter', w);
       if (!seen.has(k)) {
         starterKeys.push(k);
@@ -1492,7 +1642,7 @@ export function computeUnseenUnlockInfo(
 
   const arenaKeys: string[] = [];
   for (const a of SPAWN_ARENAS) {
-    if (store.level >= a.unlockLevel) {
+    if (effectiveLevel >= a.unlockLevel) {
       const k = getUnlockKey('arena', a.id);
       if (!seen.has(k)) {
         arenaKeys.push(k);
@@ -1503,7 +1653,7 @@ export function computeUnseenUnlockInfo(
 
   const hypercubeKeys: string[] = [];
   for (const c of TESSERACT_COLORS) {
-    if (store.level >= c.unlockLevel) {
+    if (effectiveLevel >= c.unlockLevel) {
       const k = getUnlockKey('color', c.id);
       if (!seen.has(k)) {
         hypercubeKeys.push(k);
@@ -1512,7 +1662,7 @@ export function computeUnseenUnlockInfo(
     }
   }
   for (const m of TESSERACT_MATERIALS) {
-    if (store.level >= m.unlockLevel) {
+    if (effectiveLevel >= m.unlockLevel) {
       const k = getUnlockKey('material', m.id);
       if (!seen.has(k)) {
         hypercubeKeys.push(k);
@@ -1521,7 +1671,7 @@ export function computeUnseenUnlockInfo(
     }
   }
   for (const e of ENERGY_COLORS) {
-    if (store.level >= e.unlockLevel) {
+    if (effectiveLevel >= e.unlockLevel) {
       const k = getUnlockKey('energy', e.id);
       if (!seen.has(k)) {
         hypercubeKeys.push(k);
@@ -1530,7 +1680,7 @@ export function computeUnseenUnlockInfo(
     }
   }
   for (const ench of ENCHANTMENT_COLORS) {
-    if (store.level >= ench.unlockLevel) {
+    if (effectiveLevel >= ench.unlockLevel) {
       const k = getUnlockKey('enchant', ench.id);
       if (!seen.has(k)) {
         hypercubeKeys.push(k);
@@ -1541,7 +1691,7 @@ export function computeUnseenUnlockInfo(
 
   const constellationKeys: string[] = [];
   for (const skillId of Object.keys(CONSTELLATION_UNLOCK_LEVELS) as MeritSkillId[]) {
-    if (store.level >= CONSTELLATION_UNLOCK_LEVELS[skillId]) {
+    if (effectiveLevel >= CONSTELLATION_UNLOCK_LEVELS[skillId]) {
       const k = getUnlockKey('constellation', skillId);
       if (!seen.has(k)) {
         constellationKeys.push(k);
@@ -1901,6 +2051,7 @@ export function clearAllAccountDataStorage(): void {
     'hyperplan_merits_v1',
     'magic_geometry_merits_v1',
     'magic_geometry_weapon_tree_v1',
+    'magic_geometry_missions_v1',
     'magic_geometry_seen_unlocked_keys_v1',
     'magic_geometry_unseen_unlocks',
     'magic_geometry_screenshake',

@@ -21,11 +21,11 @@ export function ArenaPreviewGlyph({
   accentCss: string;
   locked?: boolean;
   compact?: boolean;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
 }) {
   const resolved = size ?? (compact ? 'sm' : 'md');
-  const w = resolved === 'sm' ? 38 : resolved === 'lg' ? 60 : 48;
-  const h = resolved === 'sm' ? 30 : resolved === 'lg' ? 46 : 38;
+  const w = resolved === 'xs' ? 26 : resolved === 'sm' ? 38 : resolved === 'lg' ? 60 : 48;
+  const h = resolved === 'xs' ? 22 : resolved === 'sm' ? 30 : resolved === 'lg' ? 46 : 38;
   return (
     <div
       style={{ width: w, height: h }}
@@ -36,50 +36,47 @@ export function ArenaPreviewGlyph({
       <svg viewBox="0 0 48 38" className="w-full h-full block" aria-hidden="true">
         {arenaId === 'base' && (
           <>
-            <rect width="48" height="38" fill="#E6E6E2" />
+            <rect width="48" height="38" fill="#E6E7EB" />
             <path d="M0 19H48M16 0V38M32 0V38M0 9.5H48M0 28.5H48" stroke="#0E0E10" strokeOpacity="0.16" strokeWidth="1" />
-            <rect x="14" y="10" width="20" height="18" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2" />
-            <rect x="20" y="15" width="8" height="8" fill={accentCss} stroke="#0E0E10" strokeWidth="1.5" />
+            <rect x="13" y="9" width="22" height="20" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2" />
+            <rect x="19" y="14" width="10" height="10" fill={accentCss} stroke="#0E0E10" strokeWidth="1.5" />
           </>
         )}
         {arenaId === 'fog_desert' && (
           <>
-            <rect width="48" height="38" fill="#E8DFD1" />
-            <path d="M0 24 Q12 16 24 22 Q36 28 48 19 L48 38 L0 38 Z" fill={accentCss} fillOpacity="0.45" stroke="#0E0E10" strokeWidth="1.5" />
-            <path d="M0 13 Q14 9 28 13 Q38 16 48 12" fill="none" stroke="#FFFFFF" strokeOpacity="0.85" strokeWidth="2.2" />
-            <path d="M4 30 Q20 26 44 31" fill="none" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="1.8" />
-          </>
-        )}
-        {arenaId === 'columns_zone' && (
-          <>
-            <rect width="48" height="38" fill="#DCDCE0" />
-            <path d="M0 29H48" stroke="#0E0E10" strokeOpacity="0.22" strokeWidth="1.5" />
-            <rect x="5" y="10" width="8" height="22" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2" />
-            <rect x="20" y="5" width="8" height="27" fill={accentCss} stroke="#0E0E10" strokeWidth="2" />
-            <rect x="35" y="12" width="8" height="20" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2" />
+            <rect width="48" height="38" fill="#EAE0CA" />
+            <polygon points="24,6 40,32 8,32" fill={accentCss} fillOpacity="0.72" stroke="#0E0E10" strokeWidth="2" />
+            <polygon points="24,16 31,27 17,27" fill="#EAE0CA" stroke="#0E0E10" strokeWidth="1.5" />
           </>
         )}
         {arenaId === 'abyss' && (
           <>
-            <rect width="48" height="38" fill="#07070D" />
-            <circle cx="24" cy="19" r="13" fill={accentCss} fillOpacity="0.22" />
-            <circle cx="24" cy="19" r="7" fill={accentCss} fillOpacity="0.55" />
-            <path d="M24 6V32M11 19H37" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="1.2" />
-            <rect x="20.5" y="15.5" width="7" height="7" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="1.2" />
+            <rect width="48" height="38" fill="#161C2C" />
+            <circle cx="24" cy="19" r="13" fill="none" stroke={accentCss} strokeWidth="4.5" />
+            <circle cx="24" cy="19" r="13" fill="none" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="1" />
+            <circle cx="24" cy="19" r="5" fill="#161C2C" stroke="#E0E7FF" strokeWidth="1.2" />
           </>
         )}
         {arenaId === 'colossal_island' && (
           <>
             <rect width="48" height="38" fill="#1E293B" />
-            <path d="M4,24 Q12,10 24,13 Q36,15 43,23 Q37,33 23,32 Q9,31 4,24 Z" fill="#E5E7EB" stroke="#0E0E10" strokeWidth="2" />
-            <circle cx="23" cy="21" r="5" fill={accentCss} stroke="#0E0E10" strokeWidth="1.5" />
-            <ellipse cx="11" cy="10" rx="5" ry="2.6" fill="#CBD5E1" stroke="#0E0E10" strokeWidth="1.3" />
+            <path d="M5,24 Q13,11 24,13 Q35,15 43,23 Q37,33 23,32 Q9,31 5,24 Z" fill="#E2ECE7" stroke="#0E0E10" strokeWidth="1.8" />
+            <polygon points="24,10 33,20 24,30 15,20" fill={accentCss} stroke="#0E0E10" strokeWidth="1.8" />
+          </>
+        )}
+        {arenaId === 'columns_zone' && (
+          <>
+            <rect width="48" height="38" fill="#D7DAE2" />
+            <path d="M0 30H48" stroke="#0E0E10" strokeOpacity="0.25" strokeWidth="1.5" />
+            <rect x="6" y="10" width="8" height="22" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2" />
+            <rect x="20" y="4" width="8" height="28" fill={accentCss} stroke="#0E0E10" strokeWidth="2" />
+            <rect x="34" y="11" width="8" height="21" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2" />
           </>
         )}
       </svg>
       {locked && (
         <span className="absolute inset-0 bg-[#0E0E10]/50 flex items-center justify-center text-[#FFFFFF]">
-          <Lock size={resolved === 'sm' ? 12 : 14} strokeWidth={2.5} />
+          <Lock size={resolved === 'xs' ? 10 : resolved === 'sm' ? 12 : 14} strokeWidth={2.5} />
         </span>
       )}
     </div>
@@ -107,71 +104,64 @@ function ArenaTopologyStage({
       >
         {arena.id === 'base' && (
           <>
-            <rect width="460" height="180" fill="#ECECE7" />
+            <rect width="460" height="180" fill="#ECEEF2" />
             <g stroke="#0E0E10" strokeOpacity="0.12" strokeWidth="1">
               <path d="M0 30H460M0 60H460M0 90H460M0 120H460M0 150H460" />
               <path d="M46 0V180M92 0V180M138 0V180M184 0V180M230 0V180M276 0V180M322 0V180M368 0V180M414 0V180" />
             </g>
-            <circle cx="230" cy="90" r="64" fill="none" stroke="#0E0E10" strokeOpacity="0.24" strokeDasharray="4 4" />
-            <circle cx="230" cy="90" r="38" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2.5" />
-            <polygon points="230,36 284,90 230,144 176,90" fill="none" stroke="#0E0E10" strokeWidth="2" />
-            <rect x="212" y="72" width="36" height="36" fill={arena.accentCss} stroke="#0E0E10" strokeWidth="2.5" />
-            <rect x="223" y="83" width="14" height="14" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="1.5" />
-            <path d="M36 90H176M284 90H424" stroke="#0E0E10" strokeOpacity="0.35" strokeWidth="1.5" />
+            <rect x="95" y="42" width="54" height="54" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2" />
+            <rect x="311" y="84" width="54" height="54" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2" />
+            <rect x="192" y="52" width="76" height="76" fill={arena.accentCss} stroke="#0E0E10" strokeWidth="2.5" />
+            <rect x="214" y="74" width="32" height="32" fill="#ECEEF2" stroke="#0E0E10" strokeWidth="2" />
           </>
         )}
         {arena.id === 'fog_desert' && (
           <>
             <defs>
               <linearGradient id="duneSky" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#F5EFE4" />
-                <stop offset="100%" stopColor="#DECBAE" />
+                <stop offset="0%" stopColor="#F5EFE2" />
+                <stop offset="100%" stopColor="#E1CFAF" />
               </linearGradient>
             </defs>
             <rect width="460" height="180" fill="url(#duneSky)" />
-            <path d="M0 112 Q85 72 175 102 Q265 132 360 88 Q415 68 460 90 L460 180 L0 180 Z" fill="#D97706" fillOpacity="0.28" stroke="#0E0E10" strokeWidth="2" />
-            <path d="M0 138 Q120 105 240 130 Q355 152 460 118 L460 180 L0 180 Z" fill="#B45309" fillOpacity="0.45" stroke="#0E0E10" strokeWidth="2" />
-            <circle cx="230" cy="84" r="56" fill="#FFFFFF" fillOpacity="0.38" stroke="#0E0E10" strokeDasharray="6 4" strokeWidth="1.5" />
-            <path d="M24 44 Q140 24 260 44 Q355 60 440 34" fill="none" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="4" />
-            <path d="M12 68 Q115 54 220 72 Q325 88 446 60" fill="none" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="3" />
-            <rect x="218" y="72" width="24" height="24" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2.5" />
-          </>
-        )}
-        {arena.id === 'columns_zone' && (
-          <>
-            <rect width="460" height="180" fill="#E0E2E7" />
-            <path d="M0 144H460" stroke="#0E0E10" strokeWidth="2" />
-            <path d="M40 144L140 106M420 144L320 106" stroke="#0E0E10" strokeOpacity="0.2" strokeWidth="1.5" />
-            <circle cx="230" cy="94" r="68" fill="none" stroke="#0284C7" strokeOpacity="0.38" strokeWidth="2" strokeDasharray="5 4" />
-            <rect x="48" y="42" width="38" height="102" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2.5" />
-            <rect x="122" y="24" width="44" height="120" fill="#F8FAFC" stroke="#0E0E10" strokeWidth="2.5" />
-            <rect x="206" y="14" width="48" height="130" fill="#0284C7" stroke="#0E0E10" strokeWidth="2.5" />
-            <rect x="294" y="24" width="44" height="120" fill="#F8FAFC" stroke="#0E0E10" strokeWidth="2.5" />
-            <rect x="374" y="42" width="38" height="102" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2.5" />
-            <rect x="218" y="74" width="24" height="24" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeDasharray="3 2" />
+            <polygon points="110,145 155,58 200,145" fill="#D97706" fillOpacity="0.45" stroke="#0E0E10" strokeWidth="2" />
+            <polygon points="270,145 322,42 374,145" fill="#B45309" fillOpacity="0.45" stroke="#0E0E10" strokeWidth="2" />
+            <polygon points="230,28 286,136 174,136" fill={arena.accentCss} stroke="#0E0E10" strokeWidth="2.5" />
+            <polygon points="230,68 256,118 204,118" fill="#F5EFE2" stroke="#0E0E10" strokeWidth="2" />
+            <path d="M24 44 Q140 24 260 44 Q355 60 440 34" fill="none" stroke="#FFFFFF" strokeOpacity="0.72" strokeWidth="3.5" />
           </>
         )}
         {arena.id === 'abyss' && (
           <>
-            <rect width="460" height="180" fill="#07070D" />
-            <circle cx="230" cy="90" r="82" fill="#6D28D9" fillOpacity="0.14" />
-            <circle cx="230" cy="90" r="52" fill="#6D28D9" fillOpacity="0.26" stroke="#A78BFA" strokeOpacity="0.45" strokeWidth="1.5" />
-            <circle cx="230" cy="90" r="24" fill="#8B5CF6" fillOpacity="0.45" stroke="#EDE9FE" strokeWidth="1.5" />
-            <path d="M230 14V166M80 90H380" stroke="#DDD6FE" strokeOpacity="0.32" strokeWidth="1.2" />
-            <path d="M230 90L390 42M230 90L388 136M230 90L76 52" stroke="#C4B5FD" strokeOpacity="0.42" strokeWidth="1.5" strokeDasharray="4 3" />
-            <rect x="217" y="77" width="26" height="26" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2" />
+            <rect width="460" height="180" fill="#161C2C" />
+            <circle cx="230" cy="90" r="76" fill="none" stroke="#6366F1" strokeOpacity="0.35" strokeWidth="6" />
+            <circle cx="230" cy="90" r="46" fill="none" stroke={arena.accentCss} strokeWidth="10" />
+            <circle cx="230" cy="90" r="46" fill="none" stroke="#E0E7FF" strokeOpacity="0.6" strokeWidth="1.5" />
+            <circle cx="230" cy="90" r="18" fill="#161C2C" stroke="#E0E7FF" strokeWidth="2" />
+            <circle cx="110" cy="90" r="22" fill="none" stroke="#818CF8" strokeOpacity="0.5" strokeWidth="4" />
+            <circle cx="350" cy="90" r="22" fill="none" stroke="#818CF8" strokeOpacity="0.5" strokeWidth="4" />
           </>
         )}
         {arena.id === 'colossal_island' && (
           <>
             <rect width="460" height="180" fill="#172033" />
-            <circle cx="88" cy="48" r="26" fill="#059669" fillOpacity="0.25" />
             <ellipse cx="94" cy="52" rx="46" ry="18" fill="#CBD5E1" stroke="#0E0E10" strokeWidth="2" />
             <ellipse cx="378" cy="46" rx="40" ry="15" fill="#94A3B8" stroke="#0E0E10" strokeWidth="2" />
-            <path d="M84 114 Q142 54 234 66 Q326 76 376 112 Q336 156 232 152 Q128 148 84 114 Z" fill="#F1F5F9" stroke="#0E0E10" strokeWidth="2.5" />
-            <path d="M124 114 Q178 78 232 84 Q292 90 334 114" fill="none" stroke="#059669" strokeOpacity="0.45" strokeWidth="2" strokeDasharray="5 4" />
-            <circle cx="230" cy="108" r="18" fill={arena.accentCss} stroke="#0E0E10" strokeWidth="2.5" />
-            <rect x="223" y="101" width="14" height="14" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="1.5" />
+            <path d="M84 114 Q142 54 234 66 Q326 76 376 112 Q336 156 232 152 Q128 148 84 114 Z" fill="#E6F0EC" stroke="#0E0E10" strokeWidth="2.5" />
+            <polygon points="230,44 268,94 230,144 192,94" fill={arena.accentCss} stroke="#0E0E10" strokeWidth="2.5" />
+            <polygon points="230,44 248,94 230,144 212,94" fill="#FFFFFF" fillOpacity="0.28" stroke="#0E0E10" strokeWidth="1.5" />
+          </>
+        )}
+        {arena.id === 'columns_zone' && (
+          <>
+            <rect width="460" height="180" fill="#D5D8E0" />
+            <path d="M0 144H460" stroke="#0E0E10" strokeWidth="2.5" />
+            <rect x="48" y="42" width="38" height="102" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2.5" />
+            <rect x="122" y="24" width="44" height="120" fill="#F8FAFC" stroke="#0E0E10" strokeWidth="2.5" />
+            <rect x="206" y="12" width="48" height="132" fill={arena.accentCss} stroke="#0E0E10" strokeWidth="2.5" />
+            <rect x="294" y="24" width="44" height="120" fill="#F8FAFC" stroke="#0E0E10" strokeWidth="2.5" />
+            <rect x="374" y="42" width="38" height="102" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="2.5" />
+            <rect x="218" y="68" width="24" height="24" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeDasharray="3 2" />
           </>
         )}
       </svg>
@@ -180,14 +170,8 @@ function ArenaTopologyStage({
         <span className="px-2 py-0.5 bg-[#0E0E10] text-[#FFFFFF] text-[10px] font-mono font-extrabold tracking-wider">
           0{arena.arenaIndex + 1} / 0{SPAWN_ARENAS.length}
         </span>
-        <span
-          className={`px-2 py-0.5 border border-[#0E0E10] text-[10px] font-mono font-extrabold ${
-            !unlocked
-              ? 'bg-[#27272A] text-[#E4E4E7]'
-              : 'bg-[#FFFFFF] text-[#0E0E10]'
-          }`}
-        >
-          {!unlocked ? `LV.${arena.unlockLevel}` : `XP ${arena.accountXpPct}%`}
+        <span className="px-2 py-0.5 border border-[#0E0E10] bg-[#FFFFFF] text-[#0E0E10] text-[10px] font-mono font-extrabold tabular-nums">
+          {arena.difficultyBadge}
         </span>
       </div>
     </div>
@@ -196,6 +180,7 @@ function ArenaTopologyStage({
 
 interface ArenaSelectorModalProps {
   progression: PlayerProgressionStore;
+  accountLevel?: number;
   unseenKeys: Set<string>;
   lang: Language;
   t: (key: TranslationKey) => string;
@@ -207,6 +192,7 @@ interface ArenaSelectorModalProps {
 
 export function ArenaSelectorModal({
   progression,
+  accountLevel,
   unseenKeys,
   lang,
   t,
@@ -215,6 +201,7 @@ export function ArenaSelectorModal({
   onLaunchArena,
   onClose,
 }: ArenaSelectorModalProps) {
+  const effectiveLevel = accountLevel ?? progression.level;
   const [inspectedId, setInspectedId] = useState<SpawnArenaId>(progression.selectedArena);
   const [peek3D, setPeek3D] = useState(false);
 
@@ -222,14 +209,13 @@ export function ArenaSelectorModal({
     () => SPAWN_ARENAS.find((a) => a.id === inspectedId) ?? SPAWN_ARENAS[0],
     [inspectedId]
   );
-  const unlocked = progression.level >= inspected.unlockLevel;
+  const unlocked = effectiveLevel >= inspected.unlockLevel;
   const active = progression.selectedArena === inspected.id;
-  const levelsLeft = Math.max(0, inspected.unlockLevel - progression.level);
 
   const handleInspect = (arena: SpawnArenaDef) => {
     setInspectedId(arena.id);
     const key = getUnlockKey('arena', arena.id);
-    if (progression.level >= arena.unlockLevel) {
+    if (effectiveLevel >= arena.unlockLevel) {
       gameAudio.playUiSelect();
       onSelectArena(arena.id);
       onAcknowledgeKeys([key]);
@@ -314,7 +300,7 @@ export function ArenaSelectorModal({
             <aside className="shrink-0 border-b-[2.5px] lg:border-b-0 lg:border-r-[2.5px] border-[#0E0E10] bg-[#ECECE8]/65 p-2 sm:p-3 lg:p-4 overflow-x-auto lg:overflow-x-hidden lg:overflow-y-auto brutal-scroll">
               <div className="flex lg:flex-col gap-2 min-w-max lg:min-w-0">
                 {SPAWN_ARENAS.map((arena) => {
-                  const isUnlocked = progression.level >= arena.unlockLevel;
+                  const isUnlocked = effectiveLevel >= arena.unlockLevel;
                   const isEquipped = progression.selectedArena === arena.id;
                   const isSelected = inspected.id === arena.id;
                   const arenaKey = getUnlockKey('arena', arena.id);
@@ -348,8 +334,10 @@ export function ArenaSelectorModal({
                         </div>
                         <div className="text-[10.5px] font-mono font-bold text-[#52525B] tabular-nums truncate mt-0.5">
                           {isUnlocked
-                            ? `XP ${arena.accountXpPct}% · ${arena.difficultyBadge.split('·')[0].trim()}`
-                            : `Lv. ${arena.unlockLevel}`}
+                            ? arena.difficultyBadge
+                            : lang === 'fr'
+                              ? `Palier ${arena.unlockTier} · ${arena.difficultyBadge}`
+                              : `Tier ${arena.unlockTier} · ${arena.difficultyBadge}`}
                         </div>
                       </div>
                       {isEquipped && (
@@ -424,14 +412,36 @@ export function ArenaSelectorModal({
                         {t('arenaYieldTitle')}
                       </div>
                       <div className="text-xs font-extrabold font-mono tabular-nums text-[#0E0E10]">
-                        XP ×{inspected.accountXpMult} ({inspected.accountXpPct}%)
+                        {inspected.difficultyBadge}
                       </div>
                       <div className="text-[11px] font-mono text-[#52525B]">
-                        {unlocked
+                        {inspected.unlockTier === 0
                           ? lang === 'fr'
-                            ? 'Biome débloqué'
-                            : 'Biome unlocked'
-                          : t('arenaLockedHint').replace('{n}', String(inspected.unlockLevel))}
+                            ? 'Libre dès le départ'
+                            : 'Open from start'
+                          : lang === 'fr'
+                            ? `Débloquée au Palier ${inspected.unlockTier}`
+                            : `Unlocks at Tier ${inspected.unlockTier}`}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Terrain Variables & Obstacle Collision Profile */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2 border-b-2 border-[#0E0E10]/10">
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#52525B]">
+                        {lang === 'fr' ? 'Variables de terrain' : 'Terrain variables'}
+                      </div>
+                      <div className="text-xs font-bold text-[#0E0E10] leading-snug">
+                        {lang === 'fr' ? inspected.terrainVarsSummary : inspected.terrainVarsSummaryEn}
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#52525B]">
+                        {lang === 'fr' ? 'Collisions & Décors' : 'Obstacles & Collision'}
+                      </div>
+                      <div className="text-xs font-bold text-[#0E0E10] leading-snug">
+                        {lang === 'fr' ? inspected.collisionSummary : inspected.collisionSummaryEn}
                       </div>
                     </div>
                   </div>
@@ -470,8 +480,8 @@ export function ArenaSelectorModal({
                   <Lock size={14} strokeWidth={2.5} />
                   <span>
                     {lang === 'fr'
-                      ? `Débloquée au niveau ${inspected.unlockLevel} (encore ${levelsLeft} niveau${levelsLeft > 1 ? 'x' : ''})`
-                      : `Unlocks at level ${inspected.unlockLevel} (${levelsLeft} level${levelsLeft > 1 ? 's' : ''} remaining)`}
+                      ? `Débloquée au Palier ${inspected.unlockTier} — Accomplir les missions du Palier ${inspected.unlockTier}`
+                      : `Unlocks at Tier ${inspected.unlockTier} — Complete Tier ${inspected.unlockTier} missions`}
                   </span>
                 </div>
               ) : (

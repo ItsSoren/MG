@@ -69,16 +69,24 @@ import {
   type GraphicsQualityChoice,
 } from '../game/graphicsQuality';
 import {
+  MISSION_CATEGORY_LABELS,
+  MISSION_TIERS,
+  claimMissionTiers,
+  getClaimableMissionTiers,
+  grantAllMissionTiers,
+  loadMissionStore,
+  recomputeMissionCompletion,
+  recordRunMissions,
+  resetMissionStore,
+} from '../game/missions';
+import {
   FIVE_STARTER_WEAPONS,
-  MAX_ACCOUNT_LEVEL,
+  MAX_MISSION_TIER,
   SPAWN_ARENAS,
   STARTER_UNLOCK_LEVELS,
-  awardCodexBonusXp,
-  awardRunXp,
   clearAllAccountDataStorage,
-  computeLevelProgress,
   computeUnseenUnlockInfo,
-  getClaimableRoadmapLevels,
+  getCompatLevelForMissionTier,
   getCosmeticKey,
   getEnchantmentColorDef,
   getEnergyColorDef,
@@ -86,16 +94,17 @@ import {
   getTesseractColorDef,
   getTesseractMaterialDef,
   getUnlockKey,
+  getUnlockTierForLevel,
   grantLevel100Progression,
   hasCompletedIntro,
   isConstellationSkillUnlocked,
   isStarterWeaponUnlocked,
   loadProgressionStore,
   markIntroCompleted,
-  markRoadmapLevelsClaimed,
   markUnlockKeysSeen,
   purchaseCosmetic,
   saveProgressionStore,
+  syncProgressionWithMissionTier,
   type CosmeticCategory,
 } from '../game/progression';
 import {
@@ -139,13 +148,14 @@ import type {
   HudSnapshot,
   MapStyleId,
   MeritStore,
+  MissionProgressStore,
   PassiveId,
   PendingEvolution,
   PlayerProgressionStore,
   ProjectedPlayerLabel,
   RemotePlayerState,
   RunConfig,
-  RunXpBreakdown,
+  RunMissionOutcome,
   SpawnArenaId,
   UltimateVariantId,
   UpgradeChoice,
@@ -772,7 +782,7 @@ export function GameView() {
   const [mobileDimOpen, setMobileDimOpen] = useState<boolean>(false);
   const [advancedDimOpen, setAdvancedDimOpen] = useState<boolean>(false);
   const [starterPickerOpen, setStarterPickerOpen] = useState<boolean>(false);
-  const [runXpBreakdown, setRunXpBreakdown] = useState<RunXpBreakdown | null>(null);
+  const [runMissionOutcome, setRunMissionOutcome] = useState<RunMissionOutcome | null>(null);
   const [devToast, setDevToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
@@ -1079,6 +1089,9 @@ export function GameView() {
   const [weaponTree, setWeaponTree] = useState<WeaponTreeStore>(() => loadWeaponTreeStore());
   const weaponTreeRef = useRef<WeaponTreeStore>(weaponTree);
   weaponTreeRef.current = weaponTree;
+  const [missionStore, setMissionStore] = useState<MissionProgressStore>(() => loadMissionStore());
+  const missionStoreRef = useRef<MissionProgressStore>(missionStore);
+  missionStoreRef.current = missionStore;
   const handleChangeWeaponTree = useCallback((next: WeaponTreeStore) => {
     setWeaponTree(saveWeaponTreeStore(next));
   }, []);
@@ -1089,44 +1102,65 @@ export function GameView() {
       codexRef.current = nextCodex;
       setCodex(nextCodex);
       const reward = getCodexEnemyReward(kind);
-      const bonusXp = reward.xp;
       const bonusPolygons = reward.polygons;
-      setProgression((prev) => awardCodexBonusXp(prev, bonusXp));
       setMerits((prev) => addKillsToMeritBank(prev, bonusPolygons));
       gameAudio.playUiSelect();
       const formattedPolygons = bonusPolygons.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US');
       showTimedToast(
         lang === 'fr'
-          ? `Codex débloqué · +${bonusXp} XP & +${formattedPolygons} Polygones !`
-          : `Codex unlocked · +${bonusXp} XP & +${formattedPolygons} Polygons!`,
+          ? `Codex débloqué · +${formattedPolygons} Polygones !`
+          : `Codex unlocked · +${formattedPolygons} Polygons!`,
         2600
       );
     },
     [lang, showTimedToast]
   );
-  const handleClaimRoadmapPolygons = useCallback(
-    (levels: number[]) => {
-      if (levels.length === 0) return;
-      const { store: nextProg, polygonsEarned, claimedNow } = markRoadmapLevelsClaimed(
-        progressionRef.current,
-        levels
+  const handleClaimMissionTiers = useCallback(
+    (tiers: number[]) => {
+      if (tiers.length === 0) return;
+      const { nextStore, polygonsEarned, claimedNow } = claimMissionTiers(
+        missionStoreRef.current,
+        tiers
       );
       if (claimedNow.length === 0 || polygonsEarned <= 0) return;
-      progressionRef.current = nextProg;
-      setProgression(nextProg);
+      missionStoreRef.current = nextStore;
+      setMissionStore(nextStore);
       setMerits((prev) => addKillsToMeritBank(prev, polygonsEarned));
       gameAudio.playForge();
       showTimedToast(
         lang === 'fr'
-          ? `Feuille de route · +${polygonsEarned.toLocaleString('fr-FR')} Polygones réclamés !`
-          : `Roadmap · +${polygonsEarned.toLocaleString('en-US')} Polygons claimed!`,
+          ? `Missions · +${polygonsEarned.toLocaleString('fr-FR')} Polygones réclamés !`
+          : `Missions · +${polygonsEarned.toLocaleString('en-US')} Polygons claimed!`,
         2600
       );
     },
     [lang, showTimedToast]
   );
   const runKillsBankedRef = useRef<boolean>(false);
-  const runXpAwardedRef = useRef<boolean>(false);
+  const runMissionsRecordedRef = useRef<boolean>(false);
+
+  // Re-evaluate mission completion whenever merits, weapon tree, or menu status updates (catches Management goals immediately)
+  useEffect(() => {
+    if (isDebugSandboxActive()) return;
+    if (status === 'PLAYING' || status === 'PAUSED' || status === 'LEVEL_UP') return;
+    const { nextStore, newlyCompletedTiers } = recomputeMissionCompletion(
+      missionStoreRef.current,
+      merits,
+      weaponTree
+    );
+    if (newlyCompletedTiers.length === 0) return;
+    missionStoreRef.current = nextStore;
+    setMissionStore(nextStore);
+    setProgression((prev) => syncProgressionWithMissionTier(prev, nextStore.completedTier));
+    gameAudio.playForge();
+    const topTier = newlyCompletedTiers[newlyCompletedTiers.length - 1];
+    showTimedToast(
+      lang === 'fr'
+        ? `Mission Palier ${topTier} complétée !`
+        : `Mission Tier ${topTier} completed!`,
+      3200
+    );
+  }, [merits, weaponTree, status, lang, showTimedToast]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1161,7 +1195,27 @@ export function GameView() {
                     codex: mergedCodex,
                   }) => {
                     if (isDebugSandboxActive()) return;
-                    setProgression(mergedProg);
+                    const cloudTierEstimate = Math.min(
+                      MAX_MISSION_TIER,
+                      Math.max(
+                        missionStoreRef.current.completedTier,
+                        mergedProg.missionTier ?? 0,
+                        getUnlockTierForLevel(mergedProg.level)
+                      )
+                    );
+                    if (cloudTierEstimate > missionStoreRef.current.completedTier) {
+                      const upgradedMissions: MissionProgressStore = {
+                        ...missionStoreRef.current,
+                        completedTier: cloudTierEstimate,
+                      };
+                      missionStoreRef.current = upgradedMissions;
+                      setMissionStore(upgradedMissions);
+                    }
+                    const syncedProg = syncProgressionWithMissionTier(
+                      mergedProg,
+                      missionStoreRef.current.completedTier
+                    );
+                    setProgression(syncedProg);
                     setCareer(mergedCareer);
                     if (mergedMerits) setMerits(mergedMerits);
                     if (mergedWeaponTree) setWeaponTree(mergedWeaponTree);
@@ -1587,6 +1641,10 @@ export function GameView() {
     introAudioDirectorRef.current.reset();
 
     const freshProg = loadProgressionStore();
+    const freshMissions = resetMissionStore();
+    missionStoreRef.current = freshMissions;
+    setMissionStore(freshMissions);
+    setRunMissionOutcome(null);
     setProgression(freshProg);
     setCareer(loadCareer());
     setCodex(loadCodex());
@@ -1627,21 +1685,22 @@ export function GameView() {
     gameAudio.playUiModal(false);
   }, [cleanupActiveCoop]);
 
-  const meritBonuses = useMemo(
-    () => computeMeritBonuses(merits, progression.level),
-    [merits, progression.level]
+  const effectiveMissionTier = missionStore.completedTier;
+  const effectiveCompatLevel = useMemo(
+    () => getCompatLevelForMissionTier(effectiveMissionTier),
+    [effectiveMissionTier]
   );
-  const levelProgress = useMemo(
-    () => computeLevelProgress(progression.totalXp),
-    [progression.totalXp]
+  const meritBonuses = useMemo(
+    () => computeMeritBonuses(merits, effectiveCompatLevel),
+    [merits, effectiveCompatLevel]
   );
   const unseenInfo = useMemo(
-    () => computeUnseenUnlockInfo(progression, codex),
-    [progression, codex]
+    () => computeUnseenUnlockInfo(progression, codex, effectiveMissionTier),
+    [progression, codex, effectiveMissionTier]
   );
   const claimableRoadmapCount = useMemo(
-    () => getClaimableRoadmapLevels(progression).length,
-    [progression]
+    () => getClaimableMissionTiers(missionStore).length,
+    [missionStore]
   );
 
   const acknowledgeUnlockKeys = useCallback((keys: string[]) => {
@@ -1649,10 +1708,15 @@ export function GameView() {
     setProgression((prev) => markUnlockKeysSeen(prev, keys));
   }, []);
 
+  const safeSelectedArena = useMemo(() => {
+    const def = getSpawnArenaDef(progression.selectedArena);
+    return effectiveCompatLevel >= def.unlockLevel ? def.id : 'base';
+  }, [progression.selectedArena, effectiveCompatLevel]);
+
   const previewConfig = useMemo(
     () =>
       buildRunConfig(dimensionInput, selectedWeapon, regimeOverride, meritBonuses, {
-        arenaId: progression.selectedArena,
+        arenaId: safeSelectedArena,
         tesseractColorId: progression.selectedTesseractColor,
         tesseractMaterialId: progression.selectedTesseractMaterial,
         energyColorId: progression.selectedEnergyColor,
@@ -1664,7 +1728,7 @@ export function GameView() {
       selectedWeapon,
       regimeOverride,
       meritBonuses,
-      progression.selectedArena,
+      safeSelectedArena,
       progression.selectedTesseractColor,
       progression.selectedTesseractMaterial,
       progression.selectedEnergyColor,
@@ -1724,9 +1788,9 @@ export function GameView() {
         worldZ: MERIT_SKILLS[id].worldZ,
         powerUnits: getSkillPowerUnits(merits.sockets[id]),
         isActive: activeConstellationSkillRef.current === id,
-        isUnlocked: isConstellationSkillUnlocked(id, progression.level),
+        isUnlocked: isConstellationSkillUnlocked(id, effectiveCompatLevel),
       })),
-    [merits.sockets, progression.level]
+    [merits.sockets, effectiveCompatLevel]
   );
 
   const updateProgression = useCallback((patch: Partial<PlayerProgressionStore>) => {
@@ -1736,7 +1800,7 @@ export function GameView() {
   const handlePurchaseCosmetic = useCallback(
     (category: CosmeticCategory, id: string) => {
       const prevBank = merits.killBank;
-      const res = purchaseCosmetic(progression, merits, category, id);
+      const res = purchaseCosmetic(progression, merits, category, id, effectiveMissionTier);
       if (res.bought) {
         const spent = Math.max(0, prevBank - res.meritStore.killBank);
         if (spent > 0) {
@@ -1746,7 +1810,7 @@ export function GameView() {
         setMerits(saveMeritStore(res.meritStore));
       }
     },
-    [progression, merits]
+    [progression, merits, effectiveMissionTier]
   );
 
   const setStatusSynced = useCallback((next: GameStatus) => {
@@ -1787,27 +1851,29 @@ export function GameView() {
   const recordRunCompletion = useCallback(
     (engine: MonolithEngine) => {
       if (isDebugSandboxActive()) {
-        setRunXpBreakdown(null);
+        setRunMissionOutcome(null);
         return;
       }
       bankActiveRunKills(engine);
       const snap = engine.getHudSnapshot();
 
       let nextProg = progressionRef.current;
-      if (!runXpAwardedRef.current) {
-        runXpAwardedRef.current = true;
-        const { nextStore, breakdown } = awardRunXp(progressionRef.current, {
-          kills: snap.kills,
-          elapsedSec: snap.elapsedSec,
-          bossesDefeated: snap.bossesDefeated,
-          inRunLevel: snap.level,
-          difficultyStars: engine.config.dimension.difficultyStars,
-          arenaId: engine.config.arenaId,
-          regime: engine.config.dimension.regime,
-        });
-        nextProg = nextStore;
-        setProgression(nextStore);
-        setRunXpBreakdown(breakdown);
+      if (!runMissionsRecordedRef.current) {
+        runMissionsRecordedRef.current = true;
+        const { nextStore, outcome } = recordRunMissions(
+          missionStoreRef.current,
+          engine.getRunMissionTelemetry(),
+          meritsRef.current,
+          weaponTreeRef.current
+        );
+        missionStoreRef.current = nextStore;
+        setMissionStore(nextStore);
+        setRunMissionOutcome(outcome);
+        nextProg = syncProgressionWithMissionTier(progressionRef.current, nextStore.completedTier);
+        if (nextProg !== progressionRef.current) {
+          progressionRef.current = nextProg;
+          setProgression(nextProg);
+        }
       }
 
       const prevCareer = careerRef.current;
@@ -1893,7 +1959,7 @@ export function GameView() {
   const finalizeActiveRunIfEligible = useCallback(
     (engine: MonolithEngine | null) => {
       if (!engine || isDebugSandboxActive()) return;
-      if ((engine.elapsedSec >= 10 || engine.kills > 0) && !runXpAwardedRef.current) {
+      if ((engine.elapsedSec >= 10 || engine.kills > 0) && !runMissionsRecordedRef.current) {
         recordRunCompletion(engine);
       } else {
         bankActiveRunKills(engine);
@@ -1983,11 +2049,11 @@ export function GameView() {
         setDimensionInput(cfg.dimensionWord);
         setSelectedWeapon('lance');
         setActiveConfig(cfg);
-        setRunXpBreakdown(null);
+        setRunMissionOutcome(null);
         setPendingEvolution(null);
         pendingEvolutionRef.current = null;
         runKillsBankedRef.current = false;
-        runXpAwardedRef.current = false;
+        runMissionsRecordedRef.current = false;
         const totalRerolls = 2 + guidedBonuses.extraRerolls;
         rerollsRef.current = totalRerolls;
         setRerollsLeft(totalRerolls);
@@ -2044,13 +2110,19 @@ export function GameView() {
       setIsCustomSeed(false);
       setCopiedRunSeed(false);
       const candidateWeapon = weaponOverride ?? selectedWeapon;
-      const chosenWeapon = isStarterWeaponUnlocked(candidateWeapon, prog.level)
+      const effectiveCompatLv = getCompatLevelForMissionTier(missionStoreRef.current.completedTier);
+      const chosenWeapon = isStarterWeaponUnlocked(candidateWeapon, effectiveCompatLv)
         ? candidateWeapon
         : 'lance';
+      const chosenArena =
+        coopOverride?.arenaId ??
+        (effectiveCompatLv >= getSpawnArenaDef(prog.selectedArena).unlockLevel
+          ? prog.selectedArena
+          : 'base');
       const chosenRegime = nextRegime ?? regimeOverride;
       const cfg: RunConfig = {
         ...buildRunConfig(chosenWord, chosenWeapon, chosenRegime, meritBonuses, {
-          arenaId: coopOverride?.arenaId ?? prog.selectedArena,
+          arenaId: chosenArena,
           tesseractColorId: prog.selectedTesseractColor,
           tesseractMaterialId: prog.selectedTesseractMaterial,
           energyColorId: prog.selectedEnergyColor,
@@ -2093,7 +2165,7 @@ export function GameView() {
       setCubeStudioOpen(false);
       setRoadmapOpen(false);
       setMobileDimOpen(false);
-      setRunXpBreakdown(null);
+      setRunMissionOutcome(null);
       setPendingEvolution(null);
       pendingEvolutionRef.current = null;
       setActiveGuidedRun(false);
@@ -2121,7 +2193,7 @@ export function GameView() {
           GRAPHICS_QUALITY_CONFIGS[graphicsQualityRef.current].engineShardScale;
         engineRef.current = engine;
         runKillsBankedRef.current = false;
-        runXpAwardedRef.current = false;
+        runMissionsRecordedRef.current = false;
         const totalRerolls = 2 + meritBonuses.extraRerolls;
         rerollsRef.current = totalRerolls;
         setRerollsLeft(totalRerolls);
@@ -2874,7 +2946,7 @@ export function GameView() {
       setCubeStudioOpen(false);
       setRoadmapOpen(false);
       setMobileDimOpen(false);
-      setRunXpBreakdown(null);
+      setRunMissionOutcome(null);
       setPendingEvolution(null);
       pendingEvolutionRef.current = null;
       setActiveGuidedRun(false);
@@ -2904,7 +2976,7 @@ export function GameView() {
 
         engineRef.current = engine;
         runKillsBankedRef.current = false;
-        runXpAwardedRef.current = false;
+        runMissionsRecordedRef.current = false;
         const totalRerolls = 2 + meritBonuses.extraRerolls;
         rerollsRef.current = totalRerolls;
         setRerollsLeft(totalRerolls);
@@ -3331,11 +3403,11 @@ export function GameView() {
                 setDimensionInput(cfg.dimensionWord);
                 setSelectedWeapon('lance');
                 setActiveConfig(cfg);
-                setRunXpBreakdown(null);
+                setRunMissionOutcome(null);
                 setPendingEvolution(null);
                 pendingEvolutionRef.current = null;
                 runKillsBankedRef.current = false;
-                runXpAwardedRef.current = false;
+                runMissionsRecordedRef.current = false;
                 const totalRerolls = 2 + guidedBonuses.extraRerolls;
                 rerollsRef.current = totalRerolls;
                 setRerollsLeft(totalRerolls);
@@ -4526,7 +4598,7 @@ export function GameView() {
           TITLE MENU OVERLAY — Open 3D Center Stage + Minimal Chrome
          ============================================================ */}
       {(status === 'TITLE_MENU' || menuExiting) && (() => {
-        const activeArena = getSpawnArenaDef(progression.selectedArena);
+        const activeArena = getSpawnArenaDef(safeSelectedArena);
         const activeWeaponDef = WEAPON_DEFS[selectedWeapon];
         const activeWeaponTxt = getWeaponBaseText(activeWeaponDef, lang);
         const activeWeaponColor = STARTER_COLORS[selectedWeapon];
@@ -4585,8 +4657,8 @@ export function GameView() {
 
             <div className={`grid ${compact ? 'grid-cols-2' : 'grid-cols-3'} gap-1.5`}>
               {FIVE_STARTER_WEAPONS.map((id) => {
-                const unlocked = isStarterWeaponUnlocked(id, progression.level);
-                const reqLvl = STARTER_UNLOCK_LEVELS[id];
+                const unlocked = isStarterWeaponUnlocked(id, effectiveCompatLevel);
+                const reqTier = getUnlockTierForLevel(STARTER_UNLOCK_LEVELS[id]);
                 const active = selectedWeapon === id && unlocked;
                 const def = WEAPON_DEFS[id];
                 const wColor = STARTER_COLORS[id];
@@ -4626,8 +4698,8 @@ export function GameView() {
                     <span className="text-[10.5px] font-mono font-extrabold leading-none whitespace-nowrap">
                       {!unlocked
                         ? lang === 'fr'
-                          ? `Niv.${reqLvl}`
-                          : `Lv.${reqLvl}`
+                          ? `Palier ${reqTier}`
+                          : `Tier ${reqTier}`
                         : compact && lang !== 'fr'
                           ? MOBILE_STARTER_LABELS[id]
                           : baseTxt.shortName}
@@ -4793,10 +4865,10 @@ export function GameView() {
                       closeMenuPopovers();
                       setRoadmapOpen(true);
                     }}
-                    aria-label={`Open Level Roadmap, Level ${progression.level}`}
+                    aria-label={`${t('levelRoadmap')}, ${lang === 'fr' ? 'Palier' : 'Tier'} ${effectiveMissionTier}/${MAX_MISSION_TIER}`}
                     className="inline-flex items-center gap-1 h-8 px-2 bg-[#F7F7F5]/95 active:bg-[#0E0E10] active:text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-[10.5px] font-mono font-extrabold tabular-nums whitespace-nowrap cursor-pointer"
                   >
-                    <span>Lv.{progression.level}</span>
+                    <span>{lang === 'fr' ? `P.${effectiveMissionTier}/${MAX_MISSION_TIER}` : `T.${effectiveMissionTier}/${MAX_MISSION_TIER}`}</span>
                     {(unseenInfo.roadmapCount + claimableRoadmapCount) > 0 && (
                       <span
                         aria-hidden="true"
@@ -5152,10 +5224,10 @@ export function GameView() {
                     closeMenuPopovers();
                     setRoadmapOpen(true);
                   }}
-                  title={t('roadmapShort')}
+                  title={t('levelRoadmap')}
                   className="inline-flex items-center gap-1.5 h-9 px-2.5 bg-[#FFFFFF] hover:bg-[#ECECE8] border border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-xs font-mono font-extrabold text-[#0E0E10] tabular-nums whitespace-nowrap cursor-pointer transition-colors"
                 >
-                  <span>Lv.{progression.level}</span>
+                  <span>{lang === 'fr' ? `P.${effectiveMissionTier}/${MAX_MISSION_TIER}` : `T.${effectiveMissionTier}/${MAX_MISSION_TIER}`}</span>
                   {(unseenInfo.roadmapCount + claimableRoadmapCount) > 0 && (
                     <span
                       aria-hidden="true"
@@ -7225,104 +7297,179 @@ export function GameView() {
               </button>
             </div>
 
-            {runXpBreakdown && (
-              <div className="bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] p-3.5 space-y-2">
-                <div className="flex items-center justify-between text-xs font-mono font-extrabold tabular-nums">
-                  <span className="text-[#0E0E10]">
-                    {progression.level >= MAX_ACCOUNT_LEVEL
-                      ? `Niv. 100 · ${levelProgress.totalXp.toLocaleString()} / ${levelProgress.nextThresholdXp.toLocaleString()} XP`
-                      : `${lang === 'fr' ? 'Compte Niv.' : 'Account Lv.'} ${progression.level}/100`}
-                    {runXpBreakdown.newLevel > runXpBreakdown.oldLevel && (
-                      <span className="ml-2 px-1.5 py-0.5 bg-[#10B981] text-[#0E0E10] border border-[#0E0E10]">
-                        +{runXpBreakdown.newLevel - runXpBreakdown.oldLevel}{' '}
-                        {lang === 'fr' ? 'NIV.' : 'LEVEL'}
+            {runMissionOutcome && (() => {
+              const activeDef = runMissionOutcome.activeTierAfter
+                ? MISSION_TIERS[runMissionOutcome.activeTierAfter - 1]
+                : MISSION_TIERS[MISSION_TIERS.length - 1];
+              const catInfo = activeDef ? MISSION_CATEGORY_LABELS[activeDef.primaryCategory] : null;
+              return (
+                <div className="bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs font-mono font-extrabold tabular-nums">
+                    <span className="text-[#0E0E10] flex items-center flex-wrap gap-1.5">
+                      <span>
+                        {lang === 'fr' ? 'Missions · Palier' : 'Missions · Tier'}{' '}
+                        {missionStore.completedTier}/{MAX_MISSION_TIER}
+                      </span>
+                      {runMissionOutcome.completedTiersInRun.length > 0 && (
+                        <span className="px-1.5 py-0.5 bg-[#10B981] text-[#0E0E10] border border-[#0E0E10]">
+                          +{runMissionOutcome.completedTiersInRun.length}{' '}
+                          {lang === 'fr' ? 'PALIER' : 'TIER'}
+                        </span>
+                      )}
+                    </span>
+                    {catInfo && (
+                      <span className="px-1.5 py-0.5 bg-[#F4F4F5] text-[#18181B] border border-[#0E0E10] text-[10px] shrink-0">
+                        {lang === 'fr' ? catInfo.fr : catInfo.en}
                       </span>
                     )}
-                  </span>
-                  <span className="flex items-center gap-1.5 shrink-0">
-                    {(runXpBreakdown.arenaXpPct ?? 100) > 100 && (
-                      <span className="px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706] text-[10px]">
-                        {lang === 'fr' ? 'Arène' : 'Arena'} {runXpBreakdown.arenaXpPct}%
-                      </span>
-                    )}
-                    <span className="text-[#0284C7]">+{runXpBreakdown.xpEarned.toLocaleString()} XP</span>
-                  </span>
-                </div>
-                <div className="w-full h-2.5 bg-[#E4E4E7] border border-[#0E0E10] overflow-hidden">
-                  <div
-                    className="h-full prism-spectrum-bar transition-all duration-300"
-                    style={{ width: `${levelProgress.pct}%` }}
-                  />
-                </div>
-                {(runXpBreakdown.unlockedStarters.length > 0 ||
-                  runXpBreakdown.unlockedArenas.length > 0 ||
-                  runXpBreakdown.unlockedColors.length > 0 ||
-                  runXpBreakdown.unlockedMaterials.length > 0 ||
-                  runXpBreakdown.unlockedEnergies.length > 0 ||
-                  runXpBreakdown.unlockedEnchants.length > 0 ||
-                  runXpBreakdown.unlockedConstellations.length > 0) && (
-                  <div className="pt-1 flex flex-wrap gap-1.5 text-[10px] font-mono font-extrabold">
-                    {runXpBreakdown.unlockedStarters.map((w) => (
-                      <span
-                        key={w}
-                        className="px-2 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706]"
-                      >
-                        {lang === 'fr' ? 'Arme débloquée :' : 'Weapon Unlocked:'}{' '}
-                        {getWeaponBaseText(WEAPON_DEFS[w], lang).shortName}
-                      </span>
-                    ))}
-                    {runXpBreakdown.unlockedArenas.map((a) => (
-                      <span
-                        key={a}
-                        className="px-2 py-0.5 bg-[#DCFCE7] text-[#166534] border border-[#16A34A]"
-                      >
-                        {lang === 'fr' ? 'Arène :' : 'Arena:'} {getSpawnArenaDef(a).name}
-                      </span>
-                    ))}
-                    {runXpBreakdown.unlockedColors.map((c) => (
-                      <span
-                        key={c}
-                        className="px-2 py-0.5 bg-[#E0F2FE] text-[#075985] border border-[#0284C7]"
-                      >
-                        {lang === 'fr' ? 'Teinte :' : 'Hue:'} {getTesseractColorDef(c).name}
-                      </span>
-                    ))}
-                    {runXpBreakdown.unlockedMaterials.map((m) => (
-                      <span
-                        key={m}
-                        className="px-2 py-0.5 bg-[#F4F4F5] text-[#18181B] border border-[#52525B]"
-                      >
-                        {lang === 'fr' ? 'Matière :' : 'Material:'} {getTesseractMaterialDef(m).name}
-                      </span>
-                    ))}
-                    {runXpBreakdown.unlockedEnergies.map((en) => (
-                      <span
-                        key={en}
-                        className="px-2 py-0.5 bg-[#ECFEFF] text-[#0E7490] border border-[#0891B2]"
-                      >
-                        {lang === 'fr' ? 'Énergie :' : 'Energy:'} {getEnergyColorDef(en).name}
-                      </span>
-                    ))}
-                    {runXpBreakdown.unlockedEnchants.map((ench) => (
-                      <span
-                        key={ench}
-                        className="px-2 py-0.5 bg-[#F3E8FF] text-[#6B21A8] border border-[#9333EA]"
-                      >
-                        {lang === 'fr' ? 'Enchantement :' : 'Enchant:'} {getEnchantmentColorDef(ench).name}
-                      </span>
-                    ))}
-                    {runXpBreakdown.unlockedConstellations.map((c) => (
-                      <span
-                        key={c}
-                        className="px-2 py-0.5 bg-[#F3E8FF] text-[#6B21A8] border border-[#9333EA]"
-                      >
-                        {lang === 'fr' ? 'Amélioration :' : 'Upgrade:'} {MERIT_SKILLS[c].shortName}
-                      </span>
-                    ))}
                   </div>
-                )}
-              </div>
-            )}
+
+                  {activeDef && (
+                    <div className="text-[11px] font-extrabold text-[#18181B]">
+                      {runMissionOutcome.activeTierAfter
+                        ? `${lang === 'fr' ? 'Mission active' : 'Active Mission'} #${activeDef.tier} · ${lang === 'fr' ? activeDef.titleFr : activeDef.titleEn}`
+                        : lang === 'fr'
+                          ? 'Tous les 20 Paliers complétés !'
+                          : 'All 20 Mission Tiers Completed!'}
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    {runMissionOutcome.activeObjectives.map((obj) => {
+                      const pct = obj.completed
+                        ? 100
+                        : obj.target > 0
+                          ? Math.max(0, Math.min(99, Math.round((obj.current / obj.target) * 100)))
+                          : 0;
+                      return (
+                        <div key={obj.id} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono">
+                            <span
+                              className={`truncate font-bold ${
+                                obj.completed ? 'text-[#059669]' : 'text-[#27272A]'
+                              }`}
+                            >
+                              {obj.completed ? '✓ ' : '• '}
+                              {lang === 'fr' ? obj.labelFr : obj.labelEn}
+                            </span>
+                            <span
+                              className={`shrink-0 font-extrabold tabular-nums ${
+                                obj.justCompleted
+                                  ? 'text-[#059669]'
+                                  : obj.completed
+                                    ? 'text-[#059669]'
+                                    : 'text-[#52525B]'
+                              }`}
+                            >
+                              {obj.current.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}/
+                              {obj.target.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}
+                            </span>
+                          </div>
+                          <div className="w-full h-2 bg-[#E4E4E7] border border-[#0E0E10] overflow-hidden">
+                            <div
+                              className={`h-full transition-all duration-300 ${
+                                obj.completed ? 'bg-[#10B981]' : 'prism-spectrum-bar'
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {claimableRoadmapCount > 0 && (
+                    <div className="pt-0.5 flex items-center justify-between gap-2 text-[10.5px] font-mono font-extrabold text-[#92400E] bg-[#FEF3C7] border border-[#D97706] px-2.5 py-1.5">
+                      <span>
+                        {lang === 'fr'
+                          ? `${claimableRoadmapCount} récompense(s) de mission à réclamer !`
+                          : `${claimableRoadmapCount} mission reward(s) ready to claim!`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const claimable = getClaimableMissionTiers(missionStore);
+                          if (claimable.length > 0) handleClaimMissionTiers(claimable);
+                        }}
+                        className="px-2 py-0.5 bg-[#0E0E10] text-[#FFFFFF] hover:bg-[#18181B] cursor-pointer shrink-0"
+                      >
+                        {lang === 'fr' ? 'Réclamer ◆' : 'Claim ◆'}
+                      </button>
+                    </div>
+                  )}
+
+                  {(runMissionOutcome.unlockedArenas.length > 0 ||
+                    runMissionOutcome.unlockedStarters.length > 0 ||
+                    runMissionOutcome.unlockedMapStyles.length > 0 ||
+                    runMissionOutcome.unlockedColors.length > 0 ||
+                    runMissionOutcome.unlockedMaterials.length > 0 ||
+                    runMissionOutcome.unlockedEnergies.length > 0 ||
+                    runMissionOutcome.unlockedEnchants.length > 0 ||
+                    runMissionOutcome.unlockedConstellations.length > 0) && (
+                    <div className="pt-1 flex flex-wrap gap-1.5 text-[10px] font-mono font-extrabold">
+                      {runMissionOutcome.unlockedArenas.map((aId) => (
+                        <span
+                          key={aId}
+                          className="px-2 py-0.5 bg-[#DCFCE7] text-[#14532D] border border-[#16A34A]"
+                        >
+                          {lang === 'fr' ? 'Arène débloquée :' : 'Arena Unlocked:'}{' '}
+                          {getSpawnArenaDef(aId).name}
+                        </span>
+                      ))}
+                      {runMissionOutcome.unlockedStarters.map((w) => (
+                        <span
+                          key={w}
+                          className="px-2 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706]"
+                        >
+                          {lang === 'fr' ? 'Arme débloquée :' : 'Weapon Unlocked:'}{' '}
+                          {getWeaponBaseText(WEAPON_DEFS[w], lang).shortName}
+                        </span>
+                      ))}
+                      {runMissionOutcome.unlockedColors.map((c) => (
+                        <span
+                          key={c}
+                          className="px-2 py-0.5 bg-[#E0F2FE] text-[#075985] border border-[#0284C7]"
+                        >
+                          {lang === 'fr' ? 'Teinte :' : 'Hue:'} {getTesseractColorDef(c).name}
+                        </span>
+                      ))}
+                      {runMissionOutcome.unlockedMaterials.map((m) => (
+                        <span
+                          key={m}
+                          className="px-2 py-0.5 bg-[#F4F4F5] text-[#18181B] border border-[#52525B]"
+                        >
+                          {lang === 'fr' ? 'Matière :' : 'Material:'} {getTesseractMaterialDef(m).name}
+                        </span>
+                      ))}
+                      {runMissionOutcome.unlockedEnergies.map((en) => (
+                        <span
+                          key={en}
+                          className="px-2 py-0.5 bg-[#ECFEFF] text-[#0E7490] border border-[#0891B2]"
+                        >
+                          {lang === 'fr' ? 'Énergie :' : 'Energy:'} {getEnergyColorDef(en).name}
+                        </span>
+                      ))}
+                      {runMissionOutcome.unlockedEnchants.map((ench) => (
+                        <span
+                          key={ench}
+                          className="px-2 py-0.5 bg-[#F3E8FF] text-[#6B21A8] border border-[#9333EA]"
+                        >
+                          {lang === 'fr' ? 'Enchantement :' : 'Enchant:'} {getEnchantmentColorDef(ench).name}
+                        </span>
+                      ))}
+                      {runMissionOutcome.unlockedConstellations.map((c) => (
+                        <span
+                          key={c}
+                          className="px-2 py-0.5 bg-[#F3E8FF] text-[#6B21A8] border border-[#9333EA]"
+                        >
+                          {lang === 'fr' ? 'Amélioration :' : 'Upgrade:'} {MERIT_SKILLS[c].shortName}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="space-y-2">
               <div className="text-xs font-extrabold uppercase tracking-[0.12em] text-[#4C4E54]">
@@ -7493,6 +7640,7 @@ export function GameView() {
         <ArenaSelectorModal
           key="arena-selector-modal"
           progression={progression}
+          accountLevel={effectiveCompatLevel}
           unseenKeys={unseenInfo.unseenKeys}
           lang={lang}
           t={t}
@@ -7549,11 +7697,12 @@ export function GameView() {
       {roadmapOpen && status === 'TITLE_MENU' && (
         <LevelRoadmapModal
           key="level-roadmap-modal"
-          level={progression.level}
-          totalXp={progression.totalXp}
-          claimedRoadmapLevels={progression.claimedRoadmapLevels ?? []}
+          missionStore={missionStore}
+          meritStore={merits}
+          weaponTree={weaponTree}
           unseenKeys={unseenInfo.unseenKeys}
-          onClaimRoadmapPolygons={handleClaimRoadmapPolygons}
+          onClaimMissionTiers={handleClaimMissionTiers}
+          onOpenConstellation={() => openConstellation('TITLE_MENU')}
           onClose={() => {
             gameAudio.playUiModal(false);
             setRoadmapOpen(false);
@@ -7568,7 +7717,8 @@ export function GameView() {
           key="merit-constellation-modal"
           store={merits}
           weaponTree={weaponTree}
-          accountLevel={progression.level}
+          accountLevel={effectiveCompatLevel}
+          missionTier={effectiveMissionTier}
           unseenKeys={unseenInfo.unseenKeys}
           onAcknowledgeKeys={acknowledgeUnlockKeys}
           rendererRef={rendererRef}
@@ -7686,7 +7836,7 @@ export function GameView() {
             setSettingsOpen(true);
           }}
           selectedArenaId={progression.selectedArena}
-          accountLevel={progression.level}
+          accountLevel={effectiveCompatLevel}
           dimensionWord={dimensionInput}
           selectedTesseractColorId={progression.selectedTesseractColor}
           selectedEnergyColorId={progression.selectedEnergyColor}
@@ -7732,7 +7882,7 @@ export function GameView() {
           twStatus={coopLobbyTwStatus}
           isLocalReady={coopLobbyReady}
           isHost={Boolean(effectiveCloudUser && coopLobbySession.room.hostUid === effectiveCloudUser.uid)}
-          accountLevel={progression.level}
+          accountLevel={effectiveCompatLevel}
           localPseudo={effectiveCloudUser?.displayName || `Voyageur-${coopLobbySession.mySlot}`}
           localColorId={progression.selectedTesseractColor}
           localEnergyColorId={progression.selectedEnergyColor}
@@ -7789,8 +7939,11 @@ export function GameView() {
             onLaunchCustomRun={handleLaunchCustomDebugRun}
             onGrantAccountMax={() => {
               enterDebugSandbox();
+              const allMissions = grantAllMissionTiers(missionStoreRef.current);
+              missionStoreRef.current = allMissions;
+              setMissionStore(allMissions);
               setProgression((prev) => grantLevel100Progression(prev));
-              showTimedToast('Niveau 100 & tous les cosmétiques débloqués (Debug)', 2400);
+              showTimedToast('20 Paliers de mission & tous les cosmétiques débloqués (Debug)', 2400);
             }}
             onGrantMaxMerits={() => {
               enterDebugSandbox();

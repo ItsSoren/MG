@@ -1,5 +1,5 @@
 import {getEnergyColorDef} from './progression';
-import {raycastColumns,type ColumnRaycastResult} from './arenaTopology';
+import { raycastArenaObstacles, type ColumnRaycastResult } from './arenaTopology';
 import {WEAPON_DEFS,getNormalizedWeaponRank,GUILLOTINE_ATTACK_SPEED,mineCount} from './catalog';
 import type {CoopRemoteFireEvent} from './turbowarpCloud';
 import type {MonolithEngine} from './monolithEngine';
@@ -95,8 +95,8 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
           const a = angle + (count > 1 ? (i === 0 ? -0.1 : 0.1) : 0);
           let ex = ox + Math.cos(a) * reach;
           let ez = oz + Math.sin(a) * reach;
-          if (this.config.arenaId === 'columns_zone') {
-            const cHit = raycastColumns(ox, oz, ex, ez, this.arenaSeed, 0.08, this.columnRayScratch);
+          if (this.config.arenaId !== 'base') {
+            const cHit = raycastArenaObstacles(this.config.arenaId, ox, oz, ex, ez, this.arenaSeed, 0.08, this.columnRayScratch);
             if (cHit.hit) {
               ex = cHit.x;
               ez = cHit.z;

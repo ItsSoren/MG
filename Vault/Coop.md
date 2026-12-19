@@ -1,10 +1,10 @@
-# Coopération — v02.19.008
+# Coopération — v02.20.000
 [[Accueil]] · [[Architecture]] · [[Validation]]
 
 ## Trouver le bon fichier
-- `src/game/coopProtocol.ts` encode les extensions, les derniers tirs et les corrections tournantes (jusqu’à 9 ennemis sur relais, jusqu’à 24 sur voie directe P2P). Conserver les indices de types et l’ordre des armes.
-- `src/game/coopRtcBridge.ts` gère la voie directe WebRTC P2P (`mg_fast` non-ordonné + `mg_rel` fiable), la sérialisation binaire compacte (jusqu’à 3 boss avec `modifier` et jusqu’à 8 tirs récents), le ping/pong RTT/jitter et la signalisation SDP/ICE encodée en chiffres sur `☁ SIG` (sans serveur dédié).
-- `src/game/turbowarpCloud.ts` gère les paquets historiques (169 + 86 chiffres, hôte 90 + 18×9 max 252 avec jusqu’à 3 boss + `modifier`), le transport hybride WebRTC + relais (100 ms min + fallback transparent), le calcul EWMA d’intervalle/jitter et la déduplication monotone des tirs par slot (`lastPlayedFireSeqBySlot`).
+- `src/game/coopProtocol.ts` encode les extensions, les derniers tirs et les corrections tournantes (19 chiffres par ennemi sur 18 espèces standards, jusqu’à 8 ennemis sur relais, jusqu’à 24 sur voie directe P2P). Conserver les indices de types et l’ordre des armes.
+- `src/game/coopRtcBridge.ts` gère la voie directe WebRTC P2P (`mg_fast` non-ordonné + `mg_rel` fiable), la sérialisation binaire compacte (jusqu’à 3 boss sur 15 espèces de faction avec `modifier` et jusqu’à 8 tirs récents), le ping/pong RTT/jitter et la signalisation SDP/ICE encodée en chiffres sur `☁ SIG` (sans serveur dédié).
+- `src/game/turbowarpCloud.ts` gère les paquets historiques (169 + 86 chiffres, hôte 90 + 19×8 = 242 chiffres max 256 avec jusqu’à 3 boss + `modifier`), le transport hybride WebRTC + relais (100 ms min + fallback transparent), le calcul EWMA d’intervalle/jitter et la déduplication monotone des tirs par slot (`lastPlayedFireSeqBySlot`).
 - `src/game/coopVisuals.ts` rejoue les tirs distants sans dégâts (portée 85 u). Ajouter ici le rendu distant de toute nouvelle arme. Vérifier aussi les branches `isVisualOnly` du simulateur.
 - `src/game/monolithEngine.ts` contient `fireWeaponById` (enregistrement avec 8 tirs glissants et angle central des éventails), `castWeapon` (simulation), `updateCoopSession`, `buildHostBossStates` (jusqu’à 3 boss + `modifier`), `reconcileHostSignalAsGuest` (synchronisation stricte + purge des boss fantômes après 2 ticks absents). Lire ces fonctions séparément avec `node scripts/context.mjs coop`.
 - `src/game/monolithRenderer.ts` partage le shader PBR + glint animé (`tesseract_enchant_pbr_v2`), l’aura additive arc-en-ciel/bicolore, les 16 joints d’angles et le cœur d’énergie pulsant (`renderCoopAllySkinSlot`) entre le salon `COOP_LOBBY` et le combat, ainsi que le rendu continu de `pendulumRank` et `minkowskiRank` pour les alliés.

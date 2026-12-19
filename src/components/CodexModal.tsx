@@ -50,16 +50,24 @@ interface CodexModalProps {
 type CodexTab = 'entities' | 'arsenal' | 'powers' | 'world';
 
 const ENEMY_ORDER: EnemyKind[] = [
-  'tetra_dart',
-  'octa_drone',
+  'cube_scout',
   'cube_heavy',
-  'prism_turret',
-  'orb_caster',
+  'cube_artillery',
+  'tetra_dart',
   'spike_star',
-  'dodeca_guard',
-  'obelisk_colossus',
+  'tetra_archer',
+  'prism_turret',
+  'torus_disc',
   'torus_weaver',
+  'torus_sentinel',
+  'octa_drone',
+  'orb_caster',
+  'dodeca_guard',
+  'octa_prism',
+  'pylon_spark',
+  'obelisk_colossus',
   'chrono_sentinel',
+  'pylon_warden',
   ...BOSS_ORDER,
 ];
 

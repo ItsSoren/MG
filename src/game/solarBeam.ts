@@ -271,11 +271,11 @@ export class SolarBeamSystem {
     }
   }
 
-  /** Returns true if a circle (hostile projectile) intersects any firing Solar Beam center corridor. */
+  /** Returns true if a circle (hostile projectile) intersects a firing Solar Bifrost center corridor. */
   blocksPoint(px: number, pz: number, radius = 0): boolean {
     for (let i = 0; i < this.beams.length; i++) {
       const b = this.beams[i];
-      if (b.phase !== 'firing' || b.isVisualOnly) continue;
+      if (b.phase !== 'firing' || b.isVisualOnly || b.ult !== 'solar_beam_ult_bifrost') continue;
       const cosA = Math.cos(b.angle);
       const sinA = Math.sin(b.angle);
       const dx = px - b.ox;
@@ -288,7 +288,7 @@ export class SolarBeamSystem {
     return false;
   }
 
-  /** Clips a hostile laser segment at the closest intersection with any firing Solar Beam centerline. */
+  /** Clips a hostile laser segment at the closest intersection with any firing Solar Bifrost centerline. */
   clipLaserSegment(
     x1: number,
     z1: number,
@@ -303,7 +303,7 @@ export class SolarBeamSystem {
 
     for (let i = 0; i < this.beams.length; i++) {
       const b = this.beams[i];
-      if (b.phase !== 'firing' || b.isVisualOnly) continue;
+      if (b.phase !== 'firing' || b.isVisualOnly || b.ult !== 'solar_beam_ult_bifrost') continue;
       const sx = Math.cos(b.angle) * b.length;
       const sz = Math.sin(b.angle) * b.length;
       const denom = rx * sz - rz * sx;

@@ -13,8 +13,8 @@ import {
   getColumnsAround,
   isOnColossalTerrain,
   pickColossalSpawnPoint,
-  raycastColumns,
-  resolveCircleColumns,
+  raycastArenaObstacles,
+  resolveCircleArenaObstacles,
 } from './arenaTopology';
 import {
   ARENA_BOSSES,
@@ -91,8 +91,10 @@ import type {
   RelicBonusType,
   RemotePlayerState,
   RunConfig,
+  RunMissionTelemetry,
   ShardShape,
   ShockRing,
+  SpawnArenaId,
   StandardEnemyKind,
   SynergyInfo,
   TetherLinkVisual,
@@ -121,12 +123,20 @@ const STANDARD_CHIMERA_CHASSIS: StandardEnemyKind[] = [
   'tetra_dart',
   'octa_drone',
   'cube_heavy',
+  'cube_scout',
+  'cube_artillery',
   'prism_turret',
+  'tetra_archer',
   'orb_caster',
   'spike_star',
   'dodeca_guard',
   'obelisk_colossus',
+  'torus_disc',
   'torus_weaver',
+  'torus_sentinel',
+  'octa_prism',
+  'pylon_spark',
+  'pylon_warden',
   'chrono_sentinel',
 ];
 
@@ -159,39 +169,39 @@ const SPECIAL_WAVES: Array<{
   kinds: EnemyKind[];
 }> = [
   {
-    label: 'Azure Swarm · Velocity',
+    label: 'Phalange Cubique · Bastion',
     tintHex: 0x38bdf8,
-    speedMult: 1.22,
-    hpMult: 0.88,
-    kinds: ['tetra_dart', 'spike_star'],
+    speedMult: 1.05,
+    hpMult: 1.15,
+    kinds: ['cube_scout', 'cube_heavy', 'cube_artillery'],
   },
   {
-    label: 'Amber Phalanx · Hexahedra',
+    label: 'Nuée Tétraédrique · Flèches',
     tintHex: 0xf59e0b,
-    speedMult: 0.92,
-    hpMult: 1.32,
-    kinds: ['cube_heavy', 'dodeca_guard', 'chrono_sentinel'],
+    speedMult: 1.18,
+    hpMult: 0.94,
+    kinds: ['tetra_dart', 'spike_star', 'tetra_archer'],
   },
   {
-    label: 'Astral Volley · Orb Casters',
+    label: 'Anneaux du Gouffre · Gyro',
     tintHex: 0xa855f7,
-    speedMult: 1.04,
-    hpMult: 1.05,
-    kinds: ['orb_caster', 'torus_weaver', 'octa_drone'],
+    speedMult: 1.06,
+    hpMult: 1.08,
+    kinds: ['torus_disc', 'torus_weaver', 'torus_sentinel'],
   },
   {
-    label: 'Crimson Assault · Prisms',
+    label: 'Assaut Octaédrique · Prismes',
     tintHex: 0xf43f5e,
-    speedMult: 1.1,
-    hpMult: 1.05,
-    kinds: ['prism_turret', 'torus_weaver', 'spike_star'],
+    speedMult: 1.08,
+    hpMult: 1.08,
+    kinds: ['octa_drone', 'orb_caster', 'octa_prism'],
   },
   {
-    label: 'Emerald Bastion · Sentinels',
+    label: 'Légion des Pylônes · Monolithes',
     tintHex: 0x10b981,
-    speedMult: 0.98,
+    speedMult: 1.0,
     hpMult: 1.24,
-    kinds: ['chrono_sentinel', 'torus_weaver'],
+    kinds: ['pylon_spark', 'obelisk_colossus', 'chrono_sentinel', 'pylon_warden'],
   },
 ];
 
@@ -706,6 +716,17 @@ export class MonolithEngine {
   private coopKillZ = 0;
   private coopKillTier: 1 | 2 | 3 = 1;
 
+  // Lightweight zero-GC Mission Telemetry
+  private readonly missionKillsByKind: Partial<Record<EnemyKind, number>> = {};
+  private readonly missionBossKillsByKind: Partial<Record<BossKind, number>> = {};
+  private readonly missionKillBuckets = new Int32Array(60);
+  private missionLastBucketSec = -1;
+  private missionRollingSum = 0;
+  private missionPeakKills60s = 0;
+  private missionFastestBossKillSec = Infinity;
+  private missionStructuresPlaced = 0;
+  private missionWeaponUpgradesPicked = 0;
+
   constructor(config: RunConfig) {
     this.config = config;
     this.firstRunGuided = Boolean(config.firstRunGuided);
@@ -913,6 +934,26 @@ export class MonolithEngine {
     return Math.min(distX, distY);
   }
 
+  private isPositionBlockedByArena(x: number, z: number, radius: number): boolean {
+    if (this.config.arenaId === 'base') return false;
+    if (
+      this.config.arenaId === 'colossal_island' &&
+      !isOnColossalTerrain(x, z, radius, this.arenaSeed)
+    ) {
+      return true;
+    }
+    return constrainToArena(
+      this.config.arenaId,
+      x,
+      z,
+      x,
+      z,
+      radius,
+      this.arenaSeed,
+      this.arenaConstrainScratch
+    ).hit;
+  }
+
   private pickOffscreenPosition(marginMin = 4.0, marginMax = 10.0): { x: number; z: number } {
     const span = Math.max(2.0, marginMax - marginMin);
     if (this.config.arenaId === 'colossal_island') {
@@ -932,10 +973,7 @@ export class MonolithEngine {
       const dist = this.getOffscreenEdgeDist(ang) + marginMin + this.worldRng() * span;
       const x = this.playerX + Math.cos(ang) * dist;
       const z = this.playerZ + Math.sin(ang) * dist;
-      if (this.config.arenaId === 'columns_zone') {
-        const res = resolveCircleColumns(x, z, 1.5, this.arenaSeed);
-        if (res.hit) continue;
-      }
+      if (this.isPositionBlockedByArena(x, z, 1.5)) continue;
       return { x, z };
     }
 
@@ -963,10 +1001,7 @@ export class MonolithEngine {
       const dist = minDist + this.rng() * (maxDist - minDist);
       const x = this.playerX + Math.cos(ang) * dist;
       const z = this.playerZ + Math.sin(ang) * dist;
-      if (this.config.arenaId === 'columns_zone') {
-        const res = resolveCircleColumns(x, z, 1.4, this.arenaSeed);
-        if (res.hit) continue;
-      }
+      if (this.isPositionBlockedByArena(x, z, 1.4)) continue;
       return { x, z };
     }
     const ang = this.rng() * Math.PI * 2;
@@ -1226,7 +1261,7 @@ export class MonolithEngine {
 
   private spawnOpeningRing(): void {
     const dim = this.config.dimension;
-    // Gentle guided first launch: 4 well-spaced triangles drifting in cleanly
+    // Gentle guided first launch: 4 well-spaced faction fodder enemies drifting in cleanly
     const count = this.firstRunGuided
       ? 4
       : dim.regime === 'swarm'
@@ -1234,19 +1269,17 @@ export class MonolithEngine {
         : dim.regime === 'elite'
           ? 7
           : 10;
+    const openerKind = this.getFactionFodderKind();
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2 + (this.firstRunGuided ? 0.55 : (this.worldRng() - 0.5) * 0.25);
       const dist = this.firstRunGuided
         ? this.getOffscreenEdgeDist(angle) + 2.5 + this.worldRng() * 2.5
         : this.getOffscreenEdgeDist(angle) + 2.2 + this.worldRng() * 3.8;
-      const kind: EnemyKind = 'tetra_dart';
+      const kind: EnemyKind = openerKind;
       const isElite = false;
       let sx = this.playerX + Math.cos(angle) * dist;
       let sz = this.playerZ + Math.sin(angle) * dist;
-      if (
-        (this.config.arenaId === 'colossal_island' && !isOnColossalTerrain(sx, sz, 1.4, this.arenaSeed)) ||
-        (this.config.arenaId === 'columns_zone' && resolveCircleColumns(sx, sz, 1.4, this.arenaSeed).hit)
-      ) {
+      if (this.isPositionBlockedByArena(sx, sz, 1.4)) {
         const valid = this.pickOffscreenPosition(3.5, 9.5);
         sx = valid.x;
         sz = valid.z;
@@ -1348,9 +1381,10 @@ export class MonolithEngine {
       }
     }
     const s = e.radius * 1.25 * (e.chimeraSpec ? e.chimeraSpec.sy : 1);
-    if (e.kind === 'obelisk_colossus') return 1.62 * s;
-    if (e.kind === 'prism_turret' || e.kind === 'chrono_sentinel') return 1.18 * s;
-    if (e.kind === 'torus_weaver') return 1.22 * s;
+    if (e.kind === 'obelisk_colossus' || e.kind === 'pylon_warden') return 1.62 * s;
+    if (e.kind === 'prism_turret' || e.kind === 'chrono_sentinel' || e.kind === 'octa_prism') return 1.22 * s;
+    if (e.kind === 'torus_weaver' || e.kind === 'torus_sentinel') return 1.24 * s;
+    if (e.kind === 'cube_artillery' || e.kind === 'tetra_archer') return 1.15 * s;
     return 1.04 * s;
   }
 
@@ -1531,15 +1565,12 @@ export class MonolithEngine {
 
     const tetherStatBonus = 1 + 0.25 * this.coopTetherStrength;
     const arenaId = this.config.arenaId;
-    const arenaDmgPassive =
-      arenaId === 'columns_zone' ? 1.14 : arenaId === 'colossal_island' ? 1.18 : 1.0;
-    const arenaReloadPassive =
-      arenaId === 'base' ? 1.06 : arenaId === 'colossal_island' ? 1.12 : 1.0;
-    const arenaAreaPassive =
-      arenaId === 'fog_desert' ? 1.1 : arenaId === 'abyss' ? 1.16 : 1.0;
-    const arenaSpeedPassive = arenaId === 'fog_desert' ? 1.1 : 1.0;
-    const arenaCritPassive =
-      arenaId === 'base' ? 0.06 : arenaId === 'abyss' ? 0.1 : 0;
+    const arenaMods = getSpawnArenaDef(arenaId).terrainMods;
+    const arenaDmgPassive = arenaMods.damageMult;
+    const arenaReloadPassive = arenaMods.reloadMult;
+    const arenaAreaPassive = arenaMods.areaMult;
+    const arenaSpeedPassive = arenaMods.speedMult;
+    const arenaCritPassive = arenaMods.critBonus;
 
     const eventBlend = this.atmosphericEventBlend;
     const eventDmgMult =
@@ -1901,6 +1932,7 @@ export class MonolithEngine {
   }
 
   applyUpgrade(choice: UpgradeChoice): void {
+    this.missionWeaponUpgradesPicked++;
     if (choice.category === 'weapon') {
       const id = choice.id as WeaponId;
       this.weaponRanks[id] = choice.nextRank;
@@ -2137,10 +2169,7 @@ export class MonolithEngine {
       const r = this.getOffscreenEdgeDist(ang) + 4.0 + this.rng() * 6.0;
       let wx = this.playerX + Math.cos(ang) * r;
       let wz = this.playerZ + Math.sin(ang) * r;
-      if (
-        (this.config.arenaId === 'colossal_island' && !isOnColossalTerrain(wx, wz, 1.35, this.arenaSeed)) ||
-        (this.config.arenaId === 'columns_zone' && resolveCircleColumns(wx, wz, 1.4, this.arenaSeed).hit)
-      ) {
+      if (this.isPositionBlockedByArena(wx, wz, 1.4)) {
         const valid = this.pickOffscreenPosition(4.0, 10.0);
         wx = valid.x;
         wz = valid.z;
@@ -2162,7 +2191,9 @@ export class MonolithEngine {
       if (i < 24) this.spawnShards(e.x, 0.8, e.z, 'clay', 2, 0.8);
     }
     this.enemies.length = 0;
-    this.projectiles = this.projectiles.filter((p) => p.kind !== 'enemy_orb');
+    this.projectiles = this.projectiles.filter(
+      (p) => p.kind !== 'enemy_orb' && p.kind !== 'enemy_lob' && p.kind !== 'enemy_arrow'
+    );
     this.showAlert('Arène nettoyée', 1.6);
   }
 
@@ -2606,15 +2637,44 @@ export class MonolithEngine {
     };
 
     if (attackKind === 1) {
-      // Synchronized Boss Slam Telegraph
+      // Synchronized Boss Signature Slam / Faction Telegraph
+      if (boss.kind === 'boss_mirage' || boss.kind === 'boss_sirocco') {
+        const fireAng = dirRad;
+        for (let a = -1; a <= 1; a++) {
+          const ang = fireAng + a * 0.36;
+          this.projectiles.push({
+            id: this.nextId++,
+            kind: 'enemy_arrow',
+            attackerId: boss.id,
+            x: boss.x,
+            z: boss.z,
+            y: this.getEnemyEmitterHeight(boss),
+            vy: 0,
+            vx: Math.cos(ang) * 8.4,
+            vz: Math.sin(ang) * 8.4,
+            radius: 0.56,
+            damage: Math.max(9, Math.round(boss.damage * 1.05)),
+            pierce: 1,
+            bouncesLeft: 0,
+            life: 5.2,
+            maxLife: 5.2,
+            spin: ang,
+            isAwakened: true,
+            homingPlayer: true,
+            homingTurnRate: 1.9,
+            hitIds: this.acquireHitSet(),
+          });
+        }
+      }
       this.zones.push({
         id: this.nextId++,
         kind: 'boss_slam_telegraph',
-        x: boss.x,
-        z: boss.z,
-        tx: boss.x,
-        tz: boss.z,
+        x: boss.kind === 'boss_seraph' ? this.playerX : boss.x,
+        z: boss.kind === 'boss_seraph' ? this.playerZ : boss.z,
+        tx: boss.kind === 'boss_seraph' ? this.playerX : boss.x,
+        tz: boss.kind === 'boss_seraph' ? this.playerZ : boss.z,
         radius: Math.max(6.2, boss.radius * 3.1),
+        innerSafeRadius: boss.kind === 'boss_eclipse' ? 6.2 : undefined,
         damagePerTick: boss.damage * 1.35,
         life: 1.55,
         maxLife: 1.55,
@@ -3825,16 +3885,7 @@ export class MonolithEngine {
         const rad = 7.5 + this.rng() * 11.5;
         const wx = this.playerX + Math.cos(baseAng) * rad;
         const wz = this.playerZ + Math.sin(baseAng) * rad;
-        if (
-          this.config.arenaId === 'colossal_island' &&
-          !isOnColossalTerrain(wx, wz, 1.2, this.arenaSeed)
-        ) {
-          continue;
-        }
-        if (
-          this.config.arenaId === 'columns_zone' &&
-          resolveCircleColumns(wx, wz, 1.1, this.arenaSeed).hit
-        ) {
+        if (this.isPositionBlockedByArena(wx, wz, 1.15)) {
           continue;
         }
         this.cloneWayX = wx;
@@ -4050,51 +4101,26 @@ export class MonolithEngine {
     const dim = this.config.dimension;
     const maxCap = dim.regime === 'swarm' ? 300 : dim.regime === 'elite' ? 140 : MAX_ACTIVE_ENEMIES;
 
-    // 1. Sequenced Wave Blocks introducing distinct geometric shapes rapidly (squares, octahedrons, donuts, turrets)
+    // 1. Sequenced Faction Wave Blocks: arena's geometric faction leads early -> elites unlock -> late cross-faction anomalies
     const t = this.elapsedSec;
     const segIdx =
       t < 14 ? 0 : t < 36 ? 1 : t < 75 ? 2 : 3 + Math.floor((t - 75) / 30);
     if (segIdx !== this.waveSegmentIndex) {
       this.waveSegmentIndex = segIdx;
+      const roster = this.getFactionRoster(this.config.arenaId);
       if (segIdx === 0) {
-        this.activeSegmentKinds = ['tetra_dart', 'octa_drone'];
-        this.salvoKind = 'tetra_dart';
+        this.activeSegmentKinds = [roster.fodder];
+        this.salvoKind = roster.fodder;
       } else if (segIdx === 1) {
-        this.activeSegmentKinds = ['octa_drone', 'cube_heavy', 'tetra_dart'];
-        this.salvoKind = 'cube_heavy';
+        this.activeSegmentKinds = [roster.fodder, roster.midA];
+        this.salvoKind = roster.midA;
       } else if (segIdx === 2) {
-        this.activeSegmentKinds = ['cube_heavy', 'octa_drone', 'torus_weaver', 'tetra_dart'];
-        this.salvoKind = 'octa_drone';
+        this.activeSegmentKinds = [roster.fodder, roster.midA, roster.midB, roster.elite];
+        this.salvoKind = roster.midB;
       } else {
-        // 30s combined blocks evolving cleanly into Prime (5-10m) and Endgame (10-15m)
-        const earlyBlocks: EnemyKind[][] = [
-          ['octa_drone', 'torus_weaver', 'cube_heavy'],
-          ['tetra_dart', 'prism_turret', 'octa_drone'],
-          ['cube_heavy', 'orb_caster', 'torus_weaver'],
-        ];
-        const midBlocks: EnemyKind[][] = [
-          ['prism_turret', 'spike_star', 'cube_heavy'],
-          ['torus_weaver', 'dodeca_guard', 'octa_drone'],
-          ['orb_caster', 'chrono_sentinel', 'tetra_dart'],
-          ['cube_heavy', 'prism_turret', 'torus_weaver'],
-        ];
-        const lateBlocks: EnemyKind[][] = [
-          ['chrono_sentinel', 'torus_weaver', 'spike_star'],
-          ['obelisk_colossus', 'prism_turret', 'dodeca_guard'],
-          ['spike_star', 'orb_caster', 'obelisk_colossus'],
-          ['prism_turret', 'chrono_sentinel', 'cube_heavy'],
-        ];
-        const pool =
-          t < 190 ? earlyBlocks : t < 420 ? midBlocks : lateBlocks;
-        const baseChosen = pool[(segIdx - 3) % pool.length];
-        const arenaPool = getSpawnArenaDef(this.config.arenaId).enemyPool;
-        const arenaPickA = arenaPool[segIdx % arenaPool.length];
-        const arenaPickB = arenaPool[(segIdx + 1) % arenaPool.length];
-        const chosen = Array.from(
-          new Set<EnemyKind>([baseChosen[0], arenaPickA, baseChosen[1], arenaPickB])
-        );
-        this.activeSegmentKinds = chosen;
-        this.salvoKind = arenaPickA ?? chosen[0];
+        const segPool = this.getFactionProgressionPool(t);
+        this.activeSegmentKinds = segPool;
+        this.salvoKind = segPool[(segIdx + 1) % segPool.length] ?? roster.elite;
       }
     }
 
@@ -4249,12 +4275,13 @@ export class MonolithEngine {
         this.traversalSquadTimer = Math.max(this.traversalSquadTimer, 9.0);
 
         const wave = SPECIAL_WAVES[Math.floor(this.worldRng() * SPECIAL_WAVES.length)];
+        const factionPool = this.getFactionProgressionPool(t);
         const wavePool: EnemyKind[] =
-          t < 45
-            ? Array.from(new Set<EnemyKind>(['tetra_dart', 'octa_drone', 'cube_heavy']))
-            : wave.kinds.length > 0
-              ? wave.kinds
-              : this.activeSegmentKinds;
+          t < 75
+            ? factionPool
+            : this.worldRng() < 0.68
+              ? factionPool
+              : wave.kinds;
         const rawCount =
           dim.regime === 'swarm'
             ? Math.min(26, 10 + Math.floor(t / 70) * 2)
@@ -4277,16 +4304,13 @@ export class MonolithEngine {
           const r = this.getOffscreenEdgeDist(ang) + 5.0 + this.worldRng() * 8.0;
           let wx = this.playerX + Math.cos(ang) * r;
           let wz = this.playerZ + Math.sin(ang) * r;
-          if (
-            (this.config.arenaId === 'colossal_island' && !isOnColossalTerrain(wx, wz, 1.35, this.arenaSeed)) ||
-            (this.config.arenaId === 'columns_zone' && resolveCircleColumns(wx, wz, 1.4, this.arenaSeed).hit)
-          ) {
+          if (this.isPositionBlockedByArena(wx, wz, 1.4)) {
             const valid = this.pickOffscreenPosition(5.0, 12.0);
             wx = valid.x;
             wz = valid.z;
           }
-          const waveElite = dim.regime === 'elite' && t >= 65 && i % 4 === 0;
           const waveKind = wavePool[i % wavePool.length];
+          const waveElite = (dim.regime === 'elite' || this.isFactionEliteKind(waveKind)) && t >= 65 && i % 4 === 0;
           this.spawnEnemyAt(waveKind, wx, wz, waveElite, false, {
             waveTintHex: wave.tintHex,
             waveHpMult: wave.hpMult,
@@ -4295,11 +4319,11 @@ export class MonolithEngine {
         }
         this.activeWaveLabel = wave.label;
         this.activeWaveTimer = 6.0;
-        this.showAlert(`Special Wave · ${wave.label}`, 2.2);
+        this.showAlert(`Vague Spéciale · ${wave.label}`, 2.2);
       }
     }
 
-    // 5. Charging Rush Hordes (starts at 20s, mixed squares/octahedrons/triangles/stars charging past player motion)
+    // 5. Charging Rush Hordes (starts at 20s, faction-native chargers sweeping past player motion)
     if (t >= 20) {
       this.traversalSquadTimer -= dt * bossSpawnThrottle;
       if (this.traversalSquadTimer <= 0 && this.enemies.length < effectiveCap + 4 && visibleEnemies < baseTargetVisible * 1.4) {
@@ -4307,12 +4331,13 @@ export class MonolithEngine {
         this.hordeWaveTimer = Math.max(this.hordeWaveTimer, 7.5);
         const baseSquad = t < 140 ? 7 + Math.floor(this.worldRng() * 4) : 11 + Math.floor(this.worldRng() * 7);
         const squadCount = Math.max(4, Math.min(baseSquad, Math.max(4, effectiveCap + 6 - this.enemies.length)));
+        const roster = this.getFactionRoster(this.config.arenaId);
         const squadPool: EnemyKind[] =
           t < 45
-            ? ['tetra_dart', 'octa_drone', 'cube_heavy']
+            ? [roster.fodder, roster.midA]
             : t < 110
-              ? ['cube_heavy', 'octa_drone', 'torus_weaver', 'tetra_dart']
-              : ['dodeca_guard', 'spike_star', 'cube_heavy', 'octa_drone', 'torus_weaver', 'tetra_dart'];
+              ? [roster.fodder, roster.midA, roster.midB]
+              : [roster.fodder, roster.midA, roster.midB, roster.elite];
         const squadRot = Math.floor(this.worldRng() * squadPool.length);
         const ang = this.worldRng() * Math.PI * 2;
         const spawnR = this.getOffscreenEdgeDist(ang) + 6.5 + this.worldRng() * 4.5;
@@ -4356,11 +4381,11 @@ export class MonolithEngine {
           const toTz = targetZ - sz;
           const toLen = Math.hypot(toTx, toTz) || 1;
           const kindSpd =
-            memberKind === 'cube_heavy' || memberKind === 'dodeca_guard'
+            memberKind === 'cube_heavy' || memberKind === 'dodeca_guard' || memberKind === 'obelisk_colossus'
               ? 6.9
               : memberKind === 'spike_star' || memberKind === 'torus_weaver'
                 ? 7.3
-                : memberKind === 'octa_drone'
+                : memberKind === 'octa_drone' || memberKind === 'torus_disc' || memberKind === 'pylon_spark'
                   ? 8.0
                   : 8.4;
           const baseSpeed = kindSpd * 1.25 * this.config.dimension.enemySpeedMult;
@@ -4375,7 +4400,7 @@ export class MonolithEngine {
       }
     }
 
-    // 5b. Intercept Crescent Squad ahead of player motion (mixed pursuing formation)
+    // 5b. Intercept Crescent Squad ahead of player motion (faction pursuing formation)
     if (t >= 32) {
       this.interceptWaveTimer -= dt * bossSpawnThrottle;
       const moveSpd = Math.hypot(this.playerVx, this.playerVz);
@@ -4383,30 +4408,28 @@ export class MonolithEngine {
         this.interceptWaveTimer = Math.max(16, 25 - t * 0.012) + this.worldRng() * 5;
         const arcCount = t < 150 ? 7 : 9;
         const heading = Math.atan2(this.playerVz, this.playerVx);
+        const roster = this.getFactionRoster(this.config.arenaId);
         const flankPool: EnemyKind[] =
           t < 60
-            ? ['tetra_dart', 'octa_drone', 'cube_heavy']
-            : ['octa_drone', 'cube_heavy', 'torus_weaver', 'tetra_dart', 'prism_turret'];
+            ? [roster.fodder, roster.midA]
+            : [roster.fodder, roster.midA, roster.midB];
         for (let a = 0; a < arcCount; a++) {
           const u = arcCount > 1 ? a / (arcCount - 1) - 0.5 : 0;
           const ang = heading + u * 1.15;
           const r = this.getOffscreenEdgeDist(ang) + 4.0 + Math.abs(u) * 2.4;
           let ix = this.playerX + Math.cos(ang) * r;
           let iz = this.playerZ + Math.sin(ang) * r;
-          if (
-            (this.config.arenaId === 'colossal_island' && !isOnColossalTerrain(ix, iz, 1.35, this.arenaSeed)) ||
-            (this.config.arenaId === 'columns_zone' && resolveCircleColumns(ix, iz, 1.4, this.arenaSeed).hit)
-          ) {
+          if (this.isPositionBlockedByArena(ix, iz, 1.4)) {
             const valid = this.pickOffscreenPosition(4.0, 9.5);
             ix = valid.x;
             iz = valid.z;
           }
           const isCenter = a === Math.floor(arcCount / 2);
-          const isLead = isCenter && t >= 85;
+          const isLead = isCenter && t >= 75;
           const iKind: EnemyKind = isLead
-            ? 'spike_star'
+            ? roster.elite
             : isCenter
-              ? 'cube_heavy'
+              ? roster.midA
               : flankPool[a % flankPool.length];
           this.spawnEnemyAt(iKind, ix, iz, isLead, false, { waveSpeedMult: 1.22 });
         }
@@ -4440,11 +4463,11 @@ export class MonolithEngine {
     while (this.spawnAccumulator >= 1 && this.enemies.length < effectiveCap) {
       this.spawnAccumulator -= 1;
       const pos = this.pickOffscreenPosition(4.0, 10.5);
-      const kind = guidedEarly ? 'tetra_dart' : this.pickEnemyKind();
+      const kind = guidedEarly ? this.getFactionFodderKind() : this.pickEnemyKind();
       const eliteRoll = guidedEarly
         ? false
         : t > 35 || (dim.regime === 'elite' && t > 18)
-          ? this.worldRng() < effectiveEliteChance
+          ? this.worldRng() < effectiveEliteChance || (this.isFactionEliteKind(kind) && this.worldRng() < 0.35)
           : false;
       this.spawnEnemyAt(kind, pos.x, pos.z, eliteRoll, false);
     }
@@ -4529,10 +4552,7 @@ export class MonolithEngine {
         const r = this.getOffscreenEdgeDist(ang) + 4.5 + this.worldRng() * 5.0;
         let cx = this.playerX + Math.cos(ang) * r;
         let cz = this.playerZ + Math.sin(ang) * r;
-        if (
-          (this.config.arenaId === 'colossal_island' && !isOnColossalTerrain(cx, cz, 1.4, this.arenaSeed)) ||
-          (this.config.arenaId === 'columns_zone' && resolveCircleColumns(cx, cz, 1.4, this.arenaSeed).hit)
-        ) {
+        if (this.isPositionBlockedByArena(cx, cz, 1.4)) {
           const valid = this.pickOffscreenPosition(4.5, 10.5);
           cx = valid.x;
           cz = valid.z;
@@ -4556,10 +4576,7 @@ export class MonolithEngine {
         const dist = this.getOffscreenEdgeDist(ang) + 5.5 + this.worldRng() * 4.0;
         let bx = this.playerX + Math.cos(ang) * dist;
         let bz = this.playerZ + Math.sin(ang) * dist;
-        if (
-          (this.config.arenaId === 'colossal_island' && !isOnColossalTerrain(bx, bz, 2.4, this.arenaSeed)) ||
-          (this.config.arenaId === 'columns_zone' && resolveCircleColumns(bx, bz, 2.4, this.arenaSeed).hit)
-        ) {
+        if (this.isPositionBlockedByArena(bx, bz, 2.4)) {
           const valid = this.pickOffscreenPosition(5.5, 11.0);
           bx = valid.x;
           bz = valid.z;
@@ -4585,10 +4602,7 @@ export class MonolithEngine {
         const dist = this.getOffscreenEdgeDist(ang) + 4.0 + this.worldRng() * 3.5;
         let sx = this.playerX + Math.cos(ang) * dist;
         let sz = this.playerZ + Math.sin(ang) * dist;
-        if (
-          (this.config.arenaId === 'colossal_island' && !isOnColossalTerrain(sx, sz, 1.3, this.arenaSeed)) ||
-          (this.config.arenaId === 'columns_zone' && resolveCircleColumns(sx, sz, 1.3, this.arenaSeed).hit)
-        ) {
+        if (this.isPositionBlockedByArena(sx, sz, 1.3)) {
           const valid = this.pickOffscreenPosition(4.0, 9.5);
           sx = valid.x;
           sz = valid.z;
@@ -4615,18 +4629,16 @@ export class MonolithEngine {
       const dist = this.getOffscreenEdgeDist(ang) + 4.2 + (i % 3) * 2.2;
       let sx = this.playerX + Math.cos(ang) * dist;
       let sz = this.playerZ + Math.sin(ang) * dist;
-      if (
-        (this.config.arenaId === 'colossal_island' && !isOnColossalTerrain(sx, sz, 1.3, this.arenaSeed)) ||
-        (this.config.arenaId === 'columns_zone' && resolveCircleColumns(sx, sz, 1.3, this.arenaSeed).hit)
-      ) {
+      if (this.isPositionBlockedByArena(sx, sz, 1.3)) {
         const valid = this.pickOffscreenPosition(4.2, 10.5);
         sx = valid.x;
         sz = valid.z;
       }
+      const roster = this.getFactionRoster(this.config.arenaId);
       const isVanguard = i % 7 === 0;
-      const swarmPool: EnemyKind[] = ['octa_drone', 'cube_heavy', 'torus_weaver', 'tetra_dart'];
+      const swarmPool: EnemyKind[] = [roster.fodder, roster.midA, roster.midB, roster.fodder];
       const kind: EnemyKind = isVanguard
-        ? 'dodeca_guard'
+        ? roster.elite
         : swarmPool[i % swarmPool.length];
       this.spawnEnemyAt(kind, sx, sz, isVanguard, false, {
         waveSpeedMult: isVanguard ? 1.05 : 1.18,
@@ -4639,37 +4651,109 @@ export class MonolithEngine {
     }
   }
 
+  private getFactionRoster(arenaId: SpawnArenaId): {
+    fodder: StandardEnemyKind;
+    midA: StandardEnemyKind;
+    midB: StandardEnemyKind;
+    elite: StandardEnemyKind;
+  } {
+    switch (arenaId) {
+      case 'base':
+        return {
+          fodder: 'cube_scout',
+          midA: 'cube_heavy',
+          midB: 'dodeca_guard',
+          elite: 'cube_artillery',
+        };
+      case 'fog_desert':
+        return {
+          fodder: 'tetra_dart',
+          midA: 'spike_star',
+          midB: 'prism_turret',
+          elite: 'tetra_archer',
+        };
+      case 'abyss':
+        return {
+          fodder: 'torus_disc',
+          midA: 'torus_weaver',
+          midB: 'orb_caster',
+          elite: 'torus_sentinel',
+        };
+      case 'colossal_island':
+        return {
+          fodder: 'octa_drone',
+          midA: 'orb_caster',
+          midB: 'dodeca_guard',
+          elite: 'octa_prism',
+        };
+      case 'columns_zone':
+        return {
+          fodder: 'pylon_spark',
+          midA: 'obelisk_colossus',
+          midB: 'chrono_sentinel',
+          elite: 'pylon_warden',
+        };
+      default:
+        return {
+          fodder: 'cube_scout',
+          midA: 'cube_heavy',
+          midB: 'dodeca_guard',
+          elite: 'cube_artillery',
+        };
+    }
+  }
+
+  private getFactionFodderKind(): StandardEnemyKind {
+    return this.getFactionRoster(this.config.arenaId).fodder;
+  }
+
+  private isFactionEliteKind(kind: EnemyKind): boolean {
+    return (
+      kind === 'cube_artillery' ||
+      kind === 'tetra_archer' ||
+      kind === 'torus_sentinel' ||
+      kind === 'octa_prism' ||
+      kind === 'pylon_warden'
+    );
+  }
+
+  private getFactionProgressionPool(t: number): EnemyKind[] {
+    const r = this.getFactionRoster(this.config.arenaId);
+    if (t < 24) return [r.fodder];
+    if (t < 52) return [r.fodder, r.midA];
+    if (t < 92) return [r.fodder, r.midA, r.midB];
+    return [r.fodder, r.midA, r.midB, r.elite];
+  }
+
   private pickPhaseShape(): EnemyKind {
     const t = this.elapsedSec;
     const r = this.worldRng();
-    // 0:00 - 0:10: Triangles opener
-    if (t < 10) {
-      return 'tetra_dart';
+    const roster = this.getFactionRoster(this.config.arenaId);
+    // 0:00 - 0:14: Pure faction fodder opener
+    if (t < 14) {
+      return roster.fodder;
     }
-    // 0:10 - 0:32: Early mix of triangles, octahedrons & heavy squares
-    if (t < 32) {
-      if (r < 0.38) return 'octa_drone';
-      if (r < 0.62) return 'cube_heavy';
-      return 'tetra_dart';
+    // 0:14 - 0:42: Faction fodder + first mid-tier bruiser
+    if (t < 42) {
+      return r < 0.64 ? roster.fodder : roster.midA;
     }
-    // 0:32 - 1:10: Squares, octahedrons, weavers & triangles
-    if (t < 70) {
-      if (r < 0.32) return 'cube_heavy';
-      if (r < 0.62) return 'octa_drone';
-      if (r < 0.78) return 'torus_weaver';
-      return 'tetra_dart';
+    // 0:42 - 1:25: Full faction core + early elite introduction
+    if (t < 85) {
+      if (r < 0.44) return roster.fodder;
+      if (r < 0.72) return roster.midA;
+      if (r < 0.90) return roster.midB;
+      return roster.elite;
     }
-    // 1:10+: Pick from the current 30s wave segment's curated archetypes
-    const kinds = this.activeSegmentKinds;
-    if (kinds.length > 0) {
-      return kinds[Math.floor(r * kinds.length)];
-    }
-    return 'octa_drone';
+    // 1:25+: Weighted faction roster (with rare late anomaly guests from activeSegmentKinds)
+    if (r < 0.34) return roster.fodder;
+    if (r < 0.60) return roster.midA;
+    if (r < 0.80) return roster.midB;
+    return roster.elite;
   }
 
   private pickEnemyKind(): EnemyKind {
-    if (this.elapsedSec < 10) return 'tetra_dart';
-    if (this.worldRng() < 0.45 && this.activeSegmentKinds.includes(this.salvoKind)) {
+    if (this.elapsedSec < 12) return this.getFactionFodderKind();
+    if (this.worldRng() < 0.38 && this.activeSegmentKinds.includes(this.salvoKind)) {
       return this.salvoKind;
     }
     return this.pickPhaseShape();
@@ -4682,7 +4766,8 @@ export class MonolithEngine {
       e.modifier === 'big' ||
       e.modifier === 'nemesis' ||
       e.radius >= 2.0 ||
-      e.kind === 'obelisk_colossus'
+      e.kind === 'obelisk_colossus' ||
+      e.kind === 'pylon_warden'
     );
   }
 
@@ -4872,6 +4957,62 @@ export class MonolithEngine {
         speed = 2.55;
         damage = 15;
         xpValue = 18;
+        break;
+      case 'cube_scout':
+        baseHp = 11;
+        radius = 0.56;
+        speed = 4.65;
+        damage = 8;
+        xpValue = 3;
+        break;
+      case 'cube_artillery':
+        baseHp = 54;
+        radius = 1.02;
+        speed = 2.35;
+        damage = 15;
+        xpValue = 16;
+        break;
+      case 'tetra_archer':
+        baseHp = 38;
+        radius = 0.9;
+        speed = 3.25;
+        damage = 13;
+        xpValue = 14;
+        break;
+      case 'torus_disc':
+        baseHp = 13;
+        radius = 0.62;
+        speed = 4.55;
+        damage = 9;
+        xpValue = 4;
+        break;
+      case 'torus_sentinel':
+        baseHp = 66;
+        radius = 1.08;
+        speed = 2.85;
+        damage = 16;
+        xpValue = 18;
+        break;
+      case 'octa_prism':
+        baseHp = 60;
+        radius = 1.02;
+        speed = 3.05;
+        damage = 15;
+        xpValue = 17;
+        break;
+      case 'pylon_spark':
+        baseHp = 16;
+        radius = 0.62;
+        speed = 4.75;
+        damage = 10;
+        xpValue = 5;
+        break;
+      case 'pylon_warden':
+        baseHp = 92;
+        radius = 1.18;
+        speed = 2.4;
+        damage = 18;
+        xpValue = 22;
         break;
       // --- Arena 1: Euclidean Plane (rebalanced ~4x lower baseHp so 1:55 bosses sit ~3,500-5,500 HP) ---
       case 'boss_architect':
@@ -5149,15 +5290,30 @@ export class MonolithEngine {
       telegraphX: 0,
       telegraphZ: 0,
       laserCooldown:
-        kind === 'prism_turret' || isBoss ? 2.8 + this.worldRng() * 1.8 : undefined,
+        kind === 'prism_turret' ||
+        kind === 'octa_prism' ||
+        kind === 'pylon_warden' ||
+        isBoss
+          ? 2.8 + this.worldRng() * 1.8
+          : undefined,
       orbCooldown:
         kind === 'orb_caster' ||
         kind === 'torus_weaver' ||
+        kind === 'torus_sentinel' ||
         kind === 'chrono_sentinel' ||
+        kind === 'tetra_archer' ||
+        kind === 'octa_prism' ||
         hasBossOrbs
           ? 2.0 + this.worldRng() * 1.4
           : undefined,
-      pulseCooldown: kind === 'chrono_sentinel' ? 3.2 + this.worldRng() * 1.6 : undefined,
+      lobCooldown:
+        kind === 'cube_artillery' || kind === 'pylon_warden'
+          ? 2.4 + this.worldRng() * 1.5
+          : undefined,
+      pulseCooldown:
+        kind === 'chrono_sentinel' || kind === 'torus_sentinel'
+          ? 3.2 + this.worldRng() * 1.6
+          : undefined,
       isChargingSquad: opts?.isChargingSquad,
       chargeVx: opts?.chargeVx,
       chargeVz: opts?.chargeVz,
@@ -5253,7 +5409,7 @@ export class MonolithEngine {
       const isHalo = orbitVar === 'orbit_halo';
       const orbitMastery = getWeaponMasteryBonus(this.config.weaponTree, 'orbit');
       const orbitFallbackMult = this.baseVariantFallbackWeapons.has('orbit') ? 1.12 : 1.0;
-      // Reworked Orbits: 25% slower, 33% larger, 25% farther, with upgrades clearly scaling speed, size & distance
+      // Reworked Orbits: -33% rotation speed, larger reach, with upgrades clearly scaling speed, size & distance
       const satSpeed =
         (orbitVar === 'orbit_magnet'
           ? 5.2
@@ -5265,6 +5421,7 @@ export class MonolithEngine {
                 ? 4.8
                 : 3.45 + effRank * 0.36) *
         0.75 *
+        0.67 *
         (isSlingshot ? 1.32 : 1.0) *
         (1 + orbitMastery.reloadBonus) *
         reloadMult;
@@ -5406,24 +5563,27 @@ export class MonolithEngine {
             detached: ramSurge > 0.15,
           });
 
-          for (let pIdx = this.projectiles.length - 1; pIdx >= 0; pIdx--) {
-            const pr = this.projectiles[pIdx];
-            if (pr.kind !== 'enemy_orb' || pr.life <= 0) continue;
-            const orbDx = pr.x - sx;
-            const orbDz = pr.z - sz;
-            const orbHitR = hitRadius + pr.radius + 0.35;
-            if (orbDx * orbDx + orbDz * orbDz <= orbHitR * orbHitR) {
-              pr.life = -1;
-              this.rings.push({
-                id: this.nextId++,
-                x: sx,
-                z: sz,
-                radius: 0.25,
-                maxRadius: 1.5,
-                life: 0.22,
-                maxLife: 0.22,
-                tone: 'player',
-              });
+          // Only the Fortress defensive ultimate destroys incoming enemy projectiles on contact
+          if (orbitVar === 'orbit_fortress') {
+            for (let pIdx = this.projectiles.length - 1; pIdx >= 0; pIdx--) {
+              const pr = this.projectiles[pIdx];
+              if ((pr.kind !== 'enemy_orb' && pr.kind !== 'enemy_arrow') || pr.life <= 0) continue;
+              const orbDx = pr.x - sx;
+              const orbDz = pr.z - sz;
+              const orbHitR = hitRadius + pr.radius + 0.35;
+              if (orbDx * orbDx + orbDz * orbDz <= orbHitR * orbHitR) {
+                pr.life = -1;
+                this.rings.push({
+                  id: this.nextId++,
+                  x: sx,
+                  z: sz,
+                  radius: 0.25,
+                  maxRadius: 1.5,
+                  life: 0.22,
+                  maxLife: 0.22,
+                  tone: 'player',
+                });
+              }
             }
           }
 
@@ -5509,15 +5669,17 @@ export class MonolithEngine {
             const dx = b.x - a.x;
             const dz = b.z - a.z;
             const lSq = dx * dx + dz * dz || 1;
-            // Destroy enemy_orb crossing the laser tether
-            for (let pIdx = this.projectiles.length - 1; pIdx >= 0; pIdx--) {
-              const pr = this.projectiles[pIdx];
-              if (pr.kind !== 'enemy_orb' || pr.life <= 0) continue;
-              const t = Math.max(0, Math.min(1, ((pr.x - a.x) * dx + (pr.z - a.z) * dz) / lSq));
-              const px = a.x + t * dx;
-              const pz = a.z + t * dz;
-              if ((pr.x - px) ** 2 + (pr.z - pz) ** 2 <= (pr.radius + 0.42 * linkScale) ** 2) {
-                pr.life = -1;
+            // Only the Fortress defensive ultimate laser tethers destroy crossing enemy projectiles
+            if (orbitVar === 'orbit_fortress') {
+              for (let pIdx = this.projectiles.length - 1; pIdx >= 0; pIdx--) {
+                const pr = this.projectiles[pIdx];
+                if ((pr.kind !== 'enemy_orb' && pr.kind !== 'enemy_arrow') || pr.life <= 0) continue;
+                const t = Math.max(0, Math.min(1, ((pr.x - a.x) * dx + (pr.z - a.z) * dz) / lSq));
+                const px = a.x + t * dx;
+                const pz = a.z + t * dz;
+                if ((pr.x - px) ** 2 + (pr.z - pz) ** 2 <= (pr.radius + 0.42 * linkScale) ** 2) {
+                  pr.life = -1;
+                }
               }
             }
             const midHits = this.grid.queryRadius(
@@ -7136,9 +7298,11 @@ export class MonolithEngine {
           (isChoke ? 1.22 : 1.0) *
           (variant === 'cube_ult_narrow4'
             ? 1.45
-            : variant === 'cube_ult_twin_burst'
-              ? 0.92
-              : 1.0);
+            : variant === 'cube_ult_wide6'
+              ? 1.18
+              : variant === 'cube_ult_twin_burst'
+                ? 0.92
+                : 1.0);
         const cubeRadius =
           (variant === 'cube_ult_narrow4' ? 0.42 : 0.34) * Math.min(2.4, areaMult);
         const bounces = variant === 'cube_ult_ricochet' ? 2 : 0;
@@ -7895,10 +8059,7 @@ export class MonolithEngine {
         const minSpacing = 4.4 + pylonRank * 0.35;
         const minSpacingSq = minSpacing * minSpacing;
         const isSpotClear = (cx: number, cz: number): boolean => {
-          if (
-            this.config.arenaId === 'colossal_island' &&
-            !isOnColossalTerrain(cx, cz, 1.8, this.arenaSeed)
-          ) {
+          if (this.isPositionBlockedByArena(cx, cz, 1.8)) {
             return false;
           }
           for (let zi = 0; zi < this.zones.length; zi++) {
@@ -8002,6 +8163,7 @@ export class MonolithEngine {
           variant,
           rank: pylonRank,
         });
+        if (!isClone) this.missionStructuresPlaced++;
         return isClone ? cd : true;
       }
 
@@ -9285,7 +9447,10 @@ export class MonolithEngine {
         setCd(cd);
         const aimAngle = this.pickAutoTargetAngle(ox, oz, 22, oHeading);
         this.barrier3d.cast(ox, oz, aimAngle, rank, baseDmg, areaMult, branch, variant, false, 1 + mastery.durationBonus);
-        if (!isClone) gameAudio.playHit(true);
+        if (!isClone) {
+          this.missionStructuresPlaced++;
+          gameAudio.playHit(true);
+        }
         return isClone ? cd : true;
       }
 
@@ -9360,8 +9525,17 @@ export class MonolithEngine {
     overbeamShock = false,
     isEcho = false
   ): void {
-    if (this.config.arenaId === 'columns_zone') {
-      const colRay = raycastColumns(x1, z1, x2, z2, this.arenaSeed, 0.08, this.columnRayScratch);
+    if (this.config.arenaId !== 'base') {
+      const colRay = raycastArenaObstacles(
+        this.config.arenaId,
+        x1,
+        z1,
+        x2,
+        z2,
+        this.arenaSeed,
+        0.08,
+        this.columnRayScratch
+      );
       if (colRay.hit) {
         x2 = colRay.x;
         z2 = colRay.z;
@@ -9455,7 +9629,9 @@ export class MonolithEngine {
 
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
-      p.life -= p.kind === 'enemy_orb' ? this.hostileDt(dt) : dt;
+      const isHostileProj =
+        p.kind === 'enemy_orb' || p.kind === 'enemy_arrow' || p.kind === 'enemy_lob';
+      p.life -= isHostileProj ? this.hostileDt(dt) : dt;
       // Stellated Shuriken must NEVER despawn on timer expiration while returning to player center!
       const isReturningStar =
         p.kind === 'star_boomerang' && !p.outgoing && !(p.orbitPhaseTimer && p.orbitPhaseTimer > 0);
@@ -10066,10 +10242,23 @@ export class MonolithEngine {
           if (history.length > 5) history.pop();
         } else if (p.trailHistory) p.trailHistory.length = 0;
       } else if (!(p.kind === 'star_boomerang' && p.orbitPhaseTimer && p.orbitPhaseTimer > 0)) {
-        const moveDt = p.kind === 'enemy_orb' ? this.hostileDt(dt) : dt;
+        const isHostileProj =
+          p.kind === 'enemy_orb' || p.kind === 'enemy_arrow' || p.kind === 'enemy_lob';
+        const arenaProjSpd = isHostileProj
+          ? 1.0
+          : getSpawnArenaDef(this.config.arenaId).terrainMods.projSpeedMult;
+        const moveDt = isHostileProj ? this.hostileDt(dt) : dt * arenaProjSpd;
         p.x += p.vx * moveDt;
         p.z += p.vz * moveDt;
-        if (p.kind === 'disc' || p.kind === 'enemy_orb') p.spin += moveDt * 15;
+        if (p.kind === 'enemy_lob') {
+          p.y += p.vy * moveDt;
+          p.vy -= (p.gravity ?? 26) * moveDt;
+          p.spin += moveDt * 8.5;
+        } else if (p.kind === 'disc' || p.kind === 'enemy_orb') {
+          p.spin += moveDt * 15;
+        } else if (p.kind === 'enemy_arrow') {
+          p.spin += moveDt * 4.5;
+        }
       }
 
       // Familiar Artillery (Prismes Relais): passing player lances duplicate through relay familiars!
@@ -10118,15 +10307,26 @@ export class MonolithEngine {
 
       // Celestial Prism owns its strike. Cooling scorch marks never refract shots.
 
-      // Columns Zone strict projectile collision (swept raycast + circle check so fast projectiles & orbs never tunnel through pillars!)
+      // Solid arena obstacles collision (swept raycast + circle check so fast projectiles & orbs never tunnel through monoliths/pillars, while still flying over colossal_island chasms!)
       if (
-        this.config.arenaId === 'columns_zone' &&
+        this.config.arenaId !== 'base' &&
+        p.kind !== 'enemy_lob' &&
         !(p.kind === 'star_boomerang' && !p.outgoing) &&
         !(p.kind === 'scythe_wave' && p.variant === 'scythe_whirl')
       ) {
-        const swept = raycastColumns(prevX, prevZ, p.x, p.z, this.arenaSeed, 0.08, this.columnRayScratch);
+        const swept = raycastArenaObstacles(
+          this.config.arenaId,
+          prevX,
+          prevZ,
+          p.x,
+          p.z,
+          this.arenaSeed,
+          0.08,
+          this.columnRayScratch
+        );
         const colCircle = !swept.hit
-          ? resolveCircleColumns(
+          ? resolveCircleArenaObstacles(
+              this.config.arenaId,
               p.x,
               p.z,
               Math.min(0.65, p.radius * 0.55),
@@ -10139,7 +10339,7 @@ export class MonolithEngine {
           const hitZ = swept.hit ? swept.z : colCircle!.z;
           const nx = swept.hit ? swept.nx : colCircle!.nx;
           const nz = swept.hit ? swept.nz : colCircle!.nz;
-          if (p.kind === 'enemy_orb') {
+          if (p.kind === 'enemy_orb' || p.kind === 'enemy_arrow') {
             this.spawnShards(hitX, Math.max(0.7, p.y), hitZ, 'vermilion', 3, 0.55);
             this.releaseHitSet(p.hitIds);
             continue;
@@ -10150,8 +10350,12 @@ export class MonolithEngine {
             if (dot < 0) {
               p.vx -= 2 * dot * nx;
               p.vz -= 2 * dot * nz;
-              // Arena 2 Disc pinball mastery: +18% dmg & +15% speed per column bounce (capped at 6 bounces)
-              if (p.kind === 'disc' && (p.columnBounces ?? 0) < 6) {
+              // The Pylons Disc pinball mastery: +18% dmg & +15% speed per pylon bounce (capped at 6 bounces)
+              if (
+                this.config.arenaId === 'columns_zone' &&
+                p.kind === 'disc' &&
+                (p.columnBounces ?? 0) < 6
+              ) {
                 p.columnBounces = (p.columnBounces ?? 0) + 1;
                 p.damage *= 1.18;
                 const dSpd = Math.hypot(p.vx, p.vz);
@@ -10183,20 +10387,21 @@ export class MonolithEngine {
           p.kind === 'cube_shard' ||
           p.kind === 'disc' ||
           p.kind === 'familiar_bolt' ||
-          p.kind === 'enemy_orb')
+          p.kind === 'enemy_orb' ||
+          p.kind === 'enemy_arrow')
       ) {
-        const spdMult =
-          p.kind === 'enemy_orb'
-            ? 1.0
-            : this.weaponVariants.barrier_3d === 'barrier_var_perimeter'
-              ? 1.25
-              : 1.0;
+        const isHostileDirect = p.kind === 'enemy_orb' || p.kind === 'enemy_arrow';
+        const spdMult = isHostileDirect
+          ? 1.0
+          : this.weaponVariants.barrier_3d === 'barrier_var_perimeter'
+            ? 1.25
+            : 1.0;
         const bHit = this.barrier3d.resolveProjectileRicochet(p, prevX, prevZ, spdMult);
         if (bHit.hit) {
           p.spin = Math.atan2(p.vz, p.vx);
           this.spawnShards(bHit.qx, Math.max(0.7, p.y), bHit.qz, 'gold', 2, 0.52);
 
-          if (p.kind === 'enemy_orb') {
+          if (isHostileDirect) {
             const isMirror = this.weaponUltimates.barrier_3d === 'barrier_ult_mirror';
             const orbWallDmg = isMirror ? Math.max(3, p.damage * 0.35) : Math.max(6, p.damage);
             this.barrier3d.damageWallById(bHit.wallId, orbWallDmg, this.barrierShatter);
@@ -10360,7 +10565,40 @@ export class MonolithEngine {
         continue;
       }
 
-      if (p.kind === 'enemy_orb') {
+      if (p.kind === 'enemy_lob') {
+        if (this.solarBeam.beams.length > 0 && p.y <= 3.0 && this.solarBeam.blocksPoint(p.x, p.z, p.radius)) {
+          this.spawnShards(p.x, Math.max(0.7, p.y), p.z, 'gold', 3, 0.48);
+          this.releaseHitSet(p.hitIds);
+          continue;
+        }
+        if (p.y <= 0.35) {
+          const lx = p.targetX ?? p.x;
+          const lz = p.targetZ ?? p.z;
+          const blastR = p.aoeRadius ?? 2.35;
+          if (Math.hypot(this.playerX - lx, this.playerZ - lz) <= blastR + 0.42 * this.playerScale) {
+            this.takePlayerHit(p.damage, lx, lz, undefined, p.attackerId);
+          }
+          if (this.rings.length < 72) {
+            this.rings.push({
+              id: this.nextId++,
+              x: lx,
+              z: lz,
+              radius: 0.35,
+              maxRadius: blastR,
+              life: 0.28,
+              maxLife: 0.28,
+              tone: 'vermilion',
+            });
+          }
+          this.spawnShards(lx, 0.45, lz, 'vermilion', 6, 0.82);
+          this.releaseHitSet(p.hitIds);
+          continue;
+        }
+        this.projectiles[writeIdx++] = p;
+        continue;
+      }
+
+      if (p.kind === 'enemy_orb' || p.kind === 'enemy_arrow') {
         if (this.solarBeam.beams.length > 0 && this.solarBeam.blocksPoint(p.x, p.z, p.radius)) {
           this.spawnShards(p.x, Math.max(0.7, p.y), p.z, 'gold', 3, 0.48);
           this.releaseHitSet(p.hitIds);
@@ -10378,6 +10616,7 @@ export class MonolithEngine {
           const nextAng = curAng + Math.max(-maxTurn, Math.min(maxTurn, diff));
           p.vx = Math.cos(nextAng) * curSpd;
           p.vz = Math.sin(nextAng) * curSpd;
+          if (p.kind === 'enemy_arrow') p.spin = nextAng;
         }
         const pdx = this.playerX - p.x;
         const pdz = this.playerZ - p.z;
@@ -10387,8 +10626,11 @@ export class MonolithEngine {
           this.releaseHitSet(p.hitIds);
           continue;
         }
-        // Autonomous Minkowski doubles can intercept and tank enemy projectiles
-        if (this.minkowskiClones.length > 0) {
+        // Only defensive Tank Minkowski ultimate (Chrono Implosion) intercepts enemy projectiles
+        if (
+          this.minkowskiClones.length > 0 &&
+          this.weaponUltimates.minkowski === 'minkowski_implosion'
+        ) {
           let blockedByClone = false;
           const cloneHitR = p.radius + 0.88 * this.playerScale * this.getMinkowskiScaleMult();
           const cloneHitRSq = cloneHitR * cloneHitR;
@@ -10410,13 +10652,14 @@ export class MonolithEngine {
             continue;
           }
         }
-        // Planted Monolith walls (Rempart Fissuré / Murs Résonants) intercept incoming enemy orbs
+        // Only defensive Monolith Bastion/Citadel ultimates intercept incoming enemy projectiles
         let blockedByWall = false;
         for (let zi = 0; zi < this.zones.length; zi++) {
           const bz = this.zones[zi];
           if (bz.kind !== 'mortar_barrier' || bz.life <= 0) continue;
+          if (bz.variant !== 'mortar_citadel' && bz.variant !== 'mortar_barricade') continue;
           const wallScale = bz.width ?? 1.0;
-          const blockR = (bz.variant === 'mortar_citadel' || bz.variant === 'mortar_barricade' ? 1.72 : 1.42) * wallScale + p.radius;
+          const blockR = 1.72 * wallScale + p.radius;
           const bdx = p.x - bz.x;
           const bdz = p.z - bz.z;
           if (bdx * bdx + bdz * bdz <= blockR * blockR) {
@@ -10518,46 +10761,48 @@ export class MonolithEngine {
         const rMid = 1.24 * sScale;
         const bandHalf = 0.24 * sScale;
 
-        // Rempart Prisme intercepts & reflects hostile enemy_orb projectiles into piercing crystal shards!
-        for (let oIdx = 0; oIdx < this.projectiles.length; oIdx++) {
-          const orb = this.projectiles[oIdx];
-          if (orb.kind !== 'enemy_orb' || orb.life <= 0) continue;
-          const orx = orb.x - arcCenterX;
-          const orz = orb.z - arcCenterZ;
-          const ofwd = orx * pushDirX + orz * pushDirZ;
-          if (ofwd <= 0) continue;
-          const olat = orx * sideDirX + orz * sideDirZ;
-          const oDist = Math.hypot(ofwd, olat);
-          if (Math.abs(oDist - rMid) <= bandHalf + orb.radius + 0.38) {
-            const oAng = Math.abs(Math.atan2(olat, ofwd));
-            if (oAng <= Math.PI * 0.29) {
-              orb.life = -1;
-              p.chargeStacks = Math.min(8, (p.chargeStacks ?? 0) + 1);
-              if (this.projectiles.length < 195) {
-                const refAng = Math.atan2(pushDirZ, pushDirX);
-                this.projectiles.push({
-                  id: this.nextId++,
-                  kind: 'lance',
-                  x: orb.x,
-                  z: orb.z,
-                  y: 0.85,
-                  vy: 0,
-                  vx: Math.cos(refAng) * 38,
-                  vz: Math.sin(refAng) * 38,
-                  radius: 0.46,
-                  damage: p.damage * (0.75 + p.chargeStacks * 0.12),
-                  pierce: 4,
-                  bouncesLeft: 0,
-                  life: 0.85,
-                  maxLife: 0.85,
-                  spin: refAng,
-                  isAwakened: true,
-                  isMini: true,
-                  isRefracted: true,
-                  hitIds: this.acquireHitSet(),
-                });
+        // Only the defensive Frontal Barrier Orbit ultimate (scythe_whirl) intercepts & reflects enemy projectiles
+        if (p.variant === 'scythe_whirl') {
+          for (let oIdx = 0; oIdx < this.projectiles.length; oIdx++) {
+            const orb = this.projectiles[oIdx];
+            if ((orb.kind !== 'enemy_orb' && orb.kind !== 'enemy_arrow') || orb.life <= 0) continue;
+            const orx = orb.x - arcCenterX;
+            const orz = orb.z - arcCenterZ;
+            const ofwd = orx * pushDirX + orz * pushDirZ;
+            if (ofwd <= 0) continue;
+            const olat = orx * sideDirX + orz * sideDirZ;
+            const oDist = Math.hypot(ofwd, olat);
+            if (Math.abs(oDist - rMid) <= bandHalf + orb.radius + 0.38) {
+              const oAng = Math.abs(Math.atan2(olat, ofwd));
+              if (oAng <= Math.PI * 0.29) {
+                orb.life = -1;
+                p.chargeStacks = Math.min(8, (p.chargeStacks ?? 0) + 1);
+                if (this.projectiles.length < 195) {
+                  const refAng = Math.atan2(pushDirZ, pushDirX);
+                  this.projectiles.push({
+                    id: this.nextId++,
+                    kind: 'lance',
+                    x: orb.x,
+                    z: orb.z,
+                    y: 0.85,
+                    vy: 0,
+                    vx: Math.cos(refAng) * 38,
+                    vz: Math.sin(refAng) * 38,
+                    radius: 0.46,
+                    damage: p.damage * (0.75 + p.chargeStacks * 0.12),
+                    pierce: 4,
+                    bouncesLeft: 0,
+                    life: 0.85,
+                    maxLife: 0.85,
+                    spin: refAng,
+                    isAwakened: true,
+                    isMini: true,
+                    isRefracted: true,
+                    hitIds: this.acquireHitSet(),
+                  });
+                }
+                this.spawnShards(orb.x, 0.85, orb.z, 'gold', 3, 0.55);
               }
-              this.spawnShards(orb.x, 0.85, orb.z, 'gold', 3, 0.55);
             }
           }
         }
@@ -11245,8 +11490,17 @@ export class MonolithEngine {
           z.tx = z.x + Math.cos(ang) * len;
           z.tz = z.z + Math.sin(ang) * len;
         }
-        if (this.config.arenaId === 'columns_zone') {
-          const colRay = raycastColumns(z.x, z.z, z.tx, z.tz, this.arenaSeed, 0.08, this.columnRayScratch);
+        if (this.config.arenaId !== 'base') {
+          const colRay = raycastArenaObstacles(
+            this.config.arenaId,
+            z.x,
+            z.z,
+            z.tx,
+            z.tz,
+            this.arenaSeed,
+            0.08,
+            this.columnRayScratch
+          );
           if (colRay.hit) {
             z.tx = colRay.x;
             z.tz = colRay.z;
@@ -11893,11 +12147,11 @@ export class MonolithEngine {
           z.spin = (z.spin ?? 0) + dt * 3.4;
         }
 
-        // Supernova swallows enemy orbs to grow even further!
+        // Supernova swallows enemy projectiles to grow even further!
         if (z.variant === 'vortex_supernova') {
           for (let pIdx = 0; pIdx < this.projectiles.length; pIdx++) {
             const pr = this.projectiles[pIdx];
-            if (pr.kind === 'enemy_orb' && pr.life > 0) {
+            if ((pr.kind === 'enemy_orb' || pr.kind === 'enemy_arrow') && pr.life > 0) {
               const pdx = pr.x - z.x;
               const pdz = pr.z - z.z;
               if (pdx * pdx + pdz * pdz <= z.radius * z.radius) {
@@ -12480,6 +12734,11 @@ export class MonolithEngine {
         !tauntedClone &&
         e.kind !== 'orb_caster' &&
         e.kind !== 'torus_weaver' &&
+        e.kind !== 'torus_sentinel' &&
+        e.kind !== 'cube_artillery' &&
+        e.kind !== 'tetra_archer' &&
+        e.kind !== 'octa_prism' &&
+        e.kind !== 'pylon_warden' &&
         dist > 4.5 &&
         dist < 34
       ) {
@@ -12488,12 +12747,18 @@ export class MonolithEngine {
             ? 0.55
             : e.isElite
               ? 0.45
-              : e.kind === 'tetra_dart'
+              : e.kind === 'tetra_dart' || e.kind === 'cube_scout' || e.kind === 'torus_disc' || e.kind === 'pylon_spark'
                 ? 0.36
                 : 0.24;
         goalX += this.playerVx * leadSec;
         goalZ += this.playerVz * leadSec;
-        if (e.kind === 'tetra_dart' || e.kind === 'octa_drone') {
+        if (
+          e.kind === 'tetra_dart' ||
+          e.kind === 'octa_drone' ||
+          e.kind === 'cube_scout' ||
+          e.kind === 'torus_disc' ||
+          e.kind === 'pylon_spark'
+        ) {
           const pSpd = Math.hypot(this.playerVx, this.playerVz);
           if (pSpd > 0.8 && dist > 7.5) {
             const perpX = -this.playerVz / pSpd;
@@ -12574,10 +12839,7 @@ export class MonolithEngine {
           const warpDist = 14.5 + this.rng() * 4.5;
           let wx = this.playerX + Math.cos(warpAng) * warpDist;
           let wz = this.playerZ + Math.sin(warpAng) * warpDist;
-          if (
-            (this.config.arenaId === 'colossal_island' && !isOnColossalTerrain(wx, wz, 1.5, this.arenaSeed)) ||
-            (this.config.arenaId === 'columns_zone' && resolveCircleColumns(wx, wz, 1.6, this.arenaSeed).hit)
-          ) {
+          if (this.isPositionBlockedByArena(wx, wz, 1.6)) {
             const valid = this.pickValidPosition(13.5, 19.5);
             wx = valid.x;
             wz = valid.z;
@@ -12765,6 +13027,48 @@ export class MonolithEngine {
                   isDevastating: true,
                 });
               }
+              // Parabolic Cube Artillery mortar salvo around player
+              const g = 26;
+              const startY = this.getEnemyEmitterHeight(e) + 0.8;
+              for (let sh = 0; sh < 3; sh++) {
+                const ang = toPlayerAng + (sh - 1) * 0.72;
+                const distOff = sh === 1 ? 0 : 4.2;
+                const safeTgt = constrainToArena(
+                  this.config.arenaId,
+                  this.playerX + Math.cos(ang) * distOff,
+                  this.playerZ + Math.sin(ang) * distOff,
+                  e.x,
+                  e.z,
+                  1.8,
+                  this.arenaSeed,
+                  this.arenaConstrainScratch
+                );
+                const flightT = 1.42 + sh * 0.14;
+                this.projectiles.push({
+                  id: this.nextId++,
+                  kind: 'enemy_lob',
+                  attackerId: e.id,
+                  x: e.x,
+                  z: e.z,
+                  y: startY,
+                  vx: (safeTgt.x - e.x) / flightT,
+                  vz: (safeTgt.z - e.z) / flightT,
+                  vy: (0.35 - startY + 0.5 * g * flightT * flightT) / flightT,
+                  targetX: safeTgt.x,
+                  targetZ: safeTgt.z,
+                  gravity: g,
+                  aoeRadius: 2.75,
+                  radius: 0.72,
+                  damage: Math.max(12, Math.round(e.damage * 1.2)),
+                  pierce: 1,
+                  bouncesLeft: 0,
+                  life: flightT + 0.35,
+                  maxLife: flightT,
+                  spin: this.rng() * Math.PI * 2,
+                  isAwakened: true,
+                  hitIds: this.acquireHitSet(),
+                });
+              }
               break;
             }
             case 'boss_seraph': {
@@ -12785,10 +13089,51 @@ export class MonolithEngine {
                 isAwakened: true,
                 isDevastating: true,
               });
+              // Twin parabolic glowing cube-slabs bracketing player's flank
+              const g = 26;
+              const startY = this.getEnemyEmitterHeight(e) + 0.6;
+              for (const side of [-1, 1]) {
+                const ang = toPlayerAng + side * (Math.PI * 0.5);
+                const safeTgt = constrainToArena(
+                  this.config.arenaId,
+                  this.playerX + Math.cos(ang) * 4.0,
+                  this.playerZ + Math.sin(ang) * 4.0,
+                  e.x,
+                  e.z,
+                  1.6,
+                  this.arenaSeed,
+                  this.arenaConstrainScratch
+                );
+                const flightT = 1.38;
+                this.projectiles.push({
+                  id: this.nextId++,
+                  kind: 'enemy_lob',
+                  attackerId: e.id,
+                  x: e.x,
+                  z: e.z,
+                  y: startY,
+                  vx: (safeTgt.x - e.x) / flightT,
+                  vz: (safeTgt.z - e.z) / flightT,
+                  vy: (0.35 - startY + 0.5 * g * flightT * flightT) / flightT,
+                  targetX: safeTgt.x,
+                  targetZ: safeTgt.z,
+                  gravity: g,
+                  aoeRadius: 2.5,
+                  radius: 0.66,
+                  damage: Math.max(11, Math.round(e.damage * 1.15)),
+                  pierce: 1,
+                  bouncesLeft: 0,
+                  life: flightT + 0.35,
+                  maxLife: flightT,
+                  spin: 0,
+                  isAwakened: false,
+                  hitIds: this.acquireHitSet(),
+                });
+              }
               break;
             }
             case 'boss_mirage': {
-              // Mist-blink to flank + spawn 2 translucent rushing decoys
+              // Mist-blink to flank + spawn 2 translucent rushing tetra_dart decoys + 3 curving arrow fan
               e.bossSlamCooldown = 5.6;
               const blinkAng = toPlayerAng + (this.rng() < 0.5 ? 1.45 : -1.45);
               const blinkDist = 11.5;
@@ -12807,6 +13152,7 @@ export class MonolithEngine {
               this.spawnShards(e.x, 1.4, e.z, 'dust', 10, 1.25);
               e.x = safe.x;
               e.z = safe.z;
+              const postBlinkAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
               this.rings.push({
                 id: this.nextId++,
                 x: e.x,
@@ -12817,11 +13163,36 @@ export class MonolithEngine {
                 maxLife: 0.35,
                 tone: 'dark',
               });
+              for (let a = -1; a <= 1; a++) {
+                const ang = postBlinkAng + a * 0.42;
+                this.projectiles.push({
+                  id: this.nextId++,
+                  kind: 'enemy_arrow',
+                  attackerId: e.id,
+                  x: e.x,
+                  z: e.z,
+                  y: this.getEnemyEmitterHeight(e),
+                  vy: 0,
+                  vx: Math.cos(ang) * 8.6,
+                  vz: Math.sin(ang) * 8.6,
+                  radius: 0.58,
+                  damage: Math.max(10, Math.round(e.damage * 1.05)),
+                  pierce: 1,
+                  bouncesLeft: 0,
+                  life: 5.2,
+                  maxLife: 5.2,
+                  spin: ang,
+                  isAwakened: true,
+                  homingPlayer: true,
+                  homingTurnRate: 2.05,
+                  hitIds: this.acquireHitSet(),
+                });
+              }
               if (this.enemies.length < MAX_ACTIVE_ENEMIES) {
                 for (let d = 0; d < 2; d++) {
                   const side = d === 0 ? 1 : -1;
-                  const dxPos = e.x + Math.cos(toPlayerAng + side * 1.1) * 3.8;
-                  const dzPos = e.z + Math.sin(toPlayerAng + side * 1.1) * 3.8;
+                  const dxPos = e.x + Math.cos(postBlinkAng + side * 1.1) * 3.8;
+                  const dzPos = e.z + Math.sin(postBlinkAng + side * 1.1) * 3.8;
                   const dSafe = constrainToArena(
                     this.config.arenaId,
                     dxPos,
@@ -12832,9 +13203,9 @@ export class MonolithEngine {
                     this.arenaSeed,
                     this.arenaConstrainScratch
                   );
-                  this.spawnEnemyAt('obelisk_colossus', dSafe.x, dSafe.z, false, false, {
+                  this.spawnEnemyAt('tetra_dart', dSafe.x, dSafe.z, false, false, {
                     waveTintHex: 0x3b3832,
-                    waveHpMult: 0.28,
+                    waveHpMult: 0.42,
                     waveSpeedMult: 1.55,
                     isDecoy: true,
                     decoyLife: 5.2,
@@ -13015,7 +13386,7 @@ export class MonolithEngine {
               break;
             }
             case 'boss_architrave': {
-              // Closing square laser-grid cage with 1 generous open escape side!
+              // Closing square laser-grid cage with 1 generous open escape side + 2 parabolic pylon barrage blocks
               e.bossSlamCooldown = 7.0;
               e.invulnTimer = Math.max(e.invulnTimer ?? 0, 1.75);
               const openSide = Math.floor(this.rng() * 4);
@@ -13046,6 +13417,45 @@ export class MonolithEngine {
                   tickTimer: 99,
                   isAwakened: true,
                   isDevastating: true,
+                });
+              }
+              const g = 26;
+              const startY = this.getEnemyEmitterHeight(e) + 0.7;
+              for (let sh = 0; sh < 2; sh++) {
+                const safeTgt = constrainToArena(
+                  this.config.arenaId,
+                  cx + (sh === 0 ? -3.0 : 3.0),
+                  cz + (this.rng() - 0.5) * 3.0,
+                  e.x,
+                  e.z,
+                  1.6,
+                  this.arenaSeed,
+                  this.arenaConstrainScratch
+                );
+                const flightT = 1.45 + sh * 0.16;
+                this.projectiles.push({
+                  id: this.nextId++,
+                  kind: 'enemy_lob',
+                  attackerId: e.id,
+                  x: e.x,
+                  z: e.z,
+                  y: startY,
+                  vx: (safeTgt.x - e.x) / flightT,
+                  vz: (safeTgt.z - e.z) / flightT,
+                  vy: (0.35 - startY + 0.5 * g * flightT * flightT) / flightT,
+                  targetX: safeTgt.x,
+                  targetZ: safeTgt.z,
+                  gravity: g,
+                  aoeRadius: 2.6,
+                  radius: 0.66,
+                  damage: Math.max(11, Math.round(e.damage * 1.18)),
+                  pierce: 1,
+                  bouncesLeft: 0,
+                  life: flightT + 0.35,
+                  maxLife: flightT,
+                  spin: 0,
+                  isAwakened: true,
+                  hitIds: this.acquireHitSet(),
                 });
               }
               break;
@@ -13452,6 +13862,7 @@ export class MonolithEngine {
                   });
                 }
               } else {
+                // Parabolic Cubic Artillery Salvo + Bunker Slam
                 this.zones.push({
                   id: this.nextId++,
                   kind: 'boss_slam_telegraph',
@@ -13467,27 +13878,43 @@ export class MonolithEngine {
                   isAwakened: true,
                   isDevastating: true,
                 });
+                const g = 26;
+                const startY = this.getEnemyEmitterHeight(e) + 0.6;
                 for (let h = -1; h <= 1; h++) {
-                  const ang = toPlayerAng + h * 0.72;
+                  const ang = toPlayerAng + h * 0.68;
+                  const safeTgt = constrainToArena(
+                    this.config.arenaId,
+                    this.playerX + (h === 0 ? this.playerVx * 0.65 : Math.cos(ang) * 4.0),
+                    this.playerZ + (h === 0 ? this.playerVz * 0.65 : Math.sin(ang) * 4.0),
+                    e.x,
+                    e.z,
+                    1.6,
+                    this.arenaSeed,
+                    this.arenaConstrainScratch
+                  );
+                  const flightT = 1.36 + (h + 1) * 0.12;
                   this.projectiles.push({
                     id: this.nextId++,
-                    kind: 'enemy_orb', attackerId: e.id,
-                    x: e.x + Math.cos(ang) * (e.radius + 0.8),
-                    z: e.z + Math.sin(ang) * (e.radius + 0.8),
-                    y: 1.25,
-                    vy: 0,
-                    vx: Math.cos(ang) * 6.4,
-                    vz: Math.sin(ang) * 6.4,
-                    radius: 0.76,
-                    damage: Math.round(e.damage * 0.9),
+                    kind: 'enemy_lob',
+                    attackerId: e.id,
+                    x: e.x,
+                    z: e.z,
+                    y: startY,
+                    vx: (safeTgt.x - e.x) / flightT,
+                    vz: (safeTgt.z - e.z) / flightT,
+                    vy: (0.35 - startY + 0.5 * g * flightT * flightT) / flightT,
+                    targetX: safeTgt.x,
+                    targetZ: safeTgt.z,
+                    gravity: g,
+                    aoeRadius: 2.45,
+                    radius: 0.64,
+                    damage: Math.max(10, Math.round(e.damage * 1.1)),
                     pierce: 1,
                     bouncesLeft: 0,
-                    life: 7.2,
-                    maxLife: 7.2,
-                    spin: ang,
+                    life: flightT + 0.35,
+                    maxLife: flightT,
+                    spin: this.rng() * Math.PI * 2,
                     isAwakened: true,
-                    homingPlayer: true,
-                    homingTurnRate: 0.68,
                     hitIds: this.acquireHitSet(),
                   });
                 }
@@ -13501,16 +13928,42 @@ export class MonolithEngine {
         if (e.bossSummonCooldown <= 0 && this.enemies.length < 300) {
           e.bossSummonCooldown = 14.5;
           const escorts = e.kind === 'boss_leviathan' || e.kind === 'boss_sovereign' ? 5 : 4;
-          const escortKind: EnemyKind =
-            e.kind === 'boss_seraph' || e.kind === 'boss_eclipse'
-              ? 'torus_weaver'
-              : e.kind === 'boss_leviathan' || e.kind === 'boss_abyssal_bell'
-                ? 'chrono_sentinel'
-                : e.kind === 'boss_mirage' || e.kind === 'boss_sirocco'
-                  ? 'spike_star'
-                  : e.kind === 'boss_caryatid' || e.kind === 'boss_architrave'
-                    ? 'prism_turret'
-                    : this.config.dimension.dominantEnemies[0] ?? 'octa_drone';
+          const pickFactionEscort = (idx: number): EnemyKind => {
+            switch (e.kind) {
+              case 'boss_architect':
+                return idx % 2 === 0 ? 'cube_scout' : 'cube_heavy';
+              case 'boss_seraph':
+                return idx % 3 === 0 ? 'cube_artillery' : 'cube_heavy';
+              case 'boss_leviathan':
+                return idx % 3 === 0 ? 'cube_artillery' : idx % 2 === 0 ? 'dodeca_guard' : 'cube_scout';
+              case 'boss_mirage':
+                return idx % 2 === 0 ? 'tetra_dart' : 'spike_star';
+              case 'boss_dunespire':
+                return idx % 3 === 0 ? 'tetra_archer' : 'spike_star';
+              case 'boss_sirocco':
+                return idx % 3 === 0 ? 'tetra_archer' : 'tetra_dart';
+              case 'boss_eclipse':
+                return idx % 2 === 0 ? 'torus_disc' : 'torus_weaver';
+              case 'boss_abyssal_bell':
+                return idx % 3 === 0 ? 'torus_sentinel' : 'torus_weaver';
+              case 'boss_null_hydra':
+                return idx % 3 === 0 ? 'torus_sentinel' : 'torus_disc';
+              case 'boss_bridgebreaker':
+                return idx % 2 === 0 ? 'octa_drone' : 'orb_caster';
+              case 'boss_maelstrom':
+                return idx % 3 === 0 ? 'octa_prism' : 'octa_drone';
+              case 'boss_sovereign':
+                return idx % 3 === 0 ? 'octa_prism' : idx % 2 === 0 ? 'dodeca_guard' : 'octa_drone';
+              case 'boss_caryatid':
+                return idx % 2 === 0 ? 'obelisk_colossus' : 'pylon_spark';
+              case 'boss_keystone':
+                return idx % 3 === 0 ? 'pylon_warden' : 'pylon_spark';
+              case 'boss_architrave':
+                return idx % 3 === 0 ? 'pylon_warden' : 'obelisk_colossus';
+              default:
+                return this.getFactionFodderKind();
+            }
+          };
           for (let s = 0; s < escorts; s++) {
             const ang = (s / escorts) * Math.PI * 2;
             const ex = e.x + Math.cos(ang) * 5.6;
@@ -13522,7 +13975,7 @@ export class MonolithEngine {
               continue;
             }
             this.spawnEnemyAt(
-              escortKind,
+              pickFactionEscort(s),
               ex,
               ez,
               this.config.dimension.regime === 'elite' && s % 3 === 0,
@@ -13681,11 +14134,11 @@ export class MonolithEngine {
         }
       }
 
-      // Chrono Sentinel: telegraphed grav-shock ring when approaching mid-range
-      if (e.kind === 'chrono_sentinel' && e.pulseCooldown !== undefined) {
+      // Chrono Sentinel & Torus Sentinel: telegraphed grav-shock ring when approaching mid-range
+      if ((e.kind === 'chrono_sentinel' || e.kind === 'torus_sentinel') && e.pulseCooldown !== undefined) {
         e.pulseCooldown -= dt;
         if (e.pulseCooldown <= 0 && dist < 15.5 && !(e.stunTimer && e.stunTimer > 0)) {
-          e.pulseCooldown = 5.2 + this.rng() * 1.6;
+          e.pulseCooldown = e.kind === 'torus_sentinel' ? 4.8 + this.rng() * 1.4 : 5.2 + this.rng() * 1.6;
           this.zones.push({
             id: this.nextId++,
             kind: 'boss_slam_telegraph',
@@ -13693,13 +14146,77 @@ export class MonolithEngine {
             z: e.z,
             tx: e.x,
             tz: e.z,
-            radius: 5.0,
+            radius: e.kind === 'torus_sentinel' ? 5.6 : 5.0,
             damagePerTick: e.damage * 1.15,
             life: 1.15,
             maxLife: 1.15,
             tickTimer: 99,
             isAwakened: false,
           });
+        }
+      }
+
+      // Cube Artillery & Pylon Warden: parabolic enemy_lob luminous square mortars with warning circles!
+      if ((e.kind === 'cube_artillery' || e.kind === 'pylon_warden') && e.lobCooldown !== undefined) {
+        e.lobCooldown -= dt;
+        if (e.lobCooldown <= 0 && dist < 38 && !(e.stunTimer && e.stunTimer > 0)) {
+          const isWarden = e.kind === 'pylon_warden';
+          e.lobCooldown = isWarden ? 3.9 + this.rng() * 1.2 : 3.2 + this.rng() * 1.1;
+          const shellCount = isWarden ? 2 : 1;
+          const g = 26;
+          const startY = this.getEnemyEmitterHeight(e) + 0.35;
+          for (let sh = 0; sh < shellCount; sh++) {
+            const leadT = isWarden ? 0.65 : 0.72;
+            const spreadAng = shellCount > 1 ? (sh === 0 ? -0.45 : 0.45) : 0;
+            const rawTx =
+              this.playerX +
+              this.playerVx * leadT +
+              Math.cos(spreadAng) * (sh === 0 ? 0 : 2.8) +
+              (this.rng() - 0.5) * 1.8;
+            const rawTz =
+              this.playerZ +
+              this.playerVz * leadT +
+              Math.sin(spreadAng) * (sh === 0 ? 0 : 2.8) +
+              (this.rng() - 0.5) * 1.8;
+            const safeTgt = constrainToArena(
+              this.config.arenaId,
+              rawTx,
+              rawTz,
+              e.x,
+              e.z,
+              1.6,
+              this.arenaSeed,
+              this.arenaConstrainScratch
+            );
+            const flightT = (isWarden ? 1.35 : 1.28) + sh * 0.14;
+            const vx = (safeTgt.x - e.x) / flightT;
+            const vz = (safeTgt.z - e.z) / flightT;
+            const vy = (0.35 - startY + 0.5 * g * flightT * flightT) / flightT;
+            this.projectiles.push({
+              id: this.nextId++,
+              kind: 'enemy_lob',
+              attackerId: e.id,
+              x: e.x,
+              z: e.z,
+              y: startY,
+              vx,
+              vz,
+              vy,
+              targetX: safeTgt.x,
+              targetZ: safeTgt.z,
+              gravity: g,
+              aoeRadius: isWarden ? 2.55 : 2.25,
+              radius: isWarden ? 0.62 : 0.56,
+              damage: Math.max(9, Math.round(e.damage * (isWarden ? 1.15 : 1.05))),
+              pierce: 1,
+              bouncesLeft: 0,
+              life: flightT + 0.35,
+              maxLife: flightT,
+              spin: this.rng() * Math.PI * 2,
+              isAwakened: false,
+              hitIds: this.acquireHitSet(),
+            });
+          }
         }
       }
 
@@ -13966,20 +14483,53 @@ export class MonolithEngine {
           });
         };
 
-        if (e.kind === 'torus_weaver') {
+        if (e.kind === 'torus_weaver' || e.kind === 'torus_sentinel' || e.kind === 'tetra_archer') {
           if (e.orbChargeTimer && e.orbChargeTimer > 0) {
             e.orbChargeTimer -= dt;
             if (e.orbChargeTimer <= 0) {
               e.orbChargeTimer = 0;
-              e.orbCooldown = 3.2 + this.rng() * 1.1;
               const fireAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
-              spawnOrb(fireAng, 7.6, 0.72, 0.95, 13.0, true);
+              if (e.kind === 'tetra_archer') {
+                e.orbCooldown = 2.9 + this.rng() * 1.0;
+                const arrowSpd = 8.4;
+                this.projectiles.push({
+                  id: this.nextId++,
+                  kind: 'enemy_arrow',
+                  attackerId: e.id,
+                  x: e.x,
+                  z: e.z,
+                  y: this.getEnemyEmitterHeight(e),
+                  vy: 0,
+                  vx: Math.cos(fireAng) * arrowSpd,
+                  vz: Math.sin(fireAng) * arrowSpd,
+                  radius: 0.56,
+                  damage: Math.max(9, Math.round(e.damage * 1.05)),
+                  pierce: 1,
+                  bouncesLeft: 0,
+                  life: 5.5,
+                  maxLife: 5.5,
+                  spin: fireAng,
+                  isAwakened: true,
+                  homingPlayer: true,
+                  homingTurnRate: 2.15,
+                  hitIds: this.acquireHitSet(),
+                });
+              } else if (e.kind === 'torus_sentinel') {
+                e.orbCooldown = 3.5 + this.rng() * 1.1;
+                for (let k = 0; k < 5; k++) {
+                  spawnOrb(fireAng + (k / 5) * Math.PI * 2, 7.2, 0.72, 0.92, 12.5, true);
+                }
+              } else {
+                e.orbCooldown = 3.2 + this.rng() * 1.1;
+                spawnOrb(fireAng, 7.6, 0.72, 0.95, 13.0, true);
+              }
             }
           } else {
             e.orbCooldown -= dt;
             if (e.orbCooldown <= 0 && dist < 44 && !(e.stunTimer && e.stunTimer > 0)) {
-              e.orbChargeTimer = 1.0;
-              e.orbChargeMax = 1.0;
+              const cDur = e.kind === 'tetra_archer' ? 0.85 : 1.0;
+              e.orbChargeTimer = cDur;
+              e.orbChargeMax = cDur;
             }
           }
         } else {
@@ -13989,6 +14539,11 @@ export class MonolithEngine {
             if (e.kind === 'orb_caster') {
               e.orbCooldown = 3.2 + this.rng() * 1.1;
               spawnOrb(baseAng, 6.4, 0.72, 0.95, 13.5);
+            } else if (e.kind === 'octa_prism') {
+              e.orbCooldown = 3.6 + this.rng() * 1.1;
+              for (let k = -1; k <= 1; k++) {
+                spawnOrb(baseAng + k * 0.28, 7.1, 0.68, 0.88, 13.0);
+              }
             } else if (e.kind === 'chrono_sentinel') {
               e.orbCooldown = 4.4 + this.rng() * 1.2;
               const phase = this.elapsedSec * 0.6;
@@ -14007,17 +14562,89 @@ export class MonolithEngine {
                 spawnOrb(baseAng + (k / 10) * Math.PI * 2, 6.2, 0.76, 0.9, 14.5);
               }
             } else if (e.kind === 'boss_mirage') {
-              // Sweeping 5-orb crimson crescent curtain
-              e.orbCooldown = 2.6;
+              // Sweeping 5 curving triangular arrow fan
+              e.orbCooldown = 2.9;
               for (let k = -2; k <= 2; k++) {
-                spawnOrb(baseAng + k * 0.22, 8.2, 0.68, 0.82, 12.0);
+                const ang = baseAng + k * 0.24;
+                this.projectiles.push({
+                  id: this.nextId++,
+                  kind: 'enemy_arrow',
+                  attackerId: e.id,
+                  x: e.x,
+                  z: e.z,
+                  y: this.getEnemyEmitterHeight(e),
+                  vy: 0,
+                  vx: Math.cos(ang) * 8.2,
+                  vz: Math.sin(ang) * 8.2,
+                  radius: 0.56,
+                  damage: Math.max(9, Math.round(e.damage * 0.92)),
+                  pierce: 1,
+                  bouncesLeft: 0,
+                  life: 4.8,
+                  maxLife: 4.8,
+                  spin: ang,
+                  isAwakened: true,
+                  homingPlayer: true,
+                  homingTurnRate: 1.55,
+                  hitIds: this.acquireHitSet(),
+                });
+              }
+            } else if (e.kind === 'boss_dunespire') {
+              // Tri-spread curving tetrahedron arrows
+              e.orbCooldown = 3.2;
+              for (let k = -1; k <= 1; k++) {
+                const ang = baseAng + k * 0.45;
+                this.projectiles.push({
+                  id: this.nextId++,
+                  kind: 'enemy_arrow',
+                  attackerId: e.id,
+                  x: e.x,
+                  z: e.z,
+                  y: this.getEnemyEmitterHeight(e),
+                  vy: 0,
+                  vx: Math.cos(ang) * 8.0,
+                  vz: Math.sin(ang) * 8.0,
+                  radius: 0.58,
+                  damage: Math.max(9, Math.round(e.damage * 0.95)),
+                  pierce: 1,
+                  bouncesLeft: 0,
+                  life: 5.0,
+                  maxLife: 5.0,
+                  spin: ang,
+                  isAwakened: true,
+                  homingPlayer: true,
+                  homingTurnRate: 1.75,
+                  hitIds: this.acquireHitSet(),
+                });
               }
             } else if (e.kind === 'boss_sirocco') {
-              // Tangential twin-turbine arc bursts
-              e.orbCooldown = 2.8;
+              // Tangential twin-turbine curving arrow bursts
+              e.orbCooldown = 2.9;
               const spin = this.elapsedSec * 1.8;
               for (let k = 0; k < 6; k++) {
-                spawnOrb(spin + (k / 6) * Math.PI * 2, 8.6, 0.68, 0.82, 12.5);
+                const ang = spin + (k / 6) * Math.PI * 2;
+                this.projectiles.push({
+                  id: this.nextId++,
+                  kind: 'enemy_arrow',
+                  attackerId: e.id,
+                  x: e.x,
+                  z: e.z,
+                  y: this.getEnemyEmitterHeight(e),
+                  vy: 0,
+                  vx: Math.cos(ang) * 8.5,
+                  vz: Math.sin(ang) * 8.5,
+                  radius: 0.54,
+                  damage: Math.max(9, Math.round(e.damage * 0.9)),
+                  pierce: 1,
+                  bouncesLeft: 0,
+                  life: 4.5,
+                  maxLife: 4.5,
+                  spin: ang,
+                  isAwakened: true,
+                  homingPlayer: true,
+                  homingTurnRate: 1.25,
+                  hitIds: this.acquireHitSet(),
+                });
               }
             } else if (e.kind === 'boss_eclipse') {
               // 3 slow homing void orbs + 6 radial corona sparks
@@ -14189,15 +14816,35 @@ export class MonolithEngine {
       if (e.isChargingSquad && e.chargeVx !== undefined && e.chargeVz !== undefined) {
         e.vx = e.chargeVx * speedMod;
         e.vz = e.chargeVz * speedMod;
-      } else if (e.kind === 'orb_caster' || e.kind === 'torus_weaver') {
-        const innerKeep = e.kind === 'torus_weaver' ? 11 : 13;
-        const outerKeep = e.kind === 'torus_weaver' ? 21 : 25;
+      } else if (
+        e.kind === 'orb_caster' ||
+        e.kind === 'torus_weaver' ||
+        e.kind === 'torus_sentinel' ||
+        e.kind === 'cube_artillery' ||
+        e.kind === 'tetra_archer' ||
+        e.kind === 'octa_prism' ||
+        e.kind === 'pylon_warden'
+      ) {
+        const innerKeep =
+          e.kind === 'cube_artillery' || e.kind === 'pylon_warden'
+            ? 14
+            : e.kind === 'tetra_archer' || e.kind === 'octa_prism'
+              ? 12
+              : e.kind === 'torus_weaver' || e.kind === 'torus_sentinel'
+                ? 11
+                : 13;
+        const outerKeep =
+          e.kind === 'cube_artillery' || e.kind === 'pylon_warden'
+            ? 27
+            : e.kind === 'torus_weaver' || e.kind === 'torus_sentinel'
+              ? 21
+              : 25;
         if (dist < innerKeep) {
           e.vx = -(dx / sDist) * e.speed * 0.55 * speedMod;
           e.vz = -(dz / sDist) * e.speed * 0.55 * speedMod;
         } else if (dist <= outerKeep) {
           const strafeSign = e.id % 2 === 0 ? 1 : -1;
-          const orbitSpeed = e.kind === 'torus_weaver' ? 0.92 : 0.65;
+          const orbitSpeed = e.kind === 'torus_weaver' || e.kind === 'torus_sentinel' ? 0.92 : 0.65;
           e.vx = (-dz / sDist) * e.speed * orbitSpeed * speedMod * strafeSign;
           e.vz = (dx / sDist) * e.speed * orbitSpeed * speedMod * strafeSign;
         } else {
@@ -14267,7 +14914,7 @@ export class MonolithEngine {
           const prevEz = e.z;
           const candEx = e.x + e.vx * dt;
           const candEz = e.z + e.vz * dt;
-          if (this.config.arenaId === 'columns_zone' || this.config.arenaId === 'colossal_island') {
+          if (this.config.arenaId !== 'base') {
             const cRes = constrainToArena(
               this.config.arenaId,
               candEx,
@@ -14287,7 +14934,7 @@ export class MonolithEngine {
         }
       }
 
-      // Fast spatial separation (constrained to walkable surface on Colossal Island so enemies never get shoved into the void)
+      // Fast spatial separation (constrained to walkable surface so enemies never get shoved into monoliths/void)
       if (!e.isChargingSquad) {
         const near = this.grid.queryRadius(e.x, e.z, e.radius * 2.2, this.queryBuf);
         let checked = 0;
@@ -14308,7 +14955,7 @@ export class MonolithEngine {
             e.z += (sz / d) * push;
           }
         }
-        if (this.config.arenaId === 'colossal_island') {
+        if (this.config.arenaId !== 'base') {
           const cSep = constrainToArena(
             this.config.arenaId,
             e.x,
@@ -14490,6 +15137,28 @@ export class MonolithEngine {
   private handleEnemyKilled(e: Enemy): void {
     this.kills++;
     this.recentKillAcc += 1;
+    if (!e.isDecoy) {
+      this.missionKillsByKind[e.kind] = (this.missionKillsByKind[e.kind] ?? 0) + 1;
+      const curSec = Math.max(0, Math.floor(this.elapsedSec));
+      if (this.missionLastBucketSec < 0) {
+        this.missionLastBucketSec = curSec;
+      } else if (curSec > this.missionLastBucketSec) {
+        const advance = Math.min(60, curSec - this.missionLastBucketSec);
+        for (let step = 1; step <= advance; step++) {
+          const idx = (this.missionLastBucketSec + step) % 60;
+          this.missionRollingSum -= this.missionKillBuckets[idx];
+          this.missionKillBuckets[idx] = 0;
+        }
+        if (this.missionRollingSum < 0) this.missionRollingSum = 0;
+        this.missionLastBucketSec = curSec;
+      }
+      const bIdx = curSec % 60;
+      this.missionKillBuckets[bIdx]++;
+      this.missionRollingSum++;
+      if (this.missionRollingSum > this.missionPeakKills60s) {
+        this.missionPeakKills60s = this.missionRollingSum;
+      }
+    }
     if (this.coopSession && !e.isDecoy) {
       this.coopKillSeq = (this.coopKillSeq + 1) % 1000;
       this.coopKillX = e.x;
@@ -14678,6 +15347,11 @@ export class MonolithEngine {
     if (e.isBoss) {
       if (!e.isSplitChild) {
         this.bossesDefeated++;
+        const bKind = e.kind as BossKind;
+        this.missionBossKillsByKind[bKind] = (this.missionBossKillsByKind[bKind] ?? 0) + 1;
+        if (this.elapsedSec < this.missionFastestBossKillSec) {
+          this.missionFastestBossKillSec = this.elapsedSec;
+        }
       }
       this.showAlert(`${this.getBossDisplayName(e.kind as BossKind)} Neutralized`, 2.4);
       this.spawnExplosion3D(e.x, e.z, 12.5, 'super', 'brass');
@@ -14735,7 +15409,7 @@ export class MonolithEngine {
           sx = safe.x;
           sz = safe.z;
         }
-        this.spawnEnemyAt('tetra_dart', sx, sz, false, false);
+        this.spawnEnemyAt('cube_scout', sx, sz, false, false);
       }
     }
 
@@ -15306,10 +15980,12 @@ export class MonolithEngine {
     const vampMagnetMult =
       (1 + (this.passiveRanks.passive_vampirism ?? 0) * 0.12) *
       (this.cachedHasMagnetSyn ? 1.8 : 1.0);
+    const arenaMagMult = getSpawnArenaDef(this.config.arenaId).terrainMods.magnetMult;
     const magnetR =
       6.8 *
       this.config.modifier.magnetMult *
       this.merit.magnetMult *
+      arenaMagMult *
       orbitMagMult *
       eclipseMagMult *
       tetherBuffMult *
@@ -15819,8 +16495,17 @@ export class MonolithEngine {
             b.y1 = beamY;
             b.y2 = beamY;
           }
-          if (this.config.arenaId === 'columns_zone') {
-            const colRay = raycastColumns(b.x1, b.z1, b.x2, b.z2, this.arenaSeed, 0.08, this.columnRayScratch);
+          if (this.config.arenaId !== 'base') {
+            const colRay = raycastArenaObstacles(
+              this.config.arenaId,
+              b.x1,
+              b.z1,
+              b.x2,
+              b.z2,
+              this.arenaSeed,
+              0.08,
+              this.columnRayScratch
+            );
             if (colRay.hit) {
               b.x2 = colRay.x;
               b.z2 = colRay.z;
@@ -16140,6 +16825,24 @@ export class MonolithEngine {
       coopGhostRemainSec: this.config.coop ? this.coopGhostTimer : undefined,
       coopAllies,
       coopRelayStatus: this.config.coop ? this.coopSession?.getStatus() : undefined,
+    };
+  }
+
+  getRunMissionTelemetry(): RunMissionTelemetry {
+    return {
+      arenaId: this.config.arenaId,
+      kills: this.kills,
+      elapsedSec: this.elapsedSec,
+      bossesDefeated: this.bossesDefeated,
+      peakKills60s: this.missionPeakKills60s,
+      fastestBossKillSec:
+        Number.isFinite(this.missionFastestBossKillSec) && this.bossesDefeated > 0
+          ? this.missionFastestBossKillSec
+          : null,
+      structuresPlaced: this.missionStructuresPlaced,
+      weaponUpgradesPicked: this.missionWeaponUpgradesPicked,
+      killsByKind: { ...this.missionKillsByKind },
+      bossKillsByKind: { ...this.missionBossKillsByKind },
     };
   }
 }

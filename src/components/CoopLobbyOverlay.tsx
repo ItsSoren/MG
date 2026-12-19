@@ -38,9 +38,9 @@ import type { V2RoomSummary } from '../game/cloudSync';
 const ARENA_ORDER: SpawnArenaId[] = [
   'base',
   'fog_desert',
-  'columns_zone',
   'abyss',
   'colossal_island',
+  'columns_zone',
 ];
 
 export interface CoopLobbySessionData {

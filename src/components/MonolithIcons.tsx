@@ -706,68 +706,116 @@ export function EnemySculptIcon({
           <circle cx="16" cy="16" r="2.4" fill="#38BDF8" stroke={ink} strokeWidth="1.5" />
         </>
       )}
+      {kind === 'cube_scout' && (
+        <>
+          <polygon points="16,8 23,12 16,16 9,12" fill={light} stroke={ink} strokeWidth="2" />
+          <polygon points="9,12 16,16 16,24 9,20" fill={mid} stroke={ink} strokeWidth="2" />
+          <polygon points="23,12 16,16 16,24 23,20" fill={dark} stroke={ink} strokeWidth="2" />
+        </>
+      )}
+      {kind === 'cube_artillery' && (
+        <>
+          <rect x="5" y="5" width="22" height="22" fill={mid} stroke={ink} strokeWidth="2" />
+          <polygon points="5,5 27,5 22,10 10,10" fill={light} stroke={ink} strokeWidth="1.5" />
+          <polygon points="27,5 27,27 22,22 22,10" fill={dark} stroke={ink} strokeWidth="1.5" />
+          <rect x="11" y="11" width="10" height="10" fill="#F5F5F3" stroke={ink} strokeWidth="2" />
+          <rect x="13.5" y="13.5" width="5" height="5" fill="#F59E0B" />
+        </>
+      )}
+      {kind === 'tetra_archer' && (
+        <>
+          <polygon points="16,3 28,27 4,27" fill={mid} stroke={ink} strokeWidth="2" strokeLinejoin="miter" />
+          <polygon points="16,3 28,27 16,22" fill={dark} stroke={ink} strokeWidth="1.5" />
+          <polygon points="16,12 22,23.5 10,23.5" fill="#F5F5F3" stroke={ink} strokeWidth="1.8" />
+          <polygon points="16,13 18,19 16,17.5 14,19" fill="#EF4444" stroke={ink} strokeWidth="1" />
+        </>
+      )}
+      {kind === 'torus_disc' && (
+        <>
+          <ellipse cx="16" cy="16" rx="11.5" ry="7.5" fill={mid} stroke={ink} strokeWidth="2" />
+          <ellipse cx="16" cy="16" rx="5" ry="2.8" fill="#F5F5F3" stroke={ink} strokeWidth="1.8" />
+        </>
+      )}
+      {kind === 'torus_sentinel' && (
+        <>
+          <ellipse cx="16" cy="16" rx="12" ry="6" transform="rotate(-28 16 16)" fill="none" stroke={ink} strokeWidth="3.8" />
+          <ellipse cx="16" cy="16" rx="12" ry="6" transform="rotate(-28 16 16)" fill="none" stroke={light} strokeWidth="1.8" />
+          <ellipse cx="16" cy="16" rx="12" ry="6" transform="rotate(28 16 16)" fill="none" stroke={ink} strokeWidth="3.8" />
+          <ellipse cx="16" cy="16" rx="12" ry="6" transform="rotate(28 16 16)" fill="none" stroke={mid} strokeWidth="1.8" />
+          <circle cx="16" cy="16" r="2.8" fill="#6366F1" stroke={ink} strokeWidth="1.5" />
+        </>
+      )}
+      {kind === 'octa_prism' && (
+        <>
+          <polygon points="16,2 24,14 16,16 8,14" fill={light} stroke={ink} strokeWidth="2" />
+          <polygon points="16,30 24,18 16,16 8,18" fill={dark} stroke={ink} strokeWidth="2" />
+          <rect x="6" y="14.5" width="20" height="3" fill="#10B981" stroke={ink} strokeWidth="1.5" />
+        </>
+      )}
+      {kind === 'pylon_spark' && (
+        <>
+          <polygon points="16,3 21,16 16,28 11,16" fill={light} stroke={ink} strokeWidth="2" />
+          <polygon points="16,3 21,16 16,28" fill={dark} stroke={ink} strokeWidth="1.6" />
+        </>
+      )}
+      {kind === 'pylon_warden' && (
+        <>
+          <polygon points="11,5 21,5 23,28 9,28" fill={mid} stroke={ink} strokeWidth="2" />
+          <polygon points="16,5 21,5 23,28 16,28" fill={dark} stroke={ink} strokeWidth="1.6" />
+          <ellipse cx="16" cy="9" rx="8" ry="2.6" fill="none" stroke="#E11D48" strokeWidth="2.2" />
+        </>
+      )}
       {kind === 'boss_architect' && (
         <>
-          <ellipse cx="16" cy="17" rx="12" ry="4.5" stroke={ink} strokeWidth="2.4" />
-          <polygon points="16,4 22,15 16,26 10,15" fill={dark} stroke={ink} strokeWidth="2" />
-          <polygon points="16,4 16,26 10,15" fill={light} stroke={ink} strokeWidth="2" />
-          <circle cx="16" cy="15" r="3" fill="#FFFFFF" stroke={ink} strokeWidth="1.8" />
+          <rect x="4" y="13" width="24" height="5" fill={mid} stroke={ink} strokeWidth="2" />
+          <rect x="7" y="7" width="18" height="18" fill={dark} stroke={ink} strokeWidth="2" />
+          <rect x="12" y="12" width="8" height="8" fill="#38BDF8" stroke={ink} strokeWidth="1.8" />
         </>
       )}
       {kind === 'boss_seraph' && (
         <>
-          <ellipse cx="16" cy="16" rx="12.5" ry="5.5" transform="rotate(-24 16 16)" stroke={ink} strokeWidth="2" />
-          <ellipse cx="16" cy="16" rx="12.5" ry="5.5" transform="rotate(24 16 16)" stroke={ink} strokeWidth="2" />
-          <polygon points="2,14 8,12 7,19" fill={light} stroke={ink} strokeWidth="1.6" />
-          <polygon points="30,14 24,12 25,19" fill={dark} stroke={ink} strokeWidth="1.6" />
-          <polygon points="16,6 22,16 16,26 10,16" fill={mid} stroke={ink} strokeWidth="2" />
-          <polygon points="16,6 16,26 10,16" fill={light} stroke={ink} strokeWidth="1.8" />
-          <circle cx="16" cy="16" r="2.8" fill="#F59E0B" stroke={ink} strokeWidth="1.6" />
+          <rect x="5" y="5" width="22" height="22" fill="none" stroke={ink} strokeWidth="2.2" />
+          <rect x="8" y="8" width="16" height="16" transform="rotate(45 16 16)" fill="none" stroke={ink} strokeWidth="2" />
+          <rect x="11.5" y="11.5" width="9" height="9" fill="#F59E0B" stroke={ink} strokeWidth="1.8" />
         </>
       )}
       {kind === 'boss_leviathan' && (
         <>
           <rect x="3" y="9" width="3.5" height="14" fill={dark} stroke={ink} strokeWidth="1.7" />
           <rect x="25.5" y="9" width="3.5" height="14" fill={dark} stroke={ink} strokeWidth="1.7" />
-          <polygon points="16,3 23,7 23,12 16,15 9,12 9,7" fill={light} stroke={ink} strokeWidth="1.9" />
-          <polygon points="16,12 24,16 22,25 16,29 10,25 8,16" fill={mid} stroke={ink} strokeWidth="2" />
-          <polygon points="16,12 24,16 22,25 16,29" fill={dark} stroke={ink} strokeWidth="1.8" />
-          <polygon points="16,15 19,19 16,23 13,19" fill="#EF4444" stroke={ink} strokeWidth="1.4" />
+          <rect x="11" y="4" width="10" height="7" fill={light} stroke={ink} strokeWidth="1.9" />
+          <rect x="7" y="11" width="18" height="17" fill={mid} stroke={ink} strokeWidth="2" />
+          <rect x="16" y="11" width="9" height="17" fill={dark} stroke={ink} strokeWidth="1.8" />
+          <rect x="13" y="16" width="6" height="6" fill="#EF4444" stroke={ink} strokeWidth="1.4" />
         </>
       )}
       {kind === 'boss_mirage' && (
         <>
-          {/* Shimmering diamond prism flanked by twin mirage phantom shards */}
-          <polygon points="7,8 11,16 7,24 3,16" fill={light} fillOpacity="0.6" stroke={ink} strokeWidth="1.6" />
-          <polygon points="25,8 29,16 25,24 21,16" fill={mid} fillOpacity="0.6" stroke={ink} strokeWidth="1.6" />
-          <polygon points="16,3 23,16 16,29 9,16" fill={light} stroke={ink} strokeWidth="2" />
-          <polygon points="16,3 23,16 16,29" fill={dark} stroke={ink} strokeWidth="1.8" />
-          <circle cx="16" cy="16" r="2.6" fill="#06B6D4" stroke={ink} strokeWidth="1.5" />
+          <polygon points="6,10 10,22 2,22" fill={light} fillOpacity="0.65" stroke={ink} strokeWidth="1.6" />
+          <polygon points="26,10 30,22 22,22" fill={mid} fillOpacity="0.65" stroke={ink} strokeWidth="1.6" />
+          <polygon points="16,3 23,15 9,15" fill={light} stroke={ink} strokeWidth="2" />
+          <polygon points="9,17 23,17 16,29" fill={dark} stroke={ink} strokeWidth="2" />
+          <polygon points="16,13 19,17 13,17" fill="#FB7185" stroke={ink} strokeWidth="1.4" />
         </>
       )}
       {kind === 'boss_dunespire' && (
         <>
-          {/* Inverted buried obelisk rising from concentric sand-sink rings */}
-          <ellipse cx="16" cy="26" rx="11.5" ry="3" fill={mid} stroke={ink} strokeWidth="1.8" />
-          <polygon points="8,5 24,5 20,25 12,25" fill={light} stroke={ink} strokeWidth="2" />
-          <polygon points="16,5 24,5 20,25 16,25" fill={dark} stroke={ink} strokeWidth="1.8" />
-          <polygon points="16,10 19,15 16,20 13,15" fill="#F59E0B" stroke={ink} strokeWidth="1.5" />
+          <polygon points="6,26 16,22 26,26 16,29" fill={mid} stroke={ink} strokeWidth="1.8" />
+          <polygon points="8,5 24,5 16,25" fill={light} stroke={ink} strokeWidth="2" />
+          <polygon points="16,5 24,5 16,25" fill={dark} stroke={ink} strokeWidth="1.8" />
+          <polygon points="16,9 19.5,15 12.5,15" fill="#F59E0B" stroke={ink} strokeWidth="1.5" />
         </>
       )}
       {kind === 'boss_sirocco' && (
         <>
-          {/* Cross-blade wind turbine colossus */}
-          <polygon points="16,2 20,12 16,16 12,12" fill={light} stroke={ink} strokeWidth="1.8" />
-          <polygon points="30,16 20,20 16,16 20,12" fill={dark} stroke={ink} strokeWidth="1.8" />
-          <polygon points="16,30 12,20 16,16 20,20" fill={mid} stroke={ink} strokeWidth="1.8" />
-          <polygon points="2,16 12,12 16,16 12,20" fill={light} stroke={ink} strokeWidth="1.8" />
-          <circle cx="16" cy="16" r="4" fill="#FFFFFF" stroke={ink} strokeWidth="2" />
-          <circle cx="16" cy="16" r="1.6" fill="#EF4444" />
+          <polygon points="16,2 21,12 11,12" fill={light} stroke={ink} strokeWidth="1.8" />
+          <polygon points="28,23 18,22 21,14" fill={dark} stroke={ink} strokeWidth="1.8" />
+          <polygon points="4,23 11,14 14,22" fill={mid} stroke={ink} strokeWidth="1.8" />
+          <polygon points="16,11 21,20 11,20" fill="#2DD4BF" stroke={ink} strokeWidth="1.8" />
         </>
       )}
       {kind === 'boss_caryatid' && (
         <>
-          {/* Fluted Doric monolith column supporting heavy entablature */}
           <rect x="5" y="4" width="22" height="5" fill={light} stroke={ink} strokeWidth="2" />
           <rect x="8" y="9" width="16" height="15" fill={mid} stroke={ink} strokeWidth="2" />
           <line x1="12.5" y1="9" x2="12.5" y2="24" stroke={ink} strokeWidth="1.5" />
@@ -778,83 +826,67 @@ export function EnemySculptIcon({
       )}
       {kind === 'boss_keystone' && (
         <>
-          {/* Heavy trapezoidal arch keystone with twin cleaving wings */}
-          <polygon points="4,13 10,11 9,21 3,19" fill={dark} stroke={ink} strokeWidth="1.7" />
-          <polygon points="28,13 22,11 23,21 29,19" fill={dark} stroke={ink} strokeWidth="1.7" />
-          <polygon points="9,5 23,5 20,27 12,27" fill={light} stroke={ink} strokeWidth="2" />
-          <polygon points="16,5 23,5 20,27 16,27" fill={mid} stroke={ink} strokeWidth="1.8" />
-          <rect x="13.5" y="13" width="5" height="6" fill="#EF4444" stroke={ink} strokeWidth="1.5" />
+          <rect x="4" y="8" width="5" height="20" fill={dark} stroke={ink} strokeWidth="1.8" />
+          <rect x="23" y="8" width="5" height="20" fill={dark} stroke={ink} strokeWidth="1.8" />
+          <rect x="3" y="4" width="26" height="5" fill={light} stroke={ink} strokeWidth="2" />
+          <polygon points="16,9 19,21 16,26 13,21" fill="#F97316" stroke={ink} strokeWidth="1.7" />
         </>
       )}
       {kind === 'boss_architrave' && (
         <>
-          {/* Hovering lintel beam with three suspended prism emitters */}
           <rect x="3" y="6" width="26" height="6" fill={light} stroke={ink} strokeWidth="2" />
           <rect x="16" y="6" width="13" height="6" fill={mid} stroke={ink} strokeWidth="1.8" />
-          <polygon points="7,12 10,25 4,25" fill={dark} stroke={ink} strokeWidth="1.7" />
-          <polygon points="16,12 19,27 13,27" fill={light} stroke={ink} strokeWidth="1.7" />
-          <polygon points="25,12 28,25 22,25" fill={dark} stroke={ink} strokeWidth="1.7" />
-          <line x1="6" y1="22" x2="26" y2="22" stroke="#E11D48" strokeWidth="1.6" strokeDasharray="3 2" />
+          <rect x="5.5" y="12" width="3" height="13" fill={dark} stroke={ink} strokeWidth="1.7" />
+          <rect x="14" y="12" width="4" height="15" fill="#A78BFA" stroke={ink} strokeWidth="1.7" />
+          <rect x="23.5" y="12" width="3" height="13" fill={dark} stroke={ink} strokeWidth="1.7" />
         </>
       )}
       {kind === 'boss_eclipse' && (
         <>
-          {/* Dark occluded sphere inside a glowing coronal ring */}
-          <circle cx="16" cy="16" r="11.5" stroke="#F59E0B" strokeWidth="2.4" />
-          <circle cx="16" cy="16" r="9.2" stroke={ink} strokeWidth="2" fill={dark} />
-          <circle cx="16" cy="16" r="5.4" fill="#0E0E10" stroke="#FFFFFF" strokeWidth="1.5" />
+          <circle cx="16" cy="16" r="12" fill="none" stroke="#F59E0B" strokeWidth="2.4" />
+          <ellipse cx="16" cy="16" rx="11" ry="4.5" transform="rotate(-25 16 16)" fill="none" stroke={ink} strokeWidth="2" />
+          <circle cx="16" cy="16" r="6" fill="#0E0E10" stroke="#FFFFFF" strokeWidth="1.5" />
         </>
       )}
       {kind === 'boss_abyssal_bell' && (
         <>
-          {/* Monolithic acoustic bell + resonant clapper + sonar wave */}
-          <path d="M16 4C11 4 8 8 7 21H25C24 8 21 4 16 4Z" fill={mid} stroke={ink} strokeWidth="2" />
-          <path d="M16 4C21 4 24 8 25 21H16V4Z" fill={dark} stroke={ink} strokeWidth="1.8" />
-          <circle cx="16" cy="24" r="2.6" fill="#06B6D4" stroke={ink} strokeWidth="1.6" />
-          <path d="M4 25C8 29 24 29 28 25" stroke={ink} strokeWidth="1.8" strokeDasharray="3 2" />
+          <ellipse cx="16" cy="8" rx="6" ry="2.5" fill={light} stroke={ink} strokeWidth="1.8" />
+          <ellipse cx="16" cy="14" rx="9" ry="3.2" fill={mid} stroke={ink} strokeWidth="1.8" />
+          <ellipse cx="16" cy="20" rx="12" ry="4" fill={dark} stroke={ink} strokeWidth="2" />
+          <circle cx="16" cy="25" r="2.8" fill="#06B6D4" stroke={ink} strokeWidth="1.6" />
         </>
       )}
       {kind === 'boss_null_hydra' && (
         <>
-          {/* Tri-headed laser tetrahedron triangle */}
-          <polygon points="16,6 26,24 6,24" fill="none" stroke="#E11D48" strokeWidth="1.8" />
-          <polygon points="16,3 20,10 12,10" fill={light} stroke={ink} strokeWidth="1.8" />
-          <polygon points="26,20 30,27 22,27" fill={dark} stroke={ink} strokeWidth="1.8" />
-          <polygon points="6,20 10,27 2,27" fill={mid} stroke={ink} strokeWidth="1.8" />
-          <circle cx="16" cy="18" r="2.4" fill="#0E0E10" stroke="#FFFFFF" strokeWidth="1.4" />
+          <circle cx="16" cy="16" r="10.5" fill="none" stroke="#E11D48" strokeWidth="1.8" />
+          <circle cx="16" cy="6" r="3.6" fill={light} stroke={ink} strokeWidth="2" />
+          <circle cx="25" cy="22" r="3.6" fill={dark} stroke={ink} strokeWidth="2" />
+          <circle cx="7" cy="22" r="3.6" fill={mid} stroke={ink} strokeWidth="2" />
+          <circle cx="16" cy="17" r="2.6" fill="#0E0E10" stroke="#E879F9" strokeWidth="1.6" />
         </>
       )}
       {kind === 'boss_bridgebreaker' && (
         <>
-          {/* Massive armored truss juggernaut spanning the chasm */}
-          <rect x="3" y="10" width="26" height="12" fill={mid} stroke={ink} strokeWidth="2" />
-          <polygon points="3,10 10,6 22,6 29,10" fill={light} stroke={ink} strokeWidth="2" />
-          <line x1="6" y1="10" x2="12" y2="22" stroke={ink} strokeWidth="1.7" />
-          <line x1="12" y1="10" x2="6" y2="22" stroke={ink} strokeWidth="1.7" />
-          <line x1="20" y1="10" x2="26" y2="22" stroke={ink} strokeWidth="1.7" />
-          <line x1="26" y1="10" x2="20" y2="22" stroke={ink} strokeWidth="1.7" />
-          <rect x="13" y="13" width="6" height="6" fill="#EF4444" stroke={ink} strokeWidth="1.5" />
-          <rect x="5" y="22" width="5" height="6" fill={dark} stroke={ink} strokeWidth="1.8" />
-          <rect x="22" y="22" width="5" height="6" fill={dark} stroke={ink} strokeWidth="1.8" />
+          <polygon points="8,9 12,17 8,25 4,17" fill={light} stroke={ink} strokeWidth="1.7" />
+          <polygon points="24,9 28,17 24,25 20,17" fill={light} stroke={ink} strokeWidth="1.7" />
+          <polygon points="16,4 23,16 16,28 9,16" fill={dark} stroke={ink} strokeWidth="2" />
+          <polygon points="16,11 19,16 16,21 13,16" fill="#F59E0B" stroke={ink} strokeWidth="1.4" />
         </>
       )}
       {kind === 'boss_maelstrom' && (
         <>
-          {/* Twin counter-rotating void gyre rings around gravity eye */}
-          <circle cx="16" cy="16" r="12" stroke={ink} strokeWidth="2" strokeDasharray="6 3" />
-          <ellipse cx="16" cy="16" rx="10" ry="4.5" transform="rotate(-35 16 16)" stroke="#06B6D4" strokeWidth="1.9" />
-          <ellipse cx="16" cy="16" rx="10" ry="4.5" transform="rotate(35 16 16)" stroke="#E11D48" strokeWidth="1.9" />
-          <polygon points="16,11 21,16 16,21 11,16" fill="#0E0E10" stroke="#FFFFFF" strokeWidth="1.5" />
+          <polygon points="16,3 29,16 16,29 3,16" fill="none" stroke="#06B6D4" strokeWidth="2" />
+          <rect x="7" y="7" width="18" height="18" fill="none" stroke={ink} strokeWidth="2" />
+          <polygon points="16,9 23,16 16,23 9,16" fill={dark} stroke={ink} strokeWidth="1.8" />
+          <polygon points="16,12 20,16 16,20 12,16" fill="#00E5FF" stroke={ink} strokeWidth="1.4" />
         </>
       )}
       {kind === 'boss_sovereign' && (
         <>
-          {/* Apex Manifold Sovereign: crowned nested tesseract with 4 diagonal pillars */}
-          <rect x="5" y="6" width="22" height="22" fill={mid} fillOpacity="0.45" stroke={ink} strokeWidth="2.1" />
-          <polygon points="16,2 20,6 12,6" fill="#F59E0B" stroke={ink} strokeWidth="1.5" />
-          <polygon points="16,9 23,17 16,25 9,17" fill={light} stroke={ink} strokeWidth="2" />
-          <polygon points="16,9 23,17 16,25" fill={dark} stroke={ink} strokeWidth="1.8" />
-          <circle cx="16" cy="17" r="2.6" fill="#FFFFFF" stroke={ink} strokeWidth="1.6" />
+          <polygon points="16,2 30,16 16,30 2,16" fill={mid} fillOpacity="0.45" stroke={ink} strokeWidth="2.1" />
+          <polygon points="16,7 24,16 16,25 8,16" fill={light} stroke={ink} strokeWidth="2" />
+          <polygon points="16,7 24,16 16,25" fill={dark} stroke={ink} strokeWidth="1.8" />
+          <polygon points="16,12 20,16 16,20 12,16" fill="#F59E0B" stroke={ink} strokeWidth="1.5" />
         </>
       )}
     </svg>

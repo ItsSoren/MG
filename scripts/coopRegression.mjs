@@ -12,11 +12,11 @@ assert.deepEqual([1,2,3,4,5,6].map(dodgeDuration),[1,1.3,1.6,1.9,2.2,2.5]);
 assert.ok(newer(0,999,1000)&&!newer(999,0,1000));
 const c=new EnemyCorrections();
 const enemies=Array.from({length:12},(_,i)=>({kind:'tetra_dart',syncId:800000+i,x:i,z:0,hp:3}));
-const host=encodeCoopHostPacket({runState:'in_game',arenaId:'base',seed:42,elapsedSec:1,enemies:c.sample(enemies)});
-assert.equal(host.length,252);
+const host=encodeCoopHostPacket({runState:'in_game',arenaId:'base',seed:42,elapsedSec:1,enemies:c.sample(enemies,8)});
+assert.equal(host.length,242);
 const snapshots=decodeCoopHostPacket(host).enemies;
-assert.equal(snapshots.length,9);
-assert.equal(c.sample(enemies)[0].syncId,800009);
+assert.equal(snapshots.length,8);
+assert.equal(c.sample(enemies,8)[0].syncId,800008);
 c.accept(snapshots);enemies[1].x=4;c.apply(enemies);assert.equal(enemies[1].netDx,-3);
 const receiver=new CoopTurboWarpSession({roomCode:'test',twChannelId:'local',localSlot:1,userTag:'local'});
 const shots=[],dmg=[];
@@ -224,7 +224,25 @@ assert.ok(downSeen&&preset==='medium');
   for (let s = 0; s < 220; s++) sim.updateZones(1 / 60);
   assert.equal(remotePrism.bifrostTriggered, true, 'Remote Prism must animate through Bifröst trigger');
   assert.equal(dummy.hp, 1000, 'Remote Prism must inflict zero local damage');
+
+  // Verify all new faction enemies and bosses roundtrip cleanly across relay & binary host packets
+  const factionSamples = [
+    { syncId: 910001, kind: 'cube_artillery', x: 5, z: -3 },
+    { syncId: 910002, kind: 'tetra_archer', x: -7, z: 4 },
+    { syncId: 910003, kind: 'torus_sentinel', x: 9, z: 8 },
+    { syncId: 910004, kind: 'octa_prism', x: -11, z: -6 },
+    { syncId: 910005, kind: 'pylon_warden', x: 3, z: 12 },
+  ];
+  const factionBosses = [
+    { syncId: 920001, kind: 'boss_architect', x: 10, z: 0, hpPermille: 900, phase: 1, attackKind: 0, attackSeq: 1, invuln: false, dirRad: 0 },
+    { syncId: 920002, kind: 'boss_null_hydra', x: -10, z: 0, hpPermille: 750, phase: 2, attackKind: 2, attackSeq: 3, invuln: false, dirRad: 1.5 },
+    { syncId: 920003, kind: 'boss_architrave', x: 0, z: 10, hpPermille: 500, phase: 3, attackKind: 4, attackSeq: 5, invuln: true, dirRad: -1.2 },
+  ];
+  const fBin = encodeBinaryHostSync({ runState: 'in_game', seed: 123, arenaId: 'columns_zone', elapsedSec: 80, tsModMs: 500, enemies: factionSamples, bosses: factionBosses });
+  const fDec = decodeBinaryHostSync(fBin);
+  assert.deepEqual(fDec.enemies.map((e) => e.kind), factionSamples.map((e) => e.kind));
+  assert.deepEqual(fDec.bosses.map((b) => b.kind), factionBosses.map((b) => b.kind));
 }
 
-console.log('Coop clocks, casts, deduplication, damage, corrections, WebRTC binary codecs, 3-boss+modifier sync, full skins, AutoQualityController, weapon/passive coop compat OK');
+console.log('Coop clocks, casts, deduplication, damage, corrections, WebRTC binary codecs, 3-boss+modifier sync, faction roster roundtrip, AutoQualityController, weapon/passive coop compat OK');
 

@@ -18,15 +18,23 @@ export const CODEX_ENEMY_BOUNTIES: Record<
 > = {
   // Standard 3D Forms — scaled by combat danger, HP, and wave appearance (20× polygon baseline)
   tetra_dart: { xp: 60, polygons: 350, difficultyTier: 1 },
+  cube_scout: { xp: 60, polygons: 350, difficultyTier: 1 },
+  torus_disc: { xp: 75, polygons: 420, difficultyTier: 1 },
   octa_drone: { xp: 80, polygons: 450, difficultyTier: 1 },
+  pylon_spark: { xp: 95, polygons: 500, difficultyTier: 2 },
   cube_heavy: { xp: 110, polygons: 550, difficultyTier: 2 },
   orb_caster: { xp: 130, polygons: 650, difficultyTier: 2 },
   prism_turret: { xp: 145, polygons: 750, difficultyTier: 2 },
   spike_star: { xp: 165, polygons: 850, difficultyTier: 3 },
   torus_weaver: { xp: 190, polygons: 950, difficultyTier: 3 },
+  cube_artillery: { xp: 205, polygons: 1050, difficultyTier: 3 },
+  tetra_archer: { xp: 215, polygons: 1100, difficultyTier: 3 },
   dodeca_guard: { xp: 220, polygons: 1100, difficultyTier: 3 },
+  torus_sentinel: { xp: 245, polygons: 1250, difficultyTier: 4 },
   chrono_sentinel: { xp: 260, polygons: 1350, difficultyTier: 4 },
+  octa_prism: { xp: 280, polygons: 1480, difficultyTier: 4 },
   obelisk_colossus: { xp: 300, polygons: 1600, difficultyTier: 4 },
+  pylon_warden: { xp: 340, polygons: 1750, difficultyTier: 5 },
 
   // Arena 1 — Euclidean Plane Colossi
   boss_seraph: { xp: 360, polygons: 1800, difficultyTier: 3 },

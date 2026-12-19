@@ -532,7 +532,7 @@ export function encodeCoopHostPacket(params: {
       out += i === 0 ? '0'.repeat(29) + mapStyleDigits + '00' : '0'.repeat(33);
     }
   }
-  return out + encodeEnemies(params.enemies, bCount >= 3 ? 7 : 9);
+  return out + encodeEnemies(params.enemies, bCount >= 3 ? 7 : 8);
 }
 
 export function decodeCoopHostPacket(digits: string): CoopHostSignal | null {
