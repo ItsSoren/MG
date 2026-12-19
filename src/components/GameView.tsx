@@ -4459,31 +4459,31 @@ export function GameView() {
         <>
           {/* MOBILE / TABLET (< lg): Safe-Area Zero-Scroll Frame leaving center 3D Tesseract open */}
           <div className="fixed inset-0 z-30 lg:hidden flex flex-col justify-between safe-frame pointer-events-none">
-            {/* Slim Top Header Strip (Below Dynamic Island) */}
+            {/* Clean Airy Top Header Strip */}
             <header
-              className={`bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] px-2.5 sm:px-3 py-2 [@media(max-height:500px)]:py-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2 ${
+              className={`bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] px-3 py-2 [@media(max-height:500px)]:py-1.5 flex flex-col gap-2 ${
                 menuExiting
                   ? 'pointer-events-none ui-dock-left-out'
                   : 'pointer-events-auto ui-panel-enter'
               }`}
             >
-              {/* Row 1 (Portrait) / Left Block (Landscape & Tablet): Title + Version + Level */}
-              <div className="min-w-0 flex-1 flex flex-col gap-1">
-                <div className="flex items-center justify-between sm:justify-start gap-1 min-[400px]:gap-1.5 min-w-0">
-                  <div className="flex items-center gap-1 min-[400px]:gap-1.5 min-w-0">
-                    <h1 className="font-[family-name:var(--font-display)] text-[12.5px] min-[400px]:text-[13.5px] sm:text-sm font-extrabold tracking-[-0.02em] text-[#0E0E10] leading-none whitespace-nowrap">
-                      MAGIC GEOMETRY
-                    </h1>
-                    <span className="px-1 min-[400px]:px-1.5 py-[2px] bg-[#FFFFFF] border border-[#0E0E10] shadow-[0_1px_0_#0E0E10] text-[8.5px] min-[400px]:text-[9px] font-mono font-extrabold tracking-tight text-[#3F3F46] tabular-nums leading-none shrink-0">
-                      {GAME_VERSION}
-                    </span>
-                  </div>
+              {/* Row 1: Title + Dedicated Visible Version (Left) | Polygons & Level (Right) */}
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex flex-col leading-none gap-0.5">
+                  <h1 className="font-[family-name:var(--font-display)] text-[13px] min-[400px]:text-[14px] font-extrabold tracking-[-0.02em] text-[#0E0E10] whitespace-nowrap">
+                    MAGIC GEOMETRY
+                  </h1>
+                  <span className="text-[10px] font-mono font-bold text-[#52525B] tabular-nums">
+                    {GAME_VERSION}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     data-polygon-wallet="true"
                     onClick={() => openConstellation('TITLE_MENU')}
                     aria-label={`${merits.killBank} ${t('miniTesseractsUnit')}`}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#FEF9C3] hover:bg-[#FDE047] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[10px] font-mono font-extrabold text-[#0E0E10] tabular-nums shrink-0 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 h-7 px-2 bg-[#FEF9C3] active:bg-[#FDE047] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[10.5px] font-mono font-extrabold text-[#0E0E10] tabular-nums whitespace-nowrap cursor-pointer"
                   >
                     <PolygonResourceIcon size={11} animate={false} />
                     <span>{formatPolygonAmount(merits.killBank, lang)}</span>
@@ -4496,48 +4496,32 @@ export function GameView() {
                       setRoadmapOpen(true);
                     }}
                     aria-label={`Open Level Roadmap, Level ${progression.level}`}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[10px] font-mono font-extrabold tabular-nums shrink-0 transition-colors"
+                    className="relative inline-flex items-center gap-1 h-7 px-2 bg-[#FFFFFF] active:bg-[#0E0E10] active:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[10.5px] font-mono font-extrabold tabular-nums whitespace-nowrap"
                   >
                     <span>Lv.{progression.level}</span>
-                    <span className="text-[9px] opacity-75">▸</span>
-                    <NotifyBadge count={unseenInfo.roadmapCount + claimableRoadmapCount} tone="amber" className="h-[14px] min-w-[14px] px-1 text-[8px]" />
+                    {(unseenInfo.roadmapCount + claimableRoadmapCount) > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="w-2 h-2 bg-[#F59E0B] border border-[#0E0E10] rounded-full shrink-0"
+                      />
+                    )}
                   </button>
-                </div>
-
-                {/* Desktop/Landscape inline XP + Arena sub-row */}
-                <div className="hidden sm:flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      gameAudio.playUiModal(true);
-                      setMobileDimOpen(false);
-                      setRoadmapOpen(true);
-                    }}
-                    aria-label="Open Level Roadmap"
-                    className="flex-1 max-w-[108px] h-2 bg-[#FFFFFF] border border-[#0E0E10] overflow-hidden cursor-pointer"
-                  >
-                    <div
-                      className="h-full prism-spectrum-bar"
-                      style={{ width: `${levelProgress.pct}%` }}
-                    />
-                  </button>
-                  <span className="text-[10px] font-mono font-bold text-[#4C4E54] flex items-center gap-1 truncate">
-                    <span
-                      className="w-2 h-2 border border-[#0E0E10] shrink-0"
-                      style={{ backgroundColor: accentHex }}
-                    />
-                    <span className="truncate">
-                      {getSpawnArenaDef(progression.selectedArena).name}
-                    </span>
-                  </span>
                 </div>
               </div>
 
-              {/* Row 2 (Portrait) / Right Block (Landscape & Tablet): Arena + XP + Action Icons */}
-              <div className="flex items-center justify-between sm:justify-end gap-2 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-[#0E0E10]/15 shrink-0">
-                {/* Portrait-only XP + Arena */}
-                <div className="flex sm:hidden flex-col gap-1 min-w-0 flex-1 pr-1">
-                  <span className="text-[10px] font-mono font-bold text-[#4C4E54] flex items-center gap-1 truncate">
+              {/* Row 2: XP Bar + 5 Calm Action Icons */}
+              <div className="flex items-center justify-between gap-2.5 pt-1.5 border-t border-[#0E0E10]/12">
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameAudio.playUiModal(true);
+                    setMobileDimOpen(false);
+                    setRoadmapOpen(true);
+                  }}
+                  aria-label="Open Level Roadmap"
+                  className="flex flex-col gap-1 min-w-0 flex-1 text-left cursor-pointer"
+                >
+                  <span className="text-[10px] font-mono font-bold text-[#52525B] flex items-center gap-1.5 truncate">
                     <span
                       className="w-2 h-2 border border-[#0E0E10] shrink-0"
                       style={{ backgroundColor: accentHex }}
@@ -4546,24 +4530,15 @@ export function GameView() {
                       {getSpawnArenaDef(progression.selectedArena).name}
                     </span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      gameAudio.playUiModal(true);
-                      setMobileDimOpen(false);
-                      setRoadmapOpen(true);
-                    }}
-                    aria-label="Open Level Roadmap"
-                    className="w-full max-w-[120px] h-2 bg-[#FFFFFF] border border-[#0E0E10] overflow-hidden cursor-pointer"
-                  >
+                  <div className="w-full max-w-[132px] h-1.5 bg-[#E4E4E7] border border-[#0E0E10] overflow-hidden">
                     <div
                       className="h-full prism-spectrum-bar"
                       style={{ width: `${levelProgress.pct}%` }}
                     />
-                  </button>
-                </div>
+                  </div>
+                </button>
 
-                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => {
@@ -4573,7 +4548,7 @@ export function GameView() {
                       setCubeStudioOpen(true);
                     }}
                     aria-label={t('cubeStudioTitle')}
-                    className="relative w-10 h-10 sm:w-11 sm:h-11 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
+                    className="relative w-9 h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
                   >
                     <span
                       className={`relative w-4 h-4 border border-[#0E0E10] flex items-center justify-center ${
@@ -4591,9 +4566,9 @@ export function GameView() {
                       />
                     </span>
                     {unseenInfo.hypercubeCount > 0 && (
-                      <NotifyBadge
-                        count={unseenInfo.hypercubeCount}
-                        className="absolute -top-1.5 -right-1.5"
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
                       />
                     )}
                   </button>
@@ -4601,16 +4576,21 @@ export function GameView() {
                     type="button"
                     onClick={openNewsInbox}
                     aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
-                    className="relative w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
+                    className="relative w-9 h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
                   >
                     <Newspaper size={15} strokeWidth={2.2} />
-                    {unreadNewsCount > 0 && (
+                    {unclaimedGiftCount > 0 ? (
                       <NotifyBadge
-                        count={unreadNewsCount}
-                        tone={unclaimedGiftCount > 0 ? 'amber' : 'cyan'}
-                        className="absolute -top-1.5 -right-1.5"
+                        count={unclaimedGiftCount}
+                        tone="amber"
+                        className="absolute -top-1.5 -right-1.5 h-[15px] min-w-[15px] px-1 text-[8px]"
                       />
-                    )}
+                    ) : unreadNewsCount > 0 ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#06B6D4] border border-[#0E0E10]"
+                      />
+                    ) : null}
                   </button>
                   <button
                     type="button"
@@ -4619,7 +4599,7 @@ export function GameView() {
                       openLeaderboardSafe('v2_relay', { closeMobileDim: true });
                     }}
                     aria-label={t('coopBtn')}
-                    className="relative w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center"
+                    className="relative w-9 h-9 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
                   >
                     <Users size={15} strokeWidth={2.2} />
                   </button>
@@ -4630,20 +4610,12 @@ export function GameView() {
                       openLeaderboardSafe('global', { closeMobileDim: true });
                     }}
                     aria-label={t('leaderboardBtn')}
-                    className="relative w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center"
+                    className="relative w-9 h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
                   >
                     <Trophy size={15} strokeWidth={2.2} />
                     {effectiveCloudUser && (
-                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-[#059669] border border-[#0E0E10]" />
+                      <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#059669] border border-[#0E0E10]" />
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleToggleMute}
-                    aria-label={muted ? t('soundMuted') : t('soundUnmuted')}
-                    className="w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center"
-                  >
-                    <UiIcon kind={muted ? 'sound_off' : 'sound_on'} size={15} />
                   </button>
                   <button
                     type="button"
@@ -4652,7 +4624,7 @@ export function GameView() {
                       setSettingsOpen(true);
                     }}
                     aria-label={t('settings')}
-                    className="w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center"
+                    className="w-9 h-9 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
                   >
                     <UiIcon kind="settings" size={15} />
                   </button>
@@ -4855,10 +4827,9 @@ export function GameView() {
                         }`}
                       >
                         {isUnseen && (
-                          <NotifyBadge
-                            label="NEW"
-                            tone="amber"
-                            className="absolute -top-2 -right-1 h-[14px] min-w-[14px] px-1 text-[7px] z-10"
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
                           />
                         )}
                         <WeaponIcon id={id} size={17} tone={active ? 'light' : 'dark'} />
@@ -4897,7 +4868,7 @@ export function GameView() {
                 </div>
               </div>
 
-              {/* Slim 3-Destination Bottom Navigation */}
+              {/* Slim 3-Destination Bottom Navigation — zero overflow */}
               <nav aria-label="Mobile navigation" className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
@@ -4907,7 +4878,7 @@ export function GameView() {
                     setCubeStudioOpen(false);
                     setArenaModalOpen(true);
                   }}
-                  className="relative h-11 [@media(max-height:500px)]:h-9 px-1.5 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="relative h-11 [@media(max-height:500px)]:h-9 px-2 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden cursor-pointer"
                 >
                   <span
                     className="w-2.5 h-2.5 border border-[#0E0E10] shrink-0"
@@ -4915,11 +4886,11 @@ export function GameView() {
                       backgroundColor: getSpawnArenaDef(progression.selectedArena).accentCss,
                     }}
                   />
-                  <span>{t('tabArenas')}</span>
+                  <span className="truncate">{t('tabArenas')}</span>
                   {unseenInfo.arenasCount > 0 && (
-                    <NotifyBadge
-                      count={unseenInfo.arenasCount}
-                      className="h-[15px] min-w-[15px] px-1 text-[8px]"
+                    <span
+                      aria-hidden="true"
+                      className="w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10] shrink-0"
                     />
                   )}
                 </button>
@@ -4927,7 +4898,7 @@ export function GameView() {
                   tiltDeg={6}
                   data-tier="rare"
                   onClick={() => openConstellation('TITLE_MENU')}
-                  className="relative h-11 [@media(max-height:500px)]:h-9 px-1.5 metallic-rarity-panel border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="relative h-11 [@media(max-height:500px)]:h-9 px-2 metallic-rarity-panel border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden cursor-pointer"
                 >
                   <MeritOrbVisual
                     tier={
@@ -4939,17 +4910,11 @@ export function GameView() {
                     }
                     size={13}
                   />
-                  <span>
-                    {t('catConstellation')}
-                    {merits.killBank >= MERIT_KILLS_COST
-                      ? ` +${Math.floor(merits.killBank / MERIT_KILLS_COST)}`
-                      : ''}
-                  </span>
+                  <span className="truncate">{t('catConstellation')}</span>
                   {unseenInfo.constellationsCount > 0 && (
-                    <NotifyBadge
-                      count={unseenInfo.constellationsCount}
-                      tone="cyan"
-                      className="h-[15px] min-w-[15px] px-1 text-[8px]"
+                    <span
+                      aria-hidden="true"
+                      className="w-2 h-2 rounded-full bg-[#06B6D4] border border-[#0E0E10] shrink-0"
                     />
                   )}
                 </ChromeTiltButton>
@@ -4959,15 +4924,14 @@ export function GameView() {
                     setMobileDimOpen(false);
                     setCodexOpen(true);
                   }}
-                  className="relative h-11 [@media(max-height:500px)]:h-9 px-1.5 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="relative h-11 [@media(max-height:500px)]:h-9 px-2 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden cursor-pointer"
                 >
                   <UiIcon kind="codex" size={13} />
-                  <span>{t('codex')}</span>
+                  <span className="truncate">{t('codex')}</span>
                   {unseenInfo.codexTotalCount > 0 && (
-                    <NotifyBadge
-                      count={unseenInfo.codexTotalCount}
-                      tone="amber"
-                      className="h-[15px] min-w-[15px] px-1 text-[8px]"
+                    <span
+                      aria-hidden="true"
+                      className="w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10] shrink-0"
                     />
                   )}
                 </button>
@@ -4991,30 +4955,35 @@ export function GameView() {
               <div className="p-4 space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <h1 className="font-[family-name:var(--font-display)] text-[13px] xl:text-[13.5px] font-extrabold tracking-[-0.03em] text-[#0E0E10] leading-none whitespace-nowrap chromatic-title">
+                    <div className="space-y-1.5">
+                      <h1 className="font-[family-name:var(--font-display)] text-[16px] font-extrabold tracking-[-0.03em] text-[#0E0E10] leading-none whitespace-nowrap chromatic-title">
                         MAGIC GEOMETRY
                       </h1>
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-mono font-bold text-[#52525B] tabular-nums">
+                          {GAME_VERSION}
+                        </span>
                         <button
                           type="button"
                           onClick={openNewsInbox}
                           aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
-                          title={lang === 'fr' ? 'Boîte des News & Cadeaux' : 'News Inbox & Gifts'}
-                          className="relative w-6 h-6 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                          className="relative h-6 px-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] active:translate-y-[1px] flex items-center gap-1.5 text-[10px] font-mono font-bold transition-colors cursor-pointer shrink-0"
                         >
-                          <Newspaper size={12} strokeWidth={2.2} />
-                          {unreadNewsCount > 0 && (
+                          <Newspaper size={11} strokeWidth={2.2} />
+                          <span>News</span>
+                          {unclaimedGiftCount > 0 ? (
                             <NotifyBadge
-                              count={unreadNewsCount}
-                              tone={unclaimedGiftCount > 0 ? 'amber' : 'cyan'}
-                              className="absolute -top-1.5 -right-1.5 h-[13px] min-w-[13px] px-0.5 text-[7.5px]"
+                              count={unclaimedGiftCount}
+                              tone="amber"
+                              className="h-[14px] min-w-[14px] px-1 text-[8px]"
                             />
-                          )}
+                          ) : unreadNewsCount > 0 ? (
+                            <span
+                              aria-hidden="true"
+                              className="w-2 h-2 rounded-full bg-[#06B6D4] border border-[#0E0E10]"
+                            />
+                          ) : null}
                         </button>
-                        <span className="px-1.5 py-[2px] bg-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[9px] font-mono font-extrabold tracking-tight text-[#3F3F46] tabular-nums leading-none shrink-0">
-                          {GAME_VERSION}
-                        </span>
                       </div>
                     </div>
                     <button
@@ -5316,9 +5285,6 @@ export function GameView() {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <NotifyBadge count={unseenInfo.constellationsCount} tone="cyan" />
-                  <span className="font-mono text-[10px] tabular-nums opacity-80">
-                    {formatPolygonAmount(merits.killBank, lang)} ◆
-                  </span>
                 </span>
               </ChromeTiltButton>
 
