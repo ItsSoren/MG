@@ -98,16 +98,16 @@ export function hasUltimatePrerequisiteMet(
 // =========================================================================
 const VARIANT_COST_BY_RARITY: Record<AbilityRarity, number> = {
   common: 800,
-  rare: 1400,
-  epic: 2400,
-  mythic: 4200,
+  rare: 1300,
+  epic: 2200,
+  mythic: 4000,
 };
 
 const ULTIMATE_COST_BY_RARITY: Record<AbilityRarity, number> = {
   common: 1000,
-  rare: 1600,
-  epic: 2600,
-  mythic: 4500,
+  rare: 1500,
+  epic: 2400,
+  mythic: 3850,
 };
 
 export const ULTIMATE_GLOBAL_ESCALATION = 80;
@@ -120,9 +120,9 @@ const BASE_MASTERY_RANK_COSTS: readonly number[] = [
   880,
   1820,
   3700,
-  7400,
-  14100,
-  23100,
+  7000,
+  13260,
+  22860,
 ];
 
 const MASTERY_RARITY_SCALE: Record<AbilityRarity, number> = {

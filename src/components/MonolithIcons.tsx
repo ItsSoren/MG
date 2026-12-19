@@ -1,6 +1,45 @@
+import { useState } from 'react';
 import type { AbilityId, EnemyKind } from '../game/types';
 
+const ICON_BASE = `${import.meta.env.BASE_URL}assets/icons/`;
+
+function getAbilityIconFile(id: AbilityId): string {
+  return id.startsWith('passive_') ? `${id}.png` : `weapon_${id}.png`;
+}
+
+const ENEMY_ILLUSTRATED_FILE: Partial<Record<EnemyKind, string>> = {
+  cube_scout: 'mission_cube.png',
+  cube_heavy: 'mission_cube.png',
+  cube_artillery: 'mission_artillery.png',
+  tetra_dart: 'mission_tetrahedron.png',
+  tetra_archer: 'mission_guided.png',
+  torus_disc: 'mission_torus.png',
+  torus_weaver: 'mission_torus.png',
+  torus_sentinel: 'mission_torus.png',
+  octa_drone: 'mission_octahedron.png',
+  octa_prism: 'mission_octahedron.png',
+  pylon_spark: 'mission_pylon.png',
+  pylon_warden: 'mission_pylon.png',
+  obelisk_colossus: 'mission_pylon.png',
+};
+
 export function MonolithMark({ size = 32, className = '' }: { size?: number; className?: string }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  if (!imgFailed) {
+    return (
+      <img
+        src={`${ICON_BASE}ui_tesseract.png`}
+        alt=""
+        aria-hidden="true"
+        width={size}
+        height={size}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   return (
     <svg
       width={size}
@@ -48,6 +87,33 @@ export function WeaponIcon({
   detailed = false,
   className = '',
 }: WeaponIconProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (!imgFailed) {
+    const glowFilter = isAwakened
+      ? 'drop-shadow(0 0 5px rgba(245, 158, 11, 0.72))'
+      : tone === 'light'
+        ? 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45))'
+        : undefined;
+    return (
+      <img
+        src={`${ICON_BASE}${getAbilityIconFile(id)}`}
+        alt=""
+        aria-hidden="true"
+        width={size}
+        height={size}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
+        style={{
+          width: size,
+          height: size,
+          filter: glowFilter,
+        }}
+      />
+    );
+  }
+
   const ink = tone === 'light' ? '#F8F8F6' : '#0E0E10';
   const facetBright = tone === 'light' ? '#EAEAE6' : '#F4F4F0';
   const facetMid = tone === 'light' ? '#A1A1AA' : '#B8BAC0';
@@ -606,6 +672,29 @@ export function EnemySculptIcon({
   unlocked?: boolean;
   size?: number;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const illustratedFile = ENEMY_ILLUSTRATED_FILE[kind];
+
+  if (!imgFailed && illustratedFile) {
+    return (
+      <img
+        src={`${ICON_BASE}${illustratedFile}`}
+        alt=""
+        aria-hidden="true"
+        width={size}
+        height={size}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className="inline-block shrink-0 object-contain select-none pointer-events-none"
+        style={{
+          width: size,
+          height: size,
+          filter: unlocked ? undefined : 'grayscale(1) opacity(0.5)',
+        }}
+      />
+    );
+  }
+
   const light = unlocked ? '#D4D5DA' : '#D4D4D0';
   const mid = unlocked ? '#8B8D96' : '#BDBDC0';
   const dark = unlocked ? '#484A52' : '#9C9CA0';
@@ -906,7 +995,33 @@ export type UiIconKind =
   | 'check'
   | 'lock'
   | 'target'
-  | 'filter';
+  | 'filter'
+  | 'trophy'
+  | 'star'
+  | 'tesseract'
+  | 'kill_medal'
+  | 'kill_crown';
+
+const UI_ICON_FILE: Record<UiIconKind, string> = {
+  play: 'ui_play.png',
+  pause: 'ui_pause.png',
+  sound_on: 'ui_sound_on.png',
+  sound_off: 'ui_sound_off.png',
+  codex: 'ui_codex.png',
+  dice: 'ui_dice.png',
+  refresh: 'ui_refresh.png',
+  close: 'ui_close.png',
+  settings: 'ui_settings.png',
+  check: 'ui_check.png',
+  lock: 'ui_lock.png',
+  target: 'ui_target.png',
+  filter: 'ui_filter.png',
+  trophy: 'ui_trophy.png',
+  star: 'ui_star.png',
+  tesseract: 'ui_tesseract.png',
+  kill_medal: 'kill_tier_medal.png',
+  kill_crown: 'kill_crown.png',
+};
 
 export function UiIcon({
   kind,
@@ -920,6 +1035,24 @@ export function UiIcon({
   className?: string;
 }) {
   const iconKind = kind ?? id ?? 'play';
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (!imgFailed) {
+    return (
+      <img
+        src={`${ICON_BASE}${UI_ICON_FILE[iconKind]}`}
+        alt=""
+        aria-hidden="true"
+        width={size}
+        height={size}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+
   return (
     <svg
       width={size}

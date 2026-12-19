@@ -71,7 +71,9 @@ import {
 import {
   MISSION_CATEGORY_LABELS,
   MISSION_TIERS,
+  claimKillTiers,
   claimMissionTiers,
+  getClaimableKillTiers,
   getClaimableMissionTiers,
   grantAllMissionTiers,
   loadMissionStore,
@@ -85,11 +87,13 @@ import {
   SPAWN_ARENAS,
   STARTER_UNLOCK_LEVELS,
   clearAllAccountDataStorage,
+  computeKillTierBonuses,
   computeUnseenUnlockInfo,
   getCompatLevelForMissionTier,
   getCosmeticKey,
   getEnchantmentColorDef,
   getEnergyColorDef,
+  getKillTierForTotalKills,
   getSpawnArenaDef,
   getTesseractColorDef,
   getTesseractMaterialDef,
@@ -177,11 +181,14 @@ import { t as translate, useTranslation } from '../game/i18n';
 import { UiIcon, WeaponIcon } from './MonolithIcons';
 import { NotifyBadge, ScrollArea } from './ScrollArea';
 import { ArenaPreviewGlyph, ArenaSelectorModal } from './ArenaSelectorModal';
+import { ActiveMissionCard } from './ActiveMissionCard';
 import { CodexModal } from './CodexModal';
 import { CoopLobbyOverlay, type CoopLobbySessionData } from './CoopLobbyOverlay';
 import { DebugPanelModal, type CustomDebugRunConfig } from './DebugPanelModal';
 import { LeaderboardModal } from './LeaderboardModal';
 import { LevelRoadmapModal } from './LevelRoadmapModal';
+import { GameOverKillShowcase } from './GameOverKillShowcase';
+import { MissionCategoryGlyph, MissionGlyph, MissionObjectiveIcon } from './MissionGlyphs';
 import {
   MeritConstellationModal,
   type SanctuaryAvatarState,
@@ -1136,6 +1143,27 @@ export function GameView() {
     },
     [lang, showTimedToast]
   );
+  const handleClaimKillTiers = useCallback(
+    (tiers: number[]) => {
+      if (tiers.length === 0) return;
+      const { nextStore, polygonsEarned, claimedNow } = claimKillTiers(
+        missionStoreRef.current,
+        tiers
+      );
+      if (claimedNow.length === 0 || polygonsEarned <= 0) return;
+      missionStoreRef.current = nextStore;
+      setMissionStore(nextStore);
+      setMerits((prev) => addKillsToMeritBank(prev, polygonsEarned));
+      gameAudio.playForge();
+      showTimedToast(
+        lang === 'fr'
+          ? `Paliers Kills · +${polygonsEarned.toLocaleString('fr-FR')} Polygones réclamés !`
+          : `Kill Tiers · +${polygonsEarned.toLocaleString('en-US')} Polygons claimed!`,
+        2600
+      );
+    },
+    [lang, showTimedToast]
+  );
   const runKillsBankedRef = useRef<boolean>(false);
   const runMissionsRecordedRef = useRef<boolean>(false);
 
@@ -1702,6 +1730,10 @@ export function GameView() {
     () => getClaimableMissionTiers(missionStore).length,
     [missionStore]
   );
+  const claimableKillTiers = useMemo(
+    () => getClaimableKillTiers(missionStore),
+    [missionStore]
+  );
 
   const acknowledgeUnlockKeys = useCallback((keys: string[]) => {
     if (keys.length === 0) return;
@@ -2130,6 +2162,9 @@ export function GameView() {
           enchantColorId: prog.selectedEnchantColor,
         }),
         weaponTree: weaponTreeRef.current,
+        killTierBonuses: computeKillTierBonuses(
+          getKillTierForTotalKills(missionStoreRef.current.totalCareerKills ?? 0)
+        ),
         mapStyleId: coopOverride?.coop
           ? coopOverride.coop.isHost
             ? (prog.selectedMapStyle ?? 'default')
@@ -2936,6 +2971,9 @@ export function GameView() {
           enchantColorId: prog.selectedEnchantColor,
         }),
         weaponTree: weaponTreeRef.current,
+        killTierBonuses: computeKillTierBonuses(
+          getKillTierForTotalKills(missionStoreRef.current.totalCareerKills ?? 0)
+        ),
       };
 
       setDebugPanelOpen(false);
@@ -4868,6 +4906,13 @@ export function GameView() {
                     aria-label={`${t('levelRoadmap')}, ${lang === 'fr' ? 'Palier' : 'Tier'} ${effectiveMissionTier}/${MAX_MISSION_TIER}`}
                     className="inline-flex items-center gap-1 h-8 px-2 bg-[#F7F7F5]/95 active:bg-[#0E0E10] active:text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-[10.5px] font-mono font-extrabold tabular-nums whitespace-nowrap cursor-pointer"
                   >
+                    <MissionGlyph
+                      kind={
+                        MISSION_TIERS[Math.min(effectiveMissionTier, MAX_MISSION_TIER - 1)]?.icon ??
+                        'multi'
+                      }
+                      size={13}
+                    />
                     <span>{lang === 'fr' ? `P.${effectiveMissionTier}/${MAX_MISSION_TIER}` : `T.${effectiveMissionTier}/${MAX_MISSION_TIER}`}</span>
                     {(unseenInfo.roadmapCount + claimableRoadmapCount) > 0 && (
                       <span
@@ -4948,6 +4993,29 @@ export function GameView() {
                     <UiIcon kind="settings" size={14} />
                   </button>
                 </div>
+              </div>
+
+              {/* Row 3: Direct Active Mission Strip (opens roadmap directly at active mission) */}
+              <div
+                className={
+                  menuExiting
+                    ? 'pointer-events-none ui-dock-left-out'
+                    : 'pointer-events-auto ui-panel-delay-1'
+                }
+              >
+                <ActiveMissionCard
+                  missionStore={missionStore}
+                  meritStore={merits}
+                  weaponTree={weaponTree}
+                  lang={lang}
+                  compact
+                  onOpenRoadmap={() => {
+                    gameAudio.playUiModal(true);
+                    closeMenuPopovers();
+                    setRoadmapOpen(true);
+                  }}
+                  onClaimMissionTiers={handleClaimMissionTiers}
+                />
               </div>
             </div>
 
@@ -5227,6 +5295,13 @@ export function GameView() {
                   title={t('levelRoadmap')}
                   className="inline-flex items-center gap-1.5 h-9 px-2.5 bg-[#FFFFFF] hover:bg-[#ECECE8] border border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-xs font-mono font-extrabold text-[#0E0E10] tabular-nums whitespace-nowrap cursor-pointer transition-colors"
                 >
+                  <MissionGlyph
+                    kind={
+                      MISSION_TIERS[Math.min(effectiveMissionTier, MAX_MISSION_TIER - 1)]?.icon ??
+                      'multi'
+                    }
+                    size={14}
+                  />
                   <span>{lang === 'fr' ? `P.${effectiveMissionTier}/${MAX_MISSION_TIER}` : `T.${effectiveMissionTier}/${MAX_MISSION_TIER}`}</span>
                   {(unseenInfo.roadmapCount + claimableRoadmapCount) > 0 && (
                     <span
@@ -5298,8 +5373,29 @@ export function GameView() {
               </div>
             </header>
 
-            {/* Open 3D Stage — Completely Clear Center */}
-            <div className="flex-1 pointer-events-none" aria-hidden="true" />
+            {/* Open 3D Stage with Compact Floating Active Mission Dock at Top-Left */}
+            <div className="flex-1 w-full max-w-[1380px] mx-auto pt-3 flex items-start justify-start pointer-events-none">
+              <div
+                className={
+                  menuExiting
+                    ? 'pointer-events-none ui-dock-left-out'
+                    : 'pointer-events-auto ui-panel-delay-1'
+                }
+              >
+                <ActiveMissionCard
+                  missionStore={missionStore}
+                  meritStore={merits}
+                  weaponTree={weaponTree}
+                  lang={lang}
+                  onOpenRoadmap={() => {
+                    gameAudio.playUiModal(true);
+                    closeMenuPopovers();
+                    setRoadmapOpen(true);
+                  }}
+                  onClaimMissionTiers={handleClaimMissionTiers}
+                />
+              </div>
+            </div>
 
             {/* Bottom Row: Quiet Record | Centered Sleek Launch Bar | Credits */}
             <div
@@ -5730,6 +5826,19 @@ export function GameView() {
                       </motion.div>
                     )}
 
+                    {hud.aegisSec > 0 && (
+                      <motion.div
+                        key="hud-aegis"
+                        initial={{ opacity: 0, y: -8, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.95 }}
+                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                        className="bg-[#67E8F9] text-[#0E0E10] border-[3px] border-[#0E0E10] chromatic-plinth-sm px-3.5 py-1 text-[11px] font-mono font-extrabold tracking-tight tabular-nums"
+                      >
+                        {lang === 'fr' ? 'ÉGIDE INVINCIBLE' : 'AEGIS SHIELD'} · {hud.aegisSec.toFixed(1)}s
+                      </motion.div>
+                    )}
+
                     {hud.atmosphericEvent && (
                       <motion.div
                         key={`hud-atmo-${hud.atmosphericEvent.kind}`}
@@ -6048,6 +6157,7 @@ export function GameView() {
                   hud.frenzySec > 0 ||
                   hud.chronosSec > 0 ||
                   hud.cloneSec > 0 ||
+                  hud.aegisSec > 0 ||
                   hud.atmosphericEvent ||
                   hud.activeWaveLabel ||
                   hud.alertMessage) && (
@@ -6076,6 +6186,7 @@ export function GameView() {
                     {(hud.frenzySec > 0 ||
                       hud.chronosSec > 0 ||
                       hud.cloneSec > 0 ||
+                      hud.aegisSec > 0 ||
                       hud.atmosphericEvent) && (
                       <div className="flex items-center justify-center gap-1 flex-wrap">
                         {hud.frenzySec > 0 && (
@@ -6091,6 +6202,11 @@ export function GameView() {
                         {hud.cloneSec > 0 && (
                           <span className="bg-[#9333EA] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
                             {t('doubleBanner')} · {hud.cloneSec.toFixed(1)}s
+                          </span>
+                        )}
+                        {hud.aegisSec > 0 && (
+                          <span className="bg-[#67E8F9] text-[#0E0E10] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
+                            {lang === 'fr' ? 'ÉGIDE' : 'AEGIS'} · {hud.aegisSec.toFixed(1)}s
                           </span>
                         )}
                         {hud.atmosphericEvent && (
@@ -7235,6 +7351,19 @@ export function GameView() {
               </p>
             </div>
 
+            {/* 3D Kill Counter & Career Kill Progression Showcase */}
+            <GameOverKillShowcase
+              runKills={hud.kills}
+              killsByKind={runMissionOutcome?.runKillsByKind}
+              totalCareerKills={missionStore.totalCareerKills ?? 0}
+              previousCareerKills={runMissionOutcome?.oldCareerKills}
+              newlyReachedKillTiers={runMissionOutcome?.newlyReachedKillTiers}
+              lang={lang}
+              onClaimKillTiers={handleClaimKillTiers}
+              claimableKillTiers={claimableKillTiers}
+              onOpenRoadmap={() => setRoadmapOpen(true)}
+            />
+
             <div className="bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono tabular-nums">
               <div>
                 <div className="text-[10px] font-bold uppercase text-[#52545A]">{t('durationLabel')}</div>
@@ -7317,20 +7446,24 @@ export function GameView() {
                         </span>
                       )}
                     </span>
-                    {catInfo && (
-                      <span className="px-1.5 py-0.5 bg-[#F4F4F5] text-[#18181B] border border-[#0E0E10] text-[10px] shrink-0">
-                        {lang === 'fr' ? catInfo.fr : catInfo.en}
+                    {catInfo && activeDef && (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#F4F4F5] text-[#18181B] border border-[#0E0E10] text-[10px] shrink-0">
+                        <MissionCategoryGlyph category={activeDef.primaryCategory} size={11} />
+                        <span>{lang === 'fr' ? catInfo.fr : catInfo.en}</span>
                       </span>
                     )}
                   </div>
 
                   {activeDef && (
-                    <div className="text-[11px] font-extrabold text-[#18181B]">
-                      {runMissionOutcome.activeTierAfter
-                        ? `${lang === 'fr' ? 'Mission active' : 'Active Mission'} #${activeDef.tier} · ${lang === 'fr' ? activeDef.titleFr : activeDef.titleEn}`
-                        : lang === 'fr'
-                          ? 'Tous les 20 Paliers complétés !'
-                          : 'All 20 Mission Tiers Completed!'}
+                    <div className="text-[11px] font-extrabold text-[#18181B] flex items-center gap-1.5">
+                      <MissionGlyph kind={activeDef.icon} size={15} />
+                      <span>
+                        {runMissionOutcome.activeTierAfter
+                          ? `${lang === 'fr' ? 'Mission active' : 'Active Mission'} #${activeDef.tier} · ${lang === 'fr' ? activeDef.titleFr : activeDef.titleEn}`
+                          : lang === 'fr'
+                            ? 'Tous les 20 Paliers complétés !'
+                            : 'All 20 Mission Tiers Completed!'}
+                      </span>
                     </div>
                   )}
 
@@ -7344,14 +7477,22 @@ export function GameView() {
                       return (
                         <div key={obj.id} className="space-y-1">
                           <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono">
-                            <span
-                              className={`truncate font-bold ${
-                                obj.completed ? 'text-[#059669]' : 'text-[#27272A]'
-                              }`}
-                            >
-                              {obj.completed ? '✓ ' : '• '}
-                              {lang === 'fr' ? obj.labelFr : obj.labelEn}
-                            </span>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <MissionObjectiveIcon
+                                icon={obj.icon}
+                                options={obj.optionProgress}
+                                size={14}
+                                compact
+                              />
+                              <span
+                                className={`truncate font-bold ${
+                                  obj.completed ? 'text-[#059669]' : 'text-[#27272A]'
+                                }`}
+                              >
+                                {obj.completed ? '✓ ' : ''}
+                                {lang === 'fr' ? obj.labelFr : obj.labelEn}
+                              </span>
+                            </div>
                             <span
                               className={`shrink-0 font-extrabold tabular-nums ${
                                 obj.justCompleted
@@ -7361,10 +7502,35 @@ export function GameView() {
                                     : 'text-[#52525B]'
                               }`}
                             >
-                              {obj.current.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}/
-                              {obj.target.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}
+                              {obj.displayCurrent}/{obj.displayTarget}
                             </span>
                           </div>
+                          {obj.optionProgress && obj.optionProgress.length >= 2 && (
+                            <div className="flex flex-wrap items-center gap-1.5 pl-1 text-[9.5px] font-mono">
+                              {obj.optionProgress.map((opt, oIdx) => (
+                                <span key={opt.id} className="inline-flex items-center gap-1">
+                                  {oIdx > 0 && (
+                                    <span className="font-black text-[#71717A]">
+                                      {lang === 'fr' ? 'OU' : 'OR'}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-1 py-0.5 border tabular-nums ${
+                                      opt.completed
+                                        ? 'bg-[#DCFCE7] border-[#16A34A] text-[#14532D] font-extrabold'
+                                        : 'bg-[#F7F7F5] border-[#0E0E10]/25 text-[#3F3F46] font-bold'
+                                    }`}
+                                  >
+                                    <MissionGlyph kind={opt.icon} size={11} />
+                                    <span>{lang === 'fr' ? opt.shortFr : opt.shortEn}</span>
+                                    <span className="font-extrabold text-[#0E0E10]">
+                                      {opt.displayCurrent}/{opt.displayTarget}
+                                    </span>
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
                           <div className="w-full h-2 bg-[#E4E4E7] border border-[#0E0E10] overflow-hidden">
                             <div
                               className={`h-full transition-all duration-300 ${
@@ -7694,7 +7860,7 @@ export function GameView() {
       </AnimatePresence>
 
       <AnimatePresence>
-      {roadmapOpen && status === 'TITLE_MENU' && (
+      {roadmapOpen && (status === 'TITLE_MENU' || status === 'GAME_OVER' || status === 'PAUSED') && (
         <LevelRoadmapModal
           key="level-roadmap-modal"
           missionStore={missionStore}
@@ -7702,6 +7868,7 @@ export function GameView() {
           weaponTree={weaponTree}
           unseenKeys={unseenInfo.unseenKeys}
           onClaimMissionTiers={handleClaimMissionTiers}
+          onClaimKillTiers={handleClaimKillTiers}
           onOpenConstellation={() => openConstellation('TITLE_MENU')}
           onClose={() => {
             gameAudio.playUiModal(false);

@@ -4,21 +4,27 @@ import {
   ENERGY_COLORS,
   ENCHANTMENT_COLORS,
   FIVE_STARTER_WEAPONS,
+  KILL_PROGRESSION_TIERS,
+  MAX_KILL_TIER,
   MAX_MISSION_TIER,
   SPAWN_ARENAS,
   STARTER_UNLOCK_LEVELS,
   TESSERACT_COLORS,
   TESSERACT_MATERIALS,
+  getKillTierForTotalKills,
   getUnlockTierForLevel,
 } from './progression';
 import type {
   EnemyKind,
   EnchantmentColorId,
   EnergyColorId,
+  EvaluatedMissionChoiceOption,
   MapStyleId,
   MeritSkillId,
   MeritStore,
   MissionCategory,
+  MissionChoiceOptionDef,
+  MissionIconKind,
   MissionObjectiveKind,
   MissionProgressStore,
   PlayerProgressionStore,
@@ -39,14 +45,20 @@ export interface MissionObjectiveDef {
   kind: MissionObjectiveKind;
   category: MissionCategory;
   target: number;
+  icon: MissionIconKind;
   arenaId?: SpawnArenaId;
   enemyKind?: EnemyKind;
+  weaponId?: WeaponId;
+  options?: MissionChoiceOptionDef[];
   labelFr: string;
   labelEn: string;
+  shortFr?: string;
+  shortEn?: string;
 }
 
 export interface MissionTierDef {
-  tier: number; // 1..20
+  tier: number; // 1..30
+  icon: MissionIconKind;
   titleFr: string;
   titleEn: string;
   subtitleFr: string;
@@ -62,6 +74,7 @@ export interface EvaluatedMissionObjective extends MissionObjectiveDef {
   displayTarget: string;
   pct: number;
   completed: boolean;
+  optionProgress?: EvaluatedMissionChoiceOption[];
 }
 
 export interface TierUnlockSummary {
@@ -86,11 +99,13 @@ export const MISSION_CATEGORY_LABELS: Record<
   endurance: { fr: 'Endurance', en: 'Endurance' },
   boss_hunt: { fr: 'Chasse aux Boss', en: 'Boss Hunt' },
   management: { fr: 'Gestion & Construction', en: 'Build & Mastery' },
+  weapon_mastery: { fr: 'Maîtrise d’Armes', en: 'Weapon Mastery' },
 };
 
 export const MISSION_TIERS: MissionTierDef[] = [
   {
     tier: 1,
+    icon: 'cube',
     titleFr: 'Conquête du Royaume des Cubes',
     titleEn: 'Cube Realm Conquest',
     subtitleFr: 'Vaincre les Cubes pour ouvrir l’accès à la Cité des Tétraèdres',
@@ -102,32 +117,42 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't1_cubes_cum',
         kind: 'cumulative_arena_kills',
         category: 'cumulative',
+        icon: 'cube',
         arenaId: 'base',
-        target: 250,
-        labelFr: 'Éliminer 250 ennemis au Royaume des Cubes',
-        labelEn: 'Eliminate 250 enemies in Cube Realm',
+        target: 600,
+        labelFr: 'Éliminer 600 Cubes (Royaume des Cubes)',
+        labelEn: 'Eliminate 600 Cubes (Cube Realm)',
+        shortFr: 'Tuer Cubes',
+        shortEn: 'Kill Cubes',
       },
       {
         id: 't1_cubes_boss',
         kind: 'cumulative_arena_bosses',
         category: 'boss_hunt',
+        icon: 'boss',
         arenaId: 'base',
         target: 1,
         labelFr: 'Vaincre 1 Boss au Royaume des Cubes',
         labelEn: 'Defeat 1 Boss in Cube Realm',
+        shortFr: 'Boss Cubes',
+        shortEn: 'Cube Boss',
       },
       {
         id: 't1_build',
         kind: 'cumulative_structures',
         category: 'management',
-        target: 3,
-        labelFr: 'Déployer 3 Barrières 3D ou Pylônes Tesla en combat',
-        labelEn: 'Deploy 3 3D Barriers or Tesla Pylons in combat',
+        icon: 'structure',
+        target: 45,
+        labelFr: 'Déployer 45 Barrières 3D ou Pylônes Tesla',
+        labelEn: 'Deploy 45 3D Barriers or Tesla Pylons',
+        shortFr: 'Structures',
+        shortEn: 'Structures',
       },
     ],
   },
   {
     tier: 2,
+    icon: 'tetra',
     titleFr: 'Percée de la Cité des Tétraèdres',
     titleEn: 'Tetrahedron Citadel Push',
     subtitleFr: 'Vaincre les Triangles pour débloquer l’Arène des Tores',
@@ -139,32 +164,42 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't2_tetra_cum',
         kind: 'cumulative_arena_kills',
         category: 'cumulative',
+        icon: 'tetra',
         arenaId: 'fog_desert',
-        target: 400,
-        labelFr: 'Éliminer 400 ennemis à la Cité des Tétraèdres',
-        labelEn: 'Eliminate 400 enemies in Citadel of Tetrahedra',
+        target: 900,
+        labelFr: 'Éliminer 900 Tétraèdres (Cité des Tétraèdres)',
+        labelEn: 'Eliminate 900 Tetrahedra (Citadel)',
+        shortFr: 'Tuer Triangles',
+        shortEn: 'Kill Triangles',
       },
       {
         id: 't2_tetra_boss',
         kind: 'cumulative_arena_bosses',
         category: 'boss_hunt',
+        icon: 'boss',
         arenaId: 'fog_desert',
         target: 1,
         labelFr: 'Vaincre 1 Boss à la Cité des Tétraèdres',
         labelEn: 'Defeat 1 Boss in Citadel of Tetrahedra',
+        shortFr: 'Boss Triangles',
+        shortEn: 'Tetra Boss',
       },
       {
         id: 't2_mastery',
         kind: 'management_upgrades',
         category: 'management',
-        target: 1,
-        labelFr: 'Améliorer 1 nœud dans l’Arbre des Armes (Améliorations 4D)',
-        labelEn: 'Upgrade 1 node in the Weapon Tree (4D Upgrades)',
+        icon: 'upgrade',
+        target: 2,
+        labelFr: 'Améliorer 2 nœuds dans l’Arbre des Armes',
+        labelEn: 'Upgrade 2 nodes in the Weapon Tree',
+        shortFr: 'Amélio. Arme',
+        shortEn: 'Weapon Nodes',
       },
     ],
   },
   {
     tier: 3,
+    icon: 'torus',
     titleFr: 'Épreuve de l’Arène des Tores',
     titleEn: 'Torus Arena Trial',
     subtitleFr: 'Dompter les Tores pour ouvrir la Citadelle des Octaèdres',
@@ -176,32 +211,42 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't3_torus_cum',
         kind: 'cumulative_arena_kills',
         category: 'cumulative',
+        icon: 'torus',
         arenaId: 'abyss',
-        target: 550,
-        labelFr: 'Éliminer 550 ennemis à l’Arène des Tores',
-        labelEn: 'Eliminate 550 enemies in Torus Arena',
+        target: 1200,
+        labelFr: 'Éliminer 1 200 Tores (Arène des Tores)',
+        labelEn: 'Eliminate 1,200 Toruses (Torus Arena)',
+        shortFr: 'Tuer Tores',
+        shortEn: 'Kill Toruses',
       },
       {
         id: 't3_torus_boss',
         kind: 'cumulative_arena_bosses',
         category: 'boss_hunt',
+        icon: 'boss',
         arenaId: 'abyss',
         target: 1,
         labelFr: 'Vaincre 1 Boss à l’Arène des Tores',
         labelEn: 'Defeat 1 Boss in Torus Arena',
+        shortFr: 'Boss Tores',
+        shortEn: 'Torus Boss',
       },
       {
         id: 't3_timed_60',
         kind: 'timed_kills_60s',
         category: 'timed',
-        target: 90,
-        labelFr: 'Éliminer 90 ennemis en moins de 60 secondes',
-        labelEn: 'Eliminate 90 enemies within 60 seconds',
+        icon: 'timer',
+        target: 140,
+        labelFr: 'Éliminer 140 ennemis en moins de 60 secondes',
+        labelEn: 'Eliminate 140 enemies within 60 seconds',
+        shortFr: '140 kills / 60s',
+        shortEn: '140 kills / 60s',
       },
     ],
   },
   {
     tier: 4,
+    icon: 'octa',
     titleFr: 'Assaut de la Citadelle des Octaèdres',
     titleEn: 'Octahedron Citadel Assault',
     subtitleFr: 'Briser les Octaèdres pour débloquer l’arène finale : Les Pylônes',
@@ -213,65 +258,101 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't4_octa_cum',
         kind: 'cumulative_arena_kills',
         category: 'cumulative',
+        icon: 'octa',
         arenaId: 'colossal_island',
-        target: 750,
-        labelFr: 'Éliminer 750 ennemis à la Citadelle des Octaèdres',
-        labelEn: 'Eliminate 750 enemies in Octahedron Citadel',
+        target: 1500,
+        labelFr: 'Éliminer 1 500 Octaèdres (Citadelle)',
+        labelEn: 'Eliminate 1,500 Octahedra (Citadel)',
+        shortFr: 'Tuer Octaèdres',
+        shortEn: 'Kill Octahedra',
       },
       {
         id: 't4_octa_boss',
         kind: 'cumulative_arena_bosses',
         category: 'boss_hunt',
+        icon: 'boss',
         arenaId: 'colossal_island',
         target: 2,
         labelFr: 'Vaincre 2 Boss à la Citadelle des Octaèdres',
         labelEn: 'Defeat 2 Bosses in Octahedron Citadel',
+        shortFr: 'Boss Octaèdres',
+        shortEn: 'Octa Bosses',
       },
       {
         id: 't4_merits',
         kind: 'management_merits_equipped',
         category: 'management',
+        icon: 'merit',
         target: 2,
-        labelFr: 'Équiper 2 Mérites sur les étoiles de Constellation',
-        labelEn: 'Socket 2 Merits onto Constellation stars',
+        labelFr: 'Équiper 2 Mérites sur la Constellation',
+        labelEn: 'Socket 2 Merits on the Constellation',
+        shortFr: 'Mérites',
+        shortEn: 'Merits',
       },
     ],
   },
   {
     tier: 5,
+    icon: 'artillery',
     titleFr: 'Percée & Artillerie Géométrique',
     titleEn: 'Breakthrough & Artillery Purge',
-    subtitleFr: 'Grande percée en une seule partie et chasse aux artilleurs cubiques',
-    subtitleEn: 'Single-run breakthrough and Cube Artillery hunt',
+    subtitleFr: 'Choix libre en 1 partie (Cubes ou Triangles) et chasse aux artilleurs',
+    subtitleEn: 'Single-run choice (Cubes or Triangles) and Cube Artillery hunt',
     primaryCategory: 'single_run',
     polygonReward: 2200,
     objectives: [
       {
-        id: 't5_tetra_run',
-        kind: 'single_run_kills_arena',
+        id: 't5_choice_run',
+        kind: 'choice_or',
         category: 'single_run',
-        arenaId: 'fog_desert',
+        icon: 'kills',
         target: 1000,
-        labelFr: 'Éliminer 1 000 ennemis à la Cité des Tétraèdres en 1 partie',
-        labelEn: 'Eliminate 1,000 enemies in Citadel of Tetrahedra in 1 run',
+        labelFr: 'Tuer 1 000 en 1 partie : Cubes ou Triangles',
+        labelEn: 'Kill 1,000 in 1 run: Cubes or Triangles',
+        shortFr: 'Tuer (1 run)',
+        shortEn: 'Kill (1 run)',
+        options: [
+          {
+            id: 'cubes',
+            kind: 'single_run_kills_arena',
+            arenaId: 'base',
+            target: 1000,
+            icon: 'cube',
+            shortFr: 'Cubes',
+            shortEn: 'Cubes',
+          },
+          {
+            id: 'tetra',
+            kind: 'single_run_kills_arena',
+            arenaId: 'fog_desert',
+            target: 1000,
+            icon: 'tetra',
+            shortFr: 'Triangles',
+            shortEn: 'Triangles',
+          },
+        ],
       },
       {
         id: 't5_artillery',
         kind: 'cumulative_kind_kills',
         category: 'cumulative',
+        icon: 'artillery',
         enemyKind: 'cube_artillery',
         target: 12,
         labelFr: 'Détruire 12 Cubes Artilleurs (élite)',
         labelEn: 'Destroy 12 Cube Artillery elites',
+        shortFr: 'Artilleurs',
+        shortEn: 'Artillery',
       },
     ],
   },
   {
     tier: 6,
+    icon: 'archer',
     titleFr: 'Flèches Guidées & Blitz',
     titleEn: 'Homing Arrows & Blitz',
-    subtitleFr: 'Abattre un colosse rapidement et neutraliser les archers',
-    subtitleEn: 'Slay a colossus swiftly and hunt guided tetra archers',
+    subtitleFr: 'Abattre un colosse rapidement et purger des élites au choix',
+    subtitleEn: 'Slay a colossus swiftly and purge elites of your choice',
     primaryCategory: 'timed',
     polygonReward: 2800,
     objectives: [
@@ -279,64 +360,119 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't6_boss_fast',
         kind: 'timed_boss_before_sec',
         category: 'timed',
+        icon: 'timer',
         target: 180,
-        labelFr: 'Vaincre un Boss avant 3 min de jeu (180s)',
-        labelEn: 'Defeat a Boss before 3 minutes elapsed (180s)',
+        labelFr: 'Vaincre un Boss avant 3 min (180s)',
+        labelEn: 'Defeat a Boss before 3 min (180s)',
+        shortFr: 'Boss ≤ 3m',
+        shortEn: 'Boss ≤ 3m',
       },
       {
-        id: 't6_archers',
-        kind: 'cumulative_kind_kills',
+        id: 't6_choice_elites',
+        kind: 'choice_or',
         category: 'cumulative',
-        enemyKind: 'tetra_archer',
+        icon: 'archer',
         target: 20,
-        labelFr: 'Éliminer 20 Archers Tétraèdres (flèches guidées)',
-        labelEn: 'Eliminate 20 Tetra Archers (homing arrows)',
+        labelFr: 'Tuer 20 élites : Archers Tétra ou Artilleurs',
+        labelEn: 'Kill 20 elites: Tetra Archers or Artillery',
+        shortFr: 'Tuer Élites',
+        shortEn: 'Kill Elites',
+        options: [
+          {
+            id: 'archer',
+            kind: 'cumulative_kind_kills',
+            enemyKind: 'tetra_archer',
+            target: 20,
+            icon: 'archer',
+            shortFr: 'Archers',
+            shortEn: 'Archers',
+          },
+          {
+            id: 'artillery',
+            kind: 'cumulative_kind_kills',
+            enemyKind: 'cube_artillery',
+            target: 20,
+            icon: 'artillery',
+            shortFr: 'Artilleurs',
+            shortEn: 'Artillery',
+          },
+        ],
       },
       {
         id: 't6_tetra_boss',
         kind: 'cumulative_arena_bosses',
         category: 'boss_hunt',
+        icon: 'boss',
         arenaId: 'fog_desert',
         target: 2,
         labelFr: 'Vaincre 2 Boss à la Cité des Tétraèdres',
         labelEn: 'Defeat 2 Bosses in Citadel of Tetrahedra',
+        shortFr: 'Boss Triangles',
+        shortEn: 'Tetra Bosses',
       },
     ],
   },
   {
     tier: 7,
+    icon: 'torus',
     titleFr: 'Descente vers les Tores',
     titleEn: 'Descent to the Toruses',
-    subtitleFr: 'Braver l’anneau abyssal et fortifier le terrain',
-    subtitleEn: 'Brave the annular abyss and fortify the battlefield',
+    subtitleFr: 'Percée en 1 partie (Tores ou Octaèdres) et fortifications',
+    subtitleEn: 'Single-run push (Toruses or Octahedra) and fortifications',
     primaryCategory: 'single_run',
     polygonReward: 3500,
     objectives: [
       {
-        id: 't7_torus_run',
-        kind: 'single_run_kills_arena',
+        id: 't7_choice_run',
+        kind: 'choice_or',
         category: 'single_run',
-        arenaId: 'abyss',
+        icon: 'torus',
         target: 1000,
-        labelFr: 'Éliminer 1 000 ennemis à l’Arène des Tores en 1 partie',
-        labelEn: 'Eliminate 1,000 enemies in Torus Arena in 1 run',
+        labelFr: 'Tuer 1 000 en 1 partie : Tores ou Octaèdres',
+        labelEn: 'Kill 1,000 in 1 run: Toruses or Octahedra',
+        shortFr: 'Tuer (1 run)',
+        shortEn: 'Kill (1 run)',
+        options: [
+          {
+            id: 'torus',
+            kind: 'single_run_kills_arena',
+            arenaId: 'abyss',
+            target: 1000,
+            icon: 'torus',
+            shortFr: 'Tores',
+            shortEn: 'Toruses',
+          },
+          {
+            id: 'octa',
+            kind: 'single_run_kills_arena',
+            arenaId: 'colossal_island',
+            target: 1000,
+            icon: 'octa',
+            shortFr: 'Octaèdres',
+            shortEn: 'Octahedra',
+          },
+        ],
       },
       {
         id: 't7_build',
         kind: 'cumulative_structures',
         category: 'management',
-        target: 12,
-        labelFr: 'Construire 12 Barrières ou Pylônes au total',
-        labelEn: 'Build 12 Barriers or Pylons cumulatively',
+        icon: 'structure',
+        target: 150,
+        labelFr: 'Déployer 150 Barrières 3D ou Pylônes Tesla',
+        labelEn: 'Deploy 150 3D Barriers or Tesla Pylons',
+        shortFr: '150 Structures',
+        shortEn: '150 Structures',
       },
     ],
   },
   {
     tier: 8,
-    titleFr: 'Trilogie Géométrique',
-    titleEn: 'Geometric Trilogy',
-    subtitleFr: 'Objectifs multi-arènes sur Cubes, Tétraèdres et vitesse',
-    subtitleEn: 'Multi-arena purge across Cubes, Tetrahedra, and speed',
+    icon: 'multi',
+    titleFr: 'Duel des Premiers Royaumes',
+    titleEn: 'First Realms Clash',
+    subtitleFr: 'Front combiné Cubes & Tétraèdres sous cadence soutenue',
+    subtitleEn: 'Combined Cube & Tetrahedron push at high tempo',
     primaryCategory: 'hybrid',
     polygonReward: 4500,
     objectives: [
@@ -344,92 +480,154 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't8_cubes',
         kind: 'cumulative_arena_kills',
         category: 'hybrid',
+        icon: 'cube',
         arenaId: 'base',
-        target: 1800,
-        labelFr: '1 800 éliminations au Royaume des Cubes',
-        labelEn: '1,800 kills in Cube Realm',
+        target: 1500,
+        labelFr: 'Tuer 1 500 Cubes (Royaume des Cubes)',
+        labelEn: 'Kill 1,500 Cubes (Cube Realm)',
+        shortFr: 'Tuer Cubes',
+        shortEn: 'Kill Cubes',
       },
       {
         id: 't8_tetra',
         kind: 'cumulative_arena_kills',
         category: 'hybrid',
+        icon: 'tetra',
         arenaId: 'fog_desert',
         target: 1500,
-        labelFr: '1 500 éliminations à la Cité des Tétraèdres',
-        labelEn: '1,500 kills in Citadel of Tetrahedra',
+        labelFr: 'Tuer 1 500 Triangles (Cité des Tétraèdres)',
+        labelEn: 'Kill 1,500 Triangles (Citadel)',
+        shortFr: 'Tuer Triangles',
+        shortEn: 'Kill Triangles',
       },
       {
         id: 't8_timed_60',
         kind: 'timed_kills_60s',
         category: 'timed',
+        icon: 'timer',
         target: 180,
         labelFr: 'Éliminer 180 ennemis en 60 secondes',
         labelEn: 'Eliminate 180 enemies in 60 seconds',
+        shortFr: '180 kills / 60s',
+        shortEn: '180 kills / 60s',
       },
     ],
   },
   {
     tier: 9,
+    icon: 'boss',
     titleFr: 'Chasse aux Éclipses',
     titleEn: 'Eclipse Hunt',
-    subtitleFr: 'Traquer les seigneurs annulaires de l’Arène des Tores',
-    subtitleEn: 'Track down the annular lords of Torus Arena',
+    subtitleFr: 'Traquer les seigneurs au choix (Tores ou Triangles) et 6 colosses',
+    subtitleEn: 'Hunt bosses of your choice (Toruses or Triangles) plus 6 total',
     primaryCategory: 'boss_hunt',
     polygonReward: 5500,
     objectives: [
       {
-        id: 't9_torus_boss',
-        kind: 'cumulative_arena_bosses',
+        id: 't9_choice_boss',
+        kind: 'choice_or',
         category: 'boss_hunt',
-        arenaId: 'abyss',
+        icon: 'boss',
         target: 3,
-        labelFr: 'Vaincre 3 Boss à l’Arène des Tores',
-        labelEn: 'Defeat 3 Bosses in Torus Arena',
+        labelFr: 'Vaincre 3 Boss : Tores ou Triangles',
+        labelEn: 'Defeat 3 Bosses: Toruses or Triangles',
+        shortFr: '3 Boss',
+        shortEn: '3 Bosses',
+        options: [
+          {
+            id: 'torus_boss',
+            kind: 'cumulative_arena_bosses',
+            arenaId: 'abyss',
+            target: 3,
+            icon: 'torus',
+            shortFr: 'Tores',
+            shortEn: 'Toruses',
+          },
+          {
+            id: 'tetra_boss',
+            kind: 'cumulative_arena_bosses',
+            arenaId: 'fog_desert',
+            target: 3,
+            icon: 'tetra',
+            shortFr: 'Triangles',
+            shortEn: 'Triangles',
+          },
+        ],
       },
       {
         id: 't9_boss_total',
         kind: 'cumulative_bosses',
         category: 'boss_hunt',
-        target: 8,
-        labelFr: 'Vaincre 8 Boss au total (toutes arènes)',
-        labelEn: 'Defeat 8 Bosses total across all arenas',
+        icon: 'boss',
+        target: 6,
+        labelFr: 'Vaincre 6 Boss au total (toutes arènes)',
+        labelEn: 'Defeat 6 Bosses total across all arenas',
+        shortFr: 'Boss total',
+        shortEn: 'Total Bosses',
       },
     ],
   },
   {
     tier: 10,
-    titleFr: 'Endurance Annulaire',
-    titleEn: 'Annular Endurance',
-    subtitleFr: 'Tenir sous la pression torique et forger des variantes',
-    subtitleEn: 'Endure annular chaos and forge permanent weapon nodes',
+    icon: 'endurance',
+    titleFr: 'Endurance Géométrique',
+    titleEn: 'Geometric Endurance',
+    subtitleFr: 'Tenir 7 minutes au choix (Tores ou Octaèdres) et forger l’arsenal',
+    subtitleEn: 'Survive 7 min in Toruses or Octahedra and forge weapon nodes',
     primaryCategory: 'endurance',
     polygonReward: 7000,
     objectives: [
       {
-        id: 't10_torus_time',
-        kind: 'single_run_time_arena',
+        id: 't10_choice_time',
+        kind: 'choice_or',
         category: 'endurance',
-        arenaId: 'abyss',
+        icon: 'endurance',
         target: 420,
-        labelFr: 'Survivre 7 min (420s) à l’Arène des Tores',
-        labelEn: 'Survive 7 min (420s) in Torus Arena',
+        labelFr: 'Survivre 7 min : Tores ou Octaèdres',
+        labelEn: 'Survive 7 min: Toruses or Octahedra',
+        shortFr: 'Survivre 7m',
+        shortEn: 'Survive 7m',
+        options: [
+          {
+            id: 'torus_time',
+            kind: 'single_run_time_arena',
+            arenaId: 'abyss',
+            target: 420,
+            icon: 'torus',
+            shortFr: 'Tores',
+            shortEn: 'Toruses',
+          },
+          {
+            id: 'octa_time',
+            kind: 'single_run_time_arena',
+            arenaId: 'colossal_island',
+            target: 420,
+            icon: 'octa',
+            shortFr: 'Octaèdres',
+            shortEn: 'Octahedra',
+          },
+        ],
       },
       {
         id: 't10_mastery',
         kind: 'management_upgrades',
         category: 'management',
+        icon: 'upgrade',
         target: 5,
-        labelFr: 'Débloquer 5 rangs ou variantes dans l’Arbre des Armes',
-        labelEn: 'Unlock 5 ranks or variants in the Weapon Tree',
+        labelFr: 'Débloquer 5 nœuds dans l’Arbre des Armes',
+        labelEn: 'Unlock 5 nodes in the Weapon Tree',
+        shortFr: 'Arbre Armes',
+        shortEn: 'Weapon Tree',
       },
     ],
   },
   {
     tier: 11,
+    icon: 'octa',
     titleFr: 'Brèche de la Citadelle',
     titleEn: 'Citadel Breach',
-    subtitleFr: 'Investir l’archipel des Octaèdres et consolider le front',
-    subtitleEn: 'Storm the Octahedron Citadel and solidify cumulative gains',
+    subtitleFr: 'Percée des Octaèdres et moisson libre Cubes ou Triangles',
+    subtitleEn: 'Storm Octahedra in 1 run and harvest Cubes or Triangles',
     primaryCategory: 'single_run',
     polygonReward: 8500,
     objectives: [
@@ -437,28 +635,54 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't11_octa_run',
         kind: 'single_run_kills_arena',
         category: 'single_run',
+        icon: 'octa',
         arenaId: 'colossal_island',
         target: 1200,
-        labelFr: 'Éliminer 1 200 ennemis à la Citadelle des Octaèdres en 1 partie',
-        labelEn: 'Eliminate 1,200 enemies in Octahedron Citadel in 1 run',
+        labelFr: 'Tuer 1 200 Octaèdres en 1 partie',
+        labelEn: 'Kill 1,200 Octahedra in 1 run',
+        shortFr: 'Octa (1 run)',
+        shortEn: 'Octa (1 run)',
       },
       {
-        id: 't11_cubes_3k',
-        kind: 'cumulative_arena_kills',
+        id: 't11_choice_cum',
+        kind: 'choice_or',
         category: 'cumulative',
-        arenaId: 'base',
-        target: 3000,
-        labelFr: 'Éliminer 3 000 ennemis au Royaume des Cubes (cumulé)',
-        labelEn: 'Eliminate 3,000 enemies in Cube Realm (cumulative)',
+        icon: 'cube',
+        target: 2000,
+        labelFr: 'Tuer 2 000 : Cubes ou Triangles',
+        labelEn: 'Kill 2,000: Cubes or Triangles',
+        shortFr: 'Tuer',
+        shortEn: 'Kill',
+        options: [
+          {
+            id: 'cubes',
+            kind: 'cumulative_arena_kills',
+            arenaId: 'base',
+            target: 2000,
+            icon: 'cube',
+            shortFr: 'Cubes',
+            shortEn: 'Cubes',
+          },
+          {
+            id: 'tetra',
+            kind: 'cumulative_arena_kills',
+            arenaId: 'fog_desert',
+            target: 2000,
+            icon: 'tetra',
+            shortFr: 'Triangles',
+            shortEn: 'Triangles',
+          },
+        ],
       },
     ],
   },
   {
     tier: 12,
+    icon: 'merit',
     titleFr: 'Arsenal Impérial',
     titleEn: 'Imperial Arsenal',
-    subtitleFr: 'Moisson éclair et constellation étoffée',
-    subtitleEn: 'Lightning harvest and expanded merit constellation',
+    subtitleFr: 'Moisson éclair, Constellation étoffée et choix Tores / Octaèdres',
+    subtitleEn: 'Lightning harvest, merits, and Torus / Octahedron choice',
     primaryCategory: 'timed',
     polygonReward: 10500,
     objectives: [
@@ -466,82 +690,172 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't12_timed_60',
         kind: 'timed_kills_60s',
         category: 'timed',
+        icon: 'timer',
         target: 240,
         labelFr: 'Éliminer 240 ennemis en moins de 60 secondes',
         labelEn: 'Eliminate 240 enemies within 60 seconds',
+        shortFr: '240 kills / 60s',
+        shortEn: '240 kills / 60s',
+      },
+      {
+        id: 't12_choice_cum',
+        kind: 'choice_or',
+        category: 'cumulative',
+        icon: 'torus',
+        target: 2000,
+        labelFr: 'Tuer 2 000 : Tores ou Octaèdres',
+        labelEn: 'Kill 2,000: Toruses or Octahedra',
+        shortFr: 'Tuer',
+        shortEn: 'Kill',
+        options: [
+          {
+            id: 'torus',
+            kind: 'cumulative_arena_kills',
+            arenaId: 'abyss',
+            target: 2000,
+            icon: 'torus',
+            shortFr: 'Tores',
+            shortEn: 'Toruses',
+          },
+          {
+            id: 'octa',
+            kind: 'cumulative_arena_kills',
+            arenaId: 'colossal_island',
+            target: 2000,
+            icon: 'octa',
+            shortFr: 'Octaèdres',
+            shortEn: 'Octahedra',
+          },
+        ],
       },
       {
         id: 't12_merits',
         kind: 'management_merits_equipped',
         category: 'management',
+        icon: 'merit',
         target: 5,
         labelFr: 'Équiper 5 Mérites dans la Constellation',
         labelEn: 'Socket 5 Merits in the Constellation',
+        shortFr: 'Mérites',
+        shortEn: 'Merits',
       },
     ],
   },
   {
     tier: 13,
+    icon: 'boss',
     titleFr: 'Briseur de Colosses',
     titleEn: 'Colossus Breaker',
-    subtitleFr: 'Abattre plusieurs seigneurs octaédriques et survivre aux vagues',
-    subtitleEn: 'Break octahedron colossi and clear multi-boss runs',
+    subtitleFr: 'Abattre 3 seigneurs avancés au choix et enchaîner 3 boss en 1 run',
+    subtitleEn: 'Slay 3 advanced lords of your choice and 3 bosses in one run',
     primaryCategory: 'boss_hunt',
     polygonReward: 12500,
     objectives: [
       {
-        id: 't13_octa_boss',
-        kind: 'cumulative_arena_bosses',
+        id: 't13_choice_boss',
+        kind: 'choice_or',
         category: 'boss_hunt',
-        arenaId: 'colossal_island',
+        icon: 'boss',
         target: 3,
-        labelFr: 'Vaincre 3 Boss à la Citadelle des Octaèdres',
-        labelEn: 'Defeat 3 Bosses in Octahedron Citadel',
+        labelFr: 'Vaincre 3 Boss : Octaèdres ou Pylônes',
+        labelEn: 'Defeat 3 Bosses: Octahedra or Pylons',
+        shortFr: '3 Boss',
+        shortEn: '3 Bosses',
+        options: [
+          {
+            id: 'octa_boss',
+            kind: 'cumulative_arena_bosses',
+            arenaId: 'colossal_island',
+            target: 3,
+            icon: 'octa',
+            shortFr: 'Octaèdres',
+            shortEn: 'Octahedra',
+          },
+          {
+            id: 'pylon_boss',
+            kind: 'cumulative_arena_bosses',
+            arenaId: 'columns_zone',
+            target: 3,
+            icon: 'pylon',
+            shortFr: 'Pylônes',
+            shortEn: 'Pylons',
+          },
+        ],
       },
       {
         id: 't13_run_bosses',
         kind: 'single_run_bosses',
         category: 'endurance',
+        icon: 'boss',
         target: 3,
         labelFr: 'Vaincre 3 Boss en une seule partie',
         labelEn: 'Defeat 3 Bosses in a single run',
+        shortFr: '3 Boss / 1 run',
+        shortEn: '3 Bosses / 1 run',
       },
     ],
   },
   {
     tier: 14,
+    icon: 'endurance',
     titleFr: 'Siphon des Plateaux',
     titleEn: 'Plateau Siphon',
-    subtitleFr: 'Longue tenue sur les plateaux cristallins suspendus',
-    subtitleEn: 'Extended survival across suspended crystal plateaus',
+    subtitleFr: 'Longue tenue (9 min) sur les arènes avancées et purge cristalline',
+    subtitleEn: 'Extended 9 min survival in advanced arenas and crystal purge',
     primaryCategory: 'endurance',
     polygonReward: 15000,
     objectives: [
       {
-        id: 't14_octa_time',
-        kind: 'single_run_time_arena',
+        id: 't14_choice_time',
+        kind: 'choice_or',
         category: 'endurance',
-        arenaId: 'colossal_island',
+        icon: 'endurance',
         target: 540,
-        labelFr: 'Survivre 9 min (540s) à la Citadelle des Octaèdres',
-        labelEn: 'Survive 9 min (540s) in Octahedron Citadel',
+        labelFr: 'Survivre 9 min : Octaèdres ou Pylônes',
+        labelEn: 'Survive 9 min: Octahedra or Pylons',
+        shortFr: 'Survivre 9m',
+        shortEn: 'Survive 9m',
+        options: [
+          {
+            id: 'octa_time',
+            kind: 'single_run_time_arena',
+            arenaId: 'colossal_island',
+            target: 540,
+            icon: 'octa',
+            shortFr: 'Octaèdres',
+            shortEn: 'Octahedra',
+          },
+          {
+            id: 'pylon_time',
+            kind: 'single_run_time_arena',
+            arenaId: 'columns_zone',
+            target: 540,
+            icon: 'pylon',
+            shortFr: 'Pylônes',
+            shortEn: 'Pylons',
+          },
+        ],
       },
       {
         id: 't14_octa_cum',
         kind: 'cumulative_arena_kills',
         category: 'cumulative',
+        icon: 'octa',
         arenaId: 'colossal_island',
-        target: 3000,
-        labelFr: 'Éliminer 3 000 ennemis à la Citadelle des Octaèdres (cumulé)',
-        labelEn: 'Eliminate 3,000 enemies in Octahedron Citadel (cumul.)',
+        target: 2500,
+        labelFr: 'Tuer 2 500 Octaèdres (Citadelle)',
+        labelEn: 'Kill 2,500 Octahedra (Citadel)',
+        shortFr: 'Tuer Octaèdres',
+        shortEn: 'Kill Octahedra',
       },
     ],
   },
   {
     tier: 15,
+    icon: 'pylon',
     titleFr: 'Assaut des Pylônes',
     titleEn: 'Assault on the Pylons',
-    subtitleFr: 'Entrée dans l’arène finale et fortification intensive',
+    subtitleFr: 'Entrée massive dans l’arène finale et fortifications denses',
     subtitleEn: 'Breach the final arena and deploy dense fortifications',
     primaryCategory: 'single_run',
     polygonReward: 18000,
@@ -550,64 +864,119 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't15_pylon_run',
         kind: 'single_run_kills_arena',
         category: 'single_run',
+        icon: 'pylon',
         arenaId: 'columns_zone',
         target: 1500,
-        labelFr: 'Éliminer 1 500 ennemis aux Pylônes en 1 partie',
-        labelEn: 'Eliminate 1,500 enemies in The Pylons in 1 run',
+        labelFr: 'Tuer 1 500 Pylônes en 1 partie',
+        labelEn: 'Kill 1,500 Pylons in 1 run',
+        shortFr: 'Pylônes (1 run)',
+        shortEn: 'Pylons (1 run)',
       },
       {
         id: 't15_build',
         kind: 'cumulative_structures',
         category: 'management',
-        target: 30,
-        labelFr: 'Construire 30 Barrières ou Pylônes au total',
-        labelEn: 'Build 30 Barriers or Pylons cumulatively',
+        icon: 'structure',
+        target: 350,
+        labelFr: 'Déployer 350 Barrières 3D ou Pylônes Tesla',
+        labelEn: 'Deploy 350 3D Barriers or Tesla Pylons',
+        shortFr: '350 Structures',
+        shortEn: '350 Structures',
       },
     ],
   },
   {
     tier: 16,
+    icon: 'multi',
     titleFr: 'Pacte de Prolifération',
     titleEn: 'Swarm Pact',
-    subtitleFr: 'Purge inter-arènes et chasse aux gardiens des Pylônes',
-    subtitleEn: 'Cross-arena purge and hunt for Pylon Wardens',
+    subtitleFr: 'Double choix inter-arènes et chasse aux gardiens des Pylônes',
+    subtitleEn: 'Dual cross-arena choices and hunt for Pylon Wardens',
     primaryCategory: 'hybrid',
     polygonReward: 22000,
     objectives: [
       {
-        id: 't16_tetra_cum',
-        kind: 'cumulative_arena_kills',
+        id: 't16_choice_early',
+        kind: 'choice_or',
         category: 'hybrid',
-        arenaId: 'fog_desert',
+        icon: 'cube',
         target: 2500,
-        labelFr: '2 500 éliminations à la Cité des Tétraèdres',
-        labelEn: '2,500 kills in Citadel of Tetrahedra',
+        labelFr: 'Tuer 2 500 : Cubes ou Triangles',
+        labelEn: 'Kill 2,500: Cubes or Triangles',
+        shortFr: 'Tuer',
+        shortEn: 'Kill',
+        options: [
+          {
+            id: 'cubes',
+            kind: 'cumulative_arena_kills',
+            arenaId: 'base',
+            target: 2500,
+            icon: 'cube',
+            shortFr: 'Cubes',
+            shortEn: 'Cubes',
+          },
+          {
+            id: 'tetra',
+            kind: 'cumulative_arena_kills',
+            arenaId: 'fog_desert',
+            target: 2500,
+            icon: 'tetra',
+            shortFr: 'Triangles',
+            shortEn: 'Triangles',
+          },
+        ],
       },
       {
-        id: 't16_torus_cum',
-        kind: 'cumulative_arena_kills',
+        id: 't16_choice_mid',
+        kind: 'choice_or',
         category: 'hybrid',
-        arenaId: 'abyss',
+        icon: 'torus',
         target: 2500,
-        labelFr: '2 500 éliminations à l’Arène des Tores',
-        labelEn: '2,500 kills in Torus Arena',
+        labelFr: 'Tuer 2 500 : Tores ou Octaèdres',
+        labelEn: 'Kill 2,500: Toruses or Octahedra',
+        shortFr: 'Tuer',
+        shortEn: 'Kill',
+        options: [
+          {
+            id: 'torus',
+            kind: 'cumulative_arena_kills',
+            arenaId: 'abyss',
+            target: 2500,
+            icon: 'torus',
+            shortFr: 'Tores',
+            shortEn: 'Toruses',
+          },
+          {
+            id: 'octa',
+            kind: 'cumulative_arena_kills',
+            arenaId: 'colossal_island',
+            target: 2500,
+            icon: 'octa',
+            shortFr: 'Octaèdres',
+            shortEn: 'Octahedra',
+          },
+        ],
       },
       {
         id: 't16_pylon_boss',
         kind: 'cumulative_arena_bosses',
         category: 'boss_hunt',
+        icon: 'pylon',
         arenaId: 'columns_zone',
         target: 3,
         labelFr: 'Vaincre 3 Boss aux Pylônes',
         labelEn: 'Defeat 3 Bosses in The Pylons',
+        shortFr: 'Boss Pylônes',
+        shortEn: 'Pylon Bosses',
       },
     ],
   },
   {
     tier: 17,
+    icon: 'timer',
     titleFr: 'Chrono-Surcharge Finale',
     titleEn: 'Final Chrono-Overload',
-    subtitleFr: 'Surpassez la nuée monolithique sous haute pression',
+    subtitleFr: 'Surpasser la nuée monolithique sous pression maximale',
     subtitleEn: 'Outpace the monolithic swarm under maximum pressure',
     primaryCategory: 'timed',
     polygonReward: 27000,
@@ -616,26 +985,33 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't17_timed_60',
         kind: 'timed_kills_60s',
         category: 'timed',
+        icon: 'timer',
         target: 320,
         labelFr: 'Éliminer 320 ennemis en moins de 60 secondes',
         labelEn: 'Eliminate 320 enemies within 60 seconds',
+        shortFr: '320 kills / 60s',
+        shortEn: '320 kills / 60s',
       },
       {
         id: 't17_pylon_time',
         kind: 'single_run_time_arena',
         category: 'endurance',
+        icon: 'pylon',
         arenaId: 'columns_zone',
         target: 600,
         labelFr: 'Survivre 10 min (600s) aux Pylônes',
         labelEn: 'Survive 10 min (600s) in The Pylons',
+        shortFr: 'Pylônes 10m',
+        shortEn: 'Pylons 10m',
       },
     ],
   },
   {
     tier: 18,
+    icon: 'upgrade',
     titleFr: 'Décret des Anomalies',
     titleEn: 'Anomaly Decree',
-    subtitleFr: 'Enchaîner les colosses en une run et perfectionner l’arsenal',
+    subtitleFr: 'Enchaîner 5 colosses en une run et perfectionner l’arsenal',
     subtitleEn: 'Chain 5 colossi in one run and master the weapon tree',
     primaryCategory: 'boss_hunt',
     polygonReward: 34000,
@@ -644,22 +1020,29 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't18_run_bosses',
         kind: 'single_run_bosses',
         category: 'boss_hunt',
+        icon: 'boss',
         target: 5,
         labelFr: 'Vaincre 5 Boss en une seule partie',
         labelEn: 'Defeat 5 Bosses in a single run',
+        shortFr: '5 Boss / 1 run',
+        shortEn: '5 Bosses / 1 run',
       },
       {
         id: 't18_mastery',
         kind: 'management_upgrades',
         category: 'management',
+        icon: 'upgrade',
         target: 12,
-        labelFr: 'Débloquer 12 rangs/variantes/ultimes dans l’Arbre des Armes',
-        labelEn: 'Unlock 12 ranks/variants/ultimates in the Weapon Tree',
+        labelFr: 'Débloquer 12 nœuds dans l’Arbre des Armes',
+        labelEn: 'Unlock 12 nodes in the Weapon Tree',
+        shortFr: 'Arbre Armes',
+        shortEn: 'Weapon Tree',
       },
     ],
   },
   {
     tier: 19,
+    icon: 'multi',
     titleFr: 'Croisade des Cinq Royaumes',
     titleEn: 'Five-Realm Crusade',
     subtitleFr: 'Abattre les colosses des 5 factions géométriques',
@@ -671,55 +1054,71 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't19_b1',
         kind: 'cumulative_arena_bosses',
         category: 'hybrid',
+        icon: 'cube',
         arenaId: 'base',
         target: 3,
-        labelFr: '3 Boss vaincus · Royaume des Cubes',
-        labelEn: '3 Bosses slain · Cube Realm',
+        labelFr: '3 Boss · Royaume des Cubes',
+        labelEn: '3 Bosses · Cube Realm',
+        shortFr: 'Boss Cubes',
+        shortEn: 'Cube Bosses',
       },
       {
         id: 't19_b2',
         kind: 'cumulative_arena_bosses',
         category: 'hybrid',
+        icon: 'tetra',
         arenaId: 'fog_desert',
         target: 3,
-        labelFr: '3 Boss vaincus · Cité des Tétraèdres',
-        labelEn: '3 Bosses slain · Citadel of Tetrahedra',
+        labelFr: '3 Boss · Cité des Tétraèdres',
+        labelEn: '3 Bosses · Citadel of Tetrahedra',
+        shortFr: 'Boss Triangles',
+        shortEn: 'Tetra Bosses',
       },
       {
         id: 't19_b3',
         kind: 'cumulative_arena_bosses',
         category: 'hybrid',
+        icon: 'torus',
         arenaId: 'abyss',
-        target: 4,
-        labelFr: '4 Boss vaincus · Arène des Tores',
-        labelEn: '4 Bosses slain · Torus Arena',
+        target: 3,
+        labelFr: '3 Boss · Arène des Tores',
+        labelEn: '3 Bosses · Torus Arena',
+        shortFr: 'Boss Tores',
+        shortEn: 'Torus Bosses',
       },
       {
         id: 't19_b4',
         kind: 'cumulative_arena_bosses',
         category: 'hybrid',
+        icon: 'octa',
         arenaId: 'colossal_island',
-        target: 4,
-        labelFr: '4 Boss vaincus · Citadelle des Octaèdres',
-        labelEn: '4 Bosses slain · Octahedron Citadel',
+        target: 3,
+        labelFr: '3 Boss · Citadelle des Octaèdres',
+        labelEn: '3 Bosses · Octahedron Citadel',
+        shortFr: 'Boss Octaèdres',
+        shortEn: 'Octa Bosses',
       },
       {
         id: 't19_b5',
         kind: 'cumulative_arena_bosses',
         category: 'hybrid',
+        icon: 'pylon',
         arenaId: 'columns_zone',
-        target: 4,
-        labelFr: '4 Boss vaincus · Les Pylônes',
-        labelEn: '4 Bosses slain · The Pylons',
+        target: 3,
+        labelFr: '3 Boss · Les Pylônes',
+        labelEn: '3 Bosses · The Pylons',
+        shortFr: 'Boss Pylônes',
+        shortEn: 'Pylon Bosses',
       },
     ],
   },
   {
     tier: 20,
+    icon: 'multi',
     titleFr: 'Serment du Monolithe · Apothéose',
     titleEn: 'Oath of the Monolith · Apotheosis',
-    subtitleFr: 'Domination totale des 5 arènes, 30 colosses et Constellation',
-    subtitleEn: 'Total mastery across all 5 arenas, 30 colossi, and Merits',
+    subtitleFr: 'Domination totale des 5 arènes, 15 colosses et Constellation',
+    subtitleEn: 'Total mastery across all 5 arenas, 15 colossi, and Merits',
     primaryCategory: 'hybrid',
     polygonReward: 60000,
     objectives: [
@@ -727,66 +1126,1049 @@ export const MISSION_TIERS: MissionTierDef[] = [
         id: 't20_a1',
         kind: 'cumulative_arena_kills',
         category: 'hybrid',
+        icon: 'cube',
         arenaId: 'base',
-        target: 4000,
-        labelFr: '4 000 Cubes éliminés (Royaume des Cubes)',
-        labelEn: '4,000 Cubes eliminated (Cube Realm)',
+        target: 3500,
+        labelFr: '3 500 Cubes éliminés (Royaume des Cubes)',
+        labelEn: '3,500 Cubes eliminated (Cube Realm)',
+        shortFr: 'Cubes',
+        shortEn: 'Cubes',
       },
       {
         id: 't20_a2',
         kind: 'cumulative_arena_kills',
         category: 'hybrid',
+        icon: 'tetra',
         arenaId: 'fog_desert',
-        target: 4000,
-        labelFr: '4 000 Tétraèdres éliminés (Cité des Tétraèdres)',
-        labelEn: '4,000 Tetrahedra eliminated (Citadel)',
+        target: 3500,
+        labelFr: '3 500 Triangles éliminés (Cité)',
+        labelEn: '3,500 Triangles eliminated (Citadel)',
+        shortFr: 'Triangles',
+        shortEn: 'Triangles',
       },
       {
         id: 't20_a3',
         kind: 'cumulative_arena_kills',
         category: 'hybrid',
+        icon: 'torus',
         arenaId: 'abyss',
-        target: 4000,
-        labelFr: '4 000 Tores éliminés (Arène des Tores)',
-        labelEn: '4,000 Toruses eliminated (Torus Arena)',
+        target: 3500,
+        labelFr: '3 500 Tores éliminés (Arène des Tores)',
+        labelEn: '3,500 Toruses eliminated (Torus Arena)',
+        shortFr: 'Tores',
+        shortEn: 'Toruses',
       },
       {
         id: 't20_a4',
         kind: 'cumulative_arena_kills',
         category: 'hybrid',
+        icon: 'octa',
         arenaId: 'colossal_island',
-        target: 4000,
-        labelFr: '4 000 Octaèdres éliminés (Citadelle des Octaèdres)',
-        labelEn: '4,000 Octahedra eliminated (Octahedron Citadel)',
+        target: 3500,
+        labelFr: '3 500 Octaèdres éliminés (Citadelle)',
+        labelEn: '3,500 Octahedra eliminated (Citadel)',
+        shortFr: 'Octaèdres',
+        shortEn: 'Octahedra',
       },
       {
         id: 't20_a5',
         kind: 'cumulative_arena_kills',
         category: 'hybrid',
+        icon: 'pylon',
         arenaId: 'columns_zone',
-        target: 4000,
-        labelFr: '4 000 Pylônes éliminés (Les Pylônes)',
-        labelEn: '4,000 Pylons eliminated (The Pylons)',
+        target: 3500,
+        labelFr: '3 500 Pylônes éliminés (Les Pylônes)',
+        labelEn: '3,500 Pylons eliminated (The Pylons)',
+        shortFr: 'Pylônes',
+        shortEn: 'Pylons',
       },
       {
         id: 't20_bosses',
         kind: 'cumulative_bosses',
         category: 'boss_hunt',
-        target: 30,
-        labelFr: 'Vaincre 30 Boss au total (toutes arènes)',
-        labelEn: 'Defeat 30 Bosses total across all arenas',
+        icon: 'boss',
+        target: 15,
+        labelFr: 'Vaincre 15 Boss (toutes arènes)',
+        labelEn: 'Defeat 15 Bosses (all arenas)',
+        shortFr: 'Boss',
+        shortEn: 'Bosses',
       },
       {
         id: 't20_merits',
         kind: 'management_merits_equipped',
         category: 'management',
+        icon: 'merit',
         target: 8,
         labelFr: 'Équiper 8 Mérites dans la Constellation',
         labelEn: 'Socket 8 Merits in the Constellation',
+        shortFr: 'Mérites',
+        shortEn: 'Merits',
+      },
+    ],
+  },
+  // ════════════════════════════════════════════════════════════════════════════
+  // TIERS 21..30 — MAÎTRISE D'ARMES & DÉFIS GRAND MAÎTRE (PARTIE 2)
+  // ════════════════════════════════════════════════════════════════════════════
+  {
+    tier: 21,
+    icon: 'weapon',
+    titleFr: 'Maîtrise Balistique & Tesla',
+    titleEn: 'Ballistic & Tesla Mastery',
+    subtitleFr: 'Dégâts ciblés, survie armée et déploiement intensif de Pylônes',
+    subtitleEn: 'Targeted weapon damage, armed survival, and heavy Pylon deployment',
+    primaryCategory: 'weapon_mastery',
+    polygonReward: 18000,
+    objectives: [
+      {
+        id: 't21_w_dmg',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'lance',
+        target: 350_000,
+        labelFr: 'Infliger 350 000 dégâts (Lance Vecteur OU Salve Cubique)',
+        labelEn: 'Deal 350,000 damage (Vector Lance OR Cube Volley)',
+        shortFr: 'Dégâts Lance / Salve',
+        shortEn: 'Lance / Volley DMG',
+        options: [
+          {
+            id: 'lance',
+            kind: 'weapon_damage',
+            weaponId: 'lance',
+            target: 350_000,
+            icon: 'weapon',
+            shortFr: 'Lance',
+            shortEn: 'Lance',
+          },
+          {
+            id: 'cube_volley',
+            kind: 'weapon_damage',
+            weaponId: 'cube_volley',
+            target: 350_000,
+            icon: 'weapon',
+            shortFr: 'Salve',
+            shortEn: 'Volley',
+          },
+        ],
+      },
+      {
+        id: 't21_w_surv',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'endurance',
+        weaponId: 'laser',
+        target: 480,
+        labelFr: 'Survivre 8:00 avec Rayon Collimaté OU Arc Voltaïque',
+        labelEn: 'Survive 8:00 with Collimated Laser OR Voltaic Arc',
+        shortFr: '8:00 Laser / Arc',
+        shortEn: '8:00 Laser / Arc',
+        options: [
+          {
+            id: 'laser',
+            kind: 'weapon_survive_time',
+            weaponId: 'laser',
+            target: 480,
+            icon: 'weapon',
+            shortFr: 'Laser',
+            shortEn: 'Laser',
+          },
+          {
+            id: 'arc',
+            kind: 'weapon_survive_time',
+            weaponId: 'arc',
+            target: 480,
+            icon: 'weapon',
+            shortFr: 'Arc',
+            shortEn: 'Arc',
+          },
+        ],
+      },
+      {
+        id: 't21_w_pylon',
+        kind: 'weapon_mechanic_count',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'pylon',
+        target: 120,
+        labelFr: 'Invoquer 120 Pylônes Tesla en combat',
+        labelEn: 'Deploy 120 Tesla Pylons in combat',
+        shortFr: '120 Pylônes Tesla',
+        shortEn: '120 Tesla Pylons',
+      },
+    ],
+  },
+  {
+    tier: 22,
+    icon: 'structure',
+    titleFr: 'Ingénierie des Remparts',
+    titleEn: 'Fortress Engineering',
+    subtitleFr: 'Barrières 3D, mortiers monolithiques et combat rapproché orbital',
+    subtitleEn: '3D Barriers, monolithic mortars, and orbital melee dominance',
+    primaryCategory: 'weapon_mastery',
+    polygonReward: 20000,
+    objectives: [
+      {
+        id: 't22_w_barrier',
+        kind: 'weapon_mechanic_count',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'barrier_3d',
+        target: 160,
+        labelFr: 'Ériger 160 Barrières 3D en combat',
+        labelEn: 'Raise 160 3D Barriers in combat',
+        shortFr: '160 Barrières 3D',
+        shortEn: '160 3D Barriers',
+      },
+      {
+        id: 't22_w_ordnance',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'mortar',
+        target: 180,
+        labelFr: 'Déclencher 180 Mortiers Monolithes OU Mines Hypercube',
+        labelEn: 'Trigger 180 Monolith Mortars OR Hypercube Mines',
+        shortFr: 'Mortier / Mines',
+        shortEn: 'Mortar / Mines',
+        options: [
+          {
+            id: 'mortar',
+            kind: 'weapon_mechanic_count',
+            weaponId: 'mortar',
+            target: 180,
+            icon: 'weapon',
+            shortFr: 'Mortier',
+            shortEn: 'Mortar',
+          },
+          {
+            id: 'tesseract_mines',
+            kind: 'weapon_mechanic_count',
+            weaponId: 'tesseract_mines',
+            target: 180,
+            icon: 'weapon',
+            shortFr: 'Mines',
+            shortEn: 'Mines',
+          },
+        ],
+      },
+      {
+        id: 't22_w_dmg',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'orbit',
+        target: 450_000,
+        labelFr: 'Infliger 450 000 dégâts (Orbites OU Égide)',
+        labelEn: 'Deal 450,000 damage (Orbits OR Aegis)',
+        shortFr: 'Dégâts Orbites / Égide',
+        shortEn: 'Orbits / Aegis DMG',
+        options: [
+          {
+            id: 'orbit',
+            kind: 'weapon_damage',
+            weaponId: 'orbit',
+            target: 450_000,
+            icon: 'weapon',
+            shortFr: 'Orbites',
+            shortEn: 'Orbits',
+          },
+          {
+            id: 'scythe',
+            kind: 'weapon_damage',
+            weaponId: 'scythe',
+            target: 450_000,
+            icon: 'weapon',
+            shortFr: 'Égide',
+            shortEn: 'Aegis',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    tier: 23,
+    icon: 'weapon',
+    titleFr: 'Protocole Solaire & Réfraction',
+    titleEn: 'Solar & Refraction Protocol',
+    subtitleFr: 'Maîtrise des faisceaux optiques, lentilles solaires et prismes',
+    subtitleEn: 'Master optical beams, solar lenses, and refracting prisms',
+    primaryCategory: 'weapon_mastery',
+    polygonReward: 22000,
+    objectives: [
+      {
+        id: 't23_w_dmg',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'solar_beam',
+        target: 600_000,
+        labelFr: 'Infliger 600 000 dégâts (Concentration Solaire OU KaléideoD)',
+        labelEn: 'Deal 600,000 damage (Solar Beam OR Kaleideod)',
+        shortFr: 'Dégâts Solaire / KaléideoD',
+        shortEn: 'Solar / Kaleideod DMG',
+        options: [
+          {
+            id: 'solar_beam',
+            kind: 'weapon_damage',
+            weaponId: 'solar_beam',
+            target: 600_000,
+            icon: 'weapon',
+            shortFr: 'Solaire',
+            shortEn: 'Solar',
+          },
+          {
+            id: 'kaleideod',
+            kind: 'weapon_damage',
+            weaponId: 'kaleideod',
+            target: 600_000,
+            icon: 'weapon',
+            shortFr: 'KaléideoD',
+            shortEn: 'Kaleideod',
+          },
+        ],
+      },
+      {
+        id: 't23_w_surv',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'endurance',
+        weaponId: 'solar_beam',
+        target: 480,
+        labelFr: 'Survivre 8:00 avec Concentration Solaire OU Prisme Réfracteur',
+        labelEn: 'Survive 8:00 with Solar Beam OR Prism Array',
+        shortFr: '8:00 Solaire / Prisme',
+        shortEn: '8:00 Solar / Prism',
+        options: [
+          {
+            id: 'solar_beam',
+            kind: 'weapon_survive_time',
+            weaponId: 'solar_beam',
+            target: 480,
+            icon: 'weapon',
+            shortFr: 'Solaire',
+            shortEn: 'Solar',
+          },
+          {
+            id: 'prism_array',
+            kind: 'weapon_survive_time',
+            weaponId: 'prism_array',
+            target: 480,
+            icon: 'weapon',
+            shortFr: 'Prisme',
+            shortEn: 'Prism',
+          },
+        ],
+      },
+      {
+        id: 't23_w_casts',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'kaleideod',
+        target: 110,
+        labelFr: 'Déclencher 90 Rayons Solaires OU 110 Salves KaléideoD',
+        labelEn: 'Cast 90 Solar Beams OR 110 Kaleideod bursts',
+        shortFr: 'Solaire / KaléideoD',
+        shortEn: 'Solar / Kaleideod',
+        options: [
+          {
+            id: 'solar_beam',
+            kind: 'weapon_mechanic_count',
+            weaponId: 'solar_beam',
+            target: 90,
+            icon: 'weapon',
+            shortFr: 'Solaire',
+            shortEn: 'Solar',
+          },
+          {
+            id: 'kaleideod',
+            kind: 'weapon_mechanic_count',
+            weaponId: 'kaleideod',
+            target: 110,
+            icon: 'weapon',
+            shortFr: 'KaléideoD',
+            shortEn: 'Kaleideod',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    tier: 24,
+    icon: 'weapon',
+    titleFr: 'Cadence Cinétique & Pendule',
+    titleEn: 'Kinetic & Pendulum Tempo',
+    subtitleFr: 'Balayages du Pendule, lames tournoyantes et endurance agile',
+    subtitleEn: 'Pendulum sweeps, spinning blades, and agile endurance',
+    primaryCategory: 'weapon_mastery',
+    polygonReward: 24000,
+    objectives: [
+      {
+        id: 't24_w_dmg',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'pendulum',
+        target: 750_000,
+        labelFr: 'Infliger 750 000 dégâts (Pendule OU Disque Tranchant)',
+        labelEn: 'Deal 750,000 damage (Pendulum OR Razor Disc)',
+        shortFr: 'Pendule / Disque',
+        shortEn: 'Pendulum / Disc',
+        options: [
+          {
+            id: 'pendulum',
+            kind: 'weapon_damage',
+            weaponId: 'pendulum',
+            target: 750_000,
+            icon: 'weapon',
+            shortFr: 'Pendule',
+            shortEn: 'Pendulum',
+          },
+          {
+            id: 'disc',
+            kind: 'weapon_damage',
+            weaponId: 'disc',
+            target: 750_000,
+            icon: 'weapon',
+            shortFr: 'Disque',
+            shortEn: 'Disc',
+          },
+        ],
+      },
+      {
+        id: 't24_w_pend_sweeps',
+        kind: 'weapon_mechanic_count',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'pendulum',
+        target: 220,
+        labelFr: 'Exécuter 220 oscillations du Pendule de Foucault',
+        labelEn: 'Execute 220 Foucault Pendulum sweeps',
+        shortFr: '220 Balayages',
+        shortEn: '220 Sweeps',
+      },
+      {
+        id: 't24_w_surv',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'endurance',
+        weaponId: 'whip',
+        target: 540,
+        labelFr: 'Survivre 9:00 avec Fouet d’Énergie OU Étoile Boomerang',
+        labelEn: 'Survive 9:00 with Energy Whip OR Star Boomerang',
+        shortFr: '9:00 Fouet / Étoile',
+        shortEn: '9:00 Whip / Star',
+        options: [
+          {
+            id: 'whip',
+            kind: 'weapon_survive_time',
+            weaponId: 'whip',
+            target: 540,
+            icon: 'weapon',
+            shortFr: 'Fouet',
+            shortEn: 'Whip',
+          },
+          {
+            id: 'star_boomerang',
+            kind: 'weapon_survive_time',
+            weaponId: 'star_boomerang',
+            target: 540,
+            icon: 'weapon',
+            shortFr: 'Étoile',
+            shortEn: 'Star',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    tier: 25,
+    icon: 'weapon',
+    titleFr: 'Rupture Dimensionnelle 4D',
+    titleEn: '4D Dimensional Rupture',
+    subtitleFr: 'Focus 4D, Singularités gravitationnelles et miroirs temporels',
+    subtitleEn: 'Focus 4D, gravitational singularities, and temporal mirrors',
+    primaryCategory: 'weapon_mastery',
+    polygonReward: 27000,
+    objectives: [
+      {
+        id: 't25_w_dmg',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'hyperfold',
+        target: 1_000_000,
+        labelFr: 'Infliger 1 000 000 dégâts (Focus 4D OU Singularité Vortex)',
+        labelEn: 'Deal 1,000,000 damage (Focus 4D OR Vortex Singularity)',
+        shortFr: 'Focus 4D / Vortex',
+        shortEn: 'Focus 4D / Vortex',
+        options: [
+          {
+            id: 'hyperfold',
+            kind: 'weapon_damage',
+            weaponId: 'hyperfold',
+            target: 1_000_000,
+            icon: 'weapon',
+            shortFr: 'Focus 4D',
+            shortEn: 'Focus 4D',
+          },
+          {
+            id: 'vortex',
+            kind: 'weapon_damage',
+            weaponId: 'vortex',
+            target: 1_000_000,
+            icon: 'weapon',
+            shortFr: 'Vortex',
+            shortEn: 'Vortex',
+          },
+        ],
+      },
+      {
+        id: 't25_w_mech',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'hyperfold',
+        target: 160,
+        labelFr: 'Déclencher 160 Focus 4D OU 140 Singularités Vortex',
+        labelEn: 'Trigger 160 Focus 4D bursts OR 140 Vortex Singularities',
+        shortFr: 'Focus 4D / Vortex',
+        shortEn: 'Focus 4D / Vortex',
+        options: [
+          {
+            id: 'hyperfold',
+            kind: 'weapon_mechanic_count',
+            weaponId: 'hyperfold',
+            target: 160,
+            icon: 'weapon',
+            shortFr: 'Focus 4D',
+            shortEn: 'Focus 4D',
+          },
+          {
+            id: 'vortex',
+            kind: 'weapon_mechanic_count',
+            weaponId: 'vortex',
+            target: 140,
+            icon: 'weapon',
+            shortFr: 'Vortex',
+            shortEn: 'Vortex',
+          },
+        ],
+      },
+      {
+        id: 't25_w_surv',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'endurance',
+        weaponId: 'hyperfold',
+        target: 600,
+        labelFr: 'Survivre 10:00 avec Focus 4D OU Miroir de Minkowski',
+        labelEn: 'Survive 10:00 with Focus 4D OR Minkowski Mirror',
+        shortFr: '10:00 Focus / Minkowski',
+        shortEn: '10:00 Focus / Minkowski',
+        options: [
+          {
+            id: 'hyperfold',
+            kind: 'weapon_survive_time',
+            weaponId: 'hyperfold',
+            target: 600,
+            icon: 'weapon',
+            shortFr: 'Focus 4D',
+            shortEn: 'Focus 4D',
+          },
+          {
+            id: 'minkowski',
+            kind: 'weapon_survive_time',
+            weaponId: 'minkowski',
+            target: 600,
+            icon: 'weapon',
+            shortFr: 'Minkowski',
+            shortEn: 'Minkowski',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    tier: 26,
+    icon: 'weapon',
+    titleFr: 'Guillotine & Harmoniques',
+    titleEn: 'Guillotine & Harmonics',
+    subtitleFr: 'Coupes orthogonales, ondes sismiques et résonance fractale',
+    subtitleEn: 'Orthogonal slices, seismic waves, and fractal resonance',
+    primaryCategory: 'weapon_mastery',
+    polygonReward: 30000,
+    objectives: [
+      {
+        id: 't26_w_guillotine',
+        kind: 'weapon_mechanic_count',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'guillotine',
+        target: 180,
+        labelFr: 'Exécuter 180 Guillotines Orthogonales',
+        labelEn: 'Execute 180 Orthogonal Guillotines',
+        shortFr: '180 Guillotines',
+        shortEn: '180 Guillotines',
+      },
+      {
+        id: 't26_w_dmg',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'diapason',
+        target: 1_200_000,
+        labelFr: 'Infliger 1 200 000 dégâts (Diapason Fractal OU Séisme)',
+        labelEn: 'Deal 1,200,000 damage (Fractal Diapason OR Quake)',
+        shortFr: 'Diapason / Séisme',
+        shortEn: 'Diapason / Quake',
+        options: [
+          {
+            id: 'diapason',
+            kind: 'weapon_damage',
+            weaponId: 'diapason',
+            target: 1_200_000,
+            icon: 'weapon',
+            shortFr: 'Diapason',
+            shortEn: 'Diapason',
+          },
+          {
+            id: 'quake',
+            kind: 'weapon_damage',
+            weaponId: 'quake',
+            target: 1_200_000,
+            icon: 'weapon',
+            shortFr: 'Séisme',
+            shortEn: 'Quake',
+          },
+        ],
+      },
+      {
+        id: 't26_w_surv',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'endurance',
+        weaponId: 'diapason',
+        target: 600,
+        labelFr: 'Survivre 10:00 avec Diapason Fractal OU Sillage Lumineux',
+        labelEn: 'Survive 10:00 with Fractal Diapason OR Luminous Trail',
+        shortFr: '10:00 Diapason / Sillage',
+        shortEn: '10:00 Diapason / Trail',
+        options: [
+          {
+            id: 'diapason',
+            kind: 'weapon_survive_time',
+            weaponId: 'diapason',
+            target: 600,
+            icon: 'weapon',
+            shortFr: 'Diapason',
+            shortEn: 'Diapason',
+          },
+          {
+            id: 'trail',
+            kind: 'weapon_survive_time',
+            weaponId: 'trail',
+            target: 600,
+            icon: 'weapon',
+            shortFr: 'Sillage',
+            shortEn: 'Trail',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    tier: 27,
+    icon: 'weapon',
+    titleFr: 'Escorte Autonome & Saturation',
+    titleEn: 'Autonomous Escort & Saturation',
+    subtitleFr: 'Drones sentinelles, clones temporels et minage massif',
+    subtitleEn: 'Sentinel drones, temporal clones, and heavy minefields',
+    primaryCategory: 'weapon_mastery',
+    polygonReward: 33000,
+    objectives: [
+      {
+        id: 't27_w_dmg',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'familiar',
+        target: 1_400_000,
+        labelFr: 'Infliger 1 400 000 dégâts (Familier OU Miroir de Minkowski)',
+        labelEn: 'Deal 1,400,000 damage (Familiar OR Minkowski Mirror)',
+        shortFr: 'Familier / Minkowski',
+        shortEn: 'Familiar / Minkowski',
+        options: [
+          {
+            id: 'familiar',
+            kind: 'weapon_damage',
+            weaponId: 'familiar',
+            target: 1_400_000,
+            icon: 'weapon',
+            shortFr: 'Familier',
+            shortEn: 'Familiar',
+          },
+          {
+            id: 'minkowski',
+            kind: 'weapon_damage',
+            weaponId: 'minkowski',
+            target: 1_400_000,
+            icon: 'weapon',
+            shortFr: 'Minkowski',
+            shortEn: 'Minkowski',
+          },
+        ],
+      },
+      {
+        id: 't27_w_mech',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'tesseract_mines',
+        target: 260,
+        labelFr: 'Déployer 260 Mines Hypercube OU 280 Sillages Lumineux',
+        labelEn: 'Deploy 260 Hypercube Mines OR 280 Luminous Trails',
+        shortFr: 'Mines / Sillage',
+        shortEn: 'Mines / Trail',
+        options: [
+          {
+            id: 'tesseract_mines',
+            kind: 'weapon_mechanic_count',
+            weaponId: 'tesseract_mines',
+            target: 260,
+            icon: 'weapon',
+            shortFr: 'Mines',
+            shortEn: 'Mines',
+          },
+          {
+            id: 'trail',
+            kind: 'weapon_mechanic_count',
+            weaponId: 'trail',
+            target: 280,
+            icon: 'weapon',
+            shortFr: 'Sillage',
+            shortEn: 'Trail',
+          },
+        ],
+      },
+      {
+        id: 't27_kills',
+        kind: 'choice_or',
+        category: 'cumulative',
+        icon: 'pylon',
+        target: 12_000,
+        labelFr: 'Éliminer 12 000 Pylônes OU 12 000 Octaèdres',
+        labelEn: 'Eliminate 12,000 Pylons OR 12,000 Octahedra',
+        shortFr: 'Pylônes / Octaèdres',
+        shortEn: 'Pylons / Octahedra',
+        options: [
+          {
+            id: 'pylons',
+            kind: 'cumulative_arena_kills',
+            arenaId: 'columns_zone',
+            target: 12_000,
+            icon: 'pylon',
+            shortFr: 'Pylônes',
+            shortEn: 'Pylons',
+          },
+          {
+            id: 'octas',
+            kind: 'cumulative_arena_kills',
+            arenaId: 'colossal_island',
+            target: 12_000,
+            icon: 'octa',
+            shortFr: 'Octaèdres',
+            shortEn: 'Octahedra',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    tier: 28,
+    icon: 'structure',
+    titleFr: 'Arsenal Haute Tension',
+    titleEn: 'High-Voltage Arsenal',
+    subtitleFr: 'Surcharge électrique, survie fortifiée et construction colossale',
+    subtitleEn: 'Electric overload, fortified endurance, and colossal construction',
+    primaryCategory: 'weapon_mastery',
+    polygonReward: 36000,
+    objectives: [
+      {
+        id: 't28_w_dmg',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'arc',
+        target: 1_800_000,
+        labelFr: 'Infliger 1 800 000 dégâts (Arc Voltaïque OU Rayon Collimaté)',
+        labelEn: 'Deal 1,800,000 damage (Voltaic Arc OR Collimated Laser)',
+        shortFr: 'Arc / Laser',
+        shortEn: 'Arc / Laser',
+        options: [
+          {
+            id: 'arc',
+            kind: 'weapon_damage',
+            weaponId: 'arc',
+            target: 1_800_000,
+            icon: 'weapon',
+            shortFr: 'Arc',
+            shortEn: 'Arc',
+          },
+          {
+            id: 'laser',
+            kind: 'weapon_damage',
+            weaponId: 'laser',
+            target: 1_800_000,
+            icon: 'weapon',
+            shortFr: 'Laser',
+            shortEn: 'Laser',
+          },
+        ],
+      },
+      {
+        id: 't28_w_surv',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'endurance',
+        weaponId: 'pylon',
+        target: 600,
+        labelFr: 'Survivre 10:00 avec Pylônes Tesla OU Barrières 3D',
+        labelEn: 'Survive 10:00 with Tesla Pylons OR 3D Barriers',
+        shortFr: '10:00 Pylône / Barrière',
+        shortEn: '10:00 Pylon / Barrier',
+        options: [
+          {
+            id: 'pylon',
+            kind: 'weapon_survive_time',
+            weaponId: 'pylon',
+            target: 600,
+            icon: 'weapon',
+            shortFr: 'Pylône',
+            shortEn: 'Pylon',
+          },
+          {
+            id: 'barrier_3d',
+            kind: 'weapon_survive_time',
+            weaponId: 'barrier_3d',
+            target: 600,
+            icon: 'weapon',
+            shortFr: 'Barrière 3D',
+            shortEn: '3D Barrier',
+          },
+        ],
+      },
+      {
+        id: 't28_structures',
+        kind: 'cumulative_structures',
+        category: 'management',
+        icon: 'structure',
+        target: 600,
+        labelFr: 'Déployer 600 Barrières 3D ou Pylônes Tesla',
+        labelEn: 'Deploy 600 3D Barriers or Tesla Pylons',
+        shortFr: '600 Structures',
+        shortEn: '600 Structures',
+      },
+    ],
+  },
+  {
+    tier: 29,
+    icon: 'endurance',
+    titleFr: 'Épreuve de Survie Ultime',
+    titleEn: 'Ultimate Survival Trial',
+    subtitleFr: 'Douze minutes de tenue armée, puissance solaire et chasse aux colosses',
+    subtitleEn: 'Twelve minutes of armed survival, solar devastation, and boss hunting',
+    primaryCategory: 'endurance',
+    polygonReward: 42000,
+    objectives: [
+      {
+        id: 't29_w_surv',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'endurance',
+        weaponId: 'lance',
+        target: 720,
+        labelFr: 'Survivre 12:00 avec Lance Vecteur OU Égide',
+        labelEn: 'Survive 12:00 with Vector Lance OR Aegis',
+        shortFr: '12:00 Lance / Égide',
+        shortEn: '12:00 Lance / Aegis',
+        options: [
+          {
+            id: 'lance',
+            kind: 'weapon_survive_time',
+            weaponId: 'lance',
+            target: 720,
+            icon: 'weapon',
+            shortFr: 'Lance',
+            shortEn: 'Lance',
+          },
+          {
+            id: 'scythe',
+            kind: 'weapon_survive_time',
+            weaponId: 'scythe',
+            target: 720,
+            icon: 'weapon',
+            shortFr: 'Égide',
+            shortEn: 'Aegis',
+          },
+        ],
+      },
+      {
+        id: 't29_w_dmg',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'solar_beam',
+        target: 2_500_000,
+        labelFr: 'Infliger 2 500 000 dégâts (Concentration Solaire OU Focus 4D)',
+        labelEn: 'Deal 2,500,000 damage (Solar Beam OR Focus 4D)',
+        shortFr: 'Solaire / Focus 4D',
+        shortEn: 'Solar / Focus 4D',
+        options: [
+          {
+            id: 'solar_beam',
+            kind: 'weapon_damage',
+            weaponId: 'solar_beam',
+            target: 2_500_000,
+            icon: 'weapon',
+            shortFr: 'Solaire',
+            shortEn: 'Solar',
+          },
+          {
+            id: 'hyperfold',
+            kind: 'weapon_damage',
+            weaponId: 'hyperfold',
+            target: 2_500_000,
+            icon: 'weapon',
+            shortFr: 'Focus 4D',
+            shortEn: 'Focus 4D',
+          },
+        ],
+      },
+      {
+        id: 't29_bosses',
+        kind: 'cumulative_bosses',
+        category: 'boss_hunt',
+        icon: 'boss',
+        target: 25,
+        labelFr: 'Vaincre 25 Boss (toutes arènes)',
+        labelEn: 'Defeat 25 Bosses (all arenas)',
+        shortFr: '25 Boss',
+        shortEn: '25 Bosses',
+      },
+    ],
+  },
+  {
+    tier: 30,
+    icon: 'kill_tier',
+    titleFr: 'Grand Maître de la Géométrie',
+    titleEn: 'Grandmaster of Geometry',
+    subtitleFr: 'Consécration absolue : arsenal maîtrisé, forteresse et survie aux Pylônes',
+    subtitleEn: 'Absolute mastery: apex weaponry, fortress engineering, and Pylons endurance',
+    primaryCategory: 'weapon_mastery',
+    polygonReward: 60000,
+    objectives: [
+      {
+        id: 't30_w_dmg',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'kaleideod',
+        target: 3_500_000,
+        labelFr: 'Infliger 3 500 000 dégâts (KaléideoD OU Pendule de Foucault)',
+        labelEn: 'Deal 3,500,000 damage (Kaleideod OR Foucault Pendulum)',
+        shortFr: 'KaléideoD / Pendule',
+        shortEn: 'Kaleideod / Pendulum',
+        options: [
+          {
+            id: 'kaleideod',
+            kind: 'weapon_damage',
+            weaponId: 'kaleideod',
+            target: 3_500_000,
+            icon: 'weapon',
+            shortFr: 'KaléideoD',
+            shortEn: 'Kaleideod',
+          },
+          {
+            id: 'pendulum',
+            kind: 'weapon_damage',
+            weaponId: 'pendulum',
+            target: 3_500_000,
+            icon: 'weapon',
+            shortFr: 'Pendule',
+            shortEn: 'Pendulum',
+          },
+        ],
+      },
+      {
+        id: 't30_w_mech',
+        kind: 'choice_or',
+        category: 'weapon_mastery',
+        icon: 'weapon',
+        weaponId: 'pylon',
+        target: 400,
+        labelFr: 'Déclencher 400 Pylônes Tesla OU 400 Barrières 3D',
+        labelEn: 'Trigger 400 Tesla Pylons OR 400 3D Barriers',
+        shortFr: '400 Pylônes / Barrières',
+        shortEn: '400 Pylons / Barriers',
+        options: [
+          {
+            id: 'pylon',
+            kind: 'weapon_mechanic_count',
+            weaponId: 'pylon',
+            target: 400,
+            icon: 'weapon',
+            shortFr: 'Pylônes',
+            shortEn: 'Pylons',
+          },
+          {
+            id: 'barrier_3d',
+            kind: 'weapon_mechanic_count',
+            weaponId: 'barrier_3d',
+            target: 400,
+            icon: 'weapon',
+            shortFr: 'Barrières 3D',
+            shortEn: '3D Barriers',
+          },
+        ],
+      },
+      {
+        id: 't30_surv_pylons',
+        kind: 'single_run_time_arena',
+        category: 'endurance',
+        icon: 'pylon',
+        arenaId: 'columns_zone',
+        target: 720,
+        labelFr: 'Survivre 12:00 dans Les Pylônes en 1 partie',
+        labelEn: 'Survive 12:00 in The Pylons in 1 run',
+        shortFr: '12:00 Les Pylônes',
+        shortEn: '12:00 The Pylons',
+      },
+      {
+        id: 't30_bosses',
+        kind: 'cumulative_bosses',
+        category: 'boss_hunt',
+        icon: 'boss',
+        target: 40,
+        labelFr: 'Vaincre 40 Boss (toutes arènes)',
+        labelEn: 'Defeat 40 Bosses (all arenas)',
+        shortFr: '40 Boss',
+        shortEn: '40 Bosses',
       },
     ],
   },
 ];
+
+const OBJECTIVE_TIER_LOOKUP = new Map<string, number>();
+for (const tierDef of MISSION_TIERS) {
+  for (const obj of tierDef.objectives) {
+    OBJECTIVE_TIER_LOOKUP.set(obj.id, tierDef.tier);
+  }
+}
+
+export function optionProgressKey(objId: string, optId: string): string {
+  return `${objId}::${optId}`;
+}
 
 function emptyArenaRecord(): Record<SpawnArenaId, number> {
   return {
@@ -802,17 +2184,66 @@ export function createDefaultMissionStore(): MissionProgressStore {
   return {
     completedTier: 0,
     claimedTiers: [],
+    totalCareerKills: 0,
+    claimedKillTiers: [],
+    objectiveProgress: {},
     cumulativeArenaKills: emptyArenaRecord(),
     cumulativeKindKills: {},
     cumulativeBossesTotal: 0,
     cumulativeArenaBosses: emptyArenaRecord(),
     cumulativeStructuresBuilt: 0,
+    cumulativeWeaponDamage: {},
+    cumulativeWeaponMechanics: {},
+    bestSurviveTimeByWeapon: {},
     bestSingleRunKillsByArena: emptyArenaRecord(),
     bestSingleRunTimeByArena: emptyArenaRecord(),
     bestSingleRunBosses: 0,
     bestPeakKills60s: 0,
     fastestBossKillSec: null,
   };
+}
+
+function seedLegacyLeafProgress(
+  kind: Exclude<MissionObjectiveKind, 'choice_or'>,
+  target: number,
+  arenaId: SpawnArenaId | undefined,
+  enemyKind: EnemyKind | undefined,
+  weaponId: WeaponId | undefined,
+  legacy: MissionProgressStore
+): number {
+  switch (kind) {
+    case 'single_run_kills_arena':
+      return Math.min(target, arenaId ? legacy.bestSingleRunKillsByArena[arenaId] ?? 0 : 0);
+    case 'single_run_time_arena':
+      return Math.min(target, arenaId ? legacy.bestSingleRunTimeByArena[arenaId] ?? 0 : 0);
+    case 'single_run_bosses':
+      return Math.min(target, legacy.bestSingleRunBosses);
+    case 'cumulative_arena_kills':
+      return Math.min(target, arenaId ? legacy.cumulativeArenaKills[arenaId] ?? 0 : 0);
+    case 'cumulative_kind_kills':
+      return Math.min(target, enemyKind ? legacy.cumulativeKindKills[enemyKind] ?? 0 : 0);
+    case 'cumulative_bosses':
+      return Math.min(target, legacy.cumulativeBossesTotal);
+    case 'cumulative_arena_bosses':
+      return Math.min(target, arenaId ? legacy.cumulativeArenaBosses[arenaId] ?? 0 : 0);
+    case 'timed_kills_60s':
+      return Math.min(target, legacy.bestPeakKills60s);
+    case 'timed_boss_before_sec':
+      return legacy.fastestBossKillSec !== null && legacy.fastestBossKillSec <= target
+        ? legacy.fastestBossKillSec
+        : 0;
+    case 'cumulative_structures':
+      return Math.min(target, legacy.cumulativeStructuresBuilt);
+    case 'weapon_damage':
+      return Math.min(target, weaponId ? legacy.cumulativeWeaponDamage[weaponId] ?? 0 : 0);
+    case 'weapon_mechanic_count':
+      return Math.min(target, weaponId ? legacy.cumulativeWeaponMechanics[weaponId] ?? 0 : 0);
+    case 'weapon_survive_time':
+      return Math.min(target, weaponId ? legacy.bestSurviveTimeByWeapon[weaponId] ?? 0 : 0);
+    case 'management_upgrades':
+    case 'management_merits_equipped':
+      return 0;
+  }
 }
 
 export function loadMissionStore(): MissionProgressStore {
@@ -836,6 +2267,16 @@ export function loadMissionStore(): MissionProgressStore {
         if (n > 0) cleanKinds[k as EnemyKind] = n;
       }
     }
+    const cleanWeaponRec = (src: Partial<Record<WeaponId, number>> | undefined) => {
+      const out: Partial<Record<WeaponId, number>> = {};
+      if (src && typeof src === 'object') {
+        for (const [k, v] of Object.entries(src)) {
+          const n = Math.max(0, Math.floor(Number(v) || 0));
+          if (n > 0) out[k as WeaponId] = n;
+        }
+      }
+      return out;
+    };
     const claimedSet = new Set<number>();
     if (Array.isArray(p.claimedTiers)) {
       for (const n of p.claimedTiers) {
@@ -843,25 +2284,98 @@ export function loadMissionStore(): MissionProgressStore {
         if (c >= 1 && c <= MAX_MISSION_TIER) claimedSet.add(c);
       }
     }
+    const claimedKillSet = new Set<number>();
+    if (Array.isArray(p.claimedKillTiers)) {
+      for (const n of p.claimedKillTiers) {
+        const c = Math.floor(Number(n));
+        if (c >= 1 && c <= MAX_KILL_TIER) claimedKillSet.add(c);
+      }
+    }
     const fastest =
       typeof p.fastestBossKillSec === 'number' && Number.isFinite(p.fastestBossKillSec) && p.fastestBossKillSec > 0
         ? p.fastestBossKillSec
         : null;
 
-    return {
-      completedTier: Math.max(0, Math.min(MAX_MISSION_TIER, Math.floor(Number(p.completedTier) || 0))),
+    const completedTier = Math.max(0, Math.min(MAX_MISSION_TIER, Math.floor(Number(p.completedTier) || 0)));
+    const cleanObjProg: Record<string, number> = {};
+    const hasExplicitObjProg =
+      p.objectiveProgress !== undefined &&
+      p.objectiveProgress !== null &&
+      typeof p.objectiveProgress === 'object';
+
+    if (hasExplicitObjProg) {
+      for (const [k, v] of Object.entries(p.objectiveProgress!)) {
+        const n = Number(v);
+        if (Number.isFinite(n) && n > 0) cleanObjProg[k] = n;
+      }
+    }
+
+    const arenaKills = mergeArena(p.cumulativeArenaKills);
+    const sumArenaKills =
+      arenaKills.base +
+      arenaKills.fog_desert +
+      arenaKills.abyss +
+      arenaKills.colossal_island +
+      arenaKills.columns_zone;
+    const totalCareerKills = Math.max(
+      sumArenaKills,
+      Math.max(0, Math.floor(Number(p.totalCareerKills) || 0))
+    );
+
+    const store: MissionProgressStore = {
+      completedTier,
       claimedTiers: Array.from(claimedSet).sort((a, b) => a - b),
-      cumulativeArenaKills: mergeArena(p.cumulativeArenaKills),
+      totalCareerKills,
+      claimedKillTiers: Array.from(claimedKillSet).sort((a, b) => a - b),
+      objectiveProgress: cleanObjProg,
+      cumulativeArenaKills: arenaKills,
       cumulativeKindKills: cleanKinds,
       cumulativeBossesTotal: Math.max(0, Math.floor(Number(p.cumulativeBossesTotal) || 0)),
       cumulativeArenaBosses: mergeArena(p.cumulativeArenaBosses),
       cumulativeStructuresBuilt: Math.max(0, Math.floor(Number(p.cumulativeStructuresBuilt) || 0)),
+      cumulativeWeaponDamage: cleanWeaponRec(p.cumulativeWeaponDamage),
+      cumulativeWeaponMechanics: cleanWeaponRec(p.cumulativeWeaponMechanics),
+      bestSurviveTimeByWeapon: cleanWeaponRec(p.bestSurviveTimeByWeapon),
       bestSingleRunKillsByArena: mergeArena(p.bestSingleRunKillsByArena),
       bestSingleRunTimeByArena: mergeArena(p.bestSingleRunTimeByArena),
       bestSingleRunBosses: Math.max(0, Math.floor(Number(p.bestSingleRunBosses) || 0)),
       bestPeakKills60s: Math.max(0, Math.floor(Number(p.bestPeakKills60s) || 0)),
       fastestBossKillSec: fastest,
     };
+
+    // Migrate pre-sequential saves once by seeding the currently active tier from legacy counters
+    if (!hasExplicitObjProg && completedTier < MAX_MISSION_TIER) {
+      const activeDef = MISSION_TIERS[completedTier];
+      if (activeDef) {
+        for (const obj of activeDef.objectives) {
+          if (obj.kind === 'choice_or' && obj.options) {
+            for (const opt of obj.options) {
+              const seeded = seedLegacyLeafProgress(
+                opt.kind,
+                opt.target,
+                opt.arenaId,
+                opt.enemyKind,
+                opt.weaponId,
+                store
+              );
+              if (seeded > 0) store.objectiveProgress[optionProgressKey(obj.id, opt.id)] = seeded;
+            }
+          } else if (obj.kind !== 'choice_or') {
+            const seeded = seedLegacyLeafProgress(
+              obj.kind,
+              obj.target,
+              obj.arenaId,
+              obj.enemyKind,
+              obj.weaponId,
+              store
+            );
+            if (seeded > 0) store.objectiveProgress[obj.id] = seeded;
+          }
+        }
+      }
+    }
+
+    return store;
   } catch {
     return def;
   }
@@ -899,115 +2413,186 @@ export function countWeaponTreeNodes(weaponTree: WeaponTreeStore): number {
   return total;
 }
 
-function formatClockTarget(sec: number): string {
+export function formatClockTarget(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
   const m = Math.floor(s / 60);
   const rem = s % 60;
   return `${m}:${rem < 10 ? '0' : ''}${rem}`;
 }
 
-export function evaluateObjective(
-  obj: MissionObjectiveDef,
+interface LeafEval {
+  current: number;
+  displayCurrent: string;
+  displayTarget: string;
+  pct: number;
+  completed: boolean;
+}
+
+function evaluateLeaf(
+  progressKey: string,
+  kind: Exclude<MissionObjectiveKind, 'choice_or'>,
+  target: number,
   store: MissionProgressStore,
   meritStore: MeritStore,
-  weaponTree: WeaponTreeStore
-): EvaluatedMissionObjective {
+  weaponTree: WeaponTreeStore,
+  forceCompleted: boolean
+): LeafEval {
+  if (forceCompleted) {
+    if (kind === 'single_run_time_arena' || kind === 'weapon_survive_time') {
+      return {
+        current: target,
+        displayCurrent: formatClockTarget(target),
+        displayTarget: formatClockTarget(target),
+        pct: 100,
+        completed: true,
+      };
+    }
+    if (kind === 'timed_boss_before_sec') {
+      const recorded = store.objectiveProgress[progressKey];
+      return {
+        current: target,
+        displayCurrent: recorded && recorded > 0 ? formatClockTarget(recorded) : formatClockTarget(target),
+        displayTarget: `≤ ${formatClockTarget(target)}`,
+        pct: 100,
+        completed: true,
+      };
+    }
+    const fmt = target.toLocaleString('fr-FR');
+    return {
+      current: target,
+      displayCurrent: fmt,
+      displayTarget: fmt,
+      pct: 100,
+      completed: true,
+    };
+  }
+
   let current = 0;
   let completed = false;
   let displayCurrent = '0';
-  let displayTarget = obj.target.toLocaleString('fr-FR');
+  let displayTarget = target.toLocaleString('fr-FR');
 
-  switch (obj.kind) {
-    case 'single_run_kills_arena': {
-      current = obj.arenaId ? store.bestSingleRunKillsByArena[obj.arenaId] ?? 0 : 0;
-      completed = current >= obj.target;
-      displayCurrent = current.toLocaleString('fr-FR');
-      break;
-    }
-    case 'single_run_time_arena': {
-      current = obj.arenaId ? store.bestSingleRunTimeByArena[obj.arenaId] ?? 0 : 0;
-      completed = current >= obj.target;
-      displayCurrent = formatClockTarget(current);
-      displayTarget = formatClockTarget(obj.target);
-      break;
-    }
-    case 'single_run_bosses': {
-      current = store.bestSingleRunBosses;
-      completed = current >= obj.target;
-      displayCurrent = current.toLocaleString('fr-FR');
-      break;
-    }
-    case 'cumulative_arena_kills': {
-      current = obj.arenaId ? store.cumulativeArenaKills[obj.arenaId] ?? 0 : 0;
-      completed = current >= obj.target;
-      displayCurrent = current.toLocaleString('fr-FR');
-      break;
-    }
-    case 'cumulative_kind_kills': {
-      current = obj.enemyKind ? store.cumulativeKindKills[obj.enemyKind] ?? 0 : 0;
-      completed = current >= obj.target;
-      displayCurrent = current.toLocaleString('fr-FR');
-      break;
-    }
-    case 'cumulative_bosses': {
-      current = store.cumulativeBossesTotal;
-      completed = current >= obj.target;
-      displayCurrent = current.toLocaleString('fr-FR');
-      break;
-    }
-    case 'cumulative_arena_bosses': {
-      current = obj.arenaId ? store.cumulativeArenaBosses[obj.arenaId] ?? 0 : 0;
-      completed = current >= obj.target;
-      displayCurrent = current.toLocaleString('fr-FR');
-      break;
-    }
-    case 'timed_kills_60s': {
-      current = store.bestPeakKills60s;
-      completed = current >= obj.target;
-      displayCurrent = current.toLocaleString('fr-FR');
-      break;
-    }
-    case 'timed_boss_before_sec': {
-      const f = store.fastestBossKillSec;
-      completed = f !== null && f <= obj.target;
-      current = completed ? obj.target : 0;
-      displayCurrent = f !== null ? formatClockTarget(f) : '—';
-      displayTarget = `≤ ${formatClockTarget(obj.target)}`;
-      break;
-    }
-    case 'cumulative_structures': {
-      current = store.cumulativeStructuresBuilt;
-      completed = current >= obj.target;
-      displayCurrent = current.toLocaleString('fr-FR');
-      break;
-    }
+  switch (kind) {
     case 'management_upgrades': {
       current = countWeaponTreeNodes(weaponTree);
-      completed = current >= obj.target;
+      completed = current >= target;
       displayCurrent = current.toLocaleString('fr-FR');
       break;
     }
     case 'management_merits_equipped': {
       current = countSocketedMerits(meritStore);
-      completed = current >= obj.target;
+      completed = current >= target;
       displayCurrent = current.toLocaleString('fr-FR');
+      break;
+    }
+    case 'single_run_time_arena':
+    case 'weapon_survive_time': {
+      current = Math.max(0, Math.floor(store.objectiveProgress[progressKey] ?? 0));
+      completed = current >= target;
+      displayCurrent = formatClockTarget(current);
+      displayTarget = formatClockTarget(target);
+      break;
+    }
+    case 'timed_boss_before_sec': {
+      const fastest = store.objectiveProgress[progressKey] ?? 0;
+      completed = fastest > 0 && fastest <= target;
+      current = completed ? target : 0;
+      displayCurrent = fastest > 0 ? formatClockTarget(fastest) : '—';
+      displayTarget = `≤ ${formatClockTarget(target)}`;
+      break;
+    }
+    default: {
+      current = Math.max(0, Math.floor(store.objectiveProgress[progressKey] ?? 0));
+      completed = current >= target;
+      displayCurrent = Math.min(current, target).toLocaleString('fr-FR');
       break;
     }
   }
 
   const pct = completed
     ? 100
-    : obj.target > 0
-      ? Math.max(0, Math.min(99, Math.round((current / obj.target) * 100)))
+    : target > 0
+      ? Math.max(0, Math.min(99, Math.round((current / target) * 100)))
       : 0;
 
   return {
-    ...obj,
-    current,
+    current: completed ? target : current,
     displayCurrent,
     displayTarget,
     pct,
     completed,
+  };
+}
+
+export function evaluateObjective(
+  obj: MissionObjectiveDef,
+  store: MissionProgressStore,
+  meritStore: MeritStore,
+  weaponTree: WeaponTreeStore,
+  tierOverride?: number
+): EvaluatedMissionObjective {
+  const tierNum = tierOverride ?? OBJECTIVE_TIER_LOOKUP.get(obj.id);
+  const tierAlreadyDone = tierNum !== undefined && store.completedTier >= tierNum;
+
+  if (obj.kind === 'choice_or' && obj.options && obj.options.length > 0) {
+    const rawOpts: EvaluatedMissionChoiceOption[] = obj.options.map((opt) => {
+      const key = optionProgressKey(obj.id, opt.id);
+      const ev = evaluateLeaf(key, opt.kind, opt.target, store, meritStore, weaponTree, false);
+      return {
+        id: opt.id,
+        icon: opt.icon,
+        weaponId: opt.weaponId,
+        shortFr: opt.shortFr,
+        shortEn: opt.shortEn,
+        current: ev.current,
+        target: opt.target,
+        displayCurrent: ev.displayCurrent,
+        displayTarget: ev.displayTarget,
+        pct: ev.pct,
+        completed: ev.completed,
+      };
+    });
+
+    const anyOptDone = rawOpts.some((o) => o.completed);
+    const completed = tierAlreadyDone || anyOptDone;
+
+    // If tier was granted/completed without explicit progress on an option, mark first option complete
+    const optionProgress: EvaluatedMissionChoiceOption[] =
+      tierAlreadyDone && !anyOptDone
+        ? rawOpts.map((o, idx) =>
+            idx === 0
+              ? {
+                  ...o,
+                  current: o.target,
+                  displayCurrent: o.displayTarget,
+                  pct: 100,
+                  completed: true,
+                }
+              : o
+          )
+        : rawOpts;
+
+    const leader =
+      optionProgress.find((o) => o.completed) ??
+      optionProgress.reduce((best, cur) => (cur.pct > best.pct ? cur : best), optionProgress[0]);
+
+    return {
+      ...obj,
+      current: leader.current,
+      target: leader.target,
+      displayCurrent: leader.displayCurrent,
+      displayTarget: leader.displayTarget,
+      pct: completed ? 100 : leader.pct,
+      completed,
+      optionProgress,
+    };
+  }
+
+  const leafKind = obj.kind as Exclude<MissionObjectiveKind, 'choice_or'>;
+  const ev = evaluateLeaf(obj.id, leafKind, obj.target, store, meritStore, weaponTree, tierAlreadyDone);
+  return {
+    ...obj,
+    ...ev,
   };
 }
 
@@ -1049,6 +2634,469 @@ export function getTierUnlocks(tier: number): TierUnlockSummary {
   };
 }
 
+interface RunBudget {
+  runArena: SpawnArenaId;
+  runTimeSec: number;
+  runPeakKills60s: number;
+  runFastestBossSec: number | null;
+  remArenaKills: Record<SpawnArenaId, number>;
+  remKindKills: Record<string, number>;
+  remBossesTotal: number;
+  remArenaBosses: Record<SpawnArenaId, number>;
+  remStructures: number;
+  remWeaponDamage: Record<string, number>;
+  remWeaponMechanics: Record<string, number>;
+  runWeaponTimeSec: Record<string, number>;
+}
+
+interface TierConsumption {
+  arenaKills: Partial<Record<SpawnArenaId, number>>;
+  kindKills: Record<string, number>;
+  arenaBosses: Partial<Record<SpawnArenaId, number>>;
+  bossesTotal: number;
+  structures: number;
+  weaponDamage: Record<string, number>;
+  weaponMechanics: Record<string, number>;
+}
+
+function createEmptyConsumption(): TierConsumption {
+  return {
+    arenaKills: {},
+    kindKills: {},
+    arenaBosses: {},
+    bossesTotal: 0,
+    structures: 0,
+    weaponDamage: {},
+    weaponMechanics: {},
+  };
+}
+
+function mergeMaxConsumption(dst: TierConsumption, src: TierConsumption): void {
+  for (const [a, v] of Object.entries(src.arenaKills)) {
+    const id = a as SpawnArenaId;
+    dst.arenaKills[id] = Math.max(dst.arenaKills[id] ?? 0, v ?? 0);
+  }
+  for (const [k, v] of Object.entries(src.kindKills)) {
+    dst.kindKills[k] = Math.max(dst.kindKills[k] ?? 0, v ?? 0);
+  }
+  for (const [a, v] of Object.entries(src.arenaBosses)) {
+    const id = a as SpawnArenaId;
+    dst.arenaBosses[id] = Math.max(dst.arenaBosses[id] ?? 0, v ?? 0);
+  }
+  for (const [w, v] of Object.entries(src.weaponDamage)) {
+    dst.weaponDamage[w] = Math.max(dst.weaponDamage[w] ?? 0, v ?? 0);
+  }
+  for (const [w, v] of Object.entries(src.weaponMechanics)) {
+    dst.weaponMechanics[w] = Math.max(dst.weaponMechanics[w] ?? 0, v ?? 0);
+  }
+  dst.bossesTotal = Math.max(dst.bossesTotal, src.bossesTotal);
+  dst.structures = Math.max(dst.structures, src.structures);
+}
+
+function applyLeafBudget(
+  progressKey: string,
+  kind: Exclude<MissionObjectiveKind, 'choice_or'>,
+  target: number,
+  arenaId: SpawnArenaId | undefined,
+  enemyKind: EnemyKind | undefined,
+  weaponId: WeaponId | undefined,
+  objProg: Record<string, number>,
+  budget: RunBudget,
+  meritStore: MeritStore,
+  weaponTree: WeaponTreeStore
+): { completed: boolean; consumed: TierConsumption } {
+  const consumed = createEmptyConsumption();
+
+  switch (kind) {
+    case 'management_upgrades':
+      return { completed: countWeaponTreeNodes(weaponTree) >= target, consumed };
+    case 'management_merits_equipped':
+      return { completed: countSocketedMerits(meritStore) >= target, consumed };
+
+    case 'cumulative_arena_kills': {
+      const have = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (have >= target) return { completed: true, consumed };
+      const avail = arenaId ? budget.remArenaKills[arenaId] ?? 0 : 0;
+      const take = Math.min(target - have, avail);
+      const next = have + take;
+      if (next > 0) objProg[progressKey] = next;
+      if (arenaId && take > 0) consumed.arenaKills[arenaId] = take;
+      return { completed: next >= target, consumed };
+    }
+
+    case 'cumulative_kind_kills': {
+      const have = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (have >= target) return { completed: true, consumed };
+      const avail = enemyKind ? budget.remKindKills[enemyKind] ?? 0 : 0;
+      const take = Math.min(target - have, avail);
+      const next = have + take;
+      if (next > 0) objProg[progressKey] = next;
+      if (enemyKind && take > 0) consumed.kindKills[enemyKind] = take;
+      return { completed: next >= target, consumed };
+    }
+
+    case 'cumulative_arena_bosses': {
+      const have = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (have >= target) return { completed: true, consumed };
+      const avail = arenaId ? budget.remArenaBosses[arenaId] ?? 0 : 0;
+      const take = Math.min(target - have, avail);
+      const next = have + take;
+      if (next > 0) objProg[progressKey] = next;
+      if (arenaId && take > 0) {
+        consumed.arenaBosses[arenaId] = take;
+        consumed.bossesTotal = Math.max(consumed.bossesTotal, take);
+      }
+      return { completed: next >= target, consumed };
+    }
+
+    case 'cumulative_bosses': {
+      const have = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (have >= target) return { completed: true, consumed };
+      const avail = budget.remBossesTotal;
+      const take = Math.min(target - have, avail);
+      const next = have + take;
+      if (next > 0) objProg[progressKey] = next;
+      if (take > 0) {
+        consumed.bossesTotal = take;
+        consumed.arenaBosses[budget.runArena] = Math.max(
+          consumed.arenaBosses[budget.runArena] ?? 0,
+          take
+        );
+      }
+      return { completed: next >= target, consumed };
+    }
+
+    case 'cumulative_structures': {
+      const have = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (have >= target) return { completed: true, consumed };
+      const take = Math.min(target - have, budget.remStructures);
+      const next = have + take;
+      if (next > 0) objProg[progressKey] = next;
+      if (take > 0) consumed.structures = take;
+      return { completed: next >= target, consumed };
+    }
+
+    case 'weapon_damage': {
+      const have = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (have >= target) return { completed: true, consumed };
+      const avail = weaponId ? budget.remWeaponDamage[weaponId] ?? 0 : 0;
+      const take = Math.min(target - have, avail);
+      const next = have + take;
+      if (next > 0) objProg[progressKey] = next;
+      if (weaponId && take > 0) consumed.weaponDamage[weaponId] = take;
+      return { completed: next >= target, consumed };
+    }
+
+    case 'weapon_mechanic_count': {
+      const have = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (have >= target) return { completed: true, consumed };
+      const avail = weaponId ? budget.remWeaponMechanics[weaponId] ?? 0 : 0;
+      const take = Math.min(target - have, avail);
+      const next = have + take;
+      if (next > 0) objProg[progressKey] = next;
+      if (weaponId && take > 0) consumed.weaponMechanics[weaponId] = take;
+      return { completed: next >= target, consumed };
+    }
+
+    case 'weapon_survive_time': {
+      const prev = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (prev >= target) return { completed: true, consumed };
+      const heldSec = weaponId ? Math.floor(budget.runWeaponTimeSec[weaponId] ?? 0) : 0;
+      if (heldSec > prev) {
+        objProg[progressKey] = heldSec;
+      }
+      return { completed: (objProg[progressKey] ?? 0) >= target, consumed };
+    }
+
+    case 'single_run_kills_arena': {
+      const prev = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (prev >= target) return { completed: true, consumed };
+      const avail = arenaId ? budget.remArenaKills[arenaId] ?? 0 : 0;
+      const next = Math.max(prev, Math.min(target, avail));
+      if (next > 0) objProg[progressKey] = next;
+      if (arenaId && avail >= target) {
+        consumed.arenaKills[arenaId] = target;
+        return { completed: true, consumed };
+      }
+      return { completed: false, consumed };
+    }
+
+    case 'single_run_bosses': {
+      const prev = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (prev >= target) return { completed: true, consumed };
+      const avail = budget.remBossesTotal;
+      const next = Math.max(prev, Math.min(target, avail));
+      if (next > 0) objProg[progressKey] = next;
+      if (avail >= target) {
+        consumed.bossesTotal = target;
+        consumed.arenaBosses[budget.runArena] = Math.max(
+          consumed.arenaBosses[budget.runArena] ?? 0,
+          target
+        );
+        return { completed: true, consumed };
+      }
+      return { completed: false, consumed };
+    }
+
+    case 'single_run_time_arena': {
+      const prev = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (prev >= target) return { completed: true, consumed };
+      if (arenaId === budget.runArena && budget.runTimeSec > prev) {
+        objProg[progressKey] = budget.runTimeSec;
+      }
+      return { completed: (objProg[progressKey] ?? 0) >= target, consumed };
+    }
+
+    case 'timed_kills_60s': {
+      const prev = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (prev >= target) return { completed: true, consumed };
+      if (budget.runPeakKills60s > prev) {
+        objProg[progressKey] = budget.runPeakKills60s;
+      }
+      return { completed: (objProg[progressKey] ?? 0) >= target, consumed };
+    }
+
+    case 'timed_boss_before_sec': {
+      const prev = objProg[progressKey] ?? 0;
+      if (prev > 0 && prev <= target) return { completed: true, consumed };
+      if (budget.runFastestBossSec !== null && budget.runFastestBossSec > 0) {
+        const best = prev > 0 ? Math.min(prev, budget.runFastestBossSec) : budget.runFastestBossSec;
+        objProg[progressKey] = best;
+      }
+      const cur = objProg[progressKey] ?? 0;
+      return { completed: cur > 0 && cur <= target, consumed };
+    }
+  }
+}
+
+function deductTierConsumption(budget: RunBudget, used: TierConsumption): void {
+  for (const [a, v] of Object.entries(used.arenaKills)) {
+    const id = a as SpawnArenaId;
+    budget.remArenaKills[id] = Math.max(0, (budget.remArenaKills[id] ?? 0) - (v ?? 0));
+  }
+  for (const [k, v] of Object.entries(used.kindKills)) {
+    budget.remKindKills[k] = Math.max(0, (budget.remKindKills[k] ?? 0) - (v ?? 0));
+  }
+  for (const [a, v] of Object.entries(used.arenaBosses)) {
+    const id = a as SpawnArenaId;
+    budget.remArenaBosses[id] = Math.max(0, (budget.remArenaBosses[id] ?? 0) - (v ?? 0));
+  }
+  for (const [w, v] of Object.entries(used.weaponDamage)) {
+    budget.remWeaponDamage[w] = Math.max(0, (budget.remWeaponDamage[w] ?? 0) - (v ?? 0));
+  }
+  for (const [w, v] of Object.entries(used.weaponMechanics)) {
+    budget.remWeaponMechanics[w] = Math.max(0, (budget.remWeaponMechanics[w] ?? 0) - (v ?? 0));
+  }
+  budget.remBossesTotal = Math.max(0, budget.remBossesTotal - used.bossesTotal);
+  budget.remStructures = Math.max(0, budget.remStructures - used.structures);
+}
+
+/**
+ * Pure sequential mission progression engine with exact surplus carryover across consecutive tiers.
+ * Exported with an optional `tiers` list for deterministic unit testing of carryover & choice_or rules.
+ */
+export function applyMissionRunBudget(
+  prevStore: MissionProgressStore,
+  telemetry: RunMissionTelemetry,
+  meritStore: MeritStore,
+  weaponTree: WeaponTreeStore,
+  tiers: MissionTierDef[] = MISSION_TIERS
+): { nextStore: MissionProgressStore; newlyCompletedTiers: number[] } {
+  const arena = telemetry.arenaId;
+  const runKills = Math.max(0, Math.floor(telemetry.kills));
+  const runBosses = Math.max(0, Math.floor(telemetry.bossesDefeated));
+  const runStructures = Math.max(0, Math.floor(telemetry.structuresPlaced));
+  const runTimeSec = Math.max(0, Math.floor(telemetry.elapsedSec));
+  const runPeak60 = Math.max(0, Math.floor(telemetry.peakKills60s));
+
+  const nextKindKills: Partial<Record<EnemyKind, number>> = { ...prevStore.cumulativeKindKills };
+  const remKindKills: Record<string, number> = {};
+  for (const [k, v] of Object.entries(telemetry.killsByKind)) {
+    const n = Math.max(0, Math.floor(Number(v) || 0));
+    if (n > 0) {
+      nextKindKills[k as EnemyKind] = (nextKindKills[k as EnemyKind] ?? 0) + n;
+      remKindKills[k] = n;
+    }
+  }
+
+  const nextWeaponDamage: Partial<Record<WeaponId, number>> = { ...prevStore.cumulativeWeaponDamage };
+  const remWeaponDamage: Record<string, number> = {};
+  if (telemetry.damageByWeapon) {
+    for (const [w, v] of Object.entries(telemetry.damageByWeapon)) {
+      const n = Math.max(0, Math.floor(Number(v) || 0));
+      if (n > 0) {
+        nextWeaponDamage[w as WeaponId] = (nextWeaponDamage[w as WeaponId] ?? 0) + n;
+        remWeaponDamage[w] = n;
+      }
+    }
+  }
+
+  const nextWeaponMechanics: Partial<Record<WeaponId, number>> = { ...prevStore.cumulativeWeaponMechanics };
+  const remWeaponMechanics: Record<string, number> = {};
+  if (telemetry.mechanicsByWeapon) {
+    for (const [w, v] of Object.entries(telemetry.mechanicsByWeapon)) {
+      const n = Math.max(0, Math.floor(Number(v) || 0));
+      if (n > 0) {
+        nextWeaponMechanics[w as WeaponId] = (nextWeaponMechanics[w as WeaponId] ?? 0) + n;
+        remWeaponMechanics[w] = n;
+      }
+    }
+  }
+
+  const nextBestWeaponSurv: Partial<Record<WeaponId, number>> = { ...prevStore.bestSurviveTimeByWeapon };
+  const runWeaponTimeSec: Record<string, number> = {};
+  if (telemetry.timeHeldByWeapon) {
+    for (const [w, v] of Object.entries(telemetry.timeHeldByWeapon)) {
+      const n = Math.max(0, Math.floor(Number(v) || 0));
+      if (n > 0) {
+        runWeaponTimeSec[w] = n;
+        nextBestWeaponSurv[w as WeaponId] = Math.max(nextBestWeaponSurv[w as WeaponId] ?? 0, n);
+      }
+    }
+  }
+
+  const budget: RunBudget = {
+    runArena: arena,
+    runTimeSec,
+    runPeakKills60s: runPeak60,
+    runFastestBossSec: telemetry.fastestBossKillSec,
+    remArenaKills: {
+      ...emptyArenaRecord(),
+      [arena]: runKills,
+    },
+    remKindKills,
+    remBossesTotal: runBosses,
+    remArenaBosses: {
+      ...emptyArenaRecord(),
+      [arena]: runBosses,
+    },
+    remStructures: runStructures,
+    remWeaponDamage,
+    remWeaponMechanics,
+    runWeaponTimeSec,
+  };
+
+  const objProg: Record<string, number> = { ...prevStore.objectiveProgress };
+  let completedTier = prevStore.completedTier;
+  const newlyCompletedTiers: number[] = [];
+
+  while (completedTier < tiers.length) {
+    const tierDef = tiers[completedTier];
+    if (!tierDef) break;
+
+    const tierUsed = createEmptyConsumption();
+    let allDone = true;
+
+    for (const obj of tierDef.objectives) {
+      if (obj.kind === 'choice_or' && obj.options && obj.options.length > 0) {
+        // Check if already satisfied before this run
+        const alreadyDone = obj.options.some((opt) => {
+          const key = optionProgressKey(obj.id, opt.id);
+          return evaluateLeaf(key, opt.kind, opt.target, { ...prevStore, objectiveProgress: objProg }, meritStore, weaponTree, false).completed;
+        });
+        if (alreadyDone) continue;
+
+        let winningConsumed: TierConsumption | null = null;
+        const fallbackConsumed = createEmptyConsumption();
+        let choiceDone = false;
+
+        for (const opt of obj.options) {
+          const key = optionProgressKey(obj.id, opt.id);
+          const res = applyLeafBudget(
+            key,
+            opt.kind,
+            opt.target,
+            opt.arenaId,
+            opt.enemyKind,
+            opt.weaponId,
+            objProg,
+            budget,
+            meritStore,
+            weaponTree
+          );
+          if (res.completed && !choiceDone) {
+            choiceDone = true;
+            winningConsumed = res.consumed;
+          } else {
+            mergeMaxConsumption(fallbackConsumed, res.consumed);
+          }
+        }
+
+        if (choiceDone && winningConsumed) {
+          mergeMaxConsumption(tierUsed, winningConsumed);
+        } else {
+          mergeMaxConsumption(tierUsed, fallbackConsumed);
+          allDone = false;
+        }
+      } else if (obj.kind !== 'choice_or') {
+        const res = applyLeafBudget(
+          obj.id,
+          obj.kind,
+          obj.target,
+          obj.arenaId,
+          obj.enemyKind,
+          obj.weaponId,
+          objProg,
+          budget,
+          meritStore,
+          weaponTree
+        );
+        mergeMaxConsumption(tierUsed, res.consumed);
+        if (!res.completed) allDone = false;
+      }
+    }
+
+    // Deduct what this tier consumed from the run budget before checking rollover into the next tier
+    deductTierConsumption(budget, tierUsed);
+
+    if (!allDone) {
+      break;
+    }
+
+    completedTier++;
+    newlyCompletedTiers.push(tierDef.tier);
+  }
+
+  const nextStore: MissionProgressStore = {
+    ...prevStore,
+    completedTier,
+    totalCareerKills: Math.max(0, (prevStore.totalCareerKills ?? 0) + runKills),
+    objectiveProgress: objProg,
+    cumulativeArenaKills: {
+      ...prevStore.cumulativeArenaKills,
+      [arena]: (prevStore.cumulativeArenaKills[arena] ?? 0) + runKills,
+    },
+    cumulativeKindKills: nextKindKills,
+    cumulativeBossesTotal: prevStore.cumulativeBossesTotal + runBosses,
+    cumulativeArenaBosses: {
+      ...prevStore.cumulativeArenaBosses,
+      [arena]: (prevStore.cumulativeArenaBosses[arena] ?? 0) + runBosses,
+    },
+    cumulativeStructuresBuilt: prevStore.cumulativeStructuresBuilt + runStructures,
+    cumulativeWeaponDamage: nextWeaponDamage,
+    cumulativeWeaponMechanics: nextWeaponMechanics,
+    bestSurviveTimeByWeapon: nextBestWeaponSurv,
+    bestSingleRunKillsByArena: {
+      ...prevStore.bestSingleRunKillsByArena,
+      [arena]: Math.max(prevStore.bestSingleRunKillsByArena[arena] ?? 0, runKills),
+    },
+    bestSingleRunTimeByArena: {
+      ...prevStore.bestSingleRunTimeByArena,
+      [arena]: Math.max(prevStore.bestSingleRunTimeByArena[arena] ?? 0, runTimeSec),
+    },
+    bestSingleRunBosses: Math.max(prevStore.bestSingleRunBosses, runBosses),
+    bestPeakKills60s: Math.max(prevStore.bestPeakKills60s, runPeak60),
+    fastestBossKillSec:
+      telemetry.fastestBossKillSec === null
+        ? prevStore.fastestBossKillSec
+        : prevStore.fastestBossKillSec === null
+          ? telemetry.fastestBossKillSec
+          : Math.min(prevStore.fastestBossKillSec, telemetry.fastestBossKillSec),
+  };
+
+  return { nextStore, newlyCompletedTiers };
+}
+
 export function recomputeMissionCompletion(
   store: MissionProgressStore,
   meritStore: MeritStore,
@@ -1061,7 +3109,8 @@ export function recomputeMissionCompletion(
     const nextDef = MISSION_TIERS[completedTier]; // 0-indexed -> tier completedTier + 1
     if (!nextDef) break;
     const allDone = nextDef.objectives.every(
-      (obj) => evaluateObjective(obj, store, meritStore, weaponTree).completed
+      (obj) =>
+        evaluateObjective(obj, { ...store, completedTier }, meritStore, weaponTree, nextDef.tier).completed
     );
     if (!allDone) break;
     completedTier++;
@@ -1086,74 +3135,30 @@ export function recordRunMissions(
   weaponTree: WeaponTreeStore
 ): { nextStore: MissionProgressStore; outcome: RunMissionOutcome } {
   const oldTier = prevStore.completedTier;
+  const oldCareerKills = Math.max(0, prevStore.totalCareerKills ?? 0);
+  const oldKillTier = getKillTierForTotalKills(oldCareerKills);
   const prevActiveDef = oldTier < MAX_MISSION_TIER ? MISSION_TIERS[oldTier] : null;
   const prevCompletedMap = new Map<string, boolean>();
   if (prevActiveDef) {
     for (const o of prevActiveDef.objectives) {
-      prevCompletedMap.set(o.id, evaluateObjective(o, prevStore, meritStore, weaponTree).completed);
+      prevCompletedMap.set(o.id, evaluateObjective(o, prevStore, meritStore, weaponTree, prevActiveDef.tier).completed);
     }
   }
 
-  const arena = telemetry.arenaId;
-  const nextKindKills: Partial<Record<EnemyKind, number>> = { ...prevStore.cumulativeKindKills };
-  for (const [k, v] of Object.entries(telemetry.killsByKind)) {
-    const n = Math.max(0, Math.floor(Number(v) || 0));
-    if (n > 0) {
-      nextKindKills[k as EnemyKind] = (nextKindKills[k as EnemyKind] ?? 0) + n;
-    }
-  }
-
-  const runTimeSec = Math.max(0, Math.floor(telemetry.elapsedSec));
-  const merged: MissionProgressStore = {
-    ...prevStore,
-    cumulativeArenaKills: {
-      ...prevStore.cumulativeArenaKills,
-      [arena]: (prevStore.cumulativeArenaKills[arena] ?? 0) + Math.max(0, Math.floor(telemetry.kills)),
-    },
-    cumulativeKindKills: nextKindKills,
-    cumulativeBossesTotal:
-      prevStore.cumulativeBossesTotal + Math.max(0, Math.floor(telemetry.bossesDefeated)),
-    cumulativeArenaBosses: {
-      ...prevStore.cumulativeArenaBosses,
-      [arena]:
-        (prevStore.cumulativeArenaBosses[arena] ?? 0) +
-        Math.max(0, Math.floor(telemetry.bossesDefeated)),
-    },
-    cumulativeStructuresBuilt:
-      prevStore.cumulativeStructuresBuilt + Math.max(0, Math.floor(telemetry.structuresPlaced)),
-    bestSingleRunKillsByArena: {
-      ...prevStore.bestSingleRunKillsByArena,
-      [arena]: Math.max(
-        prevStore.bestSingleRunKillsByArena[arena] ?? 0,
-        Math.max(0, Math.floor(telemetry.kills))
-      ),
-    },
-    bestSingleRunTimeByArena: {
-      ...prevStore.bestSingleRunTimeByArena,
-      [arena]: Math.max(prevStore.bestSingleRunTimeByArena[arena] ?? 0, runTimeSec),
-    },
-    bestSingleRunBosses: Math.max(
-      prevStore.bestSingleRunBosses,
-      Math.max(0, Math.floor(telemetry.bossesDefeated))
-    ),
-    bestPeakKills60s: Math.max(
-      prevStore.bestPeakKills60s,
-      Math.max(0, Math.floor(telemetry.peakKills60s))
-    ),
-    fastestBossKillSec:
-      telemetry.fastestBossKillSec === null
-        ? prevStore.fastestBossKillSec
-        : prevStore.fastestBossKillSec === null
-          ? telemetry.fastestBossKillSec
-          : Math.min(prevStore.fastestBossKillSec, telemetry.fastestBossKillSec),
-  };
-
-  saveMissionStore(merged);
-  const { nextStore, newlyCompletedTiers } = recomputeMissionCompletion(
-    merged,
+  const { nextStore: computedStore, newlyCompletedTiers } = applyMissionRunBudget(
+    prevStore,
+    telemetry,
     meritStore,
-    weaponTree
+    weaponTree,
+    MISSION_TIERS
   );
+  const nextStore = saveMissionStore(computedStore);
+  const newCareerKills = nextStore.totalCareerKills;
+  const newKillTier = getKillTierForTotalKills(newCareerKills);
+  const newlyReachedKillTiers: number[] = [];
+  for (let kt = oldKillTier + 1; kt <= newKillTier; kt++) {
+    newlyReachedKillTiers.push(kt);
+  }
 
   const unlockedArenas: SpawnArenaId[] = [];
   const unlockedStarters: WeaponId[] = [];
@@ -1181,16 +3186,24 @@ export function recordRunMissions(
   const activeDef = MISSION_TIERS[displayTierIdx];
   const activeObjectives: RunMissionObjectiveOutcome[] = activeDef
     ? activeDef.objectives.map((o) => {
-        const ev = evaluateObjective(o, nextStore, meritStore, weaponTree);
+        const ev = evaluateObjective(o, nextStore, meritStore, weaponTree, activeDef.tier);
         const wasDone = prevCompletedMap.get(o.id) ?? false;
         return {
           id: o.id,
+          kind: o.kind,
+          icon: o.icon,
+          weaponId: o.weaponId,
           labelFr: o.labelFr,
           labelEn: o.labelEn,
+          shortFr: o.shortFr,
+          shortEn: o.shortEn,
           current: ev.current,
           target: ev.target,
+          displayCurrent: ev.displayCurrent,
+          displayTarget: ev.displayTarget,
           completed: ev.completed,
           justCompleted: ev.completed && !wasDone,
+          optionProgress: ev.optionProgress,
         };
       })
     : [];
@@ -1203,6 +3216,12 @@ export function recordRunMissions(
       completedTiersInRun: newlyCompletedTiers,
       activeTierAfter: nextStore.completedTier < MAX_MISSION_TIER ? nextStore.completedTier + 1 : null,
       activeObjectives,
+      oldCareerKills,
+      newCareerKills,
+      oldKillTier,
+      newKillTier,
+      newlyReachedKillTiers,
+      runKillsByKind: { ...telemetry.killsByKind },
       unlockedArenas,
       unlockedStarters,
       unlockedColors,
@@ -1224,8 +3243,22 @@ export function getClaimableMissionTiers(store: MissionProgressStore): number[] 
   return out;
 }
 
+export function getClaimableKillTiers(store: MissionProgressStore): number[] {
+  const reached = getKillTierForTotalKills(store.totalCareerKills ?? 0);
+  const claimed = new Set(store.claimedKillTiers ?? []);
+  const out: number[] = [];
+  for (let t = 1; t <= Math.min(MAX_KILL_TIER, reached); t++) {
+    if (!claimed.has(t)) out.push(t);
+  }
+  return out;
+}
+
 export function getMissionTierPolygonReward(tier: number): number {
   return MISSION_TIERS.find((m) => m.tier === tier)?.polygonReward ?? 500;
+}
+
+export function getKillTierPolygonReward(tier: number): number {
+  return KILL_PROGRESSION_TIERS.find((k) => k.tier === tier)?.polygonReward ?? 1500;
 }
 
 export function claimMissionTiers(
@@ -1252,6 +3285,31 @@ export function claimMissionTiers(
   return { nextStore, polygonsEarned, claimedNow };
 }
 
+export function claimKillTiers(
+  store: MissionProgressStore,
+  tiers: number[]
+): { nextStore: MissionProgressStore; polygonsEarned: number; claimedNow: number[] } {
+  const reached = getKillTierForTotalKills(store.totalCareerKills ?? 0);
+  const claimed = new Set(store.claimedKillTiers ?? []);
+  let polygonsEarned = 0;
+  const claimedNow: number[] = [];
+  for (const t of tiers) {
+    if (t >= 1 && t <= reached && !claimed.has(t)) {
+      claimed.add(t);
+      claimedNow.push(t);
+      polygonsEarned += getKillTierPolygonReward(t);
+    }
+  }
+  if (claimedNow.length === 0) {
+    return { nextStore: store, polygonsEarned: 0, claimedNow: [] };
+  }
+  const nextStore = saveMissionStore({
+    ...store,
+    claimedKillTiers: Array.from(claimed).sort((a, b) => a - b),
+  });
+  return { nextStore, polygonsEarned, claimedNow };
+}
+
 export function grantAllMissionTiers(store: MissionProgressStore): MissionProgressStore {
   return saveMissionStore({
     ...store,
@@ -1263,7 +3321,6 @@ export function syncMissionTierFromLegacyProg(
   missionStore: MissionProgressStore,
   progStore: PlayerProgressionStore
 ): PlayerProgressionStore {
-  // Keep compat level/totalXp consistent without overwriting higher cloud totalXp
   const targetTier = Math.max(missionStore.completedTier, progStore.missionTier ?? 0);
   return {
     ...progStore,

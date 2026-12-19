@@ -375,7 +375,15 @@ export interface ActiveBossHudInfo {
   distance?: number;
 }
 
-export type EnemyModifierId = 'glitch' | 'big' | 'phase' | 'aegis' | 'volatile' | 'siphon' | 'nemesis';
+export type EnemyModifierId =
+  | 'glitch'
+  | 'big'
+  | 'phase'
+  | 'aegis'
+  | 'volatile'
+  | 'siphon'
+  | 'nemesis'
+  | 'miniboss';
 
 export interface Enemy {
   netDx?: number;
@@ -408,6 +416,16 @@ export interface Enemy {
   orbChargeMax?: number;
   lobCooldown?: number;
   lobChargeTimer?: number;
+  lobChargeMax?: number;
+  projectileScaleMult?: number;
+  armorTier?: 1 | 2 | 3 | 4;
+  isEscort?: boolean;
+  escortLeaderId?: number;
+  escortAngleOffset?: number;
+  escortRadius?: number;
+  auraGiantStrength?: number;
+  auraPhaseStrength?: number;
+  auraGiantBonusApplied?: boolean;
   pulseCooldown?: number;
   isChargingSquad?: boolean;
   chargeVx?: number;
@@ -594,7 +612,27 @@ export type MissionCategory =
   | 'timed'
   | 'endurance'
   | 'boss_hunt'
-  | 'management';
+  | 'management'
+  | 'weapon_mastery';
+
+export type MissionIconKind =
+  | 'cube'
+  | 'tetra'
+  | 'torus'
+  | 'octa'
+  | 'pylon'
+  | 'boss'
+  | 'timer'
+  | 'structure'
+  | 'upgrade'
+  | 'merit'
+  | 'kills'
+  | 'endurance'
+  | 'multi'
+  | 'artillery'
+  | 'archer'
+  | 'weapon'
+  | 'kill_tier';
 
 export type MissionObjectiveKind =
   | 'single_run_kills_arena'
@@ -608,7 +646,37 @@ export type MissionObjectiveKind =
   | 'timed_boss_before_sec'
   | 'cumulative_structures'
   | 'management_upgrades'
-  | 'management_merits_equipped';
+  | 'management_merits_equipped'
+  | 'weapon_damage'
+  | 'weapon_survive_time'
+  | 'weapon_mechanic_count'
+  | 'choice_or';
+
+export interface MissionChoiceOptionDef {
+  id: string;
+  kind: Exclude<MissionObjectiveKind, 'choice_or'>;
+  target: number;
+  arenaId?: SpawnArenaId;
+  enemyKind?: EnemyKind;
+  weaponId?: WeaponId;
+  icon: MissionIconKind;
+  shortFr: string;
+  shortEn: string;
+}
+
+export interface EvaluatedMissionChoiceOption {
+  id: string;
+  icon: MissionIconKind;
+  weaponId?: WeaponId;
+  shortFr: string;
+  shortEn: string;
+  current: number;
+  target: number;
+  displayCurrent: string;
+  displayTarget: string;
+  pct: number;
+  completed: boolean;
+}
 
 export interface RunMissionTelemetry {
   arenaId: SpawnArenaId;
@@ -621,16 +689,36 @@ export interface RunMissionTelemetry {
   weaponUpgradesPicked: number;
   killsByKind: Partial<Record<EnemyKind, number>>;
   bossKillsByKind: Partial<Record<BossKind, number>>;
+  damageByWeapon?: Partial<Record<WeaponId, number>>;
+  timeHeldByWeapon?: Partial<Record<WeaponId, number>>;
+  mechanicsByWeapon?: Partial<Record<WeaponId, number>>;
+}
+
+export interface KillTierBonusSummary {
+  damageMultBonus: number;
+  maxHpMultBonus: number;
+  polygonMultBonus: number;
+  speedMultBonus: number;
+  critChanceBonus: number;
 }
 
 export interface MissionProgressStore {
-  completedTier: number; // 0..20
-  claimedTiers: number[]; // claimed tier numbers 1..20
+  completedTier: number; // 0..30
+  claimedTiers: number[]; // claimed tier numbers 1..30
+  /** Total cumulative career kills across all runs for the 30-tier exponential kill ladder (5k -> 1M). */
+  totalCareerKills: number;
+  /** Claimed kill progression tier numbers 1..30. */
+  claimedKillTiers: number[];
+  /** Sequential per-objective progress (and `${objId}::${optId}` for choice_or options). */
+  objectiveProgress: Record<string, number>;
   cumulativeArenaKills: Record<SpawnArenaId, number>;
   cumulativeKindKills: Partial<Record<EnemyKind, number>>;
   cumulativeBossesTotal: number;
   cumulativeArenaBosses: Record<SpawnArenaId, number>;
   cumulativeStructuresBuilt: number;
+  cumulativeWeaponDamage: Partial<Record<WeaponId, number>>;
+  cumulativeWeaponMechanics: Partial<Record<WeaponId, number>>;
+  bestSurviveTimeByWeapon: Partial<Record<WeaponId, number>>;
   bestSingleRunKillsByArena: Record<SpawnArenaId, number>;
   bestSingleRunTimeByArena: Record<SpawnArenaId, number>;
   bestSingleRunBosses: number;
@@ -640,12 +728,20 @@ export interface MissionProgressStore {
 
 export interface RunMissionObjectiveOutcome {
   id: string;
+  kind: MissionObjectiveKind;
+  icon: MissionIconKind;
+  weaponId?: WeaponId;
   labelFr: string;
   labelEn: string;
+  shortFr?: string;
+  shortEn?: string;
   current: number;
   target: number;
+  displayCurrent: string;
+  displayTarget: string;
   completed: boolean;
   justCompleted: boolean;
+  optionProgress?: EvaluatedMissionChoiceOption[];
 }
 
 export interface RunMissionOutcome {
@@ -654,6 +750,12 @@ export interface RunMissionOutcome {
   completedTiersInRun: number[];
   activeTierAfter: number | null;
   activeObjectives: RunMissionObjectiveOutcome[];
+  oldCareerKills: number;
+  newCareerKills: number;
+  oldKillTier: number;
+  newKillTier: number;
+  newlyReachedKillTiers: number[];
+  runKillsByKind: Partial<Record<EnemyKind, number>>;
   unlockedArenas: SpawnArenaId[];
   unlockedStarters: WeaponId[];
   unlockedColors: TesseractColorId[];
@@ -828,7 +930,8 @@ export interface ActiveZone {
     | 'boss_fracture_scar'
     | 'prism_node'
     | 'hyperfold_clap'
-    | 'trail_polygon_flash';
+    | 'trail_polygon_flash'
+    | 'relic_singularity';
   x: number;
   z: number;
   tx: number;
@@ -946,7 +1049,15 @@ export interface ShockRing {
   expandSpeed?: number;
 }
 
-export type RelicBonusType = 'nova' | 'magnet' | 'heal' | 'frenzy' | 'chronos' | 'mirror_clone';
+export type RelicBonusType =
+  | 'nova'
+  | 'magnet'
+  | 'heal'
+  | 'frenzy'
+  | 'chronos'
+  | 'mirror_clone'
+  | 'singularity'
+  | 'aegis_shield';
 
 export interface XpCrystal {
   id: number;
@@ -962,6 +1073,8 @@ export interface XpCrystal {
   visualScale?: number;
   isBossMegaDrop?: boolean;
   relicType?: RelicBonusType;
+  relicLife?: number;
+  relicMaxLife?: number;
   isCoopShare?: boolean;
 }
 
@@ -1206,6 +1319,7 @@ export interface RunConfig {
   startingWeapon: WeaponId;
   regimeOverride: DimensionRegime;
   meritBonuses?: MeritBonuses;
+  killTierBonuses?: KillTierBonusSummary;
   weaponTree?: WeaponTreeStore;
   arenaId: SpawnArenaId;
   tesseractColorId: TesseractColorId;
@@ -1446,6 +1560,7 @@ export interface HudSnapshot {
   frenzySec: number;
   chronosSec: number;
   cloneSec: number;
+  aegisSec: number;
   shieldReady: boolean;
   shieldCooldownSec: number;
   shieldHitTimer: number;

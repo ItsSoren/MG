@@ -4,6 +4,7 @@ import type {
   EnemyKind,
   EnergyColorId,
   EnergyColorPalette,
+  KillTierBonusSummary,
   MapStyleId,
   MeritSkillId,
   MeritStore,
@@ -22,7 +23,8 @@ const LEGACY_PROGRESSION_STORAGE_KEY_V2 = 'magic_geometry_progression_v2';
 const LEGACY_PROGRESSION_STORAGE_KEY = 'magic_geometry_progression_v1';
 
 export const MAX_ACCOUNT_LEVEL = 100;
-export const MAX_MISSION_TIER = 20;
+export const MAX_MISSION_TIER = 30;
+export const MAX_KILL_TIER = 30;
 
 export function getUnlockTierForLevel(unlockLevel: number): number {
   if (unlockLevel <= 1) return 0;
@@ -2070,4 +2072,257 @@ export function clearAllAccountDataStorage(): void {
     }
   }
 }
+
+export interface KillProgressionTierDef {
+  tier: number;
+  requiredKills: number;
+  polygonReward: number;
+  titleFr: string;
+  titleEn: string;
+  bonusKind: 'polygon' | 'damage' | 'max_hp' | 'speed' | 'crit' | 'apex';
+  bonusValue: number; // fraction e.g. 0.05 = +5%
+  bonusLabelFr: string;
+  bonusLabelEn: string;
+}
+
+const KILL_TIER_THRESHOLDS: readonly number[] = [
+  5_000,
+  6_000,
+  7_200,
+  8_600,
+  10_300,
+  12_300,
+  14_700,
+  17_600,
+  21_000,
+  25_000,
+  30_000,
+  36_000,
+  43_000,
+  51_500,
+  61_500,
+  73_500,
+  88_000,
+  105_000,
+  125_000,
+  150_000,
+  180_000,
+  215_000,
+  258_000,
+  310_000,
+  370_000,
+  445_000,
+  530_000,
+  630_000,
+  750_000,
+  1_000_000,
+];
+
+const KILL_TIER_REWARDS: readonly number[] = [
+  1_500, 1_800, 2_100, 2_400, 3_000,
+  3_200, 3_600, 4_000, 4_500, 5_500,
+  6_000, 6_500, 7_200, 8_000, 9_500,
+  10_000, 11_000, 12_000, 13_500, 15_500,
+  16_500, 18_000, 19_500, 21_500, 24_000,
+  25_500, 27_500, 30_000, 33_000, 50_000,
+];
+
+const KILL_TIER_TITLES: readonly [string, string][] = [
+  ['Éclaireur Géométrique', 'Geometric Scout'],
+  ['Briseur de Cubes', 'Cube Breaker'],
+  ['Arpenteur de Vecteurs', 'Vector Surveyor'],
+  ['Sentinelle Facettée', 'Faceted Sentinel'],
+  ['Chasseur de Sommets', 'Vertex Hunter'],
+  ['Tacticien Polyédrique', 'Polyhedral Tactician'],
+  ['Faucheur de Prisme', 'Prism Reaper'],
+  ['Bastion d’Arête', 'Edge Bastion'],
+  ['Vétéran des Arènes', 'Arena Veteran'],
+  ['Maître des Facettes', 'Facet Master'],
+  ['Commandant Isométrique', 'Isometric Commander'],
+  ['Fléau des Tétraèdres', 'Tetrahedron Scourge'],
+  ['Rempart Monolithique', 'Monolithic Bulwark'],
+  ['Éclaireur Hyperplan', 'Hyperplane Striker'],
+  ['Seigneur des Tores', 'Lord of Tori'],
+  ['Architecte de Rupture', 'Fracture Architect'],
+  ['Exécuteur Octaédrique', 'Octahedral Executor'],
+  ['Gardien du Champ', 'Field Warden'],
+  ['Catalyseur d’Élite', 'Elite Catalyst'],
+  ['Souverain de l’Arsenal', 'Arsenal Sovereign'],
+  ['Conquérant des Pylônes', 'Pylon Conqueror'],
+  ['Briseur de Colosse', 'Colossus Breaker'],
+  ['Forteresse 4D', '4D Fortress'],
+  ['Vecteur Absolu', 'Absolute Vector'],
+  ['Seigneur du Tesseract', 'Tesseract Overlord'],
+  ['Cataclysme Géométrique', 'Geometric Cataclysm'],
+  ['Légende Polyédrique', 'Polyhedral Legend'],
+  ['Parangon Dimensionnel', 'Dimensional Paragon'],
+  ['Émissaire de l’Infini', 'Infinity Emissary'],
+  ['Souverain du Million', 'Sovereign of the Million'],
+];
+
+export const KILL_PROGRESSION_TIERS: KillProgressionTierDef[] = KILL_TIER_THRESHOLDS.map(
+  (requiredKills, idx) => {
+    const tier = idx + 1;
+    const polygonReward = KILL_TIER_REWARDS[idx];
+    const [titleFr, titleEn] = KILL_TIER_TITLES[idx];
+    if (tier === 30) {
+      return {
+        tier,
+        requiredKills,
+        polygonReward,
+        titleFr,
+        titleEn,
+        bonusKind: 'apex',
+        bonusValue: 0.1,
+        bonusLabelFr: '+5% Dégâts, +10% ◆ & +2% Crit (Apex)',
+        bonusLabelEn: '+5% Damage, +10% ◆ & +2% Crit (Apex)',
+      };
+    }
+    const mod = (tier - 1) % 5;
+    if (mod === 0) {
+      return {
+        tier,
+        requiredKills,
+        polygonReward,
+        titleFr,
+        titleEn,
+        bonusKind: 'polygon',
+        bonusValue: 0.05,
+        bonusLabelFr: '+5% Polygones ◆ / partie',
+        bonusLabelEn: '+5% Polygons ◆ / run',
+      };
+    }
+    if (mod === 1) {
+      return {
+        tier,
+        requiredKills,
+        polygonReward,
+        titleFr,
+        titleEn,
+        bonusKind: 'damage',
+        bonusValue: 0.05,
+        bonusLabelFr: '+5% Dégâts d’armes permanents',
+        bonusLabelEn: '+5% Permanent weapon damage',
+      };
+    }
+    if (mod === 2) {
+      return {
+        tier,
+        requiredKills,
+        polygonReward,
+        titleFr,
+        titleEn,
+        bonusKind: 'max_hp',
+        bonusValue: 0.05,
+        bonusLabelFr: '+5% PV Max permanents',
+        bonusLabelEn: '+5% Permanent Max HP',
+      };
+    }
+    if (mod === 3) {
+      return {
+        tier,
+        requiredKills,
+        polygonReward,
+        titleFr,
+        titleEn,
+        bonusKind: 'speed',
+        bonusValue: 0.025,
+        bonusLabelFr: '+2.5% Vitesse permanente',
+        bonusLabelEn: '+2.5% Permanent move speed',
+      };
+    }
+    return {
+      tier,
+      requiredKills,
+      polygonReward,
+      titleFr,
+      titleEn,
+      bonusKind: 'crit',
+      bonusValue: 0.02,
+      bonusLabelFr: '+2% Chance de Critique permanente',
+      bonusLabelEn: '+2% Permanent Crit Chance',
+    };
+  },
+);
+
+export function getKillTierForTotalKills(totalKills: number): number {
+  const safeKills = Math.max(0, Math.floor(totalKills));
+  let tier = 0;
+  for (const def of KILL_PROGRESSION_TIERS) {
+    if (safeKills >= def.requiredKills) {
+      tier = def.tier;
+    } else {
+      break;
+    }
+  }
+  return tier;
+}
+
+export function getKillTierProgress(totalKills: number): {
+  currentTier: number;
+  nextTier: number | null;
+  prevThreshold: number;
+  nextThreshold: number;
+  killsInSegment: number;
+  killsNeededForSegment: number;
+  pct: number;
+  totalKills: number;
+} {
+  const safeKills = Math.max(0, Math.floor(totalKills));
+  const currentTier = getKillTierForTotalKills(safeKills);
+  if (currentTier >= MAX_KILL_TIER) {
+    const cap = KILL_PROGRESSION_TIERS[KILL_PROGRESSION_TIERS.length - 1].requiredKills;
+    return {
+      currentTier: MAX_KILL_TIER,
+      nextTier: null,
+      prevThreshold: cap,
+      nextThreshold: cap,
+      killsInSegment: cap,
+      killsNeededForSegment: cap,
+      pct: 100,
+      totalKills: safeKills,
+    };
+  }
+  const prevThreshold = currentTier > 0 ? KILL_PROGRESSION_TIERS[currentTier - 1].requiredKills : 0;
+  const nextDef = KILL_PROGRESSION_TIERS[currentTier];
+  const nextThreshold = nextDef.requiredKills;
+  const span = Math.max(1, nextThreshold - prevThreshold);
+  const inSeg = Math.max(0, Math.min(span, safeKills - prevThreshold));
+  return {
+    currentTier,
+    nextTier: nextDef.tier,
+    prevThreshold,
+    nextThreshold,
+    killsInSegment: inSeg,
+    killsNeededForSegment: span,
+    pct: Math.min(100, Math.max(0, (inSeg / span) * 100)),
+    totalKills: safeKills,
+  };
+}
+
+export function computeKillTierBonuses(reachedTier: number): KillTierBonusSummary {
+  const clamped = Math.max(0, Math.min(MAX_KILL_TIER, Math.floor(reachedTier)));
+  const summary: KillTierBonusSummary = {
+    damageMultBonus: 0,
+    maxHpMultBonus: 0,
+    polygonMultBonus: 0,
+    speedMultBonus: 0,
+    critChanceBonus: 0,
+  };
+  for (let i = 0; i < clamped; i++) {
+    const def = KILL_PROGRESSION_TIERS[i];
+    if (def.bonusKind === 'polygon') summary.polygonMultBonus += def.bonusValue;
+    else if (def.bonusKind === 'damage') summary.damageMultBonus += def.bonusValue;
+    else if (def.bonusKind === 'max_hp') summary.maxHpMultBonus += def.bonusValue;
+    else if (def.bonusKind === 'speed') summary.speedMultBonus += def.bonusValue;
+    else if (def.bonusKind === 'crit') summary.critChanceBonus += def.bonusValue;
+    else if (def.bonusKind === 'apex') {
+      summary.damageMultBonus += 0.05;
+      summary.polygonMultBonus += 0.1;
+      summary.critChanceBonus += 0.02;
+    }
+  }
+  return summary;
+}
+
 

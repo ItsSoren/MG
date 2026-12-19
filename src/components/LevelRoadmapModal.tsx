@@ -3,8 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MISSION_CATEGORY_LABELS,
   MISSION_TIERS,
+  claimKillTiers,
   claimMissionTiers,
   evaluateObjective,
+  getClaimableKillTiers,
   getClaimableMissionTiers,
   getTierUnlocks,
   type EvaluatedMissionObjective,
@@ -13,11 +15,16 @@ import {
   CONSTELLATION_UNLOCK_LEVELS,
   ENERGY_COLORS,
   ENCHANTMENT_COLORS,
+  KILL_PROGRESSION_TIERS,
+  MAX_KILL_TIER,
   MAX_MISSION_TIER,
   SPAWN_ARENAS,
   STARTER_UNLOCK_LEVELS,
   TESSERACT_COLORS,
   TESSERACT_MATERIALS,
+  computeKillTierBonuses,
+  getKillTierForTotalKills,
+  getKillTierProgress,
   getUnlockKey,
 } from '../game/progression';
 import { MAP_STYLES } from '../game/mapStyles';
@@ -33,6 +40,7 @@ import { useTranslation } from '../game/i18n';
 import { gameAudio } from '../game/sound';
 import { ArenaPreviewGlyph } from './ArenaSelectorModal';
 import { MeritOrbVisual } from './AstralIcons';
+import { MissionCategoryGlyph, MissionGlyph, MissionObjectiveIcon } from './MissionGlyphs';
 import { UiIcon, WeaponIcon } from './MonolithIcons';
 import { LOCKED_HATCH_STYLE, PolygonBadge } from './PolygonUi';
 import { NotifyBadge, ScrollArea } from './ScrollArea';
@@ -43,6 +51,8 @@ interface LevelRoadmapModalProps {
   weaponTree: WeaponTreeStore;
   unseenKeys: Set<string>;
   onClaimMissionTiers: (tiers: number[]) => void;
+  onClaimKillTiers?: (tiers: number[]) => void;
+  initialTab?: 'missions' | 'kills';
   onOpenConstellation?: () => void;
   onClose: () => void;
 }
@@ -286,6 +296,8 @@ export function LevelRoadmapModal({
   weaponTree,
   unseenKeys,
   onClaimMissionTiers,
+  onClaimKillTiers,
+  initialTab = 'missions',
   onOpenConstellation,
   onClose,
 }: LevelRoadmapModalProps) {
@@ -293,7 +305,33 @@ export function LevelRoadmapModal({
   const isFr = lang === 'fr';
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const focusTierRef = useRef<HTMLDivElement | null>(null);
+  const [mainTab, setMainTab] = useState<'missions' | 'kills'>(initialTab);
   const [filter, setFilter] = useState<TrackFilter>('all');
+
+  // Kill Progression Calculations
+  const totalCareerKills = missionStore.totalCareerKills ?? 0;
+  const currentKillTier = getKillTierForTotalKills(totalCareerKills);
+  const killTierProgress = useMemo(() => getKillTierProgress(totalCareerKills), [totalCareerKills]);
+  const claimedKillTiersSet = useMemo(
+    () => new Set(missionStore.claimedKillTiers ?? []),
+    [missionStore.claimedKillTiers]
+  );
+  const claimableKillTiersList = useMemo(
+    () => getClaimableKillTiers(missionStore),
+    [missionStore]
+  );
+  const killTierBonuses = useMemo(
+    () => computeKillTierBonuses(currentKillTier),
+    [currentKillTier]
+  );
+  const killTiersClaimablePolygons = useMemo(() => {
+    let sum = 0;
+    for (const t of claimableKillTiersList) {
+      const def = KILL_PROGRESSION_TIERS[t - 1];
+      if (def) sum += def.polygonReward;
+    }
+    return sum;
+  }, [claimableKillTiersList]);
 
   const completedTier = missionStore.completedTier;
   const activeTierNum = completedTier < MAX_MISSION_TIER ? completedTier + 1 : null;
@@ -306,7 +344,7 @@ export function LevelRoadmapModal({
       const claimed = claimedSet.has(def.tier);
       const claimable = completed && !claimed;
       const objectives: EvaluatedMissionObjective[] = def.objectives.map((obj) =>
-        evaluateObjective(obj, missionStore, meritStore, weaponTree)
+        evaluateObjective(obj, missionStore, meritStore, weaponTree, def.tier)
       );
       const rewards = buildTierRewardChips(def.tier, isFr);
       const hasManagementObj = def.objectives.some((o) => o.category === 'management');
@@ -390,6 +428,22 @@ export function LevelRoadmapModal({
     focusTierRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
+  // Auto-scroll straight to the active mission upon opening so players never have to hunt for it
+  useEffect(() => {
+    if (filter !== 'all') return;
+    let rafId = 0;
+    rafId = window.requestAnimationFrame(() => {
+      focusTierRef.current?.scrollIntoView({ behavior: 'auto', block: 'center' });
+    });
+    const timer = window.setTimeout(() => {
+      focusTierRef.current?.scrollIntoView({ behavior: 'auto', block: 'center' });
+    }, 110);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timer);
+    };
+  }, [filter, activeTierNum]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -399,6 +453,7 @@ export function LevelRoadmapModal({
   }, [onClose]);
 
   const rankTitle = getRankTitle(completedTier, isFr);
+  const activeTierDef = activeTierNum ? MISSION_TIERS[activeTierNum - 1] : MISSION_TIERS[MISSION_TIERS.length - 1];
 
   return (
     <motion.div
@@ -428,59 +483,100 @@ export function LevelRoadmapModal({
             <div className="min-w-0 flex items-center gap-3">
               <div className="w-12 h-11 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#0E0E10] flex flex-col items-center justify-center shrink-0 font-mono leading-none tabular-nums">
                 <span className="text-[7.5px] tracking-widest opacity-70">
-                  {isFr ? 'PALIER' : 'TIER'}
+                  {mainTab === 'kills' ? (isFr ? 'KILLS' : 'KILLS') : isFr ? 'PALIER' : 'TIER'}
                 </span>
                 <span className="text-base font-black">
-                  {completedTier}/{MAX_MISSION_TIER}
+                  {mainTab === 'kills'
+                    ? `${currentKillTier}/${MAX_KILL_TIER}`
+                    : `${completedTier}/${MAX_MISSION_TIER}`}
                 </span>
               </div>
               <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E0E10] truncate">
-                  {isFr ? 'Missions & Paliers' : 'Missions & Tiers'} · {rankTitle}
+                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E0E10] flex items-center gap-2 truncate">
+                  {mainTab === 'kills' ? (
+                    <span>💀</span>
+                  ) : (
+                    activeTierDef && <MissionGlyph kind={activeTierDef.icon} size={19} />
+                  )}
+                  <span className="truncate">
+                    {mainTab === 'kills'
+                      ? isFr
+                        ? 'Paliers d’Éliminations'
+                        : 'Kill Progression Tiers'
+                      : `${isFr ? 'Missions & Paliers' : 'Missions & Tiers'} · ${rankTitle}`}
+                  </span>
                 </h2>
                 <div className="text-[11px] font-mono font-bold text-[#52525B] tabular-nums">
-                  {activeTierNum
+                  {mainTab === 'kills'
                     ? isFr
-                      ? `Mission en cours : Palier ${activeTierNum} · ${summary.pct}% complété`
-                      : `Active Mission: Tier ${activeTierNum} · ${summary.pct}% complete`
-                    : isFr
-                      ? 'Tous les paliers complétés (100%)'
-                      : 'All mission tiers complete (100%)'}
+                      ? `Total Carrière : ${totalCareerKills.toLocaleString('fr-FR')} / 1 000 000 (${killTierProgress.pct.toFixed(1)}%)`
+                      : `Career Total: ${totalCareerKills.toLocaleString('en-US')} / 1,000,000 (${killTierProgress.pct.toFixed(1)}%)`
+                    : activeTierNum
+                      ? isFr
+                        ? `Mission en cours : Palier ${activeTierNum} · ${summary.pct}% complété`
+                        : `Active Mission: Tier ${activeTierNum} · ${summary.pct}% complete`
+                      : isFr
+                        ? 'Tous les paliers complétés (100%)'
+                        : 'All mission tiers complete (100%)'}
                 </div>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {summary.claimableTiers.length > 0 && (
+              {mainTab === 'kills' ? (
+                claimableKillTiersList.length > 0 && onClaimKillTiers && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      gameAudio.playForge();
+                      onClaimKillTiers(claimableKillTiersList);
+                    }}
+                    className="h-9 px-2.5 bg-[#FEF08A] hover:bg-[#FACC15] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center gap-1.5 font-mono text-[10.5px] font-black text-[#0E0E10] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span className="hidden sm:inline">{isFr ? 'Tout' : 'Claim'}</span>
+                    <PolygonBadge
+                      amount={killTiersClaimablePolygons}
+                      variant="reward"
+                      size="xs"
+                      lang={lang}
+                      className="!border-0 !shadow-none !bg-transparent !px-0"
+                    />
+                  </button>
+                )
+              ) : (
+                summary.claimableTiers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      gameAudio.playUiSelect();
+                      onClaimMissionTiers(summary.claimableTiers);
+                    }}
+                    className="h-9 px-2.5 bg-[#FEF08A] hover:bg-[#FACC15] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center gap-1.5 font-mono text-[10.5px] font-black text-[#0E0E10] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span className="hidden sm:inline">{isFr ? 'Tout' : 'Claim'}</span>
+                    <PolygonBadge
+                      amount={summary.claimablePolygons}
+                      variant="reward"
+                      size="xs"
+                      lang={lang}
+                      className="!border-0 !shadow-none !bg-transparent !px-0"
+                    />
+                  </button>
+                )
+              )}
+              {mainTab === 'missions' && (
                 <button
                   type="button"
-                  onClick={() => {
-                    gameAudio.playUiSelect();
-                    onClaimMissionTiers(summary.claimableTiers);
-                  }}
-                  className="h-9 px-2.5 bg-[#FEF08A] hover:bg-[#FACC15] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center gap-1.5 font-mono text-[10.5px] font-black text-[#0E0E10] transition-colors cursor-pointer whitespace-nowrap"
+                  onClick={jumpToCurrent}
+                  aria-label={isFr ? 'Aller à la mission active' : 'Jump to active mission'}
+                  className="h-9 px-2.5 bg-[#F7F7F5] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] font-mono text-[11px] font-extrabold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <span className="hidden sm:inline">{isFr ? 'Tout' : 'Claim'}</span>
-                  <PolygonBadge
-                    amount={summary.claimablePolygons}
-                    variant="reward"
-                    size="xs"
-                    lang={lang}
-                    className="!border-0 !shadow-none !bg-transparent !px-0"
-                  />
+                  <UiIcon kind="target" size={13} />
+                  <span className="hidden sm:inline">
+                    {activeTierNum ? `P.${activeTierNum}` : `P.${MAX_MISSION_TIER}`}
+                  </span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={jumpToCurrent}
-                aria-label={isFr ? 'Aller à la mission active' : 'Jump to active mission'}
-                className="h-9 px-2.5 bg-[#F7F7F5] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] font-mono text-[11px] font-extrabold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <UiIcon kind="target" size={13} />
-                <span className="hidden sm:inline">
-                  {activeTierNum ? `P.${activeTierNum}` : `P.${MAX_MISSION_TIER}`}
-                </span>
-              </button>
               <button
                 type="button"
                 onClick={onClose}
@@ -492,79 +588,228 @@ export function LevelRoadmapModal({
             </div>
           </div>
 
-          {/* Global Mission Tier Progress Bar */}
+          {/* Mode Switcher: 30 Paliers de Missions vs 30 Paliers d'Éliminations */}
+          <div className="flex items-center gap-1.5 pt-1 border-t border-[#0E0E10]/15">
+            <button
+              type="button"
+              onClick={() => {
+                gameAudio.playUiClick();
+                setMainTab('missions');
+              }}
+              className={`h-7 px-2.5 text-[10.5px] font-mono font-extrabold uppercase border border-[#0E0E10] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                mainTab === 'missions'
+                  ? 'bg-[#0E0E10] text-[#FFFFFF]'
+                  : 'bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#0E0E10]'
+              }`}
+            >
+              <span>{isFr ? '30 Paliers de Missions' : '30 Mission Tiers'}</span>
+              {summary.claimableTiers.length > 0 && (
+                <span className="px-1 py-0.2 bg-[#FEF08A] text-[#0E0E10] font-black text-[9px]">
+                  +{summary.claimableTiers.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                gameAudio.playUiClick();
+                setMainTab('kills');
+              }}
+              className={`h-7 px-2.5 text-[10.5px] font-mono font-extrabold uppercase border border-[#0E0E10] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                mainTab === 'kills'
+                  ? 'bg-[#0E0E10] text-[#FFFFFF]'
+                  : 'bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#0E0E10]'
+              }`}
+            >
+              <span>{isFr ? '30 Paliers d’Éliminations' : '30 Kill Tiers'}</span>
+              {claimableKillTiersList.length > 0 && (
+                <span className="px-1 py-0.2 bg-[#FEF08A] text-[#0E0E10] font-black text-[9px]">
+                  +{claimableKillTiersList.length}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Global Progress Bar */}
           <div className="w-full h-2 bg-[#E4E4E7] border border-[#0E0E10] overflow-hidden">
             <div
               className="h-full prism-spectrum-bar transition-all duration-300"
-              style={{ width: `${summary.pct}%` }}
+              style={{ width: `${mainTab === 'kills' ? killTierProgress.pct : summary.pct}%` }}
             />
           </div>
 
-          {/* Clean Segmented Filter Bar */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scroll-touch-x -mx-1 px-1 pb-0.5">
-            {(
-              [
-                { id: 'all', label: isFr ? 'Toutes' : 'All', count: filterCounts.all },
-                {
-                  id: 'claimable',
-                  label: isFr ? 'À réclamer' : 'Claimable',
-                  count: filterCounts.claimable,
-                  accent: filterCounts.claimable > 0,
-                },
-                { id: 'core', label: isFr ? 'Arènes, Armes & Mérites' : 'Arenas, Weapons & Merits', count: filterCounts.core },
-                { id: 'skins', label: isFr ? 'Skins & Styles' : 'Skins & Styles', count: filterCounts.skins },
-              ] as const
-            ).map((tab) => {
-              const active = filter === tab.id;
-              const isAccent = 'accent' in tab && tab.accent;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    gameAudio.playUiClick();
-                    setFilter(tab.id);
-                  }}
-                  className={`relative h-8 px-2.5 text-[11px] font-mono font-extrabold border-[1.5px] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    active
-                      ? 'text-[#FFFFFF] border-[#0E0E10]'
-                      : isAccent
-                        ? 'bg-[#FEFCE8] hover:bg-[#FEF08A] text-[#0E0E10] border-[#CA8A04]'
-                        : 'bg-[#F7F7F5] hover:bg-[#ECECE8] text-[#3F3F46] border-[#0E0E10]/25'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="mission-single-filter"
-                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                      className="absolute inset-0 bg-[#0E0E10]"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span className="relative z-10">{tab.label}</span>
-                  <span
-                    className={`relative z-10 tabular-nums text-[10px] ${
-                      active ? 'opacity-75' : isAccent ? 'text-[#92400E]' : 'text-[#71717A]'
+          {/* Sub Header Content depending on tab */}
+          {mainTab === 'missions' ? (
+            /* Clean Segmented Filter Bar */
+            <div className="flex items-center gap-1.5 overflow-x-auto scroll-touch-x -mx-1 px-1 pb-0.5">
+              {(
+                [
+                  { id: 'all', label: isFr ? 'Toutes' : 'All', count: filterCounts.all },
+                  {
+                    id: 'claimable',
+                    label: isFr ? 'À réclamer' : 'Claimable',
+                    count: filterCounts.claimable,
+                    accent: filterCounts.claimable > 0,
+                  },
+                  { id: 'core', label: isFr ? 'Arènes, Armes & Mérites' : 'Arenas, Weapons & Merits', count: filterCounts.core },
+                  { id: 'skins', label: isFr ? 'Skins & Styles' : 'Skins & Styles', count: filterCounts.skins },
+                ] as const
+              ).map((tab) => {
+                const active = filter === tab.id;
+                const isAccent = 'accent' in tab && tab.accent;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      gameAudio.playUiClick();
+                      setFilter(tab.id);
+                    }}
+                    className={`relative h-8 px-2.5 text-[11px] font-mono font-extrabold border-[1.5px] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      active
+                        ? 'text-[#FFFFFF] border-[#0E0E10]'
+                        : isAccent
+                          ? 'bg-[#FEFCE8] hover:bg-[#FEF08A] text-[#0E0E10] border-[#CA8A04]'
+                          : 'bg-[#F7F7F5] hover:bg-[#ECECE8] text-[#3F3F46] border-[#0E0E10]/25'
                     }`}
                   >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                    {active && (
+                      <motion.span
+                        layoutId="mission-single-filter"
+                        transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                        className="absolute inset-0 bg-[#0E0E10]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
+                    <span
+                      className={`relative z-10 tabular-nums text-[10px] ${
+                        active ? 'opacity-75' : isAccent ? 'text-[#92400E]' : 'text-[#71717A]'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            /* Permanent Stat Bonuses Strip for Kills Tab */
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono font-bold text-[#18181B] bg-[#F4F4F5] p-2 border border-[#0E0E10]/25">
+              <span className="font-extrabold text-[#BE123C] uppercase">{isFr ? 'Bonus Permanents Actifs :' : 'Active Permanent Stats:'}</span>
+              <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20 text-[#0E0E10]">
+                +{(killTierBonuses.damageMultBonus * 100).toFixed(0)}% {isFr ? 'Dégâts' : 'Damage'}
+              </span>
+              <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20 text-[#0E0E10]">
+                +{(killTierBonuses.maxHpMultBonus * 100).toFixed(0)}% {isFr ? 'PV Max' : 'Max HP'}
+              </span>
+              <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20 text-[#0E0E10]">
+                +{(killTierBonuses.speedMultBonus * 100).toFixed(1)}% {isFr ? 'Vitesse' : 'Speed'}
+              </span>
+              <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20 text-[#0E0E10]">
+                +{(killTierBonuses.critChanceBonus * 100).toFixed(0)}% {isFr ? 'Crit' : 'Crit Chance'}
+              </span>
+              <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20 text-[#0E0E10]">
+                +{(killTierBonuses.polygonMultBonus * 100).toFixed(0)}% {isFr ? 'Polygones ◆' : 'Polygons ◆'}
+              </span>
+            </div>
+          )}
         </div>
 
-        {/* Mission Tier List */}
+        {/* List ScrollArea */}
         <ScrollArea
           scrollRef={scrollRef}
           fadeColor="#F7F7F5"
           className="flex-1"
           contentClassName="p-4 sm:p-6"
-          ariaLabel={isFr ? 'Liste des missions par palier' : 'Mission tiers list'}
+          ariaLabel={isFr ? 'Liste des paliers' : 'Tiers list'}
         >
           <AnimatePresence mode="wait">
-            {visibleTiers.length === 0 ? (
+            {mainTab === 'kills' ? (
+              <div key="kills-list" className="space-y-2.5">
+                {KILL_PROGRESSION_TIERS.map((tierDef) => {
+                  const reached = tierDef.tier <= currentKillTier;
+                  const claimed = claimedKillTiersSet.has(tierDef.tier);
+                  const claimable = reached && !claimed;
+                  const isCurrent = tierDef.tier === currentKillTier + 1;
+
+                  return (
+                    <div
+                      key={tierDef.tier}
+                      className={`border-[2px] transition-all p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        claimable
+                          ? 'bg-[#FEFCE8] border-[#CA8A04] shadow-[0_2px_0_#CA8A04]'
+                          : reached
+                            ? 'bg-[#FFFFFF] border-[#0E0E10]/40'
+                            : isCurrent
+                              ? 'bg-[#F4F4F5] border-[#0E0E10] shadow-[0_2px_0_#0E0E10]'
+                              : 'bg-[#F9F9F8] border-[#0E0E10]/20 opacity-75'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`w-10 h-10 border-2 flex flex-col items-center justify-center shrink-0 font-mono text-xs font-black ${
+                            reached
+                              ? 'bg-[#0E0E10] text-[#FFFFFF] border-[#0E0E10]'
+                              : isCurrent
+                                ? 'bg-[#BE123C] text-[#FFFFFF] border-[#BE123C]'
+                                : 'bg-[#E4E4E7] text-[#71717A] border-[#D4D4D8]'
+                          }`}
+                        >
+                          <span className="text-[7px] leading-tight">P.</span>
+                          <span>{tierDef.tier}</span>
+                        </div>
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-black text-[#0E0E10]">
+                              {isFr ? tierDef.titleFr : tierDef.titleEn}
+                            </span>
+                            <span className="text-[10px] font-mono px-1.5 py-0.2 bg-[#E0E7FF] border border-[#6366F1] text-[#3730A3] font-bold">
+                              {tierDef.requiredKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')} kills
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-mono font-extrabold text-[#059669]">
+                            {isFr ? tierDef.bonusLabelFr : tierDef.bonusLabelEn}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
+                        <PolygonBadge
+                          amount={tierDef.polygonReward}
+                          variant="reward"
+                          size="xs"
+                          lang={lang}
+                        />
+
+                        {claimable ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              gameAudio.playForge();
+                              onClaimKillTiers?.([tierDef.tier]);
+                            }}
+                            className="h-8 px-3 bg-[#FEF08A] hover:bg-[#FACC15] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] font-mono text-[10.5px] font-black uppercase transition-colors cursor-pointer"
+                          >
+                            {isFr ? 'Réclamer' : 'Claim'}
+                          </button>
+                        ) : claimed ? (
+                          <span className="px-2 py-1 bg-[#DCFCE7] border border-[#16A34A] text-[#14532D] font-mono text-[10px] font-black uppercase">
+                            ✓ {isFr ? 'Réclamé' : 'Claimed'}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-mono text-[#71717A] font-bold">
+                            {isFr
+                              ? `Encore ${(tierDef.requiredKills - totalCareerKills).toLocaleString('fr-FR')} kills`
+                              : `${(tierDef.requiredKills - totalCareerKills).toLocaleString('en-US')} kills left`}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : visibleTiers.length === 0 ? (
               <motion.div
                 key="empty"
                 initial={{ opacity: 0, y: 6 }}
@@ -660,25 +905,33 @@ export function LevelRoadmapModal({
 
                         {/* Card Top Header */}
                         <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-[10.5px] font-mono font-bold text-[#52525B] flex items-center gap-1.5 flex-wrap">
-                              <span>
-                                {isFr ? `Palier ${tier.tier}` : `Tier ${tier.tier}`}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span>{catLabel}</span>
-                              {tier.isCurrentActive && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="text-[#B45309] font-extrabold">
-                                    {isFr ? 'En cours' : 'Active'}
-                                  </span>
-                                </>
-                              )}
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <div className="w-9 h-9 bg-[#FFFFFF] border-[1.5px] border-[#0E0E10] flex items-center justify-center shrink-0 mt-0.5">
+                              <MissionGlyph kind={tier.icon} size={20} />
                             </div>
-                            <h3 className="text-sm font-extrabold text-[#0E0E10] leading-snug">
-                              {isFr ? tier.titleFr : tier.titleEn}
-                            </h3>
+                            <div className="min-w-0">
+                              <div className="text-[10.5px] font-mono font-bold text-[#52525B] flex items-center gap-1.5 flex-wrap">
+                                <span>
+                                  {isFr ? `Palier ${tier.tier}` : `Tier ${tier.tier}`}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span className="inline-flex items-center gap-1">
+                                  <MissionCategoryGlyph category={tier.primaryCategory} size={12} />
+                                  <span>{catLabel}</span>
+                                </span>
+                                {tier.isCurrentActive && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="px-1.5 py-0.5 bg-[#FEF3C7] text-[#B45309] border border-[#D97706] font-extrabold leading-none">
+                                      {isFr ? 'En cours' : 'Active'}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <h3 className="text-sm font-extrabold text-[#0E0E10] leading-snug mt-0.5">
+                                {isFr ? tier.titleFr : tier.titleEn}
+                              </h3>
+                            </div>
                           </div>
 
                           <div className="shrink-0">
@@ -717,23 +970,59 @@ export function LevelRoadmapModal({
                           </div>
                         </div>
 
-                        {/* Objectives List with Live Progress */}
-                        <div className="space-y-1.5 pt-1 border-t border-[#0E0E10]/12">
+                        {/* Objectives List with Live Progress & Micro-Logos */}
+                        <div className="space-y-2 pt-1.5 border-t border-[#0E0E10]/12">
                           {tier.objectives.map((obj) => (
                             <div key={obj.id} className="space-y-1">
                               <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                                <span
-                                  className={`font-bold leading-snug ${
-                                    obj.completed ? 'text-[#065F46]' : 'text-[#27272A]'
-                                  }`}
-                                >
-                                  {obj.completed ? '✓ ' : ''}
-                                  {isFr ? obj.labelFr : obj.labelEn}
-                                </span>
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <MissionObjectiveIcon
+                                    icon={obj.icon}
+                                    options={obj.optionProgress}
+                                    size={15}
+                                  />
+                                  <span
+                                    className={`font-bold leading-snug ${
+                                      obj.completed ? 'text-[#065F46]' : 'text-[#27272A]'
+                                    }`}
+                                  >
+                                    {obj.completed ? '✓ ' : ''}
+                                    {isFr ? obj.labelFr : obj.labelEn}
+                                  </span>
+                                </div>
                                 <span className="tabular-nums font-extrabold text-[#0E0E10] shrink-0">
                                   {obj.displayCurrent} / {obj.displayTarget}
                                 </span>
                               </div>
+
+                              {obj.optionProgress && obj.optionProgress.length >= 2 && (
+                                <div className="flex flex-wrap items-center gap-1.5 pl-1 text-[10px] font-mono">
+                                  {obj.optionProgress.map((opt, oIdx) => (
+                                    <span key={opt.id} className="inline-flex items-center gap-1.5">
+                                      {oIdx > 0 && (
+                                        <span className="font-black text-[#71717A]">
+                                          {isFr ? 'OU' : 'OR'}
+                                        </span>
+                                      )}
+                                      <span
+                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 border tabular-nums ${
+                                          opt.completed
+                                            ? 'bg-[#DCFCE7] border-[#16A34A] text-[#14532D] font-extrabold'
+                                            : 'bg-[#FFFFFF] border-[#0E0E10]/30 text-[#3F3F46] font-bold'
+                                        }`}
+                                      >
+                                        <MissionGlyph kind={opt.icon} size={12} />
+                                        <span>{isFr ? opt.shortFr : opt.shortEn}</span>
+                                        <span className="text-[#0E0E10] font-extrabold">
+                                          {opt.displayCurrent}/{opt.displayTarget}
+                                        </span>
+                                        {opt.completed && <span>✓</span>}
+                                      </span>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+
                               <div className="w-full h-1.5 bg-[#E4E4E7] border border-[#0E0E10]/40 overflow-hidden">
                                 <div
                                   className={`h-full transition-all duration-300 ${

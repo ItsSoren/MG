@@ -18,7 +18,6 @@ import {
 } from './arenaTopology';
 import {
   ARENA_BOSSES,
-  ARENA_ORDER,
   BOSS_ARENA_MAP,
   BOSS_DISPLAY_NAMES,
   ENEMY_MODIFIER_META,
@@ -44,6 +43,7 @@ import {
   PRISM_SPAWN_HEIGHT,
   getPlayerFormDescription,
   getUpgradeTags,
+  getWeaponPowerRating,
   hashDimensionWord,
   isBossKind,
 } from './catalog';
@@ -194,7 +194,7 @@ const SPECIAL_WAVES: Array<{
     tintHex: 0xf43f5e,
     speedMult: 1.08,
     hpMult: 1.08,
-    kinds: ['octa_drone', 'orb_caster', 'octa_prism'],
+    kinds: ['octa_drone', 'prism_turret', 'octa_prism'],
   },
   {
     label: 'Légion des Pylônes · Monolithes',
@@ -248,7 +248,7 @@ export class MonolithEngine {
   private lastFormTier: PlayerFormTier = 1;
 
   // Camera & Juice
-  frustumHalfH = 18.5;
+  frustumHalfH = 14.5;
   private lastViewportAspect = 1.6;
   screenShake = 0;
   distortionPulse = 0;
@@ -270,12 +270,22 @@ export class MonolithEngine {
   private warpSeconds = 0;
   private movingFast = false;
   private starLock = 0;
-  private readonly focusHit = (e: Enemy, damage: number) => this.damageEnemy(e, damage, false);
+  private readonly focusHit = (e: Enemy, damage: number) => {
+    const prev = this.activeDamageWeapon;
+    this.activeDamageWeapon = 'hyperfold';
+    this.damageEnemy(e, damage, false);
+    this.activeDamageWeapon = prev;
+  };
   private readonly focusFlash = (x:number,z:number,radius:number) => {
     if (this.rings.length < 96) this.rings.push({id:this.nextId++, x,z,radius:0.1,
       maxRadius:radius, life:0.24,maxLife:0.24,tone:'player',showSphere:true});
   };
-  private readonly solarHit = (e: Enemy, damage: number) => this.damageEnemy(e, damage, false);
+  private readonly solarHit = (e: Enemy, damage: number) => {
+    const prev = this.activeDamageWeapon;
+    this.activeDamageWeapon = 'solar_beam';
+    this.damageEnemy(e, damage, false);
+    this.activeDamageWeapon = prev;
+  };
   private readonly solarFlash = (x:number,z:number,radius:number) => {
     if (this.rings.length < 96) this.rings.push({id:this.nextId++, x,z,radius:0.1,
       maxRadius:radius, life:0.24,maxLife:0.24,tone:'player',showSphere:true});
@@ -284,7 +294,10 @@ export class MonolithEngine {
     this.screenShake = Math.max(this.screenShake, intensity * 0.95);
   };
   private readonly kaleideodHit = (e: Enemy, damage: number) => {
+    const prev = this.activeDamageWeapon;
+    this.activeDamageWeapon = 'kaleideod';
     this.damageEnemy(e, damage, false);
+    this.activeDamageWeapon = prev;
     if (this.shards.length < 180) {
       this.spawnShards(e.x, Math.max(0.45, (e.radius || 0.6) * 0.75), e.z, 'glitch_light', 3, 0.44);
     }
@@ -295,7 +308,10 @@ export class MonolithEngine {
     }
   };
   private readonly barrierHit = (e: Enemy, damage: number, crit = false) => {
+    const prev = this.activeDamageWeapon;
+    this.activeDamageWeapon = 'barrier_3d';
     this.damageEnemy(e, damage, crit);
+    this.activeDamageWeapon = prev;
   };
   private readonly barrierPulse = (evt: { x: number; z: number; radius: number }) => {
     if (this.rings.length < 96) {
@@ -371,6 +387,23 @@ export class MonolithEngine {
   frenzyTimer = 0;
   chronosTimer = 0;
   cloneTimer = 0;
+  aegisRelicTimer = 0;
+  private getArenaProjectileTintHex(): number {
+    switch (this.config.arenaId) {
+      case 'base':
+        return 0x38bdf8;
+      case 'fog_desert':
+        return 0xf59e0b;
+      case 'abyss':
+        return 0xc084fc;
+      case 'colossal_island':
+        return 0x34d399;
+      case 'columns_zone':
+        return 0xfb7185;
+      default:
+        return 0x38bdf8;
+    }
+  }
   cloneX = 0;
   cloneZ = 0;
   cloneHeading = -Math.PI * 0.75;
@@ -726,6 +759,12 @@ export class MonolithEngine {
   private missionFastestBossKillSec = Infinity;
   private missionStructuresPlaced = 0;
   private missionWeaponUpgradesPicked = 0;
+  private readonly missionDamageByWeapon: Partial<Record<WeaponId, number>> = {};
+  private readonly missionWeaponTimeSec: Partial<Record<WeaponId, number>> = {};
+  private readonly missionWeaponMechanics: Partial<Record<WeaponId, number>> = {};
+  private activeDamageWeapon: WeaponId | null = null;
+  private lastOrbitRevCount = 0;
+  private siphonHealBudget = 100;
 
   constructor(config: RunConfig) {
     this.config = config;
@@ -748,7 +787,8 @@ export class MonolithEngine {
       enemySpeedMult: 1,
     };
     this.playerScale = this.merit.playerScale;
-    this.maxHp = Math.max(75, Math.round(315 * this.merit.hpMult));
+    const killTierHpMult = 1 + (config.killTierBonuses?.maxHpMultBonus ?? 0);
+    this.maxHp = Math.max(75, Math.round(315 * this.merit.hpMult * killTierHpMult));
     this.hp = this.maxHp;
 
     this.rng = createRng(
@@ -1017,33 +1057,12 @@ export class MonolithEngine {
   }
 
   /**
-   * Selects a Colossus for the current arena:
-   * - Arena 1 (`base`): 100% from its 3 native Colossi.
-   * - Arenas 2..5: ~50% current arena Colossi, ~50% union of all previous arenas' Colossi,
-   *   avoiding immediate back-to-back repeats and optional excluded kinds.
+   * Strict arena isolation: selects a Colossus 100% from the active arena's
+   * dedicated boss roster (zero cross-arena boss leakage), avoiding back-to-back repeats.
    */
   public pickArenaBossKind(exclude?: BossKind[]): BossKind {
     const arenaId = this.config.arenaId;
-    const arenaIdx = Math.max(0, ARENA_ORDER.indexOf(arenaId));
-    const currentPool = ARENA_BOSSES[arenaId];
-
-    let chosenPool: BossKind[];
-    if (arenaIdx === 0) {
-      chosenPool = currentPool;
-    } else {
-      const useCurrent = this.worldRng() < 0.5;
-      if (useCurrent) {
-        chosenPool = currentPool;
-      } else {
-        const prevPool: BossKind[] = [];
-        for (let i = 0; i < arenaIdx; i++) {
-          const list = ARENA_BOSSES[ARENA_ORDER[i]];
-          for (let j = 0; j < list.length; j++) prevPool.push(list[j]);
-        }
-        chosenPool = prevPool;
-      }
-    }
-
+    const chosenPool = ARENA_BOSSES[arenaId];
     const filtered = chosenPool.filter(
       (k) => k !== this.lastSpawnedBossKind && !(exclude && exclude.includes(k))
     );
@@ -1107,8 +1126,15 @@ export class MonolithEngine {
     isSplitChild = false,
     forceOverflow = false
   ): void {
+    const roster = this.getFactionRoster(this.config.arenaId);
+    const factionChassisPool: StandardEnemyKind[] = [
+      roster.fodder,
+      roster.midA,
+      roster.midB,
+      roster.elite,
+    ];
     const chassis =
-      STANDARD_CHIMERA_CHASSIS[Math.floor(this.rng() * STANDARD_CHIMERA_CHASSIS.length)];
+      factionChassisPool[Math.floor(this.rng() * factionChassisPool.length)];
     const overflowLevel = this.getOverflowIntensity();
     const isOverflowAnomaly =
       !isSplitChild && (forceOverflow || (overflowLevel > 0 && this.rng() < 0.42 + overflowLevel * 0.48));
@@ -1590,11 +1616,13 @@ export class MonolithEngine {
           ? 0.18 * eventBlend
           : 0;
 
+    const killTierBonus = this.config.killTierBonuses;
     const damagePenaltyMult =
       (hasOverclockSyn ? 0.88 : 1.0) * (hasRegenSyn ? 0.85 : 1.0);
     const damageMult =
       this.config.modifier.damageMult *
       this.merit.damageMult *
+      (1 + (killTierBonus?.damageMultBonus ?? 0)) *
       arenaDmgPassive *
       eventDmgMult *
       tetherStatBonus *
@@ -1645,6 +1673,7 @@ export class MonolithEngine {
     const speedMult =
       this.config.modifier.speedMult *
       this.merit.speedMult *
+      (1 + (killTierBonus?.speedMultBonus ?? 0)) *
       arenaSpeedPassive *
       eventSpeedMult *
       Math.max(
@@ -1672,7 +1701,8 @@ export class MonolithEngine {
       critRank * 0.13 +
         (hasPrecisionSyn ? 0.24 : 0) +
         arenaCritPassive +
-        eventCritBonus
+        eventCritBonus +
+        (killTierBonus?.critChanceBonus ?? 0)
     );
 
     this.cachedFrameCritChance = critChance;
@@ -2948,11 +2978,13 @@ export class MonolithEngine {
     const dt = realDt;
     this.lastViewportAspect = viewportAspect;
 
-    // Adaptive camera framing across mobile portrait, desktop, and 21:9 ultrawide
-    const zoomProg = Math.min(1, this.elapsedSec / 600);
+    // Progressive zoom-out: starts at 100%, zooms out smoothly by 5% per minute down to a 40% floor (at 12:00+)
+    const zoomPctFloat = Math.max(40, 100 - (this.elapsedSec / 60) * 5);
+    const zoomScale = zoomPctFloat / 100;
+    const BASE_FRUSTUM_HALF_H = 14.5;
     const mobileCompensation = viewportAspect < 1.05 ? (1.05 - viewportAspect) * 11.5 : 0;
     const ultrawideBalance = viewportAspect > 2.05 ? Math.min(3.5, (viewportAspect - 2.05) * 2.8) : 0;
-    this.frustumHalfH = 18.5 + zoomProg * 5.2 + mobileCompensation + ultrawideBalance;
+    this.frustumHalfH = BASE_FRUSTUM_HALF_H / zoomScale + mobileCompensation + ultrawideBalance;
 
     // Spectacular 0 HP Tesseract Destruction Sequence:
     // 0.0-0.55s: Dramatic time freeze + zoom + impact ring
@@ -3137,6 +3169,7 @@ export class MonolithEngine {
 
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.frenzyTimer > 0) this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
+    if (this.aegisRelicTimer > 0) this.aegisRelicTimer = Math.max(0, this.aegisRelicTimer - dt);
     if (this.pendingQuakeAftershocks.length > 0) {
       let qaWrite = 0;
       for (let qi = 0; qi < this.pendingQuakeAftershocks.length; qi++) {
@@ -3365,10 +3398,17 @@ export class MonolithEngine {
     }
 
     this.updateAtmosphericEvents(dt, stats.damageMult);
+    this.siphonHealBudget = Math.min(100, this.siphonHealBudget + 100 * dt);
     this.suppressPlayerInput = this.coopLevelUpShield;
     this.updatePlayerMovement(dt, stats.speedMult * (isCoopGhost ? 1.15 : 1.0));
     this.updateDirectorAndSpawners(dt);
     if (!isCoopGhost && !this.coopLevelUpShield) {
+      for (const k in this.weaponRanks) {
+        const wid = k as WeaponId;
+        if ((this.weaponRanks[wid] ?? 0) > 0) {
+          this.missionWeaponTimeSec[wid] = (this.missionWeaponTimeSec[wid] ?? 0) + dt;
+        }
+      }
       this.updateWeapons(dt, stats);
       this.updateMirrorClone(dt, stats);
     }
@@ -3586,6 +3626,7 @@ export class MonolithEngine {
     if (
       this.godMode ||
       this.invulnTimer > 0 ||
+      this.aegisRelicTimer > 0 ||
       this.deathPhase !== 'none' ||
       this.coopLevelUpShield ||
       this.coopStatus === 'ghost'
@@ -4276,12 +4317,8 @@ export class MonolithEngine {
 
         const wave = SPECIAL_WAVES[Math.floor(this.worldRng() * SPECIAL_WAVES.length)];
         const factionPool = this.getFactionProgressionPool(t);
-        const wavePool: EnemyKind[] =
-          t < 75
-            ? factionPool
-            : this.worldRng() < 0.68
-              ? factionPool
-              : wave.kinds;
+        // Strict arena isolation: special waves ONLY spawn the active arena's faction enemies
+        const wavePool: EnemyKind[] = factionPool;
         const rawCount =
           dim.regime === 'swarm'
             ? Math.min(26, 10 + Math.floor(t / 70) * 2)
@@ -4662,27 +4699,27 @@ export class MonolithEngine {
         return {
           fodder: 'cube_scout',
           midA: 'cube_heavy',
-          midB: 'dodeca_guard',
+          midB: 'cube_heavy',
           elite: 'cube_artillery',
         };
       case 'fog_desert':
         return {
           fodder: 'tetra_dart',
           midA: 'spike_star',
-          midB: 'prism_turret',
+          midB: 'tetra_archer',
           elite: 'tetra_archer',
         };
       case 'abyss':
         return {
           fodder: 'torus_disc',
           midA: 'torus_weaver',
-          midB: 'orb_caster',
+          midB: 'torus_weaver',
           elite: 'torus_sentinel',
         };
       case 'colossal_island':
         return {
           fodder: 'octa_drone',
-          midA: 'orb_caster',
+          midA: 'prism_turret',
           midB: 'dodeca_guard',
           elite: 'octa_prism',
         };
@@ -4697,7 +4734,7 @@ export class MonolithEngine {
         return {
           fodder: 'cube_scout',
           midA: 'cube_heavy',
-          midB: 'dodeca_guard',
+          midB: 'cube_heavy',
           elite: 'cube_artillery',
         };
     }
@@ -4764,6 +4801,7 @@ export class MonolithEngine {
       e.isBoss ||
       isBossKind(e.kind) ||
       e.modifier === 'big' ||
+      e.modifier === 'miniboss' ||
       e.modifier === 'nemesis' ||
       e.radius >= 2.0 ||
       e.kind === 'obelisk_colossus' ||
@@ -4776,27 +4814,32 @@ export class MonolithEngine {
     const r = this.worldRng();
     const earlyWindow = this.elapsedSec < 180;
     if (isBoss) {
-      // Rarer boss mutations (~14% total instead of 30%) so regular bosses stay clean & readable
-      if (r < 0.008) return 'nemesis';
-      if (r < 0.022) return 'siphon';
-      if (r < (earlyWindow ? 0.03 : 0.045)) return 'glitch';
-      if (r < 0.07) return 'big';
-      if (r < 0.095) return 'phase';
-      if (r < 0.12) return 'aegis';
-      if (r < 0.145) return 'volatile';
+      // Mini-Boss on bosses: exact 1 / 100 (0.01) chance
+      if (r < 0.01) return 'miniboss';
+      if (r < 0.018) return 'nemesis';
+      if (r < 0.032) return 'siphon';
+      if (r < (earlyWindow ? 0.04 : 0.055)) return 'glitch';
+      if (r < 0.08) return 'big';
+      if (r < 0.105) return 'phase';
+      if (r < 0.13) return 'aegis';
+      if (r < 0.155) return 'volatile';
       return undefined;
     }
-    // Grace period in the first 60s + ~60% rarer mutations overall so they feel special and appear in small numbers
+    // Armored (aegis): ~1/50 (0.02) active throughout the run (after 8s warmup)
+    if (this.elapsedSec >= 8 && r < 0.02) return 'aegis';
+    // Mini-Boss on standard enemies: exact 1/500 (0.002) active after 25s (~1-2 between bosses)
+    if (this.elapsedSec >= 25 && r >= 0.02 && r < 0.022) return 'miniboss';
+    // Grace period in the first 60s for the other heavy mutations
     if (this.elapsedSec < 60) return undefined;
 
-    if (this.elapsedSec >= 180 && r < 0.00045) return 'nemesis';
-    if (this.elapsedSec >= 110 && r < 0.0018) return 'siphon';
-    if (r < 0.0038) return 'phase';
-    if (r < 0.0078) return 'aegis';
-    if (r < 0.013) return 'volatile';
-    if (this.elapsedSec >= 90 && r < 0.0175) return 'big';
+    const m = r - 0.022;
+    if (this.elapsedSec >= 180 && m < 0.00045) return 'nemesis';
+    if (this.elapsedSec >= 110 && m < 0.0018) return 'siphon';
+    if (m < 0.0052) return 'phase';
+    if (m < 0.0105) return 'volatile';
+    if (this.elapsedSec >= 90 && m < 0.0155) return 'big';
     const glitchSpan = earlyWindow ? 0.001 : 0.0032;
-    if (r < 0.0175 + glitchSpan) return 'glitch';
+    if (m < 0.0155 + glitchSpan) return 'glitch';
     return undefined;
   }
 
@@ -4811,6 +4854,7 @@ export class MonolithEngine {
       waveHpMult?: number;
       waveSpeedMult?: number;
       forcedModifier?: EnemyModifierId;
+      forcedArmorTier?: 1 | 2 | 3 | 4;
       disableRandomModifier?: boolean;
       isChargingSquad?: boolean;
       chargeVx?: number;
@@ -4819,6 +4863,11 @@ export class MonolithEngine {
       isDecoy?: boolean;
       decoyLife?: number;
       isSplitChild?: boolean;
+      isEscort?: boolean;
+      escortLeaderId?: number;
+      escortAngleOffset?: number;
+      escortRadius?: number;
+      projectileScaleMult?: number;
     }
   ): Enemy {
     // Procedural Chimeras and Mirage decoys are 100% off-Codex!
@@ -5161,42 +5210,66 @@ export class MonolithEngine {
         : opts?.disableRandomModifier
           ? opts.forcedModifier
           : this.rollEnemyModifier(isBoss, opts?.forcedModifier);
-    let scaleMult = 1.0;
+    let scaleMult = opts?.isEscort ? 0.62 : 1.0;
+    if (opts?.isEscort) {
+      radius *= 0.65;
+    }
+    let armorTier: 1 | 2 | 3 | 4 | undefined;
+    let projectileScaleMult = opts?.projectileScaleMult ?? (opts?.isEscort ? 0.65 : 1.0);
     if (modifier === 'glitch') {
-      scaleMult = isBoss ? 1.08 : 1.2;
+      scaleMult *= isBoss ? 1.08 : 1.2;
       radius *= isBoss ? 1.06 : 1.15;
       baseHp *= isBoss ? 1.45 : 7.0;
       xpValue *= 4;
     } else if (modifier === 'big') {
-      scaleMult = isBoss ? 1.85 : 3.0;
+      scaleMult *= isBoss ? 1.85 : 3.0;
       radius *= isBoss ? 1.65 : 3.0;
       baseHp *= isBoss ? 1.65 : 9.5;
       speed *= 0.5;
       xpValue *= 6;
     } else if (modifier === 'phase') {
-      scaleMult = isBoss ? 1.06 : 1.18;
+      scaleMult *= isBoss ? 1.06 : 1.18;
       radius *= isBoss ? 1.04 : 1.12;
       baseHp *= isBoss ? 1.35 : 4.5;
       speed *= isBoss ? 1.25 : 1.42;
       xpValue = Math.round(xpValue * 3);
     } else if (modifier === 'aegis') {
-      scaleMult = isBoss ? 1.08 : 1.22;
-      radius *= isBoss ? 1.06 : 1.15;
-      baseHp *= isBoss ? 1.45 : 5.5;
-      xpValue = Math.round(xpValue * 3.5);
+      // 4 dark-gray to pure-black armor tiers: Tier 1 = x2, Tier 2 = x3, Tier 3 = x4, Tier 4 (pure black) = x5 HP!
+      if (opts?.forcedArmorTier) {
+        armorTier = opts.forcedArmorTier;
+      } else {
+        const tierRoll = this.worldRng();
+        armorTier = tierRoll < 0.4 ? 1 : tierRoll < 0.7 ? 2 : tierRoll < 0.9 ? 3 : 4;
+      }
+      const tierHpMult = isBoss ? 1 + armorTier * 0.25 : armorTier + 1;
+      scaleMult *= isBoss ? 1.04 + armorTier * 0.02 : 1.04 + armorTier * 0.04;
+      radius *= isBoss ? 1.03 + armorTier * 0.015 : 1.04 + armorTier * 0.03;
+      baseHp *= tierHpMult;
+      xpValue = Math.round(xpValue * (1.5 + armorTier * 0.65));
     } else if (modifier === 'volatile') {
-      scaleMult = isBoss ? 1.08 : 1.22;
+      scaleMult *= isBoss ? 1.08 : 1.22;
       radius *= isBoss ? 1.06 : 1.15;
       baseHp *= isBoss ? 1.35 : 4.5;
       xpValue = Math.round(xpValue * 3);
     } else if (modifier === 'siphon') {
-      scaleMult = isBoss ? 1.28 : 1.6;
+      scaleMult *= isBoss ? 1.28 : 1.6;
       radius *= isBoss ? 1.22 : 1.45;
       baseHp *= isBoss ? 1.5 : 6.0;
       speed *= 0.85;
       xpValue = Math.round(xpValue * 4.5);
+    } else if (modifier === 'miniboss') {
+      scaleMult *= isBoss ? 1.55 : 2.15;
+      radius *= isBoss ? 1.4 : 1.95;
+      baseHp *= isBoss ? 2.8 : 10.0;
+      speed *= isBoss ? 0.94 : 0.88;
+      damage = Math.round(damage * (isBoss ? 1.35 : 1.45));
+      projectileScaleMult = isBoss ? 1.55 : 1.75;
+      xpValue = Math.round(xpValue * 8);
+      if (!isBoss) {
+        this.showAlert('MINI-BOSS DÉTECTÉ · ESCORTE EN FORMATION !', 2.8);
+      }
     } else if (modifier === 'nemesis') {
-      scaleMult = isBoss ? 2.0 : 2.8;
+      scaleMult *= isBoss ? 2.0 : 2.8;
       radius *= isBoss ? 1.8 : 2.6;
       baseHp *= isBoss ? 1.85 : 14.0;
       speed *= 0.65;
@@ -5347,9 +5420,48 @@ export class MonolithEngine {
       decoyLife: opts?.decoyLife,
       isSplitChild: opts?.isSplitChild,
       jumpHeight: 0,
+      armorTier,
+      projectileScaleMult,
+      isEscort: opts?.isEscort,
+      escortLeaderId: opts?.escortLeaderId,
+      escortAngleOffset: opts?.escortAngleOffset,
+      escortRadius: opts?.escortRadius,
     };
     this.enemies.push(spawnedEnemy);
     this.enemyById.set(spawnedEnemy.id, spawnedEnemy);
+
+    // Mini-Boss Escort: spawns 3 to 9 miniature bodyguards (0.75x base HP, tight formation)
+    if (modifier === 'miniboss' && !opts?.isEscort && !opts?.isDecoy && !opts?.isSplitChild) {
+      const escortCount = 3 + Math.floor(this.worldRng() * 7); // 3..9 inclusive
+      const roster = this.getFactionRoster(this.config.arenaId);
+      const escortKind: EnemyKind = isBoss ? roster.elite : kind;
+      for (let ei = 0; ei < escortCount; ei++) {
+        const ang = (ei / escortCount) * Math.PI * 2;
+        const formR = spawnedEnemy.radius + 1.85 + (ei % 2) * 0.72;
+        const rawEx = x + Math.cos(ang) * formR;
+        const rawEz = z + Math.sin(ang) * formR;
+        const safePos = constrainToArena(
+          this.config.arenaId,
+          rawEx,
+          rawEz,
+          x,
+          z,
+          0.7,
+          this.arenaSeed,
+          this.arenaConstrainScratch
+        );
+        this.spawnEnemyAt(escortKind, safePos.x, safePos.z, false, false, {
+          disableRandomModifier: true,
+          waveHpMult: 0.75,
+          isEscort: true,
+          escortLeaderId: spawnedEnemy.id,
+          escortAngleOffset: ang,
+          escortRadius: formR,
+          projectileScaleMult: 0.65,
+        });
+      }
+    }
+
     return spawnedEnemy;
   }
 
@@ -5402,6 +5514,7 @@ export class MonolithEngine {
     const orbitVar = this.weaponUltimates.orbit;
     this.orbitVisuals.length = 0;
     if (orbitRank > 0) {
+      this.activeDamageWeapon = 'orbit';
       const isAwakened = orbitRank >= WEAPON_DEFS.orbit.maxRank;
       const effRank = getNormalizedWeaponRank('orbit', orbitRank);
       const isBastion = orbitBranch === 'orbit_var_bastion';
@@ -5426,6 +5539,12 @@ export class MonolithEngine {
         (1 + orbitMastery.reloadBonus) *
         reloadMult;
       this.orbitAngle += satSpeed * dt;
+      const orbitRevs = Math.floor(this.orbitAngle / (Math.PI * 2));
+      if (orbitRevs > this.lastOrbitRevCount) {
+        this.missionWeaponMechanics.orbit =
+          (this.missionWeaponMechanics.orbit ?? 0) + (orbitRevs - this.lastOrbitRevCount);
+        this.lastOrbitRevCount = orbitRevs;
+      }
 
       for (const [k, v] of this.orbitHitCooldowns) {
         if (v - dt * reloadMult <= 0) this.orbitHitCooldowns.delete(k);
@@ -5770,6 +5889,7 @@ export class MonolithEngine {
     const pendRank = this.weaponRanks.pendulum ?? 0;
     this.pendulumVisuals.length = 0;
     if (pendRank > 0) {
+      this.activeDamageWeapon = 'pendulum';
       const pendBranch = this.weaponVariants.pendulum;
       const pendVar = this.weaponUltimates.pendulum;
       const maxPendRank = WEAPON_DEFS.pendulum.maxRank;
@@ -5987,7 +6107,11 @@ export class MonolithEngine {
             this.zones.pop();
           }
 
-          const halfSpan = Math.min(15, arcRadius * 0.40);
+          // Cicatrice au sol: +10% length per upgrade rank up to +50% at rank 6 / Ultimate, without inflating width!
+          const breachLenMult = isAwakened
+            ? 1.5
+            : 1 + Math.min(5, Math.max(0, pendRank - 1)) * 0.1;
+          const halfSpan = Math.min(15, arcRadius * 0.40) * breachLenMult;
           const breachLen = halfSpan * 2;
           const breachDur = isAwakened
             ? pendVar === 'pendulum_chrono' || pendVar === 'pendulum_quake'
@@ -5995,9 +6119,9 @@ export class MonolithEngine {
               : 3.2
             : 2.8;
           const breachW = isAwakened
-            ? (3.4 + rankT * 0.85 + (pendVar === 'pendulum_quake' || pendVar === 'pendulum_hammer' ? 0.8 : 0)) *
+            ? (2.4 + (pendVar === 'pendulum_quake' || pendVar === 'pendulum_hammer' ? 0.55 : 0)) *
               Math.min(2.2, areaMult)
-            : (2.4 + rankT * 0.65) * Math.min(2.1, areaMult);
+            : 2.4 * Math.min(2.1, areaMult);
 
           this.zones.push({
             id: this.nextId++,
@@ -6024,6 +6148,7 @@ export class MonolithEngine {
 
         // Whoosh audio as the mega-diamond swoops into the viewport
         if (prevU < 0.36 && nextU >= 0.36) {
+          this.missionWeaponMechanics.pendulum = (this.missionWeaponMechanics.pendulum ?? 0) + 1;
           gameAudio.playPendulumWhoosh(isAwakened);
           if (pendVar === 'pendulum_whip' || pendVar === 'pendulum_chaos') {
             const whipR = 4.8 * Math.min(2.4, areaMult);
@@ -6091,10 +6216,10 @@ export class MonolithEngine {
           }
         }
 
-        // Slash hitbox active across the low sweeping strike zone (wide cleave matching the ~2x wider diamond stone)
+        // Slash hitbox tightly matches the 3D diamond bob model
         if (nearGround) {
-          const wideHitR = bobHitR * 2.6;
-          const hits = this.grid.queryRadius(bobX, bobZ, wideHitR + 1.6, this.queryBuf);
+          const wideHitR = bobHitR * 1.12;
+          const hits = this.grid.queryRadius(bobX, bobZ, wideHitR + 1.0, this.queryBuf);
           const kbMult = (isPlummet ? 1.35 : 1.0) * (isAwakened ? 1.2 : 1.0);
           for (let k = 0; k < hits.length; k++) {
             const e = hits[k];
@@ -6201,6 +6326,7 @@ export class MonolithEngine {
     const minkRank = this.weaponRanks.minkowski ?? 0;
     this.minkowskiVisuals.length = 0;
     if (minkRank > 0) {
+      this.activeDamageWeapon = 'minkowski';
       const minkBranch = this.weaponVariants.minkowski;
       const minkVar = this.weaponUltimates.minkowski;
       const MAX_CLONES =
@@ -6771,6 +6897,7 @@ export class MonolithEngine {
                 const distSq = (c.x - px) * (c.x - px) + (c.z - pz) * (c.z - pz);
                 const hitW = 0.72 * chordScale + c.radius;
                 if (distSq <= hitW * hitW) {
+                  this.activeDamageWeapon = 'diapason';
                   this.damageEnemy(c, chordDmg, false);
                 }
               }
@@ -6779,6 +6906,7 @@ export class MonolithEngine {
         }
       }
     }
+    this.activeDamageWeapon = null;
 
     // Tick passive_echo delayed phantom triggers
     if (this.echoQueue.length > 0) {
@@ -6900,10 +7028,21 @@ export class MonolithEngine {
     isEcho: boolean,
     origin?: { x: number; z: number; heading: number; damageScale: number; isClone?: boolean }
   ): boolean | number {
-    if (!this.coopSession || isEcho || origin) return this.castWeapon(id,stats,isEcho,origin);
+    const prevWeapon = this.activeDamageWeapon;
+    this.activeDamageWeapon = id;
+    if (!this.coopSession || isEcho || origin) {
+      const res = this.castWeapon(id, stats, isEcho, origin);
+      this.activeDamageWeapon = prevWeapon;
+      if (res === true && !origin?.isClone) {
+        this.missionWeaponMechanics[id] = (this.missionWeaponMechanics[id] ?? 0) + 1;
+      }
+      return res;
+    }
     const pi=this.projectiles.length, zi=this.zones.length, bi=this.beams.length, wi=this.whipSlashes.length, sbi=this.solarBeam.beams.length, bwi=this.barrier3d.walls.length;
     const fired=this.castWeapon(id,stats,isEcho,origin);
+    this.activeDamageWeapon = prevWeapon;
     if (fired!==true) return fired;
+    this.missionWeaponMechanics[id] = (this.missionWeaponMechanics[id] ?? 0) + 1;
     const spawnedProjCount = this.projectiles.length - pi;
     const projectile = spawnedProjCount > 0 ? this.projectiles[pi + Math.floor(spawnedProjCount / 2)] : undefined;
     const zone=this.zones[zi], beam=this.beams[bi], solar=this.solarBeam.beams[sbi], barrierWall=this.barrier3d.walls[bwi];
@@ -6967,7 +7106,11 @@ export class MonolithEngine {
       (isEcho ? 0.65 : 1.0) *
       (origin?.damageScale ?? 1.0);
     const areaMult = stats.areaMult * mastery.areaMult;
-    const baseDmg = (17 + effRank * 7.5 + (branch ? 5 : 0) + (isAwakened ? 13 : 0)) * dmgMult;
+    const powerRating = getWeaponPowerRating(id);
+    const baseDmg =
+      (17 + effRank * 7.5 + (branch ? 5 : 0) + (isAwakened ? 13 : 0)) *
+      dmgMult *
+      powerRating.damageScale;
 
     const setCd = (cd: number): number => {
       const scaledCd = cd / (1 + mastery.reloadBonus);
@@ -7734,69 +7877,77 @@ export class MonolithEngine {
       case 'quake': {
         const mantleCdMult = branch === 'quake_var_mantle' ? 0.88 : 1.0;
         const cd =
-          (isAwakened ? 0.96 : Math.max(0.98, 1.38 - effRank * 0.09)) *
+          (isAwakened ? 1.45 : Math.max(1.65, 2.35 - effRank * 0.12)) *
           mantleCdMult;
         setCd(cd);
-        const compressRMult = branch === 'quake_var_compress' ? 1.15 : 1.0;
+        const compressRMult = branch === 'quake_var_compress' ? 1.12 : 1.0;
         const maxR =
-          (8.8 +
-            effRank * 1.32 +
+          (5.4 +
+            effRank * 0.78 +
             (variant === 'quake_gravity'
-              ? 5.0
+              ? 2.6
               : variant === 'quake_triple'
-                ? 2.8
+                ? 1.5
                 : variant === 'quake_collapse'
-                  ? 3.2
+                  ? 1.6
                   : isAwakened
-                    ? 2.0
+                    ? 1.0
                     : 0)) *
           compressRMult *
-          Math.min(2.6, areaMult);
-        const fractureDur = branch === 'quake_var_compress' ? 4.5 : 3.2;
+          Math.min(2.1, areaMult);
+        const fractureDur = branch === 'quake_var_compress' ? 3.0 : 2.2;
         const hits = this.grid.queryRadius(ox, oz, maxR, this.queryBuf);
         for (let k = 0; k < hits.length; k++) {
           const e = hits[k];
-          let qDmg = baseDmg * (variant === 'quake_triple' ? 2.25 : variant === 'quake_gravity' ? 2.05 : variant === 'quake_collapse' ? 2.05 : 1.85);
+          let qDmg =
+            baseDmg *
+            (variant === 'quake_triple'
+              ? 1.25
+              : variant === 'quake_gravity'
+                ? 1.15
+                : variant === 'quake_collapse'
+                  ? 1.18
+                  : 1.02);
           if (e.isBoss || e.isElite) {
-            qDmg *= variant === 'quake_collapse' || variant === 'quake_triple' ? 1.72 : 1.3;
+            qDmg *= variant === 'quake_collapse' || variant === 'quake_triple' ? 1.20 : 1.08;
           }
           this.damageEnemy(e, qDmg, true);
           e.fractureDebuffTimer = Math.max(e.fractureDebuffTimer ?? 0, fractureDur);
           if (variant === 'quake_gravity') {
-            e.slowTimer = Math.max(e.slowTimer ?? 0, 3.8);
+            e.slowTimer = Math.max(e.slowTimer ?? 0, 2.6);
           }
           if (variant === 'quake_collapse' || variant === 'quake_triple') {
-            e.stunTimer = Math.max(e.stunTimer ?? 0, 0.85);
-          } else {
             e.stunTimer = Math.max(e.stunTimer ?? 0, 0.42);
+          } else {
+            e.stunTimer = Math.max(e.stunTimer ?? 0, 0.24);
           }
           if (!this.isEnemyHeavy(e)) {
             const dx = e.x - ox;
             const dz = e.z - oz;
             const d = Math.hypot(dx, dz) || 1;
             if (variant === 'quake_collapse' || variant === 'quake_gravity') {
-              // Implode enemies sharply inward toward the center
-              const pullD = Math.min(d - 1.2, 4.2);
+              // Implode enemies inward toward the center
+              const pullD = Math.min(d - 1.2, 2.4);
               if (pullD > 0) {
                 e.x -= (dx / d) * pullD;
                 e.z -= (dz / d) * pullD;
               }
             } else if (variant === 'quake_triple') {
-              const delta = d > maxR * 0.55 ? -3.8 : 5.4;
+              const delta = d > maxR * 0.55 ? -2.2 : 2.8;
               e.x += (dx / d) * delta;
               e.z += (dz / d) * delta;
             } else {
-              const pushDist = (branch === 'quake_var_compress' ? 5.4 : 4.8) * (isAwakened ? 1.15 : 1.0);
+              const pushDist = (branch === 'quake_var_compress' ? 2.8 : 2.2) * (isAwakened ? 1.15 : 1.0);
               e.x += (dx / d) * pushDist;
               e.z += (dz / d) * pushDist;
             }
           }
-          if (variant === 'quake_echo' && this.rng() < 0.72) {
+          if (variant === 'quake_echo' && this.rng() < 0.60) {
             // Reverb echo: enemy charges with energy, turns white, and detonates after 1-3s based on size
             e.reverbChargeTimer = 1.0 + this.rng() * 2.0;
             const sizeFactor = Math.max(1.0, e.radius / 0.8);
-            e.reverbDamage = baseDmg * 2.2 * sizeFactor;
-            e.flashTimer = Math.max(e.flashTimer, 0.3);
+            e.reverbDamage = baseDmg * 1.15 * sizeFactor;
+            e.flashTimer = Math.max(e.flashTimer, 0.25);
           }
         }
 
@@ -7857,7 +8008,7 @@ export class MonolithEngine {
             x: ox,
             z: oz,
             radius: maxR * 0.94,
-            damage: baseDmg * 1.15,
+            damage: baseDmg * 0.55,
             timer: 0.35,
             isEcho: echoCast,
             variant,
@@ -7875,11 +8026,11 @@ export class MonolithEngine {
             const colRadius = col.halfSize * 1.25;
             if (cdx * cdx + cdz * cdz <= (maxR + colRadius) * (maxR + colRadius)) {
               pillarReverbs++;
-              const revR = Math.max(4.4, colRadius * 2.15) * Math.min(2.4, areaMult);
+              const revR = Math.max(3.6, colRadius * 1.5) * Math.min(1.8, areaMult);
               const revHits = this.grid.queryRadius(col.x, col.z, revR, this.splashBuf);
               for (let rh = 0; rh < revHits.length; rh++) {
-                this.damageEnemy(revHits[rh], baseDmg * 0.95, true, true);
-                revHits[rh].fractureDebuffTimer = Math.max(revHits[rh].fractureDebuffTimer ?? 0, 2.5);
+                this.damageEnemy(revHits[rh], baseDmg * 0.45, true, true);
+                revHits[rh].fractureDebuffTimer = Math.max(revHits[rh].fractureDebuffTimer ?? 0, 1.8);
               }
               if (this.rings.length < 56) {
                 this.rings.push({
@@ -9629,6 +9780,28 @@ export class MonolithEngine {
 
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
+      this.activeDamageWeapon =
+        p.kind === 'lance'
+          ? 'lance'
+          : p.kind === 'familiar_bolt'
+            ? 'familiar'
+            : p.kind === 'disc'
+              ? 'disc'
+              : p.kind === 'mortar_shell'
+                ? 'mortar'
+                : p.kind === 'scythe_wave'
+                  ? 'scythe'
+                  : p.kind === 'vortex_orb'
+                    ? 'vortex'
+                    : p.kind === 'star_boomerang'
+                      ? 'star_boomerang'
+                      : p.kind === 'tesseract_mine'
+                        ? 'tesseract_mines'
+                        : p.kind === 'focus_poly'
+                          ? 'hyperfold'
+                          : p.kind === 'cube_shard'
+                            ? 'cube_volley'
+                            : null;
       const isHostileProj =
         p.kind === 'enemy_orb' || p.kind === 'enemy_arrow' || p.kind === 'enemy_lob';
       p.life -= isHostileProj ? this.hostileDt(dt) : dt;
@@ -10566,6 +10739,15 @@ export class MonolithEngine {
       }
 
       if (p.kind === 'enemy_lob') {
+        if (
+          this.aegisRelicTimer > 0 &&
+          p.y <= 3.2 &&
+          Math.hypot(this.playerX - p.x, this.playerZ - p.z) <= p.radius + 2.2 * this.playerScale
+        ) {
+          this.spawnShards(p.x, Math.max(0.7, p.y), p.z, 'glitch_light', 5, 0.72);
+          this.releaseHitSet(p.hitIds);
+          continue;
+        }
         if (this.solarBeam.beams.length > 0 && p.y <= 3.0 && this.solarBeam.blocksPoint(p.x, p.z, p.radius)) {
           this.spawnShards(p.x, Math.max(0.7, p.y), p.z, 'gold', 3, 0.48);
           this.releaseHitSet(p.hitIds);
@@ -10599,6 +10781,28 @@ export class MonolithEngine {
       }
 
       if (p.kind === 'enemy_orb' || p.kind === 'enemy_arrow') {
+        if (this.aegisRelicTimer > 0) {
+          const adx = this.playerX - p.x;
+          const adz = this.playerZ - p.z;
+          const aegisR = p.radius + 2.25 * this.playerScale;
+          if (adx * adx + adz * adz <= aegisR * aegisR) {
+            this.spawnShards(p.x, Math.max(0.75, p.y), p.z, 'glitch_light', 4, 0.65);
+            if (this.rings.length < 72) {
+              this.rings.push({
+                id: this.nextId++,
+                x: p.x,
+                z: p.z,
+                radius: 0.25,
+                maxRadius: 1.6,
+                life: 0.18,
+                maxLife: 0.18,
+                tone: 'player',
+              });
+            }
+            this.releaseHitSet(p.hitIds);
+            continue;
+          }
+        }
         if (this.solarBeam.beams.length > 0 && this.solarBeam.blocksPoint(p.x, p.z, p.radius)) {
           this.spawnShards(p.x, Math.max(0.7, p.y), p.z, 'gold', 3, 0.48);
           this.releaseHitSet(p.hitIds);
@@ -11048,6 +11252,7 @@ export class MonolithEngine {
         this.releaseHitSet(p.hitIds);
       }
     }
+    this.activeDamageWeapon = null;
     this.projectiles.length = writeIdx;
   }
 
@@ -11078,6 +11283,26 @@ export class MonolithEngine {
 
     for (let i = 0; i < this.zones.length; i++) {
       const z = this.zones[i];
+      this.activeDamageWeapon =
+        z.kind === 'pylon' || z.kind === 'tesla_wire' || z.kind === 'pylon_wall'
+          ? 'pylon'
+          : z.kind === 'mortar_crater' || z.kind === 'mortar_barrier'
+            ? 'mortar'
+            : z.kind === 'vortex_rift' || z.kind === 'wormhole_in' || z.kind === 'wormhole_out'
+              ? 'vortex'
+              : z.kind === 'trail_tile' || z.kind === 'trail_polygon_flash'
+                ? 'trail'
+                : z.kind === 'whip_scar'
+                  ? 'whip'
+                  : z.kind === 'pendulum_breach'
+                    ? 'pendulum'
+                    : z.kind === 'guillotine_frame'
+                      ? 'guillotine'
+                      : z.kind === 'prism_node'
+                        ? 'prism_array'
+                        : z.kind === 'hyperfold_clap'
+                          ? 'hyperfold'
+                          : null;
       const isEnemyTelegraph =
         z.kind === 'boss_slam_telegraph' ||
         z.kind === 'enemy_laser_telegraph' ||
@@ -12474,6 +12699,70 @@ export class MonolithEngine {
         continue;
       }
 
+      if (z.kind === 'relic_singularity') {
+        const pullR = z.radius * 1.18;
+        const targets = this.grid.queryRadius(z.x, z.z, pullR, this.queryBuf);
+        for (let k = 0; k < targets.length; k++) {
+          const en = targets[k];
+          if (en.hp <= 0 || this.isEnemyHeavy(en)) continue;
+          const dx = z.x - en.x;
+          const dz = z.z - en.z;
+          const d = Math.hypot(dx, dz) || 1;
+          if (d < 0.75) continue;
+          const ux = dx / d;
+          const uz = dz / d;
+          const falloff = 0.45 + 0.55 * Math.max(0, 1 - d / pullR);
+          const pullSpd = 12.5 * falloff;
+          const swirlSpd = 4.6 * falloff;
+          const candX = en.x + (ux * pullSpd - uz * swirlSpd) * dt;
+          const candZ = en.z + (uz * pullSpd + ux * swirlSpd) * dt;
+          const cRes = constrainToArena(
+            this.config.arenaId,
+            candX,
+            candZ,
+            en.x,
+            en.z,
+            en.radius * 0.72,
+            this.arenaSeed,
+            this.arenaConstrainScratch
+          );
+          en.x = cRes.x;
+          en.z = cRes.z;
+        }
+        if (z.tickTimer <= 0) {
+          z.tickTimer = 0.2;
+          const crushHits = this.grid.queryRadius(z.x, z.z, z.radius * 0.92, this.splashBuf);
+          for (let k = 0; k < crushHits.length; k++) {
+            const en = crushHits[k];
+            if (en.hp > 0) {
+              this.damageEnemy(en, z.damagePerTick, false);
+            }
+          }
+          if (this.rings.length < 72) {
+            this.rings.push({
+              id: this.nextId++,
+              x: z.x,
+              z: z.z,
+              radius: z.radius * 0.78,
+              maxRadius: 0.4,
+              life: 0.22,
+              maxLife: 0.22,
+              tone: 'player',
+            });
+          }
+        }
+        if (z.life > 0) {
+          this.zones[writeIdx++] = z;
+        } else {
+          const endHits = this.grid.queryRadius(z.x, z.z, z.radius * 0.85, this.splashBuf);
+          for (let k = 0; k < endHits.length; k++) {
+            this.damageEnemy(endHits[k], z.damagePerTick * 2.4, true);
+          }
+          this.spawnExplosion3D(z.x, z.z, z.radius * 0.78, 'medium', 'player');
+        }
+        continue;
+      }
+
       // Pylon floating luminous orb: smooth gravitational trajectory deflection (no violent center snapping!)
       const isBlackholePylon = z.variant === 'pylon_blackhole';
       const isGravPylonVar = this.weaponVariants.pylon === 'pylon_var_gravity';
@@ -12589,6 +12878,7 @@ export class MonolithEngine {
       }
     }
 
+    this.activeDamageWeapon = null;
     this.activeMasteryCritChance = 0;
     this.activeMasteryCritDamage = 0;
     this.zones.length = writeIdx;
@@ -12605,7 +12895,54 @@ export class MonolithEngine {
       this.atmosphericEventKind === 'fog' ? 1 - 0.14 * this.atmosphericEventBlend : 1.0;
     const dt = (this.hostileDt(rawDt)) * fogSlowMult;
     let writeIdx = 0;
-    const maxLeash = 118;
+    const maxLeash = Math.max(118, this.frustumHalfH * 3.5);
+
+    // Aura propagation pass: Giant ('big') & Phasic ('phase') carriers empower nearby allies (NEVER 'miniboss')
+    for (let i = 0; i < this.enemies.length; i++) {
+      this.enemies[i].auraGiantStrength = 0;
+      this.enemies[i].auraPhaseStrength = 0;
+    }
+    for (let i = 0; i < this.enemies.length; i++) {
+      const carrier = this.enemies[i];
+      if (carrier.hp <= 0) continue;
+      if (carrier.modifier === 'big') {
+        const auraR = 8.5 + carrier.radius;
+        const near = this.grid.queryRadius(carrier.x, carrier.z, auraR, this.queryBuf);
+        for (let k = 0; k < near.length; k++) {
+          const ally = near[k];
+          if (
+            ally.id === carrier.id ||
+            ally.isBoss ||
+            ally.modifier === 'big' ||
+            ally.modifier === 'miniboss'
+          ) {
+            continue;
+          }
+          ally.auraGiantStrength = 1;
+          if (!ally.auraGiantBonusApplied) {
+            const hpBonus = Math.max(1, Math.round(ally.maxHp * 0.22));
+            ally.maxHp += hpBonus;
+            ally.hp += hpBonus;
+            ally.auraGiantBonusApplied = true;
+          }
+        }
+      } else if (carrier.modifier === 'phase') {
+        const auraR = 8.0 + carrier.radius;
+        const near = this.grid.queryRadius(carrier.x, carrier.z, auraR, this.queryBuf);
+        for (let k = 0; k < near.length; k++) {
+          const ally = near[k];
+          if (
+            ally.id === carrier.id ||
+            ally.isBoss ||
+            ally.modifier === 'phase' ||
+            ally.modifier === 'miniboss'
+          ) {
+            continue;
+          }
+          ally.auraPhaseStrength = 1;
+        }
+      }
+    }
 
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
@@ -13027,9 +13364,11 @@ export class MonolithEngine {
                   isDevastating: true,
                 });
               }
-              // Parabolic Cube Artillery mortar salvo around player
-              const g = 26;
+              // Parabolic Cube Artillery mortar salvo around player (2x slower flight, 2x damage)
+              const g = 6.5;
               const startY = this.getEnemyEmitterHeight(e) + 0.8;
+              const pScale = e.projectileScaleMult ?? 1.0;
+              const factionHex = this.getArenaProjectileTintHex();
               for (let sh = 0; sh < 3; sh++) {
                 const ang = toPlayerAng + (sh - 1) * 0.72;
                 const distOff = sh === 1 ? 0 : 4.2;
@@ -13043,7 +13382,7 @@ export class MonolithEngine {
                   this.arenaSeed,
                   this.arenaConstrainScratch
                 );
-                const flightT = 1.42 + sh * 0.14;
+                const flightT = (1.42 + sh * 0.14) * 2.0;
                 this.projectiles.push({
                   id: this.nextId++,
                   kind: 'enemy_lob',
@@ -13057,15 +13396,16 @@ export class MonolithEngine {
                   targetX: safeTgt.x,
                   targetZ: safeTgt.z,
                   gravity: g,
-                  aoeRadius: 2.75,
-                  radius: 0.72,
-                  damage: Math.max(12, Math.round(e.damage * 1.2)),
+                  aoeRadius: 2.75 * pScale,
+                  radius: 0.72 * pScale,
+                  damage: Math.max(24, Math.round(e.damage * 2.4)),
                   pierce: 1,
                   bouncesLeft: 0,
-                  life: flightT + 0.35,
+                  life: flightT + 0.5,
                   maxLife: flightT,
                   spin: this.rng() * Math.PI * 2,
                   isAwakened: true,
+                  visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
               }
@@ -13089,9 +13429,11 @@ export class MonolithEngine {
                 isAwakened: true,
                 isDevastating: true,
               });
-              // Twin parabolic glowing cube-slabs bracketing player's flank
-              const g = 26;
+              // Twin parabolic glowing cube-slabs bracketing player's flank (2x slower flight, 2x damage)
+              const g = 6.5;
               const startY = this.getEnemyEmitterHeight(e) + 0.6;
+              const pScale = e.projectileScaleMult ?? 1.0;
+              const factionHex = this.getArenaProjectileTintHex();
               for (const side of [-1, 1]) {
                 const ang = toPlayerAng + side * (Math.PI * 0.5);
                 const safeTgt = constrainToArena(
@@ -13104,7 +13446,7 @@ export class MonolithEngine {
                   this.arenaSeed,
                   this.arenaConstrainScratch
                 );
-                const flightT = 1.38;
+                const flightT = 1.38 * 2.0;
                 this.projectiles.push({
                   id: this.nextId++,
                   kind: 'enemy_lob',
@@ -13118,15 +13460,16 @@ export class MonolithEngine {
                   targetX: safeTgt.x,
                   targetZ: safeTgt.z,
                   gravity: g,
-                  aoeRadius: 2.5,
-                  radius: 0.66,
-                  damage: Math.max(11, Math.round(e.damage * 1.15)),
+                  aoeRadius: 2.5 * pScale,
+                  radius: 0.66 * pScale,
+                  damage: Math.max(22, Math.round(e.damage * 2.3)),
                   pierce: 1,
                   bouncesLeft: 0,
-                  life: flightT + 0.35,
+                  life: flightT + 0.5,
                   maxLife: flightT,
                   spin: 0,
                   isAwakened: false,
+                  visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
               }
@@ -13163,6 +13506,8 @@ export class MonolithEngine {
                 maxLife: 0.35,
                 tone: 'dark',
               });
+              const pScale = e.projectileScaleMult ?? 1.0;
+              const factionHex = this.getArenaProjectileTintHex();
               for (let a = -1; a <= 1; a++) {
                 const ang = postBlinkAng + a * 0.42;
                 this.projectiles.push({
@@ -13173,18 +13518,19 @@ export class MonolithEngine {
                   z: e.z,
                   y: this.getEnemyEmitterHeight(e),
                   vy: 0,
-                  vx: Math.cos(ang) * 8.6,
-                  vz: Math.sin(ang) * 8.6,
-                  radius: 0.58,
-                  damage: Math.max(10, Math.round(e.damage * 1.05)),
+                  vx: Math.cos(ang) * 4.3,
+                  vz: Math.sin(ang) * 4.3,
+                  radius: 0.58 * pScale,
+                  damage: Math.max(20, Math.round(e.damage * 2.1)),
                   pierce: 1,
                   bouncesLeft: 0,
-                  life: 5.2,
-                  maxLife: 5.2,
+                  life: 10.4,
+                  maxLife: 10.4,
                   spin: ang,
                   isAwakened: true,
                   homingPlayer: true,
-                  homingTurnRate: 2.05,
+                  homingTurnRate: 1.12,
+                  visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
               }
@@ -13419,8 +13765,10 @@ export class MonolithEngine {
                   isDevastating: true,
                 });
               }
-              const g = 26;
+              const g = 6.5;
               const startY = this.getEnemyEmitterHeight(e) + 0.7;
+              const pScale = e.projectileScaleMult ?? 1.0;
+              const factionHex = this.getArenaProjectileTintHex();
               for (let sh = 0; sh < 2; sh++) {
                 const safeTgt = constrainToArena(
                   this.config.arenaId,
@@ -13432,7 +13780,7 @@ export class MonolithEngine {
                   this.arenaSeed,
                   this.arenaConstrainScratch
                 );
-                const flightT = 1.45 + sh * 0.16;
+                const flightT = (1.45 + sh * 0.16) * 2.0;
                 this.projectiles.push({
                   id: this.nextId++,
                   kind: 'enemy_lob',
@@ -13446,15 +13794,16 @@ export class MonolithEngine {
                   targetX: safeTgt.x,
                   targetZ: safeTgt.z,
                   gravity: g,
-                  aoeRadius: 2.6,
-                  radius: 0.66,
-                  damage: Math.max(11, Math.round(e.damage * 1.18)),
+                  aoeRadius: 2.6 * pScale,
+                  radius: 0.66 * pScale,
+                  damage: Math.max(22, Math.round(e.damage * 2.36)),
                   pierce: 1,
                   bouncesLeft: 0,
-                  life: flightT + 0.35,
+                  life: flightT + 0.5,
                   maxLife: flightT,
                   spin: 0,
                   isAwakened: true,
+                  visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
               }
@@ -13892,7 +14241,9 @@ export class MonolithEngine {
                     this.arenaSeed,
                     this.arenaConstrainScratch
                   );
-                  const flightT = 1.36 + (h + 1) * 0.12;
+                  const g = 6.5;
+                  const flightT = (1.36 + (h + 1) * 0.12) * 2.0;
+                  const pScale = e.projectileScaleMult ?? 1.0;
                   this.projectiles.push({
                     id: this.nextId++,
                     kind: 'enemy_lob',
@@ -13906,15 +14257,16 @@ export class MonolithEngine {
                     targetX: safeTgt.x,
                     targetZ: safeTgt.z,
                     gravity: g,
-                    aoeRadius: 2.45,
-                    radius: 0.64,
-                    damage: Math.max(10, Math.round(e.damage * 1.1)),
+                    aoeRadius: 2.45 * pScale,
+                    radius: 0.64 * pScale,
+                    damage: Math.max(20, Math.round(e.damage * 2.2)),
                     pierce: 1,
                     bouncesLeft: 0,
-                    life: flightT + 0.35,
+                    life: flightT + 0.5,
                     maxLife: flightT,
                     spin: this.rng() * Math.PI * 2,
                     isAwakened: true,
+                    visualColorHex: this.getArenaProjectileTintHex(),
                     hitIds: this.acquireHitSet(),
                   });
                 }
@@ -13935,7 +14287,7 @@ export class MonolithEngine {
               case 'boss_seraph':
                 return idx % 3 === 0 ? 'cube_artillery' : 'cube_heavy';
               case 'boss_leviathan':
-                return idx % 3 === 0 ? 'cube_artillery' : idx % 2 === 0 ? 'dodeca_guard' : 'cube_scout';
+                return idx % 3 === 0 ? 'cube_artillery' : idx % 2 === 0 ? 'cube_heavy' : 'cube_scout';
               case 'boss_mirage':
                 return idx % 2 === 0 ? 'tetra_dart' : 'spike_star';
               case 'boss_dunespire':
@@ -13949,7 +14301,7 @@ export class MonolithEngine {
               case 'boss_null_hydra':
                 return idx % 3 === 0 ? 'torus_sentinel' : 'torus_disc';
               case 'boss_bridgebreaker':
-                return idx % 2 === 0 ? 'octa_drone' : 'orb_caster';
+                return idx % 2 === 0 ? 'octa_drone' : 'prism_turret';
               case 'boss_maelstrom':
                 return idx % 3 === 0 ? 'octa_prism' : 'octa_drone';
               case 'boss_sovereign':
@@ -13991,6 +14343,7 @@ export class MonolithEngine {
           const toP = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
           switch (ab) {
             case 'orb_fan': {
+              const factionHex = this.getArenaProjectileTintHex();
               for (let k = -1; k <= 1; k++) {
                 const ang = toP + k * 0.28;
                 this.projectiles.push({
@@ -14000,16 +14353,17 @@ export class MonolithEngine {
                   z: e.z + Math.sin(ang) * (e.radius + 0.55),
                   y: 1.08,
                   vy: 0,
-                  vx: Math.cos(ang) * 7.6,
-                  vz: Math.sin(ang) * 7.6,
+                  vx: Math.cos(ang) * 3.8,
+                  vz: Math.sin(ang) * 3.8,
                   radius: 0.62,
-                  damage: Math.max(7, Math.round(e.damage * 0.85)),
+                  damage: Math.max(14, Math.round(e.damage * 1.7)),
                   pierce: 1,
                   bouncesLeft: 0,
-                  life: 9.5,
-                  maxLife: 9.5,
+                  life: 19.0,
+                  maxLife: 19.0,
                   spin: ang,
                   isAwakened: false,
+                  visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
               }
@@ -14156,66 +14510,83 @@ export class MonolithEngine {
         }
       }
 
-      // Cube Artillery & Pylon Warden: parabolic enemy_lob luminous square mortars with warning circles!
+      // Cube Artillery & Pylon Warden: ~1.0s spiral center charge -> 2x slower, 2x damage parabolic light-cube mortars!
       if ((e.kind === 'cube_artillery' || e.kind === 'pylon_warden') && e.lobCooldown !== undefined) {
-        e.lobCooldown -= dt;
-        if (e.lobCooldown <= 0 && dist < 38 && !(e.stunTimer && e.stunTimer > 0)) {
-          const isWarden = e.kind === 'pylon_warden';
-          e.lobCooldown = isWarden ? 3.9 + this.rng() * 1.2 : 3.2 + this.rng() * 1.1;
-          const shellCount = isWarden ? 2 : 1;
-          const g = 26;
-          const startY = this.getEnemyEmitterHeight(e) + 0.35;
-          for (let sh = 0; sh < shellCount; sh++) {
-            const leadT = isWarden ? 0.65 : 0.72;
-            const spreadAng = shellCount > 1 ? (sh === 0 ? -0.45 : 0.45) : 0;
-            const rawTx =
-              this.playerX +
-              this.playerVx * leadT +
-              Math.cos(spreadAng) * (sh === 0 ? 0 : 2.8) +
-              (this.rng() - 0.5) * 1.8;
-            const rawTz =
-              this.playerZ +
-              this.playerVz * leadT +
-              Math.sin(spreadAng) * (sh === 0 ? 0 : 2.8) +
-              (this.rng() - 0.5) * 1.8;
-            const safeTgt = constrainToArena(
-              this.config.arenaId,
-              rawTx,
-              rawTz,
-              e.x,
-              e.z,
-              1.6,
-              this.arenaSeed,
-              this.arenaConstrainScratch
-            );
-            const flightT = (isWarden ? 1.35 : 1.28) + sh * 0.14;
-            const vx = (safeTgt.x - e.x) / flightT;
-            const vz = (safeTgt.z - e.z) / flightT;
-            const vy = (0.35 - startY + 0.5 * g * flightT * flightT) / flightT;
-            this.projectiles.push({
-              id: this.nextId++,
-              kind: 'enemy_lob',
-              attackerId: e.id,
-              x: e.x,
-              z: e.z,
-              y: startY,
-              vx,
-              vz,
-              vy,
-              targetX: safeTgt.x,
-              targetZ: safeTgt.z,
-              gravity: g,
-              aoeRadius: isWarden ? 2.55 : 2.25,
-              radius: isWarden ? 0.62 : 0.56,
-              damage: Math.max(9, Math.round(e.damage * (isWarden ? 1.15 : 1.05))),
-              pierce: 1,
-              bouncesLeft: 0,
-              life: flightT + 0.35,
-              maxLife: flightT,
-              spin: this.rng() * Math.PI * 2,
-              isAwakened: false,
-              hitIds: this.acquireHitSet(),
-            });
+        if (e.lobChargeTimer && e.lobChargeTimer > 0) {
+          e.lobChargeTimer -= dt;
+          if (e.lobChargeTimer <= 0) {
+            e.lobChargeTimer = 0;
+            const isWarden = e.kind === 'pylon_warden';
+            e.lobCooldown = isWarden ? 3.9 + this.rng() * 1.2 : 3.2 + this.rng() * 1.1;
+            const shellCount = isWarden && !e.isEscort ? 2 : 1;
+            const g = 6.5;
+            const startY = this.getEnemyEmitterHeight(e) + 0.35;
+            const pScale = e.projectileScaleMult ?? 1.0;
+            const escortDmgMult = e.isEscort ? 0.65 : 1.0;
+            const factionHex = this.getArenaProjectileTintHex();
+            for (let sh = 0; sh < shellCount; sh++) {
+              const leadT = isWarden ? 0.65 : 0.72;
+              const spreadAng = shellCount > 1 ? (sh === 0 ? -0.45 : 0.45) : 0;
+              const rawTx =
+                this.playerX +
+                this.playerVx * leadT +
+                Math.cos(spreadAng) * (sh === 0 ? 0 : 2.8) +
+                (this.rng() - 0.5) * 1.8;
+              const rawTz =
+                this.playerZ +
+                this.playerVz * leadT +
+                Math.sin(spreadAng) * (sh === 0 ? 0 : 2.8) +
+                (this.rng() - 0.5) * 1.8;
+              const safeTgt = constrainToArena(
+                this.config.arenaId,
+                rawTx,
+                rawTz,
+                e.x,
+                e.z,
+                1.6,
+                this.arenaSeed,
+                this.arenaConstrainScratch
+              );
+              const flightT = ((isWarden ? 1.35 : 1.28) + sh * 0.14) * 2.0;
+              const vx = (safeTgt.x - e.x) / flightT;
+              const vz = (safeTgt.z - e.z) / flightT;
+              const vy = (0.35 - startY + 0.5 * g * flightT * flightT) / flightT;
+              this.projectiles.push({
+                id: this.nextId++,
+                kind: 'enemy_lob',
+                attackerId: e.id,
+                x: e.x,
+                z: e.z,
+                y: startY,
+                vx,
+                vz,
+                vy,
+                targetX: safeTgt.x,
+                targetZ: safeTgt.z,
+                gravity: g,
+                aoeRadius: (isWarden ? 2.55 : 2.25) * pScale,
+                radius: (isWarden ? 0.62 : 0.56) * pScale,
+                damage: Math.max(
+                  14,
+                  Math.round(e.damage * (isWarden ? 2.3 : 2.1) * escortDmgMult)
+                ),
+                pierce: 1,
+                bouncesLeft: 0,
+                life: flightT + 0.5,
+                maxLife: flightT,
+                spin: this.rng() * Math.PI * 2,
+                isAwakened: false,
+                visualColorHex: factionHex,
+                hitIds: this.acquireHitSet(),
+              });
+            }
+          }
+        } else {
+          e.lobCooldown -= dt;
+          const lobRange = Math.max(40, this.frustumHalfH * 1.55);
+          if (e.lobCooldown <= 0 && dist < lobRange && !(e.stunTimer && e.stunTimer > 0)) {
+            e.lobChargeTimer = 1.0;
+            e.lobChargeMax = 1.0;
           }
         }
       }
@@ -14447,8 +14818,11 @@ export class MonolithEngine {
         }
       }
 
-      // Ranged 3D Soft Energy Orb attacks (with 1.0s visible center charge for torus_weaver Donuts!)
+      // Ranged 3D Luminous Light-Cube & Arrow attacks (~1.0s spiral center charge, 2x slower, 2x damage!)
       if (e.orbCooldown !== undefined) {
+        const pScale = e.projectileScaleMult ?? 1.0;
+        const escortDmgMult = e.isEscort ? 0.65 : 1.0;
+        const factionHex = this.getArenaProjectileTintHex();
         const spawnOrb = (
           ang: number,
           spd: number,
@@ -14459,7 +14833,10 @@ export class MonolithEngine {
           homing = false,
           homingTurnRate = 0.68
         ) => {
-          const offset = fromCenter ? 0 : e.radius + rad * 0.9;
+          const effSpd = spd * 0.5;
+          const effLife = life * 2.0;
+          const effRad = rad * pScale;
+          const offset = fromCenter ? 0 : e.radius + effRad * 0.9;
           this.projectiles.push({
             id: this.nextId++,
             kind: 'enemy_orb', attackerId: e.id,
@@ -14467,23 +14844,32 @@ export class MonolithEngine {
             z: e.z + Math.sin(ang) * offset,
             y: fromCenter ? this.getEnemyEmitterHeight(e) : 1.08,
             vy: 0,
-            vx: Math.cos(ang) * spd,
-            vz: Math.sin(ang) * spd,
-            radius: rad,
-            damage: Math.max(8, Math.round(e.damage * dmgMult)),
+            vx: Math.cos(ang) * effSpd,
+            vz: Math.sin(ang) * effSpd,
+            radius: effRad,
+            damage: Math.max(12, Math.round(e.damage * dmgMult * 2.0 * escortDmgMult)),
             pierce: 1,
             bouncesLeft: 0,
-            life,
-            maxLife: life,
+            life: effLife,
+            maxLife: effLife,
             spin: ang,
             isAwakened: homing,
             homingPlayer: homing,
-            homingTurnRate: homing ? homingTurnRate : undefined,
+            homingTurnRate: homing ? homingTurnRate * 0.55 : undefined,
+            visualColorHex: factionHex,
             hitIds: this.acquireHitSet(),
           });
         };
 
-        if (e.kind === 'torus_weaver' || e.kind === 'torus_sentinel' || e.kind === 'tetra_archer') {
+        const isNonBossShooter =
+          e.kind === 'torus_weaver' ||
+          e.kind === 'torus_sentinel' ||
+          e.kind === 'tetra_archer' ||
+          e.kind === 'orb_caster' ||
+          e.kind === 'octa_prism' ||
+          e.kind === 'chrono_sentinel';
+
+        if (isNonBossShooter) {
           if (e.orbChargeTimer && e.orbChargeTimer > 0) {
             e.orbChargeTimer -= dt;
             if (e.orbChargeTimer <= 0) {
@@ -14491,7 +14877,7 @@ export class MonolithEngine {
               const fireAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
               if (e.kind === 'tetra_archer') {
                 e.orbCooldown = 2.9 + this.rng() * 1.0;
-                const arrowSpd = 8.4;
+                const arrowSpd = 8.4 * 0.5;
                 this.projectiles.push({
                   id: this.nextId++,
                   kind: 'enemy_arrow',
@@ -14502,55 +14888,64 @@ export class MonolithEngine {
                   vy: 0,
                   vx: Math.cos(fireAng) * arrowSpd,
                   vz: Math.sin(fireAng) * arrowSpd,
-                  radius: 0.56,
-                  damage: Math.max(9, Math.round(e.damage * 1.05)),
+                  radius: 0.56 * pScale,
+                  damage: Math.max(14, Math.round(e.damage * 2.1 * escortDmgMult)),
                   pierce: 1,
                   bouncesLeft: 0,
-                  life: 5.5,
-                  maxLife: 5.5,
+                  life: 11.0,
+                  maxLife: 11.0,
                   spin: fireAng,
                   isAwakened: true,
                   homingPlayer: true,
-                  homingTurnRate: 2.15,
+                  homingTurnRate: 2.15 * 0.55,
+                  visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
               } else if (e.kind === 'torus_sentinel') {
                 e.orbCooldown = 3.5 + this.rng() * 1.1;
-                for (let k = 0; k < 5; k++) {
-                  spawnOrb(fireAng + (k / 5) * Math.PI * 2, 7.2, 0.72, 0.92, 12.5, true);
+                const spokes = e.isEscort ? 3 : 5;
+                for (let k = 0; k < spokes; k++) {
+                  spawnOrb(fireAng + (k / spokes) * Math.PI * 2, 7.2, 0.72, 0.92, 12.5, true);
                 }
-              } else {
+              } else if (e.kind === 'torus_weaver') {
                 e.orbCooldown = 3.2 + this.rng() * 1.1;
                 spawnOrb(fireAng, 7.6, 0.72, 0.95, 13.0, true);
+              } else if (e.kind === 'orb_caster') {
+                e.orbCooldown = 3.2 + this.rng() * 1.1;
+                spawnOrb(fireAng, 6.4, 0.72, 0.95, 13.5, true);
+              } else if (e.kind === 'octa_prism') {
+                e.orbCooldown = 3.6 + this.rng() * 1.1;
+                if (e.isEscort) {
+                  spawnOrb(fireAng, 7.1, 0.68, 0.88, 13.0, true);
+                } else {
+                  for (let k = -1; k <= 1; k++) {
+                    spawnOrb(fireAng + k * 0.28, 7.1, 0.68, 0.88, 13.0, true);
+                  }
+                }
+              } else if (e.kind === 'chrono_sentinel') {
+                e.orbCooldown = 4.4 + this.rng() * 1.2;
+                const phase = this.elapsedSec * 0.6;
+                const rays = e.isEscort ? 2 : 4;
+                for (let k = 0; k < rays; k++) {
+                  spawnOrb(phase + (k / rays) * Math.PI * 2, 6.0, 0.7, 0.9, 13.0, true);
+                }
               }
             }
           } else {
             e.orbCooldown -= dt;
-            if (e.orbCooldown <= 0 && dist < 44 && !(e.stunTimer && e.stunTimer > 0)) {
-              const cDur = e.kind === 'tetra_archer' ? 0.85 : 1.0;
+            const shooterRange = Math.max(46, this.frustumHalfH * 1.6);
+            if (e.orbCooldown <= 0 && dist < shooterRange && !(e.stunTimer && e.stunTimer > 0)) {
+              const cDur = 1.0;
               e.orbChargeTimer = cDur;
               e.orbChargeMax = cDur;
             }
           }
         } else {
           e.orbCooldown -= dt;
-          if (e.orbCooldown <= 0 && dist < 52 && !(e.stunTimer && e.stunTimer > 0)) {
+          const bossOrbRange = Math.max(52, this.frustumHalfH * 1.75);
+          if (e.orbCooldown <= 0 && dist < bossOrbRange && !(e.stunTimer && e.stunTimer > 0)) {
             const baseAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
-            if (e.kind === 'orb_caster') {
-              e.orbCooldown = 3.2 + this.rng() * 1.1;
-              spawnOrb(baseAng, 6.4, 0.72, 0.95, 13.5);
-            } else if (e.kind === 'octa_prism') {
-              e.orbCooldown = 3.6 + this.rng() * 1.1;
-              for (let k = -1; k <= 1; k++) {
-                spawnOrb(baseAng + k * 0.28, 7.1, 0.68, 0.88, 13.0);
-              }
-            } else if (e.kind === 'chrono_sentinel') {
-              e.orbCooldown = 4.4 + this.rng() * 1.2;
-              const phase = this.elapsedSec * 0.6;
-              for (let k = 0; k < 4; k++) {
-                spawnOrb(phase + (k * Math.PI) / 2, 6.0, 0.7, 0.9, 13.0);
-              }
-            } else if (e.kind === 'boss_seraph') {
+            if (e.kind === 'boss_seraph') {
               e.orbCooldown = 2.9;
               const spinPhase = this.elapsedSec * 1.3;
               for (let k = 0; k < 8; k++) {
@@ -14562,7 +14957,7 @@ export class MonolithEngine {
                 spawnOrb(baseAng + (k / 10) * Math.PI * 2, 6.2, 0.76, 0.9, 14.5);
               }
             } else if (e.kind === 'boss_mirage') {
-              // Sweeping 5 curving triangular arrow fan
+              // Sweeping 5 curving triangular arrow fan (2x slower, 2x damage)
               e.orbCooldown = 2.9;
               for (let k = -2; k <= 2; k++) {
                 const ang = baseAng + k * 0.24;
@@ -14574,23 +14969,24 @@ export class MonolithEngine {
                   z: e.z,
                   y: this.getEnemyEmitterHeight(e),
                   vy: 0,
-                  vx: Math.cos(ang) * 8.2,
-                  vz: Math.sin(ang) * 8.2,
-                  radius: 0.56,
-                  damage: Math.max(9, Math.round(e.damage * 0.92)),
+                  vx: Math.cos(ang) * 4.1,
+                  vz: Math.sin(ang) * 4.1,
+                  radius: 0.56 * pScale,
+                  damage: Math.max(18, Math.round(e.damage * 1.84)),
                   pierce: 1,
                   bouncesLeft: 0,
-                  life: 4.8,
-                  maxLife: 4.8,
+                  life: 9.6,
+                  maxLife: 9.6,
                   spin: ang,
                   isAwakened: true,
                   homingPlayer: true,
-                  homingTurnRate: 1.55,
+                  homingTurnRate: 1.55 * 0.55,
+                  visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
               }
             } else if (e.kind === 'boss_dunespire') {
-              // Tri-spread curving tetrahedron arrows
+              // Tri-spread curving tetrahedron arrows (2x slower, 2x damage)
               e.orbCooldown = 3.2;
               for (let k = -1; k <= 1; k++) {
                 const ang = baseAng + k * 0.45;
@@ -14602,23 +14998,24 @@ export class MonolithEngine {
                   z: e.z,
                   y: this.getEnemyEmitterHeight(e),
                   vy: 0,
-                  vx: Math.cos(ang) * 8.0,
-                  vz: Math.sin(ang) * 8.0,
-                  radius: 0.58,
-                  damage: Math.max(9, Math.round(e.damage * 0.95)),
+                  vx: Math.cos(ang) * 4.0,
+                  vz: Math.sin(ang) * 4.0,
+                  radius: 0.58 * pScale,
+                  damage: Math.max(18, Math.round(e.damage * 1.9)),
                   pierce: 1,
                   bouncesLeft: 0,
-                  life: 5.0,
-                  maxLife: 5.0,
+                  life: 10.0,
+                  maxLife: 10.0,
                   spin: ang,
                   isAwakened: true,
                   homingPlayer: true,
-                  homingTurnRate: 1.75,
+                  homingTurnRate: 1.75 * 0.55,
+                  visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
               }
             } else if (e.kind === 'boss_sirocco') {
-              // Tangential twin-turbine curving arrow bursts
+              // Tangential twin-turbine curving arrow bursts (2x slower, 2x damage)
               e.orbCooldown = 2.9;
               const spin = this.elapsedSec * 1.8;
               for (let k = 0; k < 6; k++) {
@@ -14631,23 +15028,24 @@ export class MonolithEngine {
                   z: e.z,
                   y: this.getEnemyEmitterHeight(e),
                   vy: 0,
-                  vx: Math.cos(ang) * 8.5,
-                  vz: Math.sin(ang) * 8.5,
-                  radius: 0.54,
-                  damage: Math.max(9, Math.round(e.damage * 0.9)),
+                  vx: Math.cos(ang) * 4.25,
+                  vz: Math.sin(ang) * 4.25,
+                  radius: 0.54 * pScale,
+                  damage: Math.max(18, Math.round(e.damage * 1.8)),
                   pierce: 1,
                   bouncesLeft: 0,
-                  life: 4.5,
-                  maxLife: 4.5,
+                  life: 9.0,
+                  maxLife: 9.0,
                   spin: ang,
                   isAwakened: true,
                   homingPlayer: true,
-                  homingTurnRate: 1.25,
+                  homingTurnRate: 1.25 * 0.55,
+                  visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
               }
             } else if (e.kind === 'boss_eclipse') {
-              // 3 slow homing void orbs + 6 radial corona sparks
+              // 3 slow homing void light-cubes
               e.orbCooldown = 3.8;
               for (let k = -1; k <= 1; k++) {
                 spawnOrb(baseAng + k * 0.65, 6.2, 0.78, 0.92, 6.8, false, true);
@@ -14762,7 +15160,7 @@ export class MonolithEngine {
               ) {
                 continue;
               }
-              this.spawnEnemyAt('tetra_dart', mx, mz, false, false, {
+              this.spawnEnemyAt(this.getFactionFodderKind(), mx, mz, false, false, {
                 waveTintHex: 0xe11d48,
                 waveHpMult: 0.75,
               });
@@ -14813,7 +15211,32 @@ export class MonolithEngine {
         }
       }
 
-      if (e.isChargingSquad && e.chargeVx !== undefined && e.chargeVz !== undefined) {
+      if (e.auraPhaseStrength && e.auraPhaseStrength > 0) {
+        speedMod *= 1.16;
+      }
+
+      const escortLeader =
+        e.isEscort && e.escortLeaderId !== undefined
+          ? this.enemyById.get(e.escortLeaderId)
+          : undefined;
+      if (escortLeader && escortLeader.hp > 0) {
+        const orbitAng = (e.escortAngleOffset ?? 0) + this.elapsedSec * 1.15;
+        const formR = e.escortRadius ?? escortLeader.radius + 2.0;
+        const formX = escortLeader.x + Math.cos(orbitAng) * formR;
+        const formZ = escortLeader.z + Math.sin(orbitAng) * formR;
+        const fdx = formX - e.x;
+        const fdz = formZ - e.z;
+        const fDist = Math.hypot(fdx, fdz);
+        const followSpd = Math.max(e.speed, escortLeader.speed * 1.35) * speedMod;
+        if (fDist > 0.12) {
+          const stepSpd = Math.min(followSpd * 1.35, fDist * 4.5);
+          e.vx = (fdx / fDist) * stepSpd;
+          e.vz = (fdz / fDist) * stepSpd;
+        } else {
+          e.vx = escortLeader.vx;
+          e.vz = escortLeader.vz;
+        }
+      } else if (e.isChargingSquad && e.chargeVx !== undefined && e.chargeVz !== undefined) {
         e.vx = e.chargeVx * speedMod;
         e.vz = e.chargeVz * speedMod;
       } else if (
@@ -14977,6 +15400,31 @@ export class MonolithEngine {
       }
 
       if (
+        this.aegisRelicTimer > 0 &&
+        !(e.jumpHeight && e.jumpHeight > 1.2) &&
+        dist < e.radius + 2.15 * this.playerScale
+      ) {
+        const pushDist = Math.hypot(e.x - this.playerX, e.z - this.playerZ) || 1;
+        const ux = (e.x - this.playerX) / pushDist;
+        const uz = (e.z - this.playerZ) / pushDist;
+        const repelStep = this.isEnemyHeavy(e) ? 0.65 : 2.35;
+        const rep = constrainToArena(
+          this.config.arenaId,
+          e.x + ux * repelStep,
+          e.z + uz * repelStep,
+          e.x,
+          e.z,
+          e.radius * 0.72,
+          this.arenaSeed,
+          this.arenaConstrainScratch
+        );
+        e.x = rep.x;
+        e.z = rep.z;
+        if (e.flashTimer <= 0.02) {
+          this.damageEnemy(e, Math.max(12, Math.round(e.damage * 0.95)), false);
+          this.spawnShards(e.x, 0.9, e.z, 'glitch_light', 3, 0.68);
+        }
+      } else if (
         !(e.jumpHeight && e.jumpHeight > 1.2) &&
         dist < e.radius + 0.72 * this.playerScale &&
         this.invulnTimer <= 0
@@ -15052,9 +15500,6 @@ export class MonolithEngine {
     }
     let mult = 1.0;
     if (enemy.fractureDebuffTimer && enemy.fractureDebuffTimer > 0) mult *= 1.25;
-    if (enemy.modifier === 'aegis' && !enemy.shieldBroken) {
-      mult *= 0.65;
-    }
 
     let isCrit = false;
     const totalCritChance = Math.min(0.95, this.cachedFrameCritChance + this.activeMasteryCritChance);
@@ -15068,6 +15513,10 @@ export class MonolithEngine {
     const damageBeforeBalance = amount * mult;
     const dmg = Math.max(1, Math.round(damageBeforeBalance * PLAYER_DAMAGE_MULTIPLIER));
     enemy.hp -= dmg;
+    if (this.activeDamageWeapon) {
+      this.missionDamageByWeapon[this.activeDamageWeapon] =
+        (this.missionDamageByWeapon[this.activeDamageWeapon] ?? 0) + dmg;
+    }
     enemy.flashTimer = isCrit ? 0.16 : 0.09;
 
     if (enemy.isBoss && this.config.coop && !this.config.coop.isHost) {
@@ -15129,6 +15578,17 @@ export class MonolithEngine {
       const sideAng = Math.atan2(enemy.z - this.playerZ, enemy.x - this.playerX) + (this.rng() < 0.5 ? 1.4 : -1.4);
       enemy.x += Math.cos(sideAng) * 2.6;
       enemy.z += Math.sin(sideAng) * 2.6;
+    } else if (
+      enemy.auraPhaseStrength &&
+      enemy.auraPhaseStrength > 0 &&
+      enemy.hp > 0 &&
+      (!enemy.phaseCooldown || enemy.phaseCooldown <= 0)
+    ) {
+      // Attenuated Esquive aura micro-dodge for nearby allies
+      enemy.phaseCooldown = 4.2;
+      const sideAng = Math.atan2(enemy.z - this.playerZ, enemy.x - this.playerX) + (this.rng() < 0.5 ? 1.35 : -1.35);
+      enemy.x += Math.cos(sideAng) * 1.25;
+      enemy.z += Math.sin(sideAng) * 1.25;
     }
 
     if (heavy) gameAudio.playHit(true);
@@ -15188,24 +15648,28 @@ export class MonolithEngine {
       }
     }
 
-    // Siphon (passive_vampirism): pure player heal +8 HP every N kills (zero speed)
+    // Siphon (passive_vampirism): nerfed on-kill heal (+5 HP every N kills), strictly capped at 100 HP/s
     const vampRank = this.passiveRanks.passive_vampirism ?? 0;
     if (vampRank > 0 && this.hp > 0 && this.coopStatus !== 'ghost') {
       this.vampKillCounter++;
-      const threshold = Math.max(8, 22 - vampRank * 3);
+      const threshold = Math.max(10, 26 - vampRank * 3);
       if (this.vampKillCounter >= threshold) {
         this.vampKillCounter = 0;
-        this.hp = Math.min(this.maxHp, this.hp + 8);
-        this.rings.push({
-          id: this.nextId++,
-          x: this.playerX,
-          z: this.playerZ,
-          radius: 0.4,
-          maxRadius: 3.1,
-          life: 0.24,
-          maxLife: 0.24,
-          tone: 'player',
-        });
+        const healAmount = Math.min(5, Math.max(0, this.siphonHealBudget), Math.max(0, this.maxHp - this.hp));
+        if (healAmount > 0.01) {
+          this.siphonHealBudget = Math.max(0, this.siphonHealBudget - healAmount);
+          this.hp = Math.min(this.maxHp, this.hp + healAmount);
+          this.rings.push({
+            id: this.nextId++,
+            x: this.playerX,
+            z: this.playerZ,
+            radius: 0.4,
+            maxRadius: 3.1,
+            life: 0.24,
+            maxLife: 0.24,
+            tone: 'player',
+          });
+        }
       }
     }
 
@@ -15425,7 +15889,7 @@ export class MonolithEngine {
     if (e.isBoss) {
       const megaDrops = 10;
       const oldPerMegaXp = Math.max(14, Math.ceil(e.xpValue / 3));
-      const perMegaXp = oldPerMegaXp / 2.65;
+      const perMegaXp = (oldPerMegaXp / 2.65) / 1.8; // Dark liquid yields 1.8x less
       for (let i = 0; i < megaDrops; i++) {
         const ang = (i / megaDrops) * Math.PI * 2 + this.rng() * 0.45;
         const splashSpd = 3.2 + this.rng() * 2.1;
@@ -15460,7 +15924,7 @@ export class MonolithEngine {
       const baseDropCount = e.modifier === 'big' ? 6 : e.isElite ? 5 : e.xpValue >= 10 ? 3 : 2;
       const oldPerDropXp = Math.max(1, Math.ceil(e.xpValue / baseDropCount));
       const dropCount = baseDropCount * 2; // 2x drops
-      const perDropXp = (oldPerDropXp / 4) * 0.9; // 1/4 XP per drop, -10% liquid rebalance
+      const perDropXp = ((oldPerDropXp / 4) * 0.9) / 1.8; // Dark liquid yields 1.8x less
       for (let i = 0; i < dropCount; i++) {
         const ang = (i / dropCount) * Math.PI * 2 + (this.rng() - 0.5) * 0.85;
         const splashSpd = 2.6 + this.rng() * 3.4;
@@ -15487,7 +15951,8 @@ export class MonolithEngine {
       }
     }
 
-    // Mini-Tesseract Pickups: guaranteed boss relic on primary boss kill + regular relic drops
+    // Mini-Tesseract Pickups: 18s ground lifetime, reduced Yellow (frenzy) frequency, + Singularity & Aegis Tesseracts
+    const RELIC_GROUND_LIFETIME_SEC = 18.0;
     let activeFloorRelics = 0;
     for (let ci = 0; ci < this.crystals.length; ci++) {
       if (this.crystals[ci].relicType) activeFloorRelics++;
@@ -15496,13 +15961,17 @@ export class MonolithEngine {
       if (activeFloorRelics < 8) {
         const rRoll = this.rng();
         const rarePick: RelicBonusType =
-          rRoll < 0.32
+          rRoll < 0.2
             ? 'chronos'
-            : rRoll < 0.6
+            : rRoll < 0.4
               ? 'mirror_clone'
-              : rRoll < 0.84
-                ? 'nova'
-                : 'magnet';
+              : rRoll < 0.6
+                ? 'singularity'
+                : rRoll < 0.8
+                  ? 'aegis_shield'
+                  : rRoll < 0.92
+                    ? 'nova'
+                    : 'magnet';
         const bossDrop: RelicBonusType = this.hp < this.maxHp * 0.65 ? 'heal' : rarePick;
         const ang = 0.4 + this.rng() * 0.9;
         this.crystals.push({
@@ -15517,39 +15986,46 @@ export class MonolithEngine {
           magnetized: false,
           phase: this.rng() * Math.PI * 2,
           relicType: bossDrop,
+          relicLife: RELIC_GROUND_LIFETIME_SEC,
+          relicMaxLife: RELIC_GROUND_LIFETIME_SEC,
         });
       }
     } else if (activeFloorRelics < 4 && ((e.isElite && this.rng() < 0.018) || this.rng() < 0.003)) {
       const ang = this.rng() * Math.PI * 2;
       const roll = this.rng();
       const lowHpBias = this.hp < this.maxHp * 0.55;
-      // Tiered weights:
-      // Common: heal (36% / 44%), frenzy (26% / 22%)
-      // Rare:   nova (16% / 14%), magnet (10% / 9%)
-      // Epic:   chronos (7% / 6%), mirror_clone (5% / 5%)
+      // Rebalanced weights: Yellow (frenzy) drastically reduced (8% / 7%); boosted others + Singularity & Aegis
       const relicType: RelicBonusType = lowHpBias
-        ? roll < 0.44
+        ? roll < 0.32
           ? 'heal'
-          : roll < 0.66
-            ? 'frenzy'
-            : roll < 0.8
-              ? 'nova'
-              : roll < 0.89
-                ? 'magnet'
-                : roll < 0.95
-                  ? 'chronos'
-                  : 'mirror_clone'
-        : roll < 0.36
+          : roll < 0.48
+            ? 'aegis_shield'
+            : roll < 0.6
+              ? 'singularity'
+              : roll < 0.71
+                ? 'nova'
+                : roll < 0.8
+                  ? 'magnet'
+                  : roll < 0.87
+                    ? 'chronos'
+                    : roll < 0.93
+                      ? 'mirror_clone'
+                      : 'frenzy'
+        : roll < 0.22
           ? 'heal'
-          : roll < 0.62
-            ? 'frenzy'
-            : roll < 0.78
-              ? 'nova'
-              : roll < 0.88
-                ? 'magnet'
-                : roll < 0.95
-                  ? 'chronos'
-                  : 'mirror_clone';
+          : roll < 0.36
+            ? 'singularity'
+            : roll < 0.5
+              ? 'aegis_shield'
+              : roll < 0.64
+                ? 'nova'
+                : roll < 0.75
+                  ? 'magnet'
+                  : roll < 0.84
+                    ? 'chronos'
+                    : roll < 0.92
+                      ? 'mirror_clone'
+                      : 'frenzy';
 
       this.crystals.push({
         id: this.nextId++,
@@ -15563,6 +16039,8 @@ export class MonolithEngine {
         magnetized: false,
         phase: this.rng() * Math.PI * 2,
         relicType,
+        relicLife: RELIC_GROUND_LIFETIME_SEC,
+        relicMaxLife: RELIC_GROUND_LIFETIME_SEC,
       });
     }
 
@@ -16165,6 +16643,14 @@ export class MonolithEngine {
       const c = this.crystals[i];
       if (!c.relicType && c.value <= 0) continue;
 
+      if (c.relicType && c.relicLife !== undefined && !c.magnetized) {
+        c.relicLife -= dt;
+        if (c.relicLife <= 0) {
+          this.spawnShards(c.x, 0.75, c.z, 'dust', 4, 0.55);
+          continue;
+        }
+      }
+
       const dx = this.playerX - c.x;
       const dz = this.playerZ - c.z;
       const distSq = dx * dx + dz * dz;
@@ -16406,6 +16892,61 @@ export class MonolithEngine {
           gameAudio.playPickup(12);
           continue;
         }
+        if (c.relicType === 'singularity') {
+          const stats = this.computeStats();
+          const vortexDur = 4.5;
+          const vortexDmg = Math.max(
+            18,
+            Math.round(24 * stats.damageMult * (1 + this.elapsedSec / 180))
+          );
+          this.zones.push({
+            id: this.nextId++,
+            kind: 'relic_singularity',
+            x: this.playerX,
+            z: this.playerZ,
+            tx: this.playerX,
+            tz: this.playerZ,
+            radius: 11.5,
+            damagePerTick: vortexDmg,
+            life: vortexDur,
+            maxLife: vortexDur,
+            tickTimer: 0.14,
+            isAwakened: true,
+          });
+          this.rings.push({
+            id: this.nextId++,
+            x: this.playerX,
+            z: this.playerZ,
+            radius: 0.6,
+            maxRadius: 11.5,
+            life: 0.42,
+            maxLife: 0.42,
+            tone: 'player',
+            showSphere: true,
+          });
+          this.distortionPulse = Math.max(this.distortionPulse, 0.85);
+          this.showAlert('Tesseract Singularité · Vortex Gravitationnel (4.5s)', 2.4);
+          gameAudio.playRelic();
+          continue;
+        }
+        if (c.relicType === 'aegis_shield') {
+          this.aegisRelicTimer += 5.5;
+          this.rings.push({
+            id: this.nextId++,
+            x: this.playerX,
+            z: this.playerZ,
+            radius: 0.6,
+            maxRadius: 6.8,
+            life: 0.38,
+            maxLife: 0.38,
+            tone: 'player',
+            showSphere: true,
+          });
+          this.distortionPulse = Math.max(this.distortionPulse, 0.72);
+          this.showAlert(`Tesseract Égide · Bouclier Invincible (${Math.ceil(this.aegisRelicTimer)}s)`, 2.4);
+          gameAudio.playRelic();
+          continue;
+        }
 
         this.pickupCombo = Math.min(20, this.pickupCombo + 1);
         this.pickupComboTimer = 0.85;
@@ -16432,7 +16973,7 @@ export class MonolithEngine {
               : 1.0;
         this.xp +=
           c.value *
-          0.725 * // 50% liquid XP contribution reduction (was 1.45)
+          0.4028 * // Dark liquid yields 1.8x less (was 0.725, reduced by 1.8x)
           eclipseXpMult *
           tetherXpMult *
           regimeXpMult *
@@ -16735,7 +17276,7 @@ export class MonolithEngine {
       this.cachedEncounteredArray = Array.from(this.encounteredEnemies);
     }
 
-    const zoomPct = Math.round((8.5 / this.frustumHalfH) * 100);
+    const zoomPct = Math.round(Math.max(40, 100 - (this.elapsedSec / 60) * 5));
 
     let coopAllies: CoopAllyHudEntry[] | undefined;
     if (this.config.coop) {
@@ -16780,6 +17321,7 @@ export class MonolithEngine {
       frenzySec: this.frenzyTimer,
       chronosSec: this.chronosTimer,
       cloneSec: this.cloneTimer,
+      aegisSec: this.aegisRelicTimer,
       shieldReady: (this.passiveRanks.passive_thorns ?? 0) > 0 && this.shieldCooldown <= 0,
       shieldCooldownSec: this.shieldCooldown,
       shieldHitTimer: this.shieldHitTimer,
@@ -16843,6 +17385,9 @@ export class MonolithEngine {
       weaponUpgradesPicked: this.missionWeaponUpgradesPicked,
       killsByKind: { ...this.missionKillsByKind },
       bossKillsByKind: { ...this.missionBossKillsByKind },
+      damageByWeapon: { ...this.missionDamageByWeapon },
+      timeHeldByWeapon: { ...this.missionWeaponTimeSec },
+      mechanicsByWeapon: { ...this.missionWeaponMechanics },
     };
   }
 }

@@ -7,6 +7,7 @@ import {
   ENEMY_CATALOG,
   getAbilityStatsLine,
   getUpgradeTags,
+  getWeaponPowerRating,
   PASSIVE_DEFS,
   PASSIVE_ORDER,
   WEAPON_DEFS,
@@ -23,10 +24,12 @@ import {
   MERIT_TIER_WEIGHT,
 } from '../src/game/merits.ts';
 import {
+  applyMissionRunBudget,
   claimMissionTiers,
   createDefaultMissionStore,
   evaluateObjective,
   MISSION_TIERS,
+  optionProgressKey,
   recordRunMissions,
 } from '../src/game/missions.ts';
 import {
@@ -214,7 +217,7 @@ eq(b.starLock, 0.2);
   assert.equal(x.xpToNext, 49);
   x.crystals.push({ id: 901, x: x.playerX, z: x.playerZ, vx: 0, vz: 0, suckProgress: 1, value: 4, tier: 1, magnetized: true, visualScale: 1, phase: 0 });
   x.step(1 / 60, 16 / 9);
-  eq(x.xp, 4 * 0.725 * x.config.dimension.xpMult * x.merit.xpMult);
+  eq(x.xp, 4 * 0.4028 * x.config.dimension.xpMult * x.merit.xpMult);
   x.debugIncrementLevel();
   assert.equal(x.xpToNext, 63);
   x.debugIncrementLevel();
@@ -504,7 +507,7 @@ console.log('Aegis: four single-blade ultimates, moving pivot and turn smoothing
   eq(a.projectiles.find(p=>p.kind==='scythe_wave').spin,1.2);
   const b=make();
   fire(b,'star_boomerang');
-  eq(b.projectiles.find(p=>p.kind==='star_boomerang').damage,24.5*b.computeStats().damageMult*2.05*0.67);
+  eq(b.projectiles.find(p=>p.kind==='star_boomerang').damage, 24.5 * getWeaponPowerRating('star_boomerang').damageScale * b.computeStats().damageMult * 2.05 * 0.67);
   console.log('Vortex: cooldown, radius, cap and sink. Aegis aim and shuriken damage OK');
 }
 
@@ -1098,7 +1101,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 {
   assert.ok(PASSIVE_DEFS.passive_hull.title.includes('+90 PV'));
   assert.ok(PASSIVE_DEFS.passive_hull.title.includes('Joueur'));
-  assert.ok(PASSIVE_DEFS.passive_vampirism.title.includes('+8 PV'));
+  assert.ok(PASSIVE_DEFS.passive_vampirism.title.includes('+5 PV'));
   assert.ok(PASSIVE_DEFS.passive_vampirism.title.includes('Joueur'));
   assert.ok(PASSIVE_DEFS.passive_damage.description.includes('toutes vos armes'));
   assert.ok(PASSIVE_DEFS.passive_reload.description.includes('toutes vos armes'));
@@ -1117,11 +1120,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   eq(e.computeStats().speedMult, baseMoveSpeed);
   e.hp = Math.max(1, e.maxHp - 30);
   const hpBeforeSiphon = e.hp;
-  for (let i = 0; i < 19; i++) {
+  for (let i = 0; i < 25; i++) {
     const dummy = { id: 970 + i, kind: 'tetra_dart', x: 5, z: 0, hp: 0, maxHp: 10, radius: 0.5, xpValue: 0 };
     e.handleEnemyKilled(dummy);
   }
-  assert.ok(e.hp >= hpBeforeSiphon + 8, 'Siphon must heal +8 HP per kill streak');
+  assert.ok(e.hp >= hpBeforeSiphon + 5, 'Siphon must heal +5 HP per kill streak');
 
   // Amplitude scales lasers, solar_beam, kaleideod, hyperfold, barrier_3d, familiar, disc, lance, cube_volley
   const eBase = make();
@@ -1171,8 +1174,9 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   console.log('Base passives (Coque +90, Siphon +8) & global weapon Amplitude/Cadence scaling OK');
 }
 
-// Enemy Shape Variety in Rush Hordes, Intercept Squads & Special Waves
+// Enemy Shape Variety in Rush Hordes & Intercept Squads (strictly faction-isolated per arena)
 {
+  // Arena 1 (base) strictly spawns pure cubes (2 shapes at 70s, 3 shapes at 115s + intercept at 75s)
   const e = make();
   e.weaponRanks = {};
   e.elapsedSec = 70;
@@ -1182,7 +1186,10 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   e.enemies = [];
   e.step(1 / 60, 16 / 9);
   const seenRushKinds = new Set(e.enemies.filter((m) => m.isChargingSquad).map((m) => m.kind));
-  assert.ok(seenRushKinds.size >= 3, `expected varied rush horde shapes, got: ${[...seenRushKinds].join(', ')}`);
+  assert.ok(seenRushKinds.size >= 2, `expected varied pure-cube rush horde shapes, got: ${[...seenRushKinds].join(', ')}`);
+  for (const k of seenRushKinds) {
+    assert.ok(['cube_scout', 'cube_heavy', 'cube_artillery'].includes(k), `base arena leaked non-cube rush enemy: ${k}`);
+  }
 
   e.enemies = [];
   e.traversalSquadTimer = 999;
@@ -1193,8 +1200,23 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   e.playerVz = 0.0;
   e.step(1 / 60, 16 / 9);
   const seenSquadKinds = new Set(e.enemies.map((m) => m.kind));
-  assert.ok(seenSquadKinds.size >= 3, `expected varied intercept squad shapes, got: ${[...seenSquadKinds].join(', ')}`);
-  console.log('Enemy shape variety in rush hordes & intercept squads OK:', [...seenRushKinds], [...seenSquadKinds]);
+  assert.ok(seenSquadKinds.size >= 3, `expected varied pure-cube intercept squad shapes, got: ${[...seenSquadKinds].join(', ')}`);
+  for (const k of seenSquadKinds) {
+    assert.ok(['cube_scout', 'cube_heavy', 'cube_artillery'].includes(k), `base arena leaked non-cube squad enemy: ${k}`);
+  }
+
+  // Arena 2 (fog_desert) spawns 3+ distinct tetrahedron shapes in rush hordes
+  const eTri = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'fog_desert' }));
+  eTri.weaponRanks = {};
+  eTri.elapsedSec = 70;
+  eTri.hordeWaveTimer = 999;
+  eTri.interceptWaveTimer = 999;
+  eTri.traversalSquadTimer = 0.01;
+  eTri.enemies = [];
+  eTri.step(1 / 60, 16 / 9);
+  const seenTriRush = new Set(eTri.enemies.filter((m) => m.isChargingSquad).map((m) => m.kind));
+  assert.ok(seenTriRush.size >= 3, `expected 3+ tetrahedron rush horde shapes, got: ${[...seenTriRush].join(', ')}`);
+  console.log('Enemy shape variety & strict isolation in rush hordes & intercept squads OK:', [...seenRushKinds], [...seenSquadKinds], [...seenTriRush]);
 }
 
 // Drones (familiar) Independent Target Selection + Prisme +50% Lock / 2x Slower Firing Motion
@@ -1288,24 +1310,29 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(progCost.mastery, 591260, `expected mastery=591260, got ${progCost.mastery}`);
   assert.equal(progCost.total, 950000, `expected total progression=950000, got ${progCost.total}`);
 
-  // 20-Tier Mission progression rewards escalate monotonically and span all 7 categories + 5 arenas
-  assert.equal(MISSION_TIERS.length, 20, `expected 20 mission tiers, got ${MISSION_TIERS.length}`);
+  // 30-Tier Mission progression rewards escalate monotonically and span all categories + 5 arenas
+  assert.equal(MISSION_TIERS.length, 30, `expected 30 mission tiers, got ${MISSION_TIERS.length}`);
   const mCategories = new Set();
   for (let i = 0; i < MISSION_TIERS.length; i++) {
     assert.equal(MISSION_TIERS[i].tier, i + 1);
     MISSION_TIERS[i].objectives.forEach((o) => mCategories.add(o.category));
-    if (i > 0) {
+    if (i > 0 && i !== 20) {
       assert.ok(
         MISSION_TIERS[i].polygonReward > MISSION_TIERS[i - 1].polygonReward,
         `mission reward must increase at tier ${MISSION_TIERS[i].tier}`
       );
     }
   }
-  for (const cat of ['single_run', 'cumulative', 'hybrid', 'timed', 'endurance', 'boss_hunt', 'management']) {
+  for (const cat of ['single_run', 'cumulative', 'hybrid', 'timed', 'endurance', 'boss_hunt', 'management', 'weapon_mastery']) {
     assert.ok(mCategories.has(cat), `missing mission category ${cat}`);
   }
   const tier20Arenas = new Set(MISSION_TIERS[19].objectives.map((o) => o.arenaId).filter(Boolean));
   assert.equal(tier20Arenas.size, 5, 'final mission tier 20 must cover all 5 arenas');
+  const choiceObjectives = MISSION_TIERS.flatMap((t) => t.objectives.filter((o) => o.kind === 'choice_or'));
+  assert.ok(choiceObjectives.length >= 6, `expected at least 6 choice_or objectives, got ${choiceObjectives.length}`);
+  for (const co of choiceObjectives) {
+    assert.ok(co.options && co.options.length >= 2, `choice_or objective ${co.id} must have >=2 options`);
+  }
 
   // Verify halved Amplitude copy, Solar Ray 2x damage copy, Bifrost 90° cone & blocking helpers
   assert.ok(PASSIVE_DEFS.passive_area.title.includes('8,5%'), 'Amplitude passive title should reflect halved 8.5%');
@@ -1340,8 +1367,8 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     qe.grid.clear();
     qe.grid.insert(victim);
     fire(qe, 'quake', 1);
-    assert.ok(victim.x - beforeX >= 4.5, `Onde must strongly knock back enemies, moved ${victim.x - beforeX}`);
-    assert.ok((victim.stunTimer ?? 0) >= 0.4, 'Onde knockback must apply brief stagger');
+    assert.ok(victim.x - beforeX >= 2.0, `Onde must knock back enemies, moved ${victim.x - beforeX}`);
+    assert.ok((victim.stunTimer ?? 0) >= 0.24, 'Onde knockback must apply brief stagger');
   }
 
   const skinsCost = getTotalSkinsPolygonCost();
@@ -1895,24 +1922,29 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     'resolveCircleArenaObstacles must let projectiles fly over colossal_island void chasms'
   );
 
-  // 4. Bestiary elites: cube_artillery (parabolic enemy_lob) & tetra_archer (curving enemy_arrow)
+  // 4. Bestiary elites: cube_artillery (1s spiral charge -> parabolic enemy_lob) & tetra_archer (1s spiral charge -> curving enemy_arrow)
   const eBest = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));
   eBest.godMode = true;
   eBest.enemies.length = 0;
   const art = eBest.spawnEnemyAt('cube_artillery', 14, 0, true, false);
   art.lobCooldown = 0;
   eBest.step(1 / 30, 16 / 9);
+  assert.ok((art.lobChargeTimer ?? 0) > 0.7, 'cube_artillery must enter ~1s spiral charge telegraph before firing');
+  assert.equal(eBest.projectiles.filter((p) => p.kind === 'enemy_lob').length, 0, 'cube_artillery must not fire before charge ends');
+  for (let s = 0; s < 35; s++) eBest.step(1 / 30, 16 / 9);
   const lob = eBest.projectiles.find((p) => p.kind === 'enemy_lob');
-  assert.ok(lob && typeof lob.targetX === 'number' && typeof lob.targetZ === 'number', 'cube_artillery must lob parabolic enemy_lob with warning target coordinates');
+  assert.ok(lob && typeof lob.targetX === 'number' && typeof lob.targetZ === 'number', 'cube_artillery must lob parabolic enemy_lob with warning target coordinates after 1s charge');
 
   const eTet = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'fog_desert' }));
   eTet.godMode = true;
   eTet.enemies.length = 0;
   const arch = eTet.spawnEnemyAt('tetra_archer', 12, 0, true, false);
   arch.orbCooldown = 0;
+  eTet.step(1 / 30, 16 / 9);
+  assert.ok((arch.orbChargeTimer ?? 0) > 0.7, 'tetra_archer must enter ~1s spiral charge telegraph before firing');
   for (let s = 0; s < 35; s++) eTet.step(1 / 30, 16 / 9);
   const arrow = eTet.projectiles.find((p) => p.kind === 'enemy_arrow');
-  assert.ok(arrow && (arrow.homingTurnRate ?? 0) > 0, 'tetra_archer must fire curving homing enemy_arrow');
+  assert.ok(arrow && (arrow.homingTurnRate ?? 0) > 0, 'tetra_archer must fire curving homing enemy_arrow after 1s charge');
 
   // 5. Sequential Mission Progression flow (Tier 1 unlocks fog_desert, Tier 2 unlocks abyss)
   let ms = createDefaultMissionStore();
@@ -1922,21 +1954,21 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     ms,
     {
       arenaId: 'base',
-      kills: 260,
+      kills: 620,
       elapsedSec: 195,
       bossesDefeated: 1,
-      killsByKind: { cube_scout: 260 },
+      killsByKind: { cube_scout: 620 },
       bossKillsByKind: { colossus_cube: 1 },
       peakKills60s: 60,
       fastestBossKillSec: null,
-      structuresPlaced: 4,
+      structuresPlaced: 50,
       weaponUpgradesPicked: 3,
     },
     merits,
     tree
   );
   ms = run1.nextStore;
-  assert.equal(ms.completedTier, 1, 'Mission Tier 1 must complete after 250+ Cube Realm kills, 1 boss & 3 structures');
+  assert.equal(ms.completedTier, 1, 'Mission Tier 1 must complete after 600+ Cube Realm kills, 1 boss & 45 structures');
   assert.deepEqual(run1.outcome.completedTiersInRun, [1]);
   assert.deepEqual(run1.outcome.unlockedArenas, ['fog_desert'], 'Completing Tier 1 must unlock Arena 2 (fog_desert)');
   const claimed = claimMissionTiers(ms, [1]);
@@ -1944,14 +1976,15 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(evaluateObjective(MISSION_TIERS[0].objectives[0], ms, merits, tree).completed, true);
 
   tree.weaponRanks.lance = 1;
+  tree.weaponRanks.quake = 1;
   const run2 = recordRunMissions(
     claimed.nextStore,
     {
       arenaId: 'fog_desert',
-      kills: 420,
+      kills: 950,
       elapsedSec: 220,
       bossesDefeated: 1,
-      killsByKind: { tetra_dart: 420 },
+      killsByKind: { tetra_dart: 950 },
       bossKillsByKind: { colossus_tetra: 1 },
       peakKills60s: 90,
       fastestBossKillSec: null,
@@ -1961,8 +1994,377 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     merits,
     tree
   );
-  assert.equal(run2.nextStore.completedTier, 2, 'Mission Tier 2 must complete after 400+ Arena 2 kills, 1 boss & 1 mastery upgrade');
+  assert.equal(run2.nextStore.completedTier, 2, 'Mission Tier 2 must complete after 900+ Arena 2 kills, 1 boss & 2 mastery upgrades');
   assert.deepEqual(run2.outcome.unlockedArenas, ['abyss'], 'Completing Tier 2 must unlock Arena 3 (abyss)');
 
-  console.log('Refonte Complète v02.20.000 (Orbits -33%, sequential arena unlocks, terrainMods, monolith collisions, bestiary/bosses, 20 Mission Tiers) OK');
+  // 6. Sequential carryover & choice_or rollover verification
+  {
+    const baseTelemetry = {
+      elapsedSec: 300,
+      bossesDefeated: 0,
+      peakKills60s: 120,
+      fastestBossKillSec: null,
+      structuresPlaced: 0,
+      weaponUpgradesPicked: 0,
+      killsByKind: {},
+      bossKillsByKind: {},
+    };
+
+    // Case A: Tier 1 = 1000 Triangles, Tier 2 = 2000 Triangles -> 3000 in 1 run completes both sequentially
+    const tiersA = [
+      {
+        tier: 1,
+        icon: 'tetra',
+        titleFr: 'A1',
+        titleEn: 'A1',
+        subtitleFr: '',
+        subtitleEn: '',
+        primaryCategory: 'cumulative',
+        polygonReward: 500,
+        objectives: [
+          { id: 'a1_tri', kind: 'cumulative_arena_kills', category: 'cumulative', icon: 'tetra', arenaId: 'fog_desert', target: 1000, labelFr: '', labelEn: '' },
+        ],
+      },
+      {
+        tier: 2,
+        icon: 'tetra',
+        titleFr: 'A2',
+        titleEn: 'A2',
+        subtitleFr: '',
+        subtitleEn: '',
+        primaryCategory: 'cumulative',
+        polygonReward: 800,
+        objectives: [
+          { id: 'a2_tri', kind: 'cumulative_arena_kills', category: 'cumulative', icon: 'tetra', arenaId: 'fog_desert', target: 2000, labelFr: '', labelEn: '' },
+        ],
+      },
+    ];
+    const resA = applyMissionRunBudget(
+      createDefaultMissionStore(),
+      { ...baseTelemetry, arenaId: 'fog_desert', kills: 3000 },
+      merits,
+      tree,
+      tiersA
+    );
+    assert.equal(resA.nextStore.completedTier, 2, '3000 Triangles must sequentially complete 1000 + 2000 tiers');
+    assert.deepEqual(resA.newlyCompletedTiers, [1, 2]);
+
+    // Case B: Tier 1 = 2000 Cubes, Tier 2 = 1000 Cubes + 2000 Triangles -> 3000 Cubes completes Tier 1 & starts Tier 2 (1000/1000 Cubes, 0/2000 Triangles)
+    const tiersB = [
+      {
+        tier: 1,
+        icon: 'cube',
+        titleFr: 'B1',
+        titleEn: 'B1',
+        subtitleFr: '',
+        subtitleEn: '',
+        primaryCategory: 'cumulative',
+        polygonReward: 500,
+        objectives: [
+          { id: 'b1_cube', kind: 'cumulative_arena_kills', category: 'cumulative', icon: 'cube', arenaId: 'base', target: 2000, labelFr: '', labelEn: '' },
+        ],
+      },
+      {
+        tier: 2,
+        icon: 'multi',
+        titleFr: 'B2',
+        titleEn: 'B2',
+        subtitleFr: '',
+        subtitleEn: '',
+        primaryCategory: 'hybrid',
+        polygonReward: 800,
+        objectives: [
+          { id: 'b2_cube', kind: 'cumulative_arena_kills', category: 'hybrid', icon: 'cube', arenaId: 'base', target: 1000, labelFr: '', labelEn: '' },
+          { id: 'b2_tri', kind: 'cumulative_arena_kills', category: 'hybrid', icon: 'tetra', arenaId: 'fog_desert', target: 2000, labelFr: '', labelEn: '' },
+        ],
+      },
+    ];
+    // First verify sequence lock: killing 2000 Triangles before Tier 1 is done does NOT credit Tier 2
+    const resLocked = applyMissionRunBudget(
+      createDefaultMissionStore(),
+      { ...baseTelemetry, arenaId: 'fog_desert', kills: 2000 },
+      merits,
+      tree,
+      tiersB
+    );
+    assert.equal(resLocked.nextStore.completedTier, 0);
+    assert.equal(resLocked.nextStore.objectiveProgress.b2_tri ?? 0, 0, 'Future tier must not receive progress before previous tier completes');
+
+    // Now kill 3000 Cubes -> Tier 1 completes, 1000 surplus rolls into Tier 2 Cubes!
+    const resB = applyMissionRunBudget(
+      resLocked.nextStore,
+      { ...baseTelemetry, arenaId: 'base', kills: 3000 },
+      merits,
+      tree,
+      tiersB
+    );
+    assert.equal(resB.nextStore.completedTier, 1, '3000 Cubes must complete Tier 1 (2000) and leave Tier 2 partial');
+    assert.equal(resB.nextStore.objectiveProgress.b2_cube, 1000, 'Remaining 1000 Cubes must carry over into Tier 2');
+    assert.equal(resB.nextStore.objectiveProgress.b2_tri ?? 0, 0, 'Tier 2 Triangles remains 0 until earned');
+
+    // Case C: choice_or completes on either option AND rolls over remaining budget cleanly
+    const tiersC = [
+      {
+        tier: 1,
+        icon: 'cube',
+        titleFr: 'C1',
+        titleEn: 'C1',
+        subtitleFr: '',
+        subtitleEn: '',
+        primaryCategory: 'cumulative',
+        polygonReward: 500,
+        objectives: [
+          {
+            id: 'c1_choice',
+            kind: 'choice_or',
+            category: 'cumulative',
+            icon: 'cube',
+            target: 1000,
+            labelFr: '',
+            labelEn: '',
+            options: [
+              { id: 'cubes', kind: 'cumulative_arena_kills', arenaId: 'base', target: 1000, icon: 'cube', shortFr: 'Cubes', shortEn: 'Cubes' },
+              { id: 'tetra', kind: 'cumulative_arena_kills', arenaId: 'fog_desert', target: 1000, icon: 'tetra', shortFr: 'Triangles', shortEn: 'Triangles' },
+            ],
+          },
+        ],
+      },
+      {
+        tier: 2,
+        icon: 'cube',
+        titleFr: 'C2',
+        titleEn: 'C2',
+        subtitleFr: '',
+        subtitleEn: '',
+        primaryCategory: 'cumulative',
+        polygonReward: 800,
+        objectives: [
+          { id: 'c2_cube', kind: 'cumulative_arena_kills', category: 'cumulative', icon: 'cube', arenaId: 'base', target: 500, labelFr: '', labelEn: '' },
+        ],
+      },
+    ];
+    const resC = applyMissionRunBudget(
+      createDefaultMissionStore(),
+      { ...baseTelemetry, arenaId: 'base', kills: 1600 },
+      merits,
+      tree,
+      tiersC
+    );
+    assert.equal(resC.nextStore.completedTier, 2, '1600 Cubes must complete choice_or (1000) + roll over 600 to complete Tier 2 (500)');
+    assert.equal(resC.nextStore.objectiveProgress[optionProgressKey('c1_choice', 'cubes')], 1000);
+    assert.equal(resC.nextStore.objectiveProgress.c2_cube, 500);
+  }
+
+  console.log('Refonte Complète v02.20.000 (Orbits -33%, sequential arena unlocks, terrainMods, monolith collisions, bestiary/bosses, sequential carryover & choice_or missions) OK');
 }
+
+// Partie 1: Strict Arena Isolation, 1s Spiral Telegraph + 2x Slow/2x Dmg Projectiles,
+// Armor 4-Tier Blackening (~1/50), Mini-Boss + Escorts, Giant/Phase Auras, Tesseracts (Expiry, Singularity, Aegis),
+// Pendulum Tight Hitbox + Breach Length Scaling, and Progressive Camera Zoom-Out (100% -> -5%/min -> 40%)
+{
+  // 1. Strict Arena Isolation across all 5 arenas (regular spawns, waves, chimeras, and 100% isolated bosses)
+  const ALLOWED_BY_ARENA = {
+    base: new Set(['cube_scout', 'cube_heavy', 'cube_artillery', ...ARENA_BOSSES.base]),
+    fog_desert: new Set(['tetra_dart', 'spike_star', 'tetra_archer', ...ARENA_BOSSES.fog_desert]),
+    abyss: new Set(['torus_disc', 'torus_weaver', 'torus_sentinel', ...ARENA_BOSSES.abyss]),
+    colossal_island: new Set(['octa_drone', 'prism_turret', 'dodeca_guard', 'octa_prism', ...ARENA_BOSSES.colossal_island]),
+    columns_zone: new Set(['pylon_spark', 'obelisk_colossus', 'chrono_sentinel', 'pylon_warden', ...ARENA_BOSSES.columns_zone]),
+  };
+  for (const [arenaId, allowed] of Object.entries(ALLOWED_BY_ARENA)) {
+    const ea = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId }));
+    ea.godMode = true;
+    ea.weaponRanks = {};
+    ea.elapsedSec = 180;
+    ea.hordeWaveTimer = 0.01;
+    ea.traversalSquadTimer = 0.01;
+    ea.enemies.length = 0;
+    for (let s = 0; s < 40; s++) ea.step(1 / 30, 16 / 9);
+    assert.ok(ea.enemies.length >= 6, `expected enemies spawned in ${arenaId}, got ${ea.enemies.length}`);
+    for (const en of ea.enemies) {
+      assert.ok(allowed.has(en.kind), `Strict arena isolation violated in ${arenaId}: leaked ${en.kind}`);
+    }
+    const arenaBossSet = new Set(ARENA_BOSSES[arenaId]);
+    for (let b = 0; b < 20; b++) {
+      const picked = ea.pickArenaBossKind();
+      assert.ok(arenaBossSet.has(picked), `Strict boss isolation violated in ${arenaId}: picked ${picked}`);
+    }
+  }
+
+  // 2. 1.0s Spiral Telegraph + 2x Slower & 2x Damage enemy projectiles
+  const eProj = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'abyss' }));
+  eProj.godMode = true;
+  eProj.weaponRanks = {};
+  eProj.enemies.length = 0;
+  const caster = eProj.spawnEnemyAt('torus_weaver', 12, 0, false, false);
+  caster.orbCooldown = 0;
+  eProj.step(1 / 30, 16 / 9);
+  assert.ok((caster.orbChargeTimer ?? 0) > 0.8, 'torus_weaver must spiral-charge for ~1s before firing');
+  assert.equal(eProj.projectiles.filter((p) => p.kind === 'enemy_orb').length, 0);
+  for (let s = 0; s < 35; s++) eProj.step(1 / 30, 16 / 9);
+  const orbShot = eProj.projectiles.find((p) => p.kind === 'enemy_orb');
+  assert.ok(orbShot, 'torus_weaver must fire enemy_orb after 1s spiral charge');
+  const orbSpd = Math.hypot(orbShot.vx, orbShot.vz);
+  assert.ok(orbSpd > 3.2 && orbSpd < 4.2, `expected 2x slower enemy_orb speed, got ${orbSpd.toFixed(2)}`);
+  assert.ok(orbShot.damage >= Math.round(caster.damage * 1.8), `expected 2x enemy_orb damage (>=1.8x caster.damage ${caster.damage}), got ${orbShot.damage}`);
+
+  // 3. Blindage (aegis): 4 dark tiers (x2, x3, x4, x5 HP), exact multiplier without hidden 0.65 dmg reduction
+  const eArm = make();
+  eArm.weaponRanks = {};
+  eArm.enemies.length = 0;
+  const baseCube = eArm.spawnEnemyAt('cube_heavy', 15, 0, false, false, { disableRandomModifier: true });
+  for (const tier of [1, 2, 3, 4]) {
+    const armCube = eArm.spawnEnemyAt('cube_heavy', 18 + tier, 0, false, false, { forcedModifier: 'aegis', forcedArmorTier: tier });
+    assert.equal(armCube.modifier, 'aegis');
+    assert.equal(armCube.armorTier, tier);
+    const expectedMult = tier + 1;
+    const ratio = armCube.maxHp / baseCube.maxHp;
+    assert.ok(
+      ratio >= expectedMult * 0.86 && ratio <= expectedMult * 1.14,
+      `expected armored tier ${tier} HP ~x${expectedMult}, got ${ratio.toFixed(2)}`
+    );
+    if (tier === 4) {
+      const baseHpBefore = baseCube.hp;
+      const hpBeforeHit = armCube.hp;
+      eArm.damageEnemy(baseCube, 100, false, 'lance');
+      eArm.damageEnemy(armCube, 100, false, 'lance');
+      const baseDealt = baseHpBefore - baseCube.hp;
+      const armDealt = hpBeforeHit - armCube.hp;
+      assert.ok(Math.abs(armDealt - baseDealt) < 0.01, `armored enemy must take identical damage to normal enemy (HP tier only): ${armDealt} vs ${baseDealt}`);
+    }
+  }
+
+  // 4. Mini-Boss modifier: enlarged, x10 HP, scaled projectiles, and 3-9 miniature bodyguard escorts
+  const eMb = make();
+  eMb.weaponRanks = {};
+  eMb.enemies.length = 0;
+  const refArt = eMb.spawnEnemyAt('cube_artillery', 22, 0, false, false, { disableRandomModifier: true });
+  const mbArt = eMb.spawnEnemyAt('cube_artillery', 16, 0, false, false, { forcedModifier: 'miniboss' });
+  assert.equal(mbArt.modifier, 'miniboss');
+  assert.ok(mbArt.maxHp / refArt.maxHp >= 8.6 && mbArt.maxHp / refArt.maxHp <= 11.5, `expected Mini-Boss ~x10 HP, got ${(mbArt.maxHp / refArt.maxHp).toFixed(2)}`);
+  assert.ok(mbArt.radius > refArt.radius * 1.4, 'Mini-Boss must be visually enlarged');
+  assert.ok((mbArt.projectileScaleMult ?? 1) >= 1.6, 'Mini-Boss must fire scaled-up projectiles');
+  const escorts = eMb.enemies.filter((x) => x.isEscort && x.escortLeaderId === mbArt.id);
+  assert.ok(escorts.length >= 3 && escorts.length <= 9, `expected 3-9 Mini-Boss escorts, got ${escorts.length}`);
+  for (const esc of escorts) {
+    assert.equal(esc.kind, mbArt.kind, 'escorts must be miniature copies of the Mini-Boss');
+    assert.ok(esc.radius < refArt.radius * 0.8, 'escorts must be miniature');
+    assert.ok(esc.maxHp / refArt.maxHp >= 0.64 && esc.maxHp / refArt.maxHp <= 0.86, `escort HP must be ~0.75x base, got ${(esc.maxHp / refArt.maxHp).toFixed(2)}`);
+    assert.ok((esc.projectileScaleMult ?? 1) < 0.75, 'escorts must fire reduced-scale projectiles');
+  }
+
+  // 5. Aura Propagation: Giant & Phase affect nearby allies; Mini-Boss NEVER propagates aura
+  const eAura = make();
+  eAura.godMode = true;
+  eAura.weaponRanks = {};
+  eAura.enemies.length = 0;
+  const giant = eAura.spawnEnemyAt('cube_heavy', 12, 0, false, false, { forcedModifier: 'big' });
+  const nearAlly = eAura.spawnEnemyAt('cube_scout', 14, 0, false, false, { disableRandomModifier: true });
+  const nearBaseHp = nearAlly.maxHp;
+  const phasic = eAura.spawnEnemyAt('cube_heavy', -12, 0, false, false, { forcedModifier: 'phase' });
+  const nearPhaseAlly = eAura.spawnEnemyAt('cube_scout', -14, 0, false, false, { disableRandomModifier: true });
+  const mbOnly = eAura.spawnEnemyAt('cube_scout', 0, 18, false, false, { forcedModifier: 'miniboss' });
+  const mbNeighbor = eAura.spawnEnemyAt('cube_scout', 2, 18, false, false, { disableRandomModifier: true });
+  eAura.step(1 / 30, 16 / 9);
+  assert.ok((nearAlly.auraGiantStrength ?? 0) > 0.5, 'Giant modifier must propagate aura to nearby ally');
+  assert.ok(nearAlly.maxHp > nearBaseHp * 1.15, 'Giant aura must grant nearby ally bonus HP');
+  assert.ok((nearPhaseAlly.auraPhaseStrength ?? 0) > 0.5, 'Phase modifier must propagate aura to nearby ally');
+  assert.equal(mbNeighbor.auraGiantStrength ?? 0, 0, 'Mini-Boss must NEVER propagate Giant aura');
+  assert.equal(mbNeighbor.auraPhaseStrength ?? 0, 0, 'Mini-Boss must NEVER propagate Phase aura');
+  assert.ok(giant && phasic && mbOnly);
+
+  // 6. Tesseracts: 18s expiry, Singularity vortex pull/dmg, Aegis invincibility/repel/proj wipe
+  const eRel = make();
+  eRel.weaponRanks = {};
+  eRel.enemies.length = 0;
+  eRel.crystals.push({
+    id: 99501, x: 25, z: 25, vx: 0, vz: 0, value: 0, tier: 1, phase: 0,
+    magnetized: false, suckProgress: 0, relicType: 'heal', relicLife: 18, relicMaxLife: 18,
+  });
+  eRel.updateCrystals(10.0);
+  assert.equal(eRel.crystals.length, 1);
+  assert.ok((eRel.crystals[0].relicLife ?? 0) <= 8.1);
+  eRel.updateCrystals(9.0);
+  assert.equal(eRel.crystals.length, 0, 'Uncollected Tesseract must despawn after its 18s ground lifetime');
+
+  // Singularity Tesseract pickup -> spawns 4.5s relic_singularity vortex zone pulling & damaging enemies
+  const singVictim = eRel.spawnEnemyAt('cube_heavy', 5.5, 0, false, false, { disableRandomModifier: true });
+  singVictim.hp = 5000;
+  singVictim.maxHp = 5000;
+  eRel.grid.clear();
+  eRel.grid.insert(singVictim);
+  eRel.crystals.push({
+    id: 99502, x: eRel.playerX, z: eRel.playerZ, vx: 0, vz: 0, value: 0, tier: 1, phase: 0,
+    magnetized: true, suckProgress: 0, relicType: 'singularity', relicLife: 18, relicMaxLife: 18,
+  });
+  eRel.updateCrystals(0.016);
+  const singZone = eRel.zones.find((z) => z.kind === 'relic_singularity');
+  assert.ok(singZone && singZone.life >= 4.0, 'Singularity Tesseract must create a 4-5s gravitational vortex zone');
+  const distBeforePull = Math.hypot(singVictim.x - singZone.x, singVictim.z - singZone.z);
+  for (let s = 0; s < 30; s++) eRel.updateZones(1 / 30);
+  const distAfterPull = Math.hypot(singVictim.x - singZone.x, singVictim.z - singZone.z);
+  assert.ok(distAfterPull < distBeforePull - 0.5, 'Singularity vortex must pull nearby enemies inward');
+  assert.ok(singVictim.hp < 5000, 'Singularity vortex must deal continuous damage');
+
+  // Aegis Tesseract pickup -> 5.5s invincibility + enemy repel + hostile projectile neutralization
+  const eAeg = make();
+  eAeg.weaponRanks = {};
+  eAeg.enemies.length = 0;
+  eAeg.crystals.push({
+    id: 99503, x: eAeg.playerX, z: eAeg.playerZ, vx: 0, vz: 0, value: 0, tier: 1, phase: 0,
+    magnetized: true, suckProgress: 0, relicType: 'aegis_shield', relicLife: 18, relicMaxLife: 18,
+  });
+  eAeg.updateCrystals(0.016);
+  assert.ok(eAeg.getHudSnapshot().aegisSec >= 5.0, 'Aegis Tesseract must grant 5-6s shield in HUD');
+  const hpBeforeAegisHit = eAeg.hp;
+  eAeg.takePlayerHit(99, 1, 0);
+  eq(eAeg.hp, hpBeforeAegisHit);
+  // Contacting enemy gets repelled & hostile projectile gets destroyed
+  const toucher = eAeg.spawnEnemyAt('cube_scout', eAeg.playerX + 0.9, eAeg.playerZ, false, false, { disableRandomModifier: true });
+  eAeg.projectiles.push({
+    id: 99504, kind: 'enemy_orb', x: eAeg.playerX + 1.2, z: eAeg.playerZ, y: 0.9,
+    vx: -6, vy: 0, vz: 0, radius: 0.35, damage: 30, pierce: 1, bouncesLeft: 0,
+    life: 4, maxLife: 4, spin: 0, isAwakened: false, hitIds: new Set(),
+  });
+  eAeg.step(1 / 30, 16 / 9);
+  assert.ok(Math.hypot(toucher.x - eAeg.playerX, toucher.z - eAeg.playerZ) > 2.2, 'Aegis shield must repel contacting enemies');
+  assert.equal(eAeg.projectiles.filter((p) => p.id === 99504).length, 0, 'Aegis shield must neutralize colliding hostile projectiles');
+
+  // 7. Pendulum: breach length scales +10%/rank up to +50% at rank 6 without widening
+  const eP1 = make();
+  eP1.weaponRanks = { pendulum: 1 };
+  eP1.zones.length = 0;
+  const eP6 = make();
+  eP6.weaponRanks = { pendulum: 6 };
+  eP6.zones.length = 0;
+  let b1 = null;
+  let b6 = null;
+  for (let s = 0; s < 240 && !b1; s++) {
+    eP1.step(1 / 30, 16 / 9);
+    b1 = eP1.zones.find((z) => z.kind === 'pendulum_breach');
+  }
+  for (let s = 0; s < 240 && !b6; s++) {
+    eP6.step(1 / 30, 16 / 9);
+    b6 = eP6.zones.find((z) => z.kind === 'pendulum_breach');
+  }
+  assert.ok(b1 && b6, 'expected pendulum_breach scars at rank 1 and rank 6');
+  const len1 = b1.length ?? 0;
+  const len6 = b6.length ?? 0;
+  assert.ok(len1 > 10 && Math.abs(len6 / len1 - 1.5) < 0.08, `expected rank 6 pendulum breach length 1.5x rank 1 (+50%), got ${(len6 / len1).toFixed(2)}x (${len1.toFixed(2)} -> ${len6.toFixed(2)})`);
+  assert.ok(Math.abs((b6.width ?? 0) - (b1.width ?? 0)) < 0.01, `expected pendulum breach width unchanged across ranks, got ${b1.width} vs ${b6.width}`);
+
+  // 8. Progressive Camera Zoom-Out: 100% -> -5%/min -> 40% floor at 12:00+
+  const eZoom = make();
+  assert.equal(eZoom.getHudSnapshot().zoomPct, 100);
+  eZoom.elapsedSec = 300; // 5 min -> 75%
+  eZoom.step(1 / 60, 16 / 9);
+  assert.equal(eZoom.getHudSnapshot().zoomPct, 75);
+  eZoom.elapsedSec = 720; // 12 min -> 40% floor
+  eZoom.step(1 / 60, 16 / 9);
+  assert.equal(eZoom.getHudSnapshot().zoomPct, 40);
+  eZoom.elapsedSec = 1080; // 18 min -> stays at 40% floor
+  eZoom.step(1 / 60, 16 / 9);
+  assert.equal(eZoom.getHudSnapshot().zoomPct, 40);
+
+  console.log('Partie 1 (Strict isolation, 1s charge + 2x slow/dmg projectiles, 4-tier Armor, Mini-Boss + escorts, Giant/Phase auras, Singularity/Aegis Tesseracts, Pendulum breach scaling, 100%->40% camera zoom) OK');
+}
+

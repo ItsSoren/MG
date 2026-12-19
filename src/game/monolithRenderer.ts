@@ -178,6 +178,8 @@ const RELIC_GREEN = new THREE.Color(0x22c55e);
 const RELIC_YELLOW = new THREE.Color(0xfacc15);
 const RELIC_CYAN = new THREE.Color(0x06b6d4);
 const RELIC_VIOLET = new THREE.Color(0xa855f7);
+const RELIC_SINGULARITY = new THREE.Color(0x4f46e5);
+const RELIC_AEGIS = new THREE.Color(0x67e8f9);
 
 const MAX_ENEMY_PER_TYPE = 140;
 const MAX_LANCES = 72;
@@ -192,9 +194,12 @@ const MAX_DISCS = 24;
 const MAX_STAR_BOOMERANGS = 36;
 const MAX_TESSERACT_MINES = 36;
 const MAX_MORTARS = 24;
-const MAX_ENEMY_ORBS = 128;
+const MAX_ENEMY_ORBS = 160;
 const MAX_ENEMY_LOBS = 64;
 const MAX_ENEMY_ARROWS = 96;
+const MAX_ENEMY_PROJ_TRAILS = 384;
+const MAX_CHARGE_MOTES = 256;
+const MAX_AURA_RINGS = 32;
 const MAX_CRYSTALS = 1200;
 const MAX_RELICS = 28;
 const MAX_SHARDS_PER_SHAPE = 140;
@@ -748,136 +753,147 @@ function createMerkabaStarGeometry(radius: number): THREE.BufferGeometry {
 }
 
 /**
- * Architectural twin-pyramid hourglass sentinel (chrono_sentinel) with crisp hexagonal facets.
+ * Builds one thick rectangular structural strut connecting two 3D vertices,
+ * overlapping slightly at the corners for watertight 3D hollow cage armatures.
  */
-function createHourglassGeometry(): THREE.BufferGeometry {
-  const rawTop = new THREE.CylinderGeometry(0.84, 0.22, 1.02, 6);
-  const top = rawTop.index ? rawTop.toNonIndexed() : rawTop;
-  top.translate(0, 0.51, 0);
-  const rawBot = new THREE.CylinderGeometry(0.22, 0.84, 1.02, 6);
-  const bot = rawBot.index ? rawBot.toNonIndexed() : rawBot;
-  bot.translate(0, -0.51, 0);
-
-  const p1 = top.getAttribute('position') as THREE.BufferAttribute;
-  const p2 = bot.getAttribute('position') as THREE.BufferAttribute;
-  const merged = new Float32Array((p1.count + p2.count) * 3);
-  merged.set(p1.array as Float32Array, 0);
-  merged.set(p2.array as Float32Array, p1.count * 3);
-  top.dispose();
-  bot.dispose();
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(merged, 3));
-  geo.computeVertexNormals();
+function buildCageStrut(
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  thickness: number
+): THREE.BufferGeometry {
+  const va = new THREE.Vector3(ax, ay, az);
+  const vb = new THREE.Vector3(bx, by, bz);
+  const dir = new THREE.Vector3().subVectors(vb, va);
+  const len = dir.length();
+  const geo = new THREE.BoxGeometry(thickness, len + thickness * 0.65, thickness);
+  const quat = new THREE.Quaternion().setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    dir.normalize()
+  );
+  const mid = new THREE.Vector3().addVectors(va, vb).multiplyScalar(0.5);
+  const mat = new THREE.Matrix4().compose(mid, quat, new THREE.Vector3(1, 1, 1));
+  geo.applyMatrix4(mat);
   return geo;
 }
 
 /**
- * Cube pierced by a central square aperture (cube_artillery Elite).
+ * Thick 3D hollow cube cage pierced straight through ALL 6 faces (cube_artillery Elite).
  */
 function createHollowCubeGeometry(): THREE.BufferGeometry {
-  const outer = 0.64;
-  const hole = 0.28;
-  const shape = new THREE.Shape();
-  shape.moveTo(-outer, -outer);
-  shape.lineTo(outer, -outer);
-  shape.lineTo(outer, outer);
-  shape.lineTo(-outer, outer);
-  shape.closePath();
-
-  const inner = new THREE.Path();
-  inner.moveTo(-hole, -hole);
-  inner.lineTo(-hole, hole);
-  inner.lineTo(hole, hole);
-  inner.lineTo(hole, -hole);
-  inner.closePath();
-  shape.holes.push(inner);
-
-  const raw = new THREE.ExtrudeGeometry(shape, {
-    depth: 1.06,
-    bevelEnabled: true,
-    bevelThickness: 0.09,
-    bevelSize: 0.09,
-    bevelSegments: 1,
-  });
-  raw.translate(0, 0, -0.53);
-  return toFlatGeometry(raw);
+  const h = 0.72;
+  const t = 0.24;
+  const verts: Array<[number, number, number]> = [
+    [-h, -h, -h],
+    [h, -h, -h],
+    [h, h, -h],
+    [-h, h, -h],
+    [-h, -h, h],
+    [h, -h, h],
+    [h, h, h],
+    [-h, h, h],
+  ];
+  const edges: Array<[number, number]> = [
+    [0, 1], [1, 2], [2, 3], [3, 0],
+    [4, 5], [5, 6], [6, 7], [7, 4],
+    [0, 4], [1, 5], [2, 6], [3, 7],
+  ];
+  const parts = edges.map(([i, j]) =>
+    buildCageStrut(verts[i][0], verts[i][1], verts[i][2], verts[j][0], verts[j][1], verts[j][2], t)
+  );
+  return mergeFlatGeometries(parts);
 }
 
 /**
- * Extruded 3D relief triangle with a genuine hollow triangular center (tetra_archer Elite).
+ * Thick 3D hollow tetrahedron armature pierced through ALL 4 triangular faces (tetra_archer & prism_turret).
  */
 function createHollowTriangleGeometry(): THREE.BufferGeometry {
-  const rOut = 0.94;
-  const rIn = 0.42;
-  const shape = new THREE.Shape();
-  for (let i = 0; i < 3; i++) {
-    const a = Math.PI * 0.5 + (i * Math.PI * 2) / 3;
-    const x = Math.cos(a) * rOut;
-    const y = Math.sin(a) * rOut;
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
-  shape.closePath();
-
-  const hole = new THREE.Path();
-  for (let i = 0; i < 3; i++) {
-    // Opposite winding for interior cutout
-    const a = Math.PI * 0.5 - (i * Math.PI * 2) / 3;
-    const x = Math.cos(a) * rIn;
-    const y = Math.sin(a) * rIn;
-    if (i === 0) hole.moveTo(x, y);
-    else hole.lineTo(x, y);
-  }
-  hole.closePath();
-  shape.holes.push(hole);
-
-  const raw = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.44,
-    bevelEnabled: true,
-    bevelThickness: 0.09,
-    bevelSize: 0.08,
-    bevelSegments: 1,
-  });
-  raw.translate(0, 0, -0.22);
-  return toFlatGeometry(raw);
+  const s = 0.92;
+  const t = 0.23;
+  const verts: Array<[number, number, number]> = [
+    [0, s * 1.12, 0],
+    [s * 1.02, -s * 0.62, 0],
+    [-s * 0.51, -s * 0.62, s * 0.88],
+    [-s * 0.51, -s * 0.62, -s * 0.88],
+  ];
+  const edges: Array<[number, number]> = [
+    [0, 1], [0, 2], [0, 3],
+    [1, 2], [2, 3], [3, 1],
+  ];
+  const parts = edges.map(([i, j]) =>
+    buildCageStrut(verts[i][0], verts[i][1], verts[i][2], verts[j][0], verts[j][1], verts[j][2], t)
+  );
+  return mergeFlatGeometries(parts);
 }
 
 /**
- * Gyroscopic dual interlocking torus sentinel (torus_sentinel Elite).
+ * Wide-aperture gyroscopic dual interlocking torus cage (torus_sentinel Elite) — open hollow center for spiral charge.
  */
 function createGyroTorusGeometry(): THREE.BufferGeometry {
-  const r1 = new THREE.TorusGeometry(0.84, 0.21, 5, 10);
+  const r1 = new THREE.TorusGeometry(0.96, 0.19, 5, 10);
   r1.rotateX(0.58);
-  const r2 = new THREE.TorusGeometry(0.68, 0.17, 5, 10);
+  const r2 = new THREE.TorusGeometry(0.8, 0.16, 5, 10);
   r2.rotateY(Math.PI * 0.5);
   r2.rotateZ(-0.58);
-  const core = new THREE.OctahedronGeometry(0.32, 0);
-  return mergeFlatGeometries([r1, r2, core]);
+  return mergeFlatGeometries([r1, r2]);
 }
 
 /**
- * Crystalline twin-pyramid with equatorial diamond bezel (octa_prism Elite).
+ * Thick 3D hollow octahedron cage pierced through ALL 8 diamond faces (octa_prism & orb_caster).
  */
 function createOctaPrismGeometry(): THREE.BufferGeometry {
-  const crystal = new THREE.OctahedronGeometry(0.76, 0);
-  crystal.scale(0.82, 1.48, 0.82);
-  const bezel = new THREE.CylinderGeometry(0.96, 0.96, 0.18, 4);
-  bezel.rotateY(Math.PI / 4);
-  return mergeFlatGeometries([crystal, bezel]);
+  const rx = 0.92;
+  const ry = 1.24;
+  const t = 0.19;
+  const verts: Array<[number, number, number]> = [
+    [0, ry, 0],
+    [0, -ry, 0],
+    [rx, 0, 0],
+    [0, 0, rx],
+    [-rx, 0, 0],
+    [0, 0, -rx],
+  ];
+  const edges: Array<[number, number]> = [
+    [0, 2], [0, 3], [0, 4], [0, 5],
+    [1, 2], [1, 3], [1, 4], [1, 5],
+    [2, 3], [3, 4], [4, 5], [5, 2],
+  ];
+  const parts = edges.map(([i, j]) =>
+    buildCageStrut(verts[i][0], verts[i][1], verts[i][2], verts[j][0], verts[j][1], verts[j][2], t)
+  );
+  return mergeFlatGeometries(parts);
 }
 
 /**
- * Stepped monumental pylon obelisk crowned with an angled square collar (pylon_warden Elite).
+ * Monumental hollow 3D pylon armature pierced through ALL 4 vertical faces (pylon_warden & chrono_sentinel).
  */
 function createPylonWardenGeometry(): THREE.BufferGeometry {
-  const shaft = new THREE.CylinderGeometry(0.42, 0.92, 2.75, 4);
-  const collar = new THREE.CylinderGeometry(0.88, 0.88, 0.22, 4);
-  collar.rotateY(Math.PI / 4);
-  collar.translate(0, 0.92, 0);
-  const apex = new THREE.OctahedronGeometry(0.36, 0);
-  apex.translate(0, 1.62, 0);
-  return mergeFlatGeometries([shaft, collar, apex]);
+  const wb = 0.64;
+  const wt = 0.48;
+  const h = 1.24;
+  const t = 0.21;
+  const verts: Array<[number, number, number]> = [
+    [-wb, -h, -wb],
+    [wb, -h, -wb],
+    [wb, -h, wb],
+    [-wb, -h, wb],
+    [-wt, h, -wt],
+    [wt, h, -wt],
+    [wt, h, wt],
+    [-wt, h, wt],
+  ];
+  const edges: Array<[number, number]> = [
+    [0, 1], [1, 2], [2, 3], [3, 0],
+    [4, 5], [5, 6], [6, 7], [7, 4],
+    [0, 4], [1, 5], [2, 6], [3, 7],
+  ];
+  const parts = edges.map(([i, j]) =>
+    buildCageStrut(verts[i][0], verts[i][1], verts[i][2], verts[j][0], verts[j][1], verts[j][2], t)
+  );
+  return mergeFlatGeometries(parts);
 }
 
 /**
@@ -2425,6 +2441,7 @@ float biomeFbm(vec2 p) {
             for (int li = 0; li < 16; li++) {
               if (li >= uAbyssLightCount) break;
               vec4 lData = uAbyssLights[li];
+              if (lData.w <= 0.001) continue;
               vec2 ld = vBiomeWorldPos.xz - lData.xy;
               float distSq = dot(ld, ld);
               float radSq = lData.z * lData.z;
@@ -2434,7 +2451,9 @@ float biomeFbm(vec2 p) {
                 abyssAccum += uAbyssLightColors[li] * falloff;
               }
             }
-            vec3 litFloor = gl_FragColor.rgb * (vec3(0.07, 0.085, 0.12) + abyssAccum * 6.5) + abyssAccum * 0.14;
+            abyssAccum = min(abyssAccum, vec3(1.1));
+            vec3 litFloor = gl_FragColor.rgb * (vec3(0.12, 0.14, 0.20) + abyssAccum * 2.1) + abyssAccum * 0.05;
+            litFloor = min(litFloor, vec3(0.80, 0.84, 0.92));
             gl_FragColor.rgb = mix(gl_FragColor.rgb, litFloor, uAbyssMode);
           }
         }
@@ -2604,6 +2623,7 @@ float glassCutRim(vec3 p, vec3 n, float off, float width) {
           for (int li = 0; li < 16; li++) {
             if (li >= uAbyssLightCount) break;
             vec4 lData = uAbyssLights[li];
+            if (lData.w <= 0.001) continue;
             vec2 ld = vAbyssWorldPos.xz - lData.xy;
             float distSq = dot(ld, ld);
             float radSq = lData.z * lData.z;
@@ -2613,8 +2633,10 @@ float glassCutRim(vec3 p, vec3 n, float off, float width) {
               abyssAccum += uAbyssLightColors[li] * falloff;
             }
           }
-          // Pitch-dark Abyss body illumination driven ONLY by players, projectiles, and lasers
-          vec3 abyssLit = gl_FragColor.rgb * (vec3(0.22, 0.25, 0.34) + abyssAccum * 8.2) + abyssAccum * 0.16;
+          abyssAccum = min(abyssAccum, vec3(1.1));
+          // Pitch-dark Abyss body illumination: softly clamped and never burns out the screen
+          vec3 abyssLit = gl_FragColor.rgb * (vec3(0.26, 0.28, 0.38) + abyssAccum * 2.2) + abyssAccum * 0.07;
+          abyssLit = min(abyssLit, vec3(0.88, 0.90, 0.96));
           gl_FragColor.rgb = mix(gl_FragColor.rgb, abyssLit, uAbyssMode);
         }
         #include <fog_fragment>
@@ -5759,6 +5781,11 @@ export class MonolithSceneRenderer {
   private enemyOrbPool!: THREE.InstancedMesh;
   private enemyLobPool!: OutlinedInstancedPool;
   private enemyArrowPool!: OutlinedInstancedPool;
+  private enemyProjTrailPool!: THREE.InstancedMesh;
+  private enemyChargeMotePool!: THREE.InstancedMesh;
+  private modifierAuraRingPool!: THREE.InstancedMesh;
+  private aegisDomeMesh!: THREE.Mesh;
+  private aegisDomeMat!: THREE.MeshBasicMaterial;
   private orbitPool!: OutlinedInstancedPool;
   private familiarPool!: OutlinedInstancedPool;
   private familiarBoltPool!: OutlinedInstancedPool;
@@ -7033,24 +7060,25 @@ export class MonolithSceneRenderer {
     gemRaw.scale(0.84, 1.32, 0.84);
     const octaGeo = toFlatGeometry(gemRaw);
     const cubeGeo = toFlatGeometry(new THREE.BoxGeometry(1.26, 1.26, 1.26));
-    const prismGeo = toFlatGeometry(new THREE.ConeGeometry(0.92, 1.78, 4));
-    const orbCasterGeo = toFlatGeometry(new THREE.IcosahedronGeometry(0.76, 0));
+    const hollowTriGeo = createHollowTriangleGeometry();
+    const octaPrismGeo = createOctaPrismGeometry();
     const starGeo = createMerkabaStarGeometry(0.78);
     const dodecaGeo = toFlatGeometry(new THREE.CylinderGeometry(0.95, 0.95, 1.12, 6));
     const obeliskGeo = toFlatGeometry(new THREE.CylinderGeometry(0.46, 0.96, 2.75, 4));
-    const torusGeo = toFlatGeometry(new THREE.TorusGeometry(0.84, 0.27, 5, 8));
-    const hourglassGeo = createHourglassGeometry();
+    const torusGeo = toFlatGeometry(new THREE.TorusGeometry(0.92, 0.22, 5, 8));
+    const pylonWardenGeo = createPylonWardenGeometry();
 
     const cubeScoutGeo = toFlatGeometry(new THREE.BoxGeometry(0.92, 0.92, 0.92));
     const hollowCubeGeo = createHollowCubeGeometry();
-    const hollowTriGeo = createHollowTriangleGeometry();
     const torusDiscRaw = new THREE.TorusGeometry(0.76, 0.21, 5, 10);
     torusDiscRaw.rotateX(Math.PI / 2);
     const torusDiscGeo = toFlatGeometry(torusDiscRaw);
     const gyroTorusGeo = createGyroTorusGeometry();
-    const octaPrismGeo = createOctaPrismGeometry();
     const pylonSparkGeo = toFlatGeometry(new THREE.CylinderGeometry(0.16, 0.5, 1.65, 4));
-    const pylonWardenGeo = createPylonWardenGeometry();
+    const prismGeo = hollowTriGeo.clone();
+    const orbCasterGeo = octaPrismGeo.clone();
+    const hourglassGeo = pylonWardenGeo.clone();
+    hourglassGeo.scale(0.84, 0.82, 0.84);
 
     this.enemyPools = {
       tetra_dart: this.createOutlinedPool(tetraGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.195, true),
@@ -7525,25 +7553,94 @@ export class MonolithSceneRenderer {
     const mortarGeo = new THREE.BoxGeometry(1.05, 2.8, 0.82);
     this.mortarPool = this.createOutlinedPool(mortarGeo, darkGraphiteMat, MAX_MORTARS, 0.14, true);
 
-    const enemyOrbGeo = new THREE.SphereGeometry(0.42, 18, 14);
-    this.enemyOrbPool = this.createSimplePool(enemyOrbGeo, this.enemyOrbShaderMat, MAX_ENEMY_ORBS);
+    // Stylized luminous cube of light for enemy projectiles (faction-tinted via instanceColor!)
+    const enemyLightCubeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const enemyOrbGeo = createChamferedCubeGeometry(0.72);
+    this.enemyOrbPool = this.createSimplePool(enemyOrbGeo, enemyLightCubeMat, MAX_ENEMY_ORBS);
     this.enemyOrbPool.castShadow = false;
     this.enemyOrbPool.renderOrder = 6;
+    this.enemyOrbPool.setColorAt(0, new THREE.Color(0x38bdf8));
+    this.disposableMats.push(enemyLightCubeMat);
 
-    const enemyLobMat = new THREE.MeshBasicMaterial({ color: 0xff8a24 });
-    const enemyLobGeo = createChamferedCubeGeometry(0.76);
-    this.enemyLobPool = this.createOutlinedPool(enemyLobGeo, enemyLobMat, MAX_ENEMY_LOBS, 0.08, false);
+    const enemyLobMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const enemyLobGeo = createChamferedCubeGeometry(0.78);
+    this.enemyLobPool = this.createOutlinedPool(enemyLobGeo, enemyLobMat, MAX_ENEMY_LOBS, 0.09, false);
     this.enemyLobPool.main.renderOrder = 6;
+    this.enemyLobPool.main.setColorAt(0, new THREE.Color(0xff8a24));
     this.disposableMats.push(enemyLobMat);
 
-    const enemyArrowMat = new THREE.MeshBasicMaterial({ color: 0xff2b6d });
+    const enemyArrowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const enemyArrowGeo = createEnemyArrowGeometry();
-    this.enemyArrowPool = this.createOutlinedPool(enemyArrowGeo, enemyArrowMat, MAX_ENEMY_ARROWS, 0.07, false);
+    this.enemyArrowPool = this.createOutlinedPool(enemyArrowGeo, enemyArrowMat, MAX_ENEMY_ARROWS, 0.08, false);
     this.enemyArrowPool.main.renderOrder = 6;
+    this.enemyArrowPool.main.setColorAt(0, new THREE.Color(0xf59e0b));
     this.disposableMats.push(enemyArrowMat);
 
+    // Sleek luminous trails behind hostile projectiles
+    const enemyTrailGeo = new THREE.BoxGeometry(0.32, 0.32, 1.0);
+    const enemyTrailMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.46,
+      depthWrite: false,
+    });
+    this.enemyProjTrailPool = this.createSimplePool(enemyTrailGeo, enemyTrailMat, MAX_ENEMY_PROJ_TRAILS);
+    this.enemyProjTrailPool.renderOrder = 5;
+    this.enemyProjTrailPool.setColorAt(0, new THREE.Color(0x38bdf8));
+    this.disposableMats.push(enemyTrailMat);
+
+    // Spiraling energy motes drawn inside hollow enemy cages during ~1.0s telegraph charge
+    const chargeMoteGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
+    const chargeMoteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.enemyChargeMotePool = this.createSimplePool(chargeMoteGeo, chargeMoteMat, MAX_CHARGE_MOTES);
+    this.enemyChargeMotePool.renderOrder = 7;
+    this.enemyChargeMotePool.setColorAt(0, new THREE.Color(0xffffff));
+    this.disposableMats.push(chargeMoteMat);
+
+    // Ground aura rings for Giant (orange) & Phasic/Esquive (violet) aura carriers
+    const auraRingGeo = new THREE.RingGeometry(0.92, 1.0, 40);
+    auraRingGeo.rotateX(-Math.PI / 2);
+    const auraRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.modifierAuraRingPool = this.createSimplePool(auraRingGeo, auraRingMat, MAX_AURA_RINGS);
+    this.modifierAuraRingPool.renderOrder = 3;
+    this.modifierAuraRingPool.setColorAt(0, new THREE.Color(0xf59e0b));
+    this.disposableMats.push(auraRingMat);
+
+    // Temporary Cyan/Silver Aegis Barrier dome around player (Tesseract Égide)
+    const aegisDomeGeo = new THREE.IcosahedronGeometry(2.15, 1);
+    this.aegisDomeMat = new THREE.MeshBasicMaterial({
+      color: 0x67e8f9,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const aegisWireMat = new THREE.MeshBasicMaterial({
+      color: 0xe2e8f0,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    this.aegisDomeMesh = new THREE.Mesh(aegisDomeGeo, this.aegisDomeMat);
+    const aegisWireChild = new THREE.Mesh(aegisDomeGeo, aegisWireMat);
+    aegisWireChild.scale.setScalar(1.015);
+    this.aegisDomeMesh.add(aegisWireChild);
+    this.aegisDomeMesh.visible = false;
+    this.aegisDomeMesh.renderOrder = 8;
+    this.scene.add(this.aegisDomeMesh);
+    this.disposableGeos.push(aegisDomeGeo);
+    this.disposableMats.push(this.aegisDomeMat, aegisWireMat);
+
+    // Thinned Orbit satellite outline (was 0.055 -> 0.024)
     const orbitGeo = createOrbitSatelliteGeometry();
-    this.orbitPool = this.createOutlinedPool(orbitGeo, this.playerOrbitMat, MAX_ORBITS, 0.055, true);
+    this.orbitPool = this.createOutlinedPool(orbitGeo, this.playerOrbitMat, MAX_ORBITS, 0.024, true);
 
     const famGeo = createFamiliarDroneGeometry();
     this.familiarPool = this.createOutlinedPool(
@@ -14368,6 +14465,10 @@ export class MonolithSceneRenderer {
       this.beamFlarePool.count = 0;
       this.pylonOrbPool.count = 0;
       this.enemyOrbPool.count = 0;
+      this.enemyProjTrailPool.count = 0;
+      this.enemyChargeMotePool.count = 0;
+      this.modifierAuraRingPool.count = 0;
+      this.aegisDomeMesh.visible = false;
       this.syncPoolCounts(this.enemyLobPool, 0);
       this.syncPoolCounts(this.enemyArrowPool, 0);
       this.deathSpikePool.count = 0;
@@ -17642,68 +17743,83 @@ export class MonolithSceneRenderer {
       const lights = abyssLightUniforms.uAbyssLights.value;
       const lCols = abyssLightUniforms.uAbyssLightColors.value;
 
-      // 1. Local Player luminous halo
+      // 1. Local Player luminous halo (focused, atmospheric radius; never over-saturates)
       const pPal = getEnergyColorDef(engine.config.energyColorId).palette;
-      _abyssColTmp.setHex(pPal.primaryHex).lerp(_introWhiteCol, 0.42);
-      lights[lIdx].set(engine.playerX, engine.playerZ, 13.8, 1.28);
+      _abyssColTmp.setHex(pPal.primaryHex).lerp(_introWhiteCol, 0.12);
+      lights[lIdx].set(engine.playerX, engine.playerZ, 10.5, 0.85);
       lCols[lIdx].set(_abyssColTmp.r, _abyssColTmp.g, _abyssColTmp.b);
       lIdx++;
 
       // 2. Co-op Remote Players
       const coopRemotes = engine.getRemotePlayers();
-      for (let r = 0; r < coopRemotes.length && lIdx < 6; r++) {
+      for (let r = 0; r < coopRemotes.length && lIdx < 5; r++) {
         const rp = coopRemotes[r];
         if (!rp.connected || rp.status === 'ghost') continue;
         const rPal = getEnergyColorDef(rp.energyColorId).palette;
-        _abyssColTmp.setHex(rPal.primaryHex).lerp(_introWhiteCol, 0.35);
-        lights[lIdx].set(rp.renderX, rp.renderZ, 11.5, 1.05);
+        _abyssColTmp.setHex(rPal.primaryHex).lerp(_introWhiteCol, 0.10);
+        lights[lIdx].set(rp.renderX, rp.renderZ, 8.5, 0.65);
         lCols[lIdx].set(_abyssColTmp.r, _abyssColTmp.g, _abyssColTmp.b);
         lIdx++;
       }
 
-      // 3. Active Solar Beams (warm blazing corridor glow in fixed analytic pool — zero PointLight recompile)
-      for (let sbIdx = 0; sbIdx < engine.solarBeam.beams.length && lIdx < 9; sbIdx++) {
+      // 3. Active Solar Beams (warm blazing corridor glow in fixed analytic pool)
+      for (let sbIdx = 0; sbIdx < engine.solarBeam.beams.length && lIdx < 8; sbIdx++) {
         const sb = engine.solarBeam.beams[sbIdx];
         if (sb.phase === 'cooldown') continue;
         const midDist = sb.phase === 'firing' ? Math.min(20, sb.length * 0.25) : 0;
         const sx = sb.ox + Math.cos(sb.angle) * midDist;
         const sz = sb.oz + Math.sin(sb.angle) * midDist;
-        lights[lIdx].set(sx, sz, sb.phase === 'firing' ? 18.0 : 10.5, sb.phase === 'firing' ? 1.45 : 0.95);
+        lights[lIdx].set(sx, sz, sb.phase === 'firing' ? 10.5 : 7.2, sb.phase === 'firing' ? 0.72 : 0.45);
         lCols[lIdx].set(1.0, 0.62, 0.16);
         lIdx++;
       }
 
-      // 4. Active Lasers & Beams (bright light streaks)
-      for (let bIdx = 0; bIdx < engine.beams.length && lIdx < 12; bIdx++) {
+      // 4. Active Lasers & Beams (soft clamped light streaks)
+      for (let bIdx = 0; bIdx < engine.beams.length && lIdx < 11; bIdx++) {
         const bm = engine.beams[bIdx];
         const mx = (bm.x1 + bm.x2) * 0.5;
         const mz = (bm.z1 + bm.z2) * 0.5;
         if (!this.isWorldVisible(mx, mz, 14, 4)) continue;
         const isEnemy = bm.kind === 'enemy_laser';
-        _abyssColTmp.setHex(isEnemy ? 0xff2b55 : bm.visualColorHex ?? pPal.glowHex).lerp(_introWhiteCol, 0.3);
+        _abyssColTmp.setHex(isEnemy ? 0xff2b55 : bm.visualColorHex ?? pPal.glowHex).lerp(_introWhiteCol, 0.08);
         const fade = Math.max(0.25, bm.life / Math.max(0.05, bm.maxLife));
-        lights[lIdx].set(mx, mz, isEnemy ? 11.5 : 10.2, 1.15 * fade);
+        lights[lIdx].set(mx, mz, isEnemy ? 7.2 : 5.8, (isEnemy ? 0.55 : 0.45) * fade);
         lCols[lIdx].set(_abyssColTmp.r, _abyssColTmp.g, _abyssColTmp.b);
         lIdx++;
       }
 
-      // 4b. Active Boss glow in fixed analytic light pool (zero shader recompile on spawn)
-      for (let eIdx = 0; eIdx < engine.enemies.length && lIdx < 13; eIdx++) {
+      // 4b. Active Boss glow in fixed analytic light pool
+      for (let eIdx = 0; eIdx < engine.enemies.length && lIdx < 12; eIdx++) {
         const be = engine.enemies[eIdx];
         if (!be.isBoss || be.hp <= 0) continue;
         if (!this.isWorldVisible(be.x, be.z, 14, 6)) continue;
         const sFlash = Math.max(0, 1 - be.spawnAnim / 0.9);
-        lights[lIdx].set(be.x, be.z, 15.0 + sFlash * 6.0, 1.05 + sFlash * 0.65);
-        lCols[lIdx].set(1.0, 0.42 + sFlash * 0.3, 0.36 + sFlash * 0.3);
+        lights[lIdx].set(be.x, be.z, 9.5 + sFlash * 3.0, 0.65 + sFlash * 0.35);
+        lCols[lIdx].set(1.0, 0.42 + sFlash * 0.2, 0.36 + sFlash * 0.2);
         lIdx++;
       }
 
-      // 4. Active Projectiles (player shots + crimson enemy orbs)
-      const projStep = Math.max(1, Math.floor(engine.projectiles.length / Math.max(1, MAX_ABYSS_LIGHTS - lIdx)));
-      for (let pIdx = 0; pIdx < engine.projectiles.length && lIdx < MAX_ABYSS_LIGHTS; pIdx += projStep) {
+      // 4c. Active Projectiles: spatially de-duplicated and strictly clamped to avoid blinding light stacks
+      const maxProjLights = Math.min(MAX_ABYSS_LIGHTS, lIdx + 4);
+      for (let pIdx = 0; pIdx < engine.projectiles.length && lIdx < maxProjLights; pIdx++) {
         const pr = engine.projectiles[pIdx];
         if (pr.kind === 'mortar_shell' && pr.y > 14) continue;
-        if (!this.isWorldVisible(pr.x, pr.z, 10, 4)) continue;
+        if (!this.isWorldVisible(pr.x, pr.z, 8, 3)) continue;
+        // Avoid stacking lights directly on top of player's existing halo
+        const pDistSq = (pr.x - engine.playerX) * (pr.x - engine.playerX) + (pr.z - engine.playerZ) * (pr.z - engine.playerZ);
+        if (pDistSq < 2.5 * 2.5) continue;
+        // Check distance against already added lights to prevent multi-shot clustering blowout
+        let tooClose = false;
+        for (let k = 0; k < lIdx; k++) {
+          const lk = lights[k];
+          const dSq = (pr.x - lk.x) * (pr.x - lk.x) + (pr.z - lk.y) * (pr.z - lk.y);
+          if (dSq < 2.0 * 2.0) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (tooClose) continue;
+
         const isHostile =
           pr.kind === 'enemy_orb' || pr.kind === 'enemy_lob' || pr.kind === 'enemy_arrow';
         _abyssColTmp.setHex(
@@ -17712,15 +17828,27 @@ export class MonolithSceneRenderer {
             : isHostile
               ? 0xff3055
               : pr.visualColorHex ?? pPal.primaryHex
-        ).lerp(_introWhiteCol, isHostile ? 0.15 : 0.36);
-        lights[lIdx].set(pr.x, pr.z, isHostile ? 7.8 : 8.6, isHostile ? 0.96 : 0.92);
+        ).lerp(_introWhiteCol, 0.08);
+        lights[lIdx].set(pr.x, pr.z, isHostile ? 4.2 : 4.6, isHostile ? 0.40 : 0.35);
         lCols[lIdx].set(_abyssColTmp.r, _abyssColTmp.g, _abyssColTmp.b);
         lIdx++;
+      }
+
+      // Zero out all unused light slots so previous frame coordinates / intensities never persist
+      for (let r = lIdx; r < MAX_ABYSS_LIGHTS; r++) {
+        lights[r].set(0, 0, 0.001, 0.0);
+        lCols[r].set(0, 0, 0);
       }
       abyssLightUniforms.uAbyssLightCount.value = lIdx;
     } else {
       abyssLightUniforms.uAbyssMode.value = 0.0;
       abyssLightUniforms.uAbyssLightCount.value = 0;
+      const lights = abyssLightUniforms.uAbyssLights.value;
+      const lCols = abyssLightUniforms.uAbyssLightColors.value;
+      for (let r = 0; r < MAX_ABYSS_LIGHTS; r++) {
+        lights[r].set(0, 0, 0.001, 0.0);
+        lCols[r].set(0, 0, 0);
+      }
     }
 
     this.floorMesh.position.set(camFocusX, 0, camFocusZ);
@@ -17787,6 +17915,18 @@ export class MonolithSceneRenderer {
 
     // Deactivate 2D floor hex ring in favor of the 3D Aegis outer hypercube shell
     this.shieldRingMesh.visible = false;
+    if (engine.aegisRelicTimer > 0) {
+      const aegisFade = engine.aegisRelicTimer < 1.0 ? 0.55 + 0.45 * Math.sin(vfxTime * 28) : 1.0;
+      this.aegisDomeMesh.visible = true;
+      this.aegisDomeMesh.position.set(engine.playerX, 1.05 * engine.playerScale, engine.playerZ);
+      this.aegisDomeMesh.rotation.set(vfxTime * 0.55, vfxTime * 1.15, vfxTime * 0.35);
+      const domeScale = engine.playerScale * (1.0 + Math.sin(vfxTime * 6.5) * 0.04);
+      this.aegisDomeMesh.scale.setScalar(domeScale);
+      this.aegisDomeMat.opacity = 0.22 * aegisFade;
+    } else {
+      this.aegisDomeMesh.visible = false;
+    }
+    let auraRingIdx = 0;
 
     let shadowIdx = 0;
 
@@ -17885,7 +18025,26 @@ export class MonolithSceneRenderer {
       counts[stdKind] = idx + 1;
 
       const cSpec = e.chimeraSpec;
-      const s = e.radius * 1.25 * spawnScale;
+      const giantAuraScale = e.auraGiantStrength && e.auraGiantStrength > 0 ? 1.22 : 1.0;
+      const s = e.radius * 1.25 * spawnScale * giantAuraScale;
+
+      // Ground aura indicator for Giant (orange) and Phasic/Esquive (violet) carriers
+      if (
+        (e.modifier === 'big' || e.modifier === 'phase') &&
+        auraRingIdx < MAX_AURA_RINGS &&
+        this.isWorldVisible(e.x, e.z, 10.5 + e.radius, 2.0)
+      ) {
+        const auraR = (e.modifier === 'big' ? 8.5 : 8.0) + e.radius;
+        const pulse = 1.0 + Math.sin(engine.elapsedSec * 3.8 + e.id) * 0.03;
+        _pos.set(e.x, 0.055, e.z);
+        _quat.identity();
+        _scale.setScalar(auraR * pulse);
+        _mat4.compose(_pos, _quat, _scale);
+        this.modifierAuraRingPool.setMatrixAt(auraRingIdx, _mat4);
+        _color.setHex(e.modifier === 'big' ? 0xf59e0b : 0x8b5cf6);
+        this.modifierAuraRingPool.setColorAt(auraRingIdx++, _color);
+      }
+
       const yMult = cSpec ? cSpec.sy : 1;
       const yBob =
         (stdKind === 'obelisk_colossus' || stdKind === 'pylon_warden'
@@ -17951,19 +18110,29 @@ export class MonolithSceneRenderer {
       );
 
       if (e.flashTimer > 0) {
-        _color.copy(TOON_FLASH);
+        if (engine.config.arenaId === 'abyss') {
+          _color.setHex(0xbcd0f7);
+        } else {
+          _color.copy(TOON_FLASH);
+        }
       } else if (cSpec) {
         _color.setHex(cSpec.tintHex);
       } else if (e.modifier === 'nemesis') {
         _color.setHex(0xe11d48);
+      } else if (e.modifier === 'miniboss') {
+        _color.setHex(0xd97706);
       } else if (e.modifier === 'siphon') {
         _color.setHex(0x06b6d4);
       } else if (e.modifier === 'big') {
         _color.setHex(0xf59e0b);
       } else if (e.modifier === 'glitch') {
         _color.copy(TOON_SLATE);
-      } else if (e.modifier === 'aegis' && !e.shieldBroken) {
-        _color.setHex(0x64748b);
+      } else if (e.modifier === 'aegis') {
+        // 4-step grayscale -> pure obsidian black armor tiers (x2, x3, x4, x5 HP)
+        const tier = e.armorTier ?? 1;
+        const armorHex =
+          tier === 4 ? 0x09090b : tier === 3 ? 0x27272a : tier === 2 ? 0x52525b : 0x9ca3af;
+        _color.setHex(armorHex);
       } else if (e.modifier === 'volatile') {
         _color.setHex(0xf43f5e);
       } else if (e.modifier === 'phase') {
@@ -17988,7 +18157,14 @@ export class MonolithSceneRenderer {
       } else {
         _color.copy(TOON_SLATE);
       }
-      if (e.flashTimer <= 0 && this.currentMapStyleId !== 'default') {
+      if (e.flashTimer <= 0 && !e.modifier) {
+        if (e.auraGiantStrength && e.auraGiantStrength > 0) {
+          _color.lerp(this._atmoColorA.setHex(0xf59e0b), 0.34);
+        } else if (e.auraPhaseStrength && e.auraPhaseStrength > 0) {
+          _color.lerp(this._atmoColorA.setHex(0x8b5cf6), 0.32);
+        }
+      }
+      if (e.flashTimer <= 0 && e.modifier !== 'aegis' && this.currentMapStyleId !== 'default') {
         const ms = getMapStyleDef(this.currentMapStyleId);
         if (ms.enemyTintStrength > 0) {
           const targetHex = e.isElite
@@ -18025,7 +18201,11 @@ export class MonolithSceneRenderer {
             cPool.outline.setMatrixAt(cIdx, _mat4);
           }
           if (e.flashTimer > 0) {
-            _color.copy(TOON_FLASH);
+            if (engine.config.arenaId === 'abyss') {
+              _color.setHex(0xbcd0f7);
+            } else {
+              _color.copy(TOON_FLASH);
+            }
           } else {
             _color.setHex(cSpec.tintHex).offsetHSL(0, 0.08, 0.16);
           }
@@ -18393,6 +18573,7 @@ export class MonolithSceneRenderer {
     let discIdx = 0;
     let mortarIdx = 0;
     let enemyOrbIdx = 0;
+    let enemyProjTrailIdx = 0;
     let enemyLobIdx = 0;
     let enemyArrowIdx = 0;
     let famBoltIdx = 0;
@@ -18636,16 +18817,39 @@ export class MonolithSceneRenderer {
           mortarDropCount++;
         }
       } else if (p.kind === 'enemy_orb' && enemyOrbIdx < MAX_ENEMY_ORBS) {
-        if (!this.isWorldVisible(p.x, p.z, p.radius + 1.0, 2.2)) continue;
+        if (!this.isWorldVisible(p.x, p.z, p.radius + 1.4, 2.2)) continue;
+        const projHex = p.visualColorHex ?? 0x38bdf8;
         _pos.set(p.x, p.y, p.z);
-        _euler.set(p.spin * 0.35, p.spin * 0.55, 0);
+        _euler.set(p.spin * 0.45, p.spin * 0.72, p.spin * 0.25);
         _quat.setFromEuler(_euler);
-        const orbS = Math.max(0.95, p.radius * 2.25);
+        const orbS = Math.max(0.88, p.radius * 1.75);
         _scale.setScalar(orbS);
         _mat4.compose(_pos, _quat, _scale);
-        this.enemyOrbPool.setMatrixAt(enemyOrbIdx++, _mat4);
+        this.enemyOrbPool.setMatrixAt(enemyOrbIdx, _mat4);
+        _color.setHex(projHex);
+        this.enemyOrbPool.setColorAt(enemyOrbIdx++, _color);
+
+        // Luminous tapering 3-segment cube-of-light trail
+        const pSpd = Math.hypot(p.vx, p.vz);
+        if (pSpd > 0.2) {
+          const dirX = p.vx / pSpd;
+          const dirZ = p.vz / pSpd;
+          const trailYaw = Math.atan2(dirX, dirZ);
+          for (let ts = 1; ts <= 3 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS; ts++) {
+            const back = ts * orbS * 0.62;
+            const fade = 1 - ts * 0.24;
+            _pos.set(p.x - dirX * back, p.y, p.z - dirZ * back);
+            _euler.set(0, trailYaw, 0);
+            _quat.setFromEuler(_euler);
+            _scale.set(orbS * 0.9 * fade, orbS * 0.9 * fade, orbS * 0.95 * fade);
+            _mat4.compose(_pos, _quat, _scale);
+            this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
+            this.enemyProjTrailPool.setColorAt(enemyProjTrailIdx++, _color);
+          }
+        }
       } else if (p.kind === 'enemy_lob' && enemyLobIdx < MAX_ENEMY_LOBS) {
-        const lVis = this.isWorldVisible(p.x, p.z, 2.0, p.y + 3.0, Math.max(0, p.y - 2.0));
+        const lVis = this.isWorldVisible(p.x, p.z, 2.2, p.y + 3.0, Math.max(0, p.y - 2.0));
+        const projHex = p.visualColorHex ?? 0xff8a24;
         if (lVis) {
           _pos.set(p.x, p.y, p.z);
           _euler.set(p.spin * 0.7, p.spin * 1.1, p.spin * 0.5);
@@ -18654,8 +18858,27 @@ export class MonolithSceneRenderer {
           _scale.setScalar(lobS);
           _mat4.compose(_pos, _quat, _scale);
           this.enemyLobPool.main.setMatrixAt(enemyLobIdx, _mat4);
+          _color.setHex(projHex);
+          this.enemyLobPool.main.setColorAt(enemyLobIdx, _color);
           this.enemyLobPool.outline.setMatrixAt(enemyLobIdx, _mat4);
           enemyLobIdx++;
+
+          const lSpd = Math.hypot(p.vx, p.vy, p.vz);
+          if (lSpd > 0.4) {
+            const ndx = p.vx / lSpd;
+            const ndy = p.vy / lSpd;
+            const ndz = p.vz / lSpd;
+            for (let ts = 1; ts <= 2 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS; ts++) {
+              const back = ts * lobS * 0.72;
+              const fade = 1 - ts * 0.3;
+              _pos.set(p.x - ndx * back, Math.max(0.15, p.y - ndy * back), p.z - ndz * back);
+              _quat.identity();
+              _scale.setScalar(lobS * 0.72 * fade);
+              _mat4.compose(_pos, _quat, _scale);
+              this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
+              this.enemyProjTrailPool.setColorAt(enemyProjTrailIdx++, _color);
+            }
+          }
         }
         if (
           p.targetX !== undefined &&
@@ -18677,7 +18900,8 @@ export class MonolithSceneRenderer {
           mortarDropCount++;
         }
       } else if (p.kind === 'enemy_arrow' && enemyArrowIdx < MAX_ENEMY_ARROWS) {
-        if (!this.isWorldVisible(p.x, p.z, p.radius + 1.2, 2.2)) continue;
+        if (!this.isWorldVisible(p.x, p.z, p.radius + 1.4, 2.2)) continue;
+        const projHex = p.visualColorHex ?? 0xf59e0b;
         const yaw = Math.atan2(p.vx, p.vz);
         _pos.set(p.x, p.y, p.z);
         _euler.set(0, yaw, p.spin * 0.35);
@@ -18686,8 +18910,27 @@ export class MonolithSceneRenderer {
         _scale.setScalar(arrowS);
         _mat4.compose(_pos, _quat, _scale);
         this.enemyArrowPool.main.setMatrixAt(enemyArrowIdx, _mat4);
+        _color.setHex(projHex);
+        this.enemyArrowPool.main.setColorAt(enemyArrowIdx, _color);
         this.enemyArrowPool.outline.setMatrixAt(enemyArrowIdx, _mat4);
         enemyArrowIdx++;
+
+        const aSpd = Math.hypot(p.vx, p.vz);
+        if (aSpd > 0.2 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS) {
+          const dirX = p.vx / aSpd;
+          const dirZ = p.vz / aSpd;
+          for (let ts = 1; ts <= 2 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS; ts++) {
+            const back = ts * arrowS * 0.58;
+            const fade = 1 - ts * 0.28;
+            _pos.set(p.x - dirX * back, p.y, p.z - dirZ * back);
+            _euler.set(0, yaw, 0);
+            _quat.setFromEuler(_euler);
+            _scale.set(arrowS * 0.45 * fade, arrowS * 0.45 * fade, arrowS * 0.85 * fade);
+            _mat4.compose(_pos, _quat, _scale);
+            this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
+            this.enemyProjTrailPool.setColorAt(enemyProjTrailIdx++, _color);
+          }
+        }
       } else if (p.kind === 'star_boomerang' && starBoomerangIdx < MAX_STAR_BOOMERANGS) {
         if (!this.isWorldVisible(p.x, p.z, p.radius + 1.2, 2.0)) continue;
         const age = Math.max(0, p.maxLife - p.life);
@@ -18740,30 +18983,64 @@ export class MonolithSceneRenderer {
       }
     }
 
-    // Torus Weaver (Donut) 1.0s visible center energy charge sphere right inside the ring!
-    // Reserve slots so charging spheres can never starve flying enemy_orb projectiles off-screen.
+    // ~1.0s Spiral Energy Charge Telegraph inside hollow center of EVERY projectile-firing enemy!
     let donutFlareCount = 0;
+    let chargeMoteIdx = 0;
     const maxChargeOrbs = Math.max(enemyOrbIdx, MAX_ENEMY_ORBS - 32);
+    const arenaChargeHex =
+      engine.config.arenaId === 'base'
+        ? 0x38bdf8
+        : engine.config.arenaId === 'fog_desert'
+          ? 0xf59e0b
+          : engine.config.arenaId === 'abyss'
+            ? 0xc084fc
+            : engine.config.arenaId === 'colossal_island'
+              ? 0x34d399
+              : 0xfb7185;
     for (let i = 0; i < engine.enemies.length && enemyOrbIdx < maxChargeOrbs; i++) {
       const e = engine.enemies[i];
-      if (
-        (e.kind === 'torus_weaver' || e.kind === 'torus_sentinel' || e.kind === 'tetra_archer') &&
-        e.orbChargeTimer &&
-        e.orbChargeTimer > 0
-      ) {
-        if (!this.isWorldVisible(e.x, e.z, 2.2, 4.0)) continue;
-        const charge = 1 - Math.max(0, Math.min(1, e.orbChargeTimer / (e.orbChargeMax ?? 1.0)));
+      const hasOrbCharge = Boolean(e.orbChargeTimer && e.orbChargeTimer > 0);
+      const hasLobCharge = Boolean(e.lobChargeTimer && e.lobChargeTimer > 0);
+      if (hasOrbCharge || hasLobCharge) {
+        if (!this.isWorldVisible(e.x, e.z, 2.6 + e.radius, 4.5)) continue;
+        const remT = hasLobCharge ? (e.lobChargeTimer ?? 0) : (e.orbChargeTimer ?? 0);
+        const maxT = hasLobCharge ? (e.lobChargeMax ?? 1.0) : (e.orbChargeMax ?? 1.0);
+        const charge = 1 - Math.max(0, Math.min(1, remT / Math.max(0.1, maxT)));
         const s = e.radius * 1.25 * Math.min(1, e.spawnAnim / 0.3);
         const yBob =
-          e.kind === 'tetra_archer'
-            ? 1.16 * s + Math.sin(engine.elapsedSec * 2.6 + e.id) * 0.09
-            : 1.22 * s + Math.sin(engine.elapsedSec * 3.4 + e.id) * 0.14;
+          e.kind === 'pylon_warden'
+            ? 1.62 * s + Math.sin(engine.elapsedSec * 1.8 + e.id) * 0.08
+            : e.kind === 'tetra_archer'
+              ? 1.16 * s + Math.sin(engine.elapsedSec * 2.6 + e.id) * 0.09
+              : e.kind === 'torus_weaver' || e.kind === 'torus_sentinel'
+                ? 1.22 * s + Math.sin(engine.elapsedSec * 3.4 + e.id) * 0.14
+                : 1.12 * s + Math.sin(engine.elapsedSec * 2.4 + e.id) * 0.08;
+
+        // Growing spinning luminous core cube right inside the hollow cage
         _pos.set(e.x, yBob, e.z);
-        _euler.set(engine.elapsedSec * 4.0, engine.elapsedSec * 5.2, 0);
+        _euler.set(engine.elapsedSec * (4.0 + charge * 6.0), engine.elapsedSec * (5.2 + charge * 7.0), 0);
         _quat.setFromEuler(_euler);
-        _scale.setScalar(0.3 + charge * 1.25);
+        const coreScale = (0.22 + charge * 0.92) * (e.projectileScaleMult ?? 1.0);
+        _scale.setScalar(coreScale);
         _mat4.compose(_pos, _quat, _scale);
-        this.enemyOrbPool.setMatrixAt(enemyOrbIdx++, _mat4);
+        this.enemyOrbPool.setMatrixAt(enemyOrbIdx, _mat4);
+        _color.setHex(arenaChargeHex).lerp(RELIC_WHITE, charge * 0.55);
+        this.enemyOrbPool.setColorAt(enemyOrbIdx++, _color);
+
+        // 4 spiraling energy motes converging into the hollow core
+        const spiralR = (1 - charge) * Math.max(0.9, e.radius * 1.45) + 0.14;
+        for (let m = 0; m < 4 && chargeMoteIdx < MAX_CHARGE_MOTES; m++) {
+          const ang = engine.elapsedSec * 8.8 + m * (Math.PI * 0.5) + charge * 4.5 + e.id;
+          const elev = Math.sin(ang * 1.5 + m) * spiralR * 0.42;
+          _pos.set(e.x + Math.cos(ang) * spiralR, yBob + elev, e.z + Math.sin(ang) * spiralR);
+          _euler.set(ang, ang * 1.3, 0);
+          _quat.setFromEuler(_euler);
+          _scale.setScalar((0.55 + charge * 0.75) * (e.projectileScaleMult ?? 1.0));
+          _mat4.compose(_pos, _quat, _scale);
+          this.enemyChargeMotePool.setMatrixAt(chargeMoteIdx, _mat4);
+          this.enemyChargeMotePool.setColorAt(chargeMoteIdx++, _color);
+        }
+
         let df = this._donutChargeFlares[donutFlareCount];
         if (!df) {
           df = { x: e.x, y: yBob, z: e.z, charge };
@@ -18804,9 +19081,18 @@ export class MonolithSceneRenderer {
     this.syncPoolCounts(this.starBoomerangPool, starBoomerangIdx);
     this.syncInstancedMesh(this.starMeteorFirePool, starMeteorFireIdx);
     this.syncPoolCounts(this.tesseractMinePool, tesseractMineIdx);
-    this.syncInstancedMesh(this.enemyOrbPool, enemyOrbIdx);
+    this.syncInstancedMesh(this.enemyOrbPool, enemyOrbIdx, true);
     this.syncPoolCounts(this.enemyLobPool, enemyLobIdx);
+    if (enemyLobIdx > 0 && this.enemyLobPool.main.instanceColor) {
+      this.enemyLobPool.main.instanceColor.needsUpdate = true;
+    }
     this.syncPoolCounts(this.enemyArrowPool, enemyArrowIdx);
+    if (enemyArrowIdx > 0 && this.enemyArrowPool.main.instanceColor) {
+      this.enemyArrowPool.main.instanceColor.needsUpdate = true;
+    }
+    this.syncInstancedMesh(this.enemyProjTrailPool, enemyProjTrailIdx, true);
+    this.syncInstancedMesh(this.enemyChargeMotePool, chargeMoteIdx, true);
+    this.syncInstancedMesh(this.modifierAuraRingPool, auraRingIdx, true);
 
     const pylonTierCounts = this._pylonTierCounts;
     pylonTierCounts.fill(0);
@@ -19037,7 +19323,10 @@ export class MonolithSceneRenderer {
         this.pendulumBreachSlashPool.setColorAt(pendulumBreachIdx, _color);
         pendulumBreachIdx++;
       } else if (
-        (z.kind === 'vortex_rift' || z.kind === 'wormhole_in' || z.kind === 'wormhole_out') &&
+        (z.kind === 'vortex_rift' ||
+          z.kind === 'wormhole_in' ||
+          z.kind === 'wormhole_out' ||
+          z.kind === 'relic_singularity') &&
         vortexIdx < MAX_VORTEX
       ) {
         if (!this.isWorldVisible(z.x, z.z, z.radius * 1.5 + 1.0, 4.0)) continue;
@@ -20250,7 +20539,13 @@ export class MonolithSceneRenderer {
       if (c.relicType) {
         if (!this.isWorldVisible(c.x, c.z, 2.2, 2.5)) continue;
         if (relicCount < MAX_RELICS) {
-          const t4 = engine.elapsedSec * 1.45 + c.phase;
+          const isExpiring = c.relicLife !== undefined && c.relicLife <= 5.0 && !c.magnetized;
+          const expUrgency = isExpiring ? 1 - Math.max(0, c.relicLife ?? 0) / 5.0 : 0;
+          const shakeAmp = isExpiring ? 0.08 + expUrgency * 0.14 : 0;
+          const rx = c.x + (isExpiring ? Math.sin(engine.elapsedSec * 46 + c.id * 1.7) * shakeAmp : 0);
+          const rz = c.z + (isExpiring ? Math.cos(engine.elapsedSec * 53 + c.id * 2.3) * shakeAmp : 0);
+
+          const t4 = engine.elapsedSec * (isExpiring ? 2.25 : 1.45) + c.phase;
           const cXW = Math.cos(t4 * 0.9);
           const sXW = Math.sin(t4 * 0.9);
           const cZW = Math.cos(t4 * 0.65);
@@ -20286,24 +20581,32 @@ export class MonolithSceneRenderer {
 
             const persp = (d4 / (d4 - w * 0.85)) * miniScale;
             this.relicProjected4D[vIdx].set(
-              c.x + x * persp,
+              rx + x * persp,
               Math.max(0.24, floatY + y * persp * 0.92),
-              c.z + z * persp
+              rz + z * persp
             );
           }
 
+          const blinkHz = 5.0 + expUrgency * 9.0;
+          const blinkWhite = isExpiring && Math.sin(engine.elapsedSec * blinkHz * Math.PI * 2) > 0.05;
           _color.copy(
-            c.relicType === 'nova'
+            blinkWhite
               ? RELIC_WHITE
-              : c.relicType === 'magnet'
-                ? RELIC_RED
-                : c.relicType === 'heal'
-                  ? RELIC_GREEN
-                  : c.relicType === 'chronos'
-                    ? RELIC_CYAN
-                    : c.relicType === 'mirror_clone'
-                      ? RELIC_VIOLET
-                      : RELIC_YELLOW
+              : c.relicType === 'nova'
+                ? RELIC_WHITE
+                : c.relicType === 'magnet'
+                  ? RELIC_RED
+                  : c.relicType === 'heal'
+                    ? RELIC_GREEN
+                    : c.relicType === 'chronos'
+                      ? RELIC_CYAN
+                      : c.relicType === 'mirror_clone'
+                        ? RELIC_VIOLET
+                        : c.relicType === 'singularity'
+                          ? RELIC_SINGULARITY
+                          : c.relicType === 'aegis_shield'
+                            ? RELIC_AEGIS
+                            : RELIC_YELLOW
           );
 
           const edgeThick = 0.068;
@@ -20325,7 +20628,7 @@ export class MonolithSceneRenderer {
             relicEdgeIdx++;
           }
 
-          _pos.set(c.x, floatY, c.z);
+          _pos.set(rx, floatY, rz);
           _euler.set(t4 * 0.9, t4 * 1.3, 0);
           _quat.setFromEuler(_euler);
           _scale.setScalar(1.0 + Math.sin(engine.elapsedSec * 4.5 + c.phase) * 0.14);
@@ -20335,7 +20638,7 @@ export class MonolithSceneRenderer {
           relicCount++;
 
           if (shadowIdx < MAX_SHADOWS) {
-            _pos.set(c.x, 0.02, c.z);
+            _pos.set(rx, 0.02, rz);
             _quat.identity();
             _scale.set(2.05, 1, 2.05);
             _mat4.compose(_pos, _quat, _scale);
@@ -21038,11 +21341,48 @@ export class MonolithSceneRenderer {
           _quat.setFromEuler(_euler);
           _scale.set(sx, sy, sz);
           _mat4.compose(_pos, _quat, _scale);
-          this.pillarPool.main.setMatrixAt(plinthIdx, _mat4);
-          if (drawOutlines) {
-            this.pillarPool.outline.setMatrixAt(plinthIdx, _mat4);
+
+          if (arenaId === 'base') {
+            this.pillarPool.main.setMatrixAt(plinthIdx, _mat4);
+            if (drawOutlines) {
+              this.pillarPool.outline.setMatrixAt(plinthIdx, _mat4);
+            }
+            plinthIdx++;
+          } else if (arenaId === 'abyss' && torusIdx < MAX_PROPS) {
+            _euler.set(Math.PI * 0.5, yaw, 0);
+            _quat.setFromEuler(_euler);
+            _scale.setScalar(sx * 1.1);
+            _mat4.compose(_pos, _quat, _scale);
+            this.torusPropPool.main.setMatrixAt(torusIdx, _mat4);
+            if (drawOutlines) {
+              this.torusPropPool.outline.setMatrixAt(torusIdx, _mat4);
+            }
+            torusIdx++;
+          } else if (arenaId === 'fog_desert' && tetraIdx < MAX_PROPS) {
+            _scale.set(sx * 1.15, sy * 0.8, sz * 1.15);
+            _mat4.compose(_pos, _quat, _scale);
+            this.tetraPropPool.main.setMatrixAt(tetraIdx, _mat4);
+            if (drawOutlines) {
+              this.tetraPropPool.outline.setMatrixAt(tetraIdx, _mat4);
+            }
+            tetraIdx++;
+          } else if (arenaId === 'colossal_island' && anchorIdx < MAX_PROPS) {
+            _scale.setScalar(sx * 0.95);
+            _mat4.compose(_pos, _quat, _scale);
+            this.anchorPool.main.setMatrixAt(anchorIdx, _mat4);
+            if (drawOutlines) {
+              this.anchorPool.outline.setMatrixAt(anchorIdx, _mat4);
+            }
+            anchorIdx++;
+          } else if (arenaId === 'columns_zone' && spireIdx < MAX_PROPS) {
+            _scale.set(sx * 0.9, sy * 1.2, sz * 0.9);
+            _mat4.compose(_pos, _quat, _scale);
+            this.spirePool.main.setMatrixAt(spireIdx, _mat4);
+            if (drawOutlines) {
+              this.spirePool.outline.setMatrixAt(spireIdx, _mat4);
+            }
+            spireIdx++;
           }
-          plinthIdx++;
 
           if (propMode === 'full' && hash >= 8) {
             const rSpireH = cellRand(gx, gz, 107);

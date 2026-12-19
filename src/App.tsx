@@ -1,6 +1,7 @@
 import { MotionConfig } from 'motion/react';
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, type ErrorInfo, type ReactNode, useEffect } from 'react';
 import { GameView } from './components/GameView';
+import { GAME_VERSION } from './game/version';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -59,6 +60,20 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
 }
 
 export default function App() {
+  useEffect(() => {
+    try {
+      const storedVer = localStorage.getItem('mg_app_version');
+      if (!storedVer) {
+        localStorage.setItem('mg_app_version', GAME_VERSION);
+      } else if (storedVer !== GAME_VERSION) {
+        localStorage.setItem('mg_app_version', GAME_VERSION);
+        window.location.reload();
+      }
+    } catch {
+      // ignore storage restrictions
+    }
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}>
       <AppErrorBoundary>

@@ -85,6 +85,52 @@ export const PASSIVE_ORDER: PassiveId[] = [
   'passive_gravitational_anchor',
 ];
 
+export interface WeaponPowerRating {
+  score: number; // Invisible 1-100 power rating for weapon balance and scaling
+  damageScale: number; // Damage tuning scalar (compensates for AOE vs single-target)
+  cooldownScale: number; // Attack pacing scalar
+  ratingTitle: string; // Internal archetype label
+}
+
+export const WEAPON_POWER_RATINGS: Record<WeaponId, WeaponPowerRating> = {
+  // Common (Accessible, direct, high single-target / focused DPS)
+  lance: { score: 48, damageScale: 1.15, cooldownScale: 1.0, ratingTitle: 'Core Projectile' },
+  cube_volley: { score: 50, damageScale: 1.08, cooldownScale: 1.0, ratingTitle: 'Multi-Spread' },
+  disc: { score: 53, damageScale: 1.10, cooldownScale: 1.0, ratingTitle: 'Kinetic Ricochet' },
+  trail: { score: 52, damageScale: 1.05, cooldownScale: 1.0, ratingTitle: 'Ground Vector' },
+  whip: { score: 55, damageScale: 1.12, cooldownScale: 1.0, ratingTitle: 'Directional Cleave' },
+
+  // Rare (Tactical, sustained, multi-angle coverage)
+  laser: { score: 65, damageScale: 0.98, cooldownScale: 1.0, ratingTitle: 'Continuous Beam' },
+  orbit: { score: 68, damageScale: 0.95, cooldownScale: 1.0, ratingTitle: 'Orbital Ward' },
+  familiar: { score: 66, damageScale: 0.96, cooldownScale: 1.0, ratingTitle: 'Autonomous Drone' },
+  star_boomerang: { score: 67, damageScale: 1.04, cooldownScale: 1.0, ratingTitle: 'Recurve Projectile' },
+  tesseract_mines: { score: 70, damageScale: 1.02, cooldownScale: 1.05, ratingTitle: 'Spatial Traps' },
+  arc: { score: 72, damageScale: 0.92, cooldownScale: 1.05, ratingTitle: 'Chain Conduction' },
+
+  // Epic (Devastating area control, heavy crowd management, fortified)
+  quake: { score: 82, damageScale: 0.82, cooldownScale: 1.25, ratingTitle: 'Seismic Shockwave' },
+  mortar: { score: 80, damageScale: 0.88, cooldownScale: 1.15, ratingTitle: 'Vertical Bombardment' },
+  pylon: { score: 84, damageScale: 0.86, cooldownScale: 1.10, ratingTitle: 'Tesla Node Grid' },
+  pendulum: { score: 83, damageScale: 0.92, cooldownScale: 1.12, ratingTitle: 'Kinetic Resonator' },
+  diapason: { score: 85, damageScale: 0.90, cooldownScale: 1.08, ratingTitle: 'Harmonic Pulse' },
+  guillotine: { score: 86, damageScale: 1.18, cooldownScale: 1.20, ratingTitle: 'Orthogonal Execution' },
+  barrier_3d: { score: 87, damageScale: 0.88, cooldownScale: 1.15, ratingTitle: 'Geometric Fortification' },
+
+  // Mythic (Reality-bending anomalies, spacetime manipulation, apex survival)
+  scythe: { score: 94, damageScale: 0.92, cooldownScale: 1.10, ratingTitle: 'Reactive Aegis' },
+  vortex: { score: 95, damageScale: 0.85, cooldownScale: 1.20, ratingTitle: 'Gravitational Singularity' },
+  prism_array: { score: 93, damageScale: 0.88, cooldownScale: 1.15, ratingTitle: 'Bifrost Refractor' },
+  minkowski: { score: 96, damageScale: 0.90, cooldownScale: 1.10, ratingTitle: 'Spacetime Mirror' },
+  hyperfold: { score: 98, damageScale: 0.94, cooldownScale: 1.15, ratingTitle: '4D Spatial Fold' },
+  solar_beam: { score: 97, damageScale: 0.86, cooldownScale: 1.20, ratingTitle: 'Celestial Ray' },
+  kaleideod: { score: 99, damageScale: 0.92, cooldownScale: 1.15, ratingTitle: 'Hyperdimensional Matrix' },
+};
+
+export function getWeaponPowerRating(id: WeaponId): WeaponPowerRating {
+  return WEAPON_POWER_RATINGS[id] ?? { score: 50, damageScale: 1.0, cooldownScale: 1.0, ratingTitle: 'Standard' };
+}
+
 export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   lance: {
     id: 'lance',
@@ -146,7 +192,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   laser: {
     id: 'laser',
     category: 'weapon',
-    rarity: 'epic',
+    rarity: 'rare',
     shortName: 'Laser',
     title: 'Rayon instantané',
     description: 'Projette un rayon net qui traverse instantanément toute une file ennemie.',
@@ -260,7 +306,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   familiar: {
     id: 'familiar',
     category: 'weapon',
-    rarity: 'epic',
+    rarity: 'rare',
     shortName: 'Drones',
     title: 'Sentinelles autonomes',
     description: 'Des drones orbitaux verrouillent et tirent en continu sur les menaces proches.',
@@ -326,7 +372,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   disc: {
     id: 'disc',
     category: 'weapon',
-    rarity: 'rare',
+    rarity: 'common',
     shortName: 'Chakram',
     title: 'Disque à ricochets',
     description: 'Scie les ennemis en ligne, rebondit sur les piliers et revient vers vous.',
@@ -449,7 +495,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   quake: {
     id: 'quake',
     category: 'weapon',
-    rarity: 'rare',
+    rarity: 'epic',
     shortName: 'Onde',
     title: 'Choc circulaire',
     description: 'Repousse les ennemis autour de vous et brise leur armure (+20% dégâts subis).',
@@ -620,7 +666,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   scythe: {
     id: 'scythe',
     category: 'weapon',
-    rarity: 'rare',
+    rarity: 'mythic',
     shortName: 'Égide',
     title: 'Spike Losange',
     description: 'Fait apparaître un spike de losange allongé qui s’étend rapidement en 0,16 s puis tranche violemment sur 180° en 0,25 s.',
@@ -685,7 +731,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   vortex: {
     id: 'vortex',
     category: 'weapon',
-    rarity: 'epic',
+    rarity: 'mythic',
     shortName: 'Vortex',
     title: 'Trou noir gravitationnel',
     description: 'Fait graviter les ennemis et les emporte au loin avec des dégâts continus, puis fond dans le sol en trou de verre dévorant pendant 1.5s.',
@@ -1207,7 +1253,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   prism_array: {
     id: 'prism_array',
     category: 'weapon',
-    rarity: 'epic',
+    rarity: 'mythic',
     shortName: 'Prisme',
     title: 'Prisme Céleste',
     description: 'Invoque un Prisme céleste qui descend en 1 s, traque vite sa cible pendant 2 s puis continue de la suivre 2× plus lentement durant son rayon Bifröst (1,1 s) en laissant une marque 4 s.',
@@ -1668,8 +1714,8 @@ export const PASSIVE_DEFS: Record<PassiveId, PassiveDefinition> = {
     category: 'passive',
     rarity: 'rare',
     shortName: 'Siphon',
-    title: 'Joueur : +8 PV en série & +12% aimant',
-    description: 'Restaure +8 PV au joueur sur les séries d’éliminations et attire les particules de +12% plus loin par rang.',
+    title: 'Joueur : +5 PV au kill (max 100 PV/s) & +12% aimant',
+    description: 'Restaure +5 PV au joueur sur les séries d’éliminations (plafonné à 100 PV/s max) et attire les particules de +12% plus loin par rang.',
     maxRank: 5,
   },
   passive_echo: {
@@ -1756,12 +1802,13 @@ export const PASSIVE_DEFS: Record<PassiveId, PassiveDefinition> = {
 };
 
 export const ENEMY_MODIFIER_ORDER: EnemyModifierId[] = [
-  'glitch',
+  'aegis',
   'big',
   'phase',
-  'aegis',
   'volatile',
+  'glitch',
   'siphon',
+  'miniboss',
   'nemesis',
 ];
 
@@ -1779,19 +1826,20 @@ export const ENEMY_MODIFIER_META: Record<
     label: 'Colossal',
     badgeHex: '#F59E0B',
     frequencyLabel: '~1 / 80',
-    description: 'Scale ×3 · HP ×12 · Speed -50% · Loot ×5 · Immune to knockback/pull',
+    description:
+      'Scale ×3 · HP ×12 · Speed -50% · Giant Aura enlarges and fortifies nearby allies · Immune to knockback/pull',
   },
   phase: {
     label: 'Phasic',
     badgeHex: '#8B5CF6',
     frequencyLabel: '1 / 200',
-    description: 'Speed +45% · Lateral phase-dodge',
+    description: 'Speed +45% · Lateral phase-dodge · Phase Aura hastens and grants micro-dodge to nearby allies',
   },
   aegis: {
     label: 'Armored',
-    badgeHex: '#64748B',
-    frequencyLabel: '1 / 100',
-    description: 'Reinforced plating · HP ×2.5',
+    badgeHex: '#3F3F46',
+    frequencyLabel: '~1 / 50',
+    description: '4 dark-gray to pure-black armor tiers (×2, ×3, ×4, up to ×5 HP in pure obsidian black)',
   },
   volatile: {
     label: 'Volatile',
@@ -1804,6 +1852,13 @@ export const ENEMY_MODIFIER_META: Record<
     badgeHex: '#06B6D4',
     frequencyLabel: '1 / 300',
     description: 'Gravitational distortion and periodic electrostatic pulses',
+  },
+  miniboss: {
+    label: 'Mini-Boss',
+    badgeHex: '#D97706',
+    frequencyLabel: '1 / 500 (1/100 Boss)',
+    description:
+      'Enlarged commander · ×10 HP · Scaled-up projectiles · Escorted by 3–9 miniature bodyguards in formation',
   },
   nemesis: {
     label: 'Voracious Nemesis',
@@ -1856,16 +1911,16 @@ export const RELIC_POWER_CATALOG: RelicPowerCatalogEntry[] = [
     label: 'Cadence Overload',
     colorName: 'Yellow Tesseract',
     colorHex: '#EAB308',
-    rarityLabel: 'Uncommon',
-    durationLabel: '6 secondes',
-    description: 'Multiplie la cadence de tir et la vitesse de recharge de tout votre arsenal par ×2.28.',
+    rarityLabel: 'Rare',
+    durationLabel: '6 seconds',
+    description: 'Multiplies fire rate and reload speed across your entire arsenal by ×2.28.',
   },
   {
     type: 'chronos',
     label: 'Chronos Dilation',
     colorName: 'Cyan Tesseract',
     colorHex: '#06B6D4',
-    rarityLabel: 'Rare',
+    rarityLabel: 'Uncommon',
     durationLabel: '7 seconds',
     description: 'Slows all enemies, lasers, and hostile projectiles by 80% across the arena.',
   },
@@ -1874,10 +1929,30 @@ export const RELIC_POWER_CATALOG: RelicPowerCatalogEntry[] = [
     label: '4D Mirror Clone',
     colorName: 'Violet Tesseract',
     colorHex: '#A855F7',
-    rarityLabel: 'Rare',
+    rarityLabel: 'Uncommon',
     durationLabel: '12 seconds',
     description:
       'Materializes your translucent double to patrol around you and replicate all weapons and ultimates at 50% power.',
+  },
+  {
+    type: 'singularity',
+    label: 'Singularity Vortex',
+    colorName: 'Indigo Tesseract',
+    colorHex: '#6366F1',
+    rarityLabel: 'Uncommon',
+    durationLabel: '4.5 seconds',
+    description:
+      'Opens a gravitational singularity that pulls and clusters nearby enemies to one focal point while dealing continuous crushing damage.',
+  },
+  {
+    type: 'aegis_shield',
+    label: 'Aegis Barrier',
+    colorName: 'Cyan-Silver Tesseract',
+    colorHex: '#67E8F9',
+    rarityLabel: 'Uncommon',
+    durationLabel: '5.5 seconds',
+    description:
+      'Wraps you in an invincible crystalline barrier that repels contacting enemies and destroys incoming hostile projectiles.',
   },
 ];
 
@@ -2839,10 +2914,10 @@ export function getAbilityStatsLine(
         ? `Toutes armes : +13% crit (×2.2) · Total ${Math.min(90, rank * 13)}%`
         : `All weapons: +13% crit (×2.2) · Total ${Math.min(90, rank * 13)}%`;
     case 'passive_vampirism': {
-      const thresh = Math.max(8, 22 - rank * 3);
+      const thresh = Math.max(10, 26 - rank * 3);
       return isFr
-        ? `Joueur : tous les ${thresh} élim. · +8 PV · +${rank * 12}% aimant`
-        : `Player: every ${thresh} kills · +8 HP · +${rank * 12}% magnet`;
+        ? `Joueur : tous les ${thresh} élim. · +5 PV (max 100/s) · +${rank * 12}% aimant`
+        : `Player: every ${thresh} kills · +5 HP (max 100/s) · +${rank * 12}% magnet`;
     }
     case 'passive_echo':
       return isFr
@@ -3075,7 +3150,7 @@ export function getUpgradeTags(id: AbilityId, currRank: number, nextRank: number
     case 'passive_crit':
       return ['All weapons +13% crit', '×2.2 + wave'];
     case 'passive_vampirism':
-      return ['Player +8 HP/streak', '+12% magnet'];
+      return ['Player +5 HP/kills (≤100/s)', '+12% magnet'];
     case 'passive_echo':
       return ['All weapons +15% echo', 'Phantom recast'];
     case 'passive_thorns':
@@ -3585,15 +3660,18 @@ export function localizeEnemyModifierMeta(
     },
     big: {
       label: 'Colossal',
-      description: 'Taille ×3 · PV ×12 · Vitesse -50% · Butin ×5 · Immunisé au recul/attraction',
+      description:
+        'Taille ×3 · PV ×12 · Vitesse -50% · Aura Géant agrandissant et renforçant les alliés proches · Immunisé au recul',
     },
     phase: {
       label: 'Phasique',
-      description: 'Vitesse +45% · Esquive latérale par déphasage',
+      description:
+        'Vitesse +45% · Esquive latérale · Aura d’Esquive accélérant légèrement les alliés voisins',
     },
     aegis: {
       label: 'Blindé',
-      description: 'Plaques renforcées · PV ×2.5',
+      description:
+        'Blindage en 4 paliers du gris sombre au noir pur (×2, ×3, ×4 jusqu’à ×5 PV en noir pur)',
     },
     volatile: {
       label: 'Volatil',
@@ -3602,6 +3680,11 @@ export function localizeEnemyModifierMeta(
     siphon: {
       label: 'Prisme Siphon',
       description: 'Distorsion gravitationnelle et impulsions électrostatiques périodiques',
+    },
+    miniboss: {
+      label: 'Mini-Boss',
+      description:
+        'Commandant agrandi · PV ×10 · Projectiles à l’échelle · Escorté par 3 à 9 gardes du corps miniatures',
     },
     nemesis: {
       label: 'Némésis Vorace',
@@ -3645,7 +3728,7 @@ export function localizeRelicPower(
       return {
         label: 'Surcharge de Cadence',
         colorName: 'Tesseract Jaune',
-        rarityLabel: 'Peu commune',
+        rarityLabel: 'Rare',
         durationLabel: '6 secondes',
         description: 'Multiplie la cadence de tir et la vitesse de recharge de tout votre arsenal par ×2.28.',
       };
@@ -3653,7 +3736,7 @@ export function localizeRelicPower(
       return {
         label: 'Dilatation Chronos',
         colorName: 'Tesseract Cyan',
-        rarityLabel: 'Rare',
+        rarityLabel: 'Peu commune',
         durationLabel: '7 secondes',
         description: 'Ralentit de 80% tous les ennemis, lasers et projectiles hostiles dans l’arène.',
       };
@@ -3661,9 +3744,27 @@ export function localizeRelicPower(
       return {
         label: 'Double Miroir 4D',
         colorName: 'Tesseract Violet',
-        rarityLabel: 'Rare',
+        rarityLabel: 'Peu commune',
         durationLabel: '12 secondes',
         description: 'Matérialise votre double translucide qui patrouille et réplique vos armes à 50% de puissance.',
+      };
+    case 'singularity':
+      return {
+        label: 'Tesseract Singularité',
+        colorName: 'Tesseract Indigo',
+        rarityLabel: 'Peu commune',
+        durationLabel: '4,5 secondes',
+        description:
+          'Ouvre un vortex gravitationnel qui aspire et regroupe les ennemis proches en un point tout en leur infligeant des dégâts continus.',
+      };
+    case 'aegis_shield':
+      return {
+        label: 'Tesseract Égide',
+        colorName: 'Tesseract Cyan-Argent',
+        rarityLabel: 'Peu commune',
+        durationLabel: '5,5 secondes',
+        description:
+          'Confère un bouclier temporaire rendant invincible, repoussant les ennemis au contact et neutralisant les projectiles hostiles.',
       };
   }
 }
@@ -3703,8 +3804,8 @@ export function localizePassiveDef(
     },
     passive_vampirism: {
       shortName: 'Siphon',
-      title: 'Player: +8 HP on kill streak & +12% magnet',
-      description: 'Restores +8 HP to the player on kill streaks and pulls particles +12% farther per rank.',
+      title: 'Player: +5 HP on kill streak (max 100 HP/s) & +12% magnet',
+      description: 'Restores +5 HP to the player on kill streaks (capped at 100 HP/s max) and pulls particles +12% farther per rank.',
     },
     passive_echo: {
       shortName: 'Echo',
