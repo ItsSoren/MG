@@ -36,6 +36,7 @@ import {
   getEnergyColorDef,
   getSpawnArenaDef,
   getTesseractColorDef,
+  loadProgressionStore,
 } from '../game/progression';
 import { gameAudio } from '../game/sound';
 import {
@@ -683,11 +684,15 @@ export function LeaderboardModal({
     const sendMyPresence = (session: CoopTurboWarpSession) => {
       const me = roomMembersRef.current.find((m) => m.uid === curUser.uid);
       const isHostLocal = activeRoomRef.current?.hostUid === curUser.uid;
+      const prog = loadProgressionStore();
       session.sendLobbyPresence({
         slot: mySlotRef.current,
         pseudo: savePlayerPseudo(pseudoInputRef.current, curUser.email),
         tesseractColorId: selectedTesseractColorRef.current,
         energyColorId: selectedEnergyColorRef.current,
+        tesseractMaterialId: prog.selectedTesseractMaterial,
+        enchantEnabled: prog.enchantEnabled,
+        enchantColorId: prog.selectedEnchantColor,
         ready: isHostLocal ? true : Boolean(me?.ready),
       });
     };
@@ -1198,11 +1203,15 @@ export function LeaderboardModal({
     const cleanPseudo = savePlayerPseudo(pseudoInput, cloudUser.email);
     gameAudio.playUiClick();
     setCoopError(null);
+    const prog = loadProgressionStore();
     lobbyTwRef.current?.sendLobbyPresence({
       slot: mySlot,
       pseudo: cleanPseudo,
       tesseractColorId: selectedTesseractColorId,
       energyColorId: selectedEnergyColorId,
+      tesseractMaterialId: prog.selectedTesseractMaterial,
+      enchantEnabled: prog.enchantEnabled,
+      enchantColorId: prog.selectedEnchantColor,
       ready: nextReady,
     });
     try {

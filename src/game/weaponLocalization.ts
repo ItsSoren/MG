@@ -301,12 +301,12 @@ const WEAPON_BASE_LOCALE: Record<WeaponId, { fr?: LocalizedWeaponBase; en: Local
     fr: {
       shortName: 'Barrière 3D',
       title: 'Rempart Polygonal',
-      description: 'Fait surgir du sol de fines parois prismatiques translucides orientées face à vous sur un octogone (1 s d’émergence avec secousse et fissures temporaires, 5 s à 10 s de maintien selon le rang), infligeant de légers dégâts aux ennemis qui les touchent sans les repousser, bloquant leur passage et faisant ricocher les projectiles. Recharge après disparition.',
+      description: 'Fait surgir du sol de fines parois prismatiques translucides (100 PV + 100 PV/niv., brisables en éclats) orientées face à la menace (1 s d’émergence, 5 s à 10 s de maintien), bloquant les ennemis, infligeant de légers dégâts au contact et faisant ricocher les projectiles. Recharge après disparition.',
     },
     en: {
       shortName: '3D Barrier',
       title: 'Polygonal Rampart',
-      description: 'Raises thin translucent white prism walls out of the floor facing you along an octagon (1 s trembling eruption with temporary fissures, lasting 5–10 s by rank), dealing light contact damage to touching enemies without knockback while physically blocking paths and ricocheting projectiles. Cooldown starts once walls vanish.',
+      description: 'Raises thin translucent prism walls out of the floor facing threats (100 HP + 100 HP/lv, shatterable into shards; 1 s rise, 5–10 s hold), physically blocking paths, dealing light contact damage, and ricocheting projectiles. Cooldown starts once walls vanish.',
     },
   },
   cube_volley: {
@@ -529,8 +529,8 @@ const VARIANT_LOCALE: Record<WeaponVariantId, { fr: LocalizedBranchText; en: Loc
     en: { name: 'Fractal Phasing', tagline: 'Frequent aerial teleport · Distortion shockwaves', description: 'Glass plates aggressively phase-teleport every 1.2s above dense clusters, releasing chromatic distortion shockwaves.' },
   },
   barrier_var_citadel: {
-    fr: { name: 'Rempart Continu', tagline: '+1 segment · Long mur courbé · +25% éruption', description: 'Soude toujours les pans en un long mur incurvé massif avec paroi plus haute et dégâts d’émergence accrus.' },
-    en: { name: 'Contiguous Bastion', tagline: '+1 segment · Curved long wall · +25% eruption', description: 'Joins segments into one taller curved fortress wall with heavier emergence damage.' },
+    fr: { name: 'Rempart Continu', tagline: '+1 segment · +35% PV mur · +25% éruption', description: 'Soude toujours les pans en un long mur incurvé massif face aux ennemis avec paroi plus haute, +35% PV et dégâts accrus.' },
+    en: { name: 'Contiguous Bastion', tagline: '+1 segment · +35% wall HP · +25% eruption', description: 'Joins segments into one taller curved fortress wall facing foes with +35% wall HP and heavier emergence damage.' },
   },
   barrier_var_perimeter: {
     fr: { name: 'Enceinte Dispersée', tagline: '+1 segment · Flancs multiples · -22% recharge', description: 'Déploie plusieurs murs distincts tout autour de l’arène pour forcer les vagues à contourner et accélère les ricochets.' },

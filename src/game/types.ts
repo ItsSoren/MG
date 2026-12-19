@@ -427,6 +427,7 @@ export interface Enemy {
   resonanceTimer?: number;
   resonanceMaxTimer?: number;
   isSplitChild?: boolean;
+  coopUnseenTicks?: number;
   resonanceTickTimer?: number;
   resonanceDamage?: number;
   resonanceStacks?: number;
@@ -1170,6 +1171,7 @@ export interface CoopHostBossState {
   attackSeq: number;  // 0..15
   invuln: boolean;
   dirRad: number;
+  modifier?: EnemyModifierId;
 }
 
 export interface RemotePlayerState {

@@ -3,8 +3,8 @@ import type { Barrier3DSystem } from './barrier3d';
 
 // Pre-allocated math helpers (zero GC in render loop)
 const _color = new T.Color();
-const MAX_BARRIER_WALLS = 14;
-const MAX_PRISM_LINKS = 12;
+const MAX_BARRIER_WALLS = 28;
+const MAX_PRISM_LINKS = 24;
 
 interface WallVisualItem {
   root: T.Group;
@@ -12,12 +12,14 @@ interface WallVisualItem {
   bodyMesh: T.Mesh;
   innerCoreMesh: T.Mesh;
   rimLines: T.LineSegments;
+  damageCrackLines: T.LineSegments;
   baseFissureMesh: T.Mesh;
   crackLines: T.LineSegments;
   builtKey: string;
   bodyGeo: T.BufferGeometry | null;
   coreGeo: T.BufferGeometry | null;
   rimGeo: T.BufferGeometry | null;
+  damageCrackGeo: T.BufferGeometry | null;
   fissureGeo: T.BufferGeometry | null;
   crackGeo: T.BufferGeometry | null;
 }
@@ -62,6 +64,7 @@ function buildWallSlotGeometries(
   bodyGeo: T.BufferGeometry;
   coreGeo: T.BufferGeometry;
   rimGeo: T.BufferGeometry;
+  damageCrackGeo: T.BufferGeometry;
   fissureGeo: T.BufferGeometry;
   crackGeo: T.BufferGeometry;
 } {
@@ -148,7 +151,37 @@ function buildWallSlotGeometries(
   const crackGeo = new T.BufferGeometry();
   crackGeo.setAttribute('position', new T.Float32BufferAttribute(cracks, 3));
 
-  return { bodyGeo, coreGeo, rimGeo, fissureGeo, crackGeo };
+  // Progressive crystalline stress-fracture web across BOTH faces of the barrier slab (revealed via drawRange as HP drops)
+  const dmgCracks: number[] = [];
+  const pushFaceCrack = (x0: number, y0: number, x1: number, y1: number) => {
+    const zOff = ht + 0.025;
+    dmgCracks.push(x0, y0, zOff, x1, y1, zOff);
+    dmgCracks.push(x0, y0, -zOff, x1, y1, -zOff);
+  };
+  const centers = [
+    { cx: 0, cy: height * 0.52 },
+    { cx: -hw * 0.48, cy: height * 0.42 },
+    { cx: hw * 0.48, cy: height * 0.58 },
+  ];
+  for (let c = 0; c < centers.length; c++) {
+    const { cx, cy } = centers[c];
+    for (let ray = 0; ray < 5; ray++) {
+      const ang = (ray / 5) * Math.PI * 2 + c * 0.55;
+      const r1 = Math.min(hw * 0.45, height * 0.24) * (0.65 + (ray % 2) * 0.35);
+      const mx = Math.max(-hw + 0.08, Math.min(hw - 0.08, cx + Math.cos(ang) * r1));
+      const my = Math.max(0.12, Math.min(height - 0.12, cy + Math.sin(ang) * r1));
+      pushFaceCrack(cx, cy, mx, my);
+      const ang2 = ang + (ray % 2 === 0 ? 0.38 : -0.34);
+      const r2 = r1 * 0.9;
+      const tx = Math.max(-hw + 0.06, Math.min(hw - 0.06, mx + Math.cos(ang2) * r2));
+      const ty = Math.max(0.1, Math.min(height - 0.1, my + Math.sin(ang2) * r2));
+      pushFaceCrack(mx, my, tx, ty);
+    }
+  }
+  const damageCrackGeo = new T.BufferGeometry();
+  damageCrackGeo.setAttribute('position', new T.Float32BufferAttribute(dmgCracks, 3));
+
+  return { bodyGeo, coreGeo, rimGeo, damageCrackGeo, fissureGeo, crackGeo };
 }
 
 /**
@@ -218,8 +251,8 @@ function createBarrierShellMaterial(): T.ShaderMaterial {
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
         float fresnel = pow(1.0 - ndv, 1.9);
 
-        // Normalized height approximation (barrier walls ~2.5-3.4u tall)
-        float hFrac = clamp(vLocalPos.y / 2.65, 0.0, 1.0);
+        // Normalized height approximation (standard 3.25..4.1u walls)
+        float hFrac = clamp(vLocalPos.y / 3.45, 0.0, 1.0);
 
         // Holographic hex grid + sweeping diagonal energy chevrons
         float hexLine = hexGrid(vec2(vLocalPos.x, vLocalPos.y));
@@ -525,6 +558,7 @@ export class Barrier3DVisuals {
   private rimMat: T.ShaderMaterial;
   private fissureMat: T.ShaderMaterial;
   private crackMat: T.LineBasicMaterial;
+  private damageCrackMat: T.LineBasicMaterial;
   private linkMat: T.ShaderMaterial;
 
   constructor(private readonly scene: T.Scene) {
@@ -540,10 +574,17 @@ export class Barrier3DVisuals {
       opacity: 0.92,
       depthWrite: false,
     });
+    this.damageCrackMat = new T.LineBasicMaterial({
+      color: 0xfef9c3,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    });
     this.linkMat = createPrismLinkMaterial();
 
-    // Unit-length crossed laser beam quad along +X (width scaled by link length, thickness ~0.48u)
-    this.linkQuadGeo = new T.PlaneGeometry(1, 0.48);
+    // Unit-length crossed laser beam quad along +X (width scaled by link length, thickness ~0.54u)
+    this.linkQuadGeo = new T.PlaneGeometry(1, 0.54);
 
     for (let i = 0; i < MAX_BARRIER_WALLS; i++) {
       const root = new T.Group();
@@ -562,7 +603,11 @@ export class Barrier3DVisuals {
 
       const rimLines = new T.LineSegments(this.emptyGeo, this.rimMat);
       rimLines.renderOrder = 6;
-      wallPivot.add(bodyMesh, innerCoreMesh, rimLines);
+
+      const damageCrackLines = new T.LineSegments(this.emptyGeo, this.damageCrackMat);
+      damageCrackLines.visible = false;
+      damageCrackLines.renderOrder = 7;
+      wallPivot.add(bodyMesh, innerCoreMesh, rimLines, damageCrackLines);
 
       const baseFissureMesh = new T.Mesh(this.emptyGeo, this.fissureMat);
       baseFissureMesh.renderOrder = 2;
@@ -580,12 +625,14 @@ export class Barrier3DVisuals {
         bodyMesh,
         innerCoreMesh,
         rimLines,
+        damageCrackLines,
         baseFissureMesh,
         crackLines,
         builtKey: '',
         bodyGeo: null,
         coreGeo: null,
         rimGeo: null,
+        damageCrackGeo: null,
         fissureGeo: null,
         crackGeo: null,
       });
@@ -660,17 +707,20 @@ export class Barrier3DVisuals {
         item.bodyGeo?.dispose();
         item.coreGeo?.dispose();
         item.rimGeo?.dispose();
+        item.damageCrackGeo?.dispose();
         item.fissureGeo?.dispose();
         item.crackGeo?.dispose();
         const built = buildWallSlotGeometries(w.length, w.height, thick);
         item.bodyGeo = built.bodyGeo;
         item.coreGeo = built.coreGeo;
         item.rimGeo = built.rimGeo;
+        item.damageCrackGeo = built.damageCrackGeo;
         item.fissureGeo = built.fissureGeo;
         item.crackGeo = built.crackGeo;
         item.bodyMesh.geometry = built.bodyGeo;
         item.innerCoreMesh.geometry = built.coreGeo;
         item.rimLines.geometry = built.rimGeo;
+        item.damageCrackLines.geometry = built.damageCrackGeo;
         item.baseFissureMesh.geometry = built.fissureGeo;
         item.crackLines.geometry = built.crackGeo;
         item.builtKey = key;
@@ -680,7 +730,7 @@ export class Barrier3DVisuals {
       item.root.position.set(w.cx, 0, w.cz);
       item.root.rotation.set(0, -w.angle, 0);
 
-      // Emergence rise + end sink + eruption tremor + ground fissure scale
+      // Emergence rise + end sink + eruption tremor + hit damage shudder & stress cracks
       let yOffset = 0;
       let shakeX = 0;
       let shakeZ = 0;
@@ -707,13 +757,33 @@ export class Barrier3DVisuals {
         }
       }
 
+      // Hit shudder + progressive crystalline stress fractures as wall HP drops
+      const hpRatio = w.maxHp > 0 ? Math.max(0, Math.min(1, w.hp / w.maxHp)) : 1;
+      const dmgFrac = 1 - hpRatio;
+      if (w.damageFlash > 0.01) {
+        const hitShake = w.damageFlash * 0.15;
+        shakeX += Math.sin(time * 96.0 + w.id * 7.3) * hitShake;
+        shakeZ += Math.cos(time * 104.0 + w.id * 4.1) * hitShake;
+      }
+      if (dmgFrac > 0.15 && item.damageCrackGeo) {
+        item.damageCrackLines.visible = true;
+        const totalVerts = item.damageCrackGeo.getAttribute('position').count;
+        const visibleVerts = Math.min(
+          totalVerts,
+          Math.max(4, Math.floor((dmgFrac / 0.85) * (totalVerts / 2)) * 2)
+        );
+        item.damageCrackGeo.setDrawRange(0, visibleVerts);
+      } else {
+        item.damageCrackLines.visible = false;
+      }
+
       item.baseFissureMesh.scale.set(1, 1, fissureScaleZ);
       item.wallPivot.position.set(shakeX, yOffset, shakeZ);
       item.wallPivot.scale.set(1, 1, 1);
     }
     this.crackMat.opacity = maxCrackFade * 0.92;
 
-    // Render Volumetric HDR Prismatic Enclosure laser beams between adjacent walls
+    // Render Volumetric HDR Prismatic Enclosure laser beams bridging adjacent octagonal walls
     const linkCount = Math.min(MAX_PRISM_LINKS, system.links.length);
     for (let i = 0; i < this.linkBeams.length; i++) {
       const lb = this.linkBeams[i];
@@ -722,17 +792,25 @@ export class Barrier3DVisuals {
         continue;
       }
       const lk = system.links[i];
-      const dx = lk.x1 - lk.x0;
-      const dz = lk.z1 - lk.z0;
-      const len = Math.hypot(dx, dz);
-      if (len < 0.05) {
+      const age = lk.maxLife - lk.life;
+      if (age < lk.riseDuration * 0.55) {
         lb.group.visible = false;
         continue;
       }
+      const dx = lk.x1 - lk.x0;
+      const dz = lk.z1 - lk.z0;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.08) {
+        lb.group.visible = false;
+        continue;
+      }
+      const riseFade = Math.min(1, (age - lk.riseDuration * 0.55) / Math.max(0.15, lk.riseDuration * 0.45));
+      const endFade = lk.life < 0.26 ? Math.max(0, lk.life / 0.26) : 1;
+      const thickScale = Math.max(0.1, riseFade * endFade);
       lb.group.visible = true;
-      lb.group.position.set((lk.x0 + lk.x1) * 0.5, 1.38, (lk.z0 + lk.z1) * 0.5);
+      lb.group.position.set((lk.x0 + lk.x1) * 0.5, 1.42, (lk.z0 + lk.z1) * 0.5);
       lb.group.rotation.set(0, -Math.atan2(dz, dx), 0);
-      lb.group.scale.set(len, 1, 1);
+      lb.group.scale.set(len, thickScale, thickScale);
     }
   }
 
@@ -741,6 +819,7 @@ export class Barrier3DVisuals {
       this.items[i].bodyGeo?.dispose();
       this.items[i].coreGeo?.dispose();
       this.items[i].rimGeo?.dispose();
+      this.items[i].damageCrackGeo?.dispose();
       this.items[i].fissureGeo?.dispose();
       this.items[i].crackGeo?.dispose();
     }
@@ -751,6 +830,7 @@ export class Barrier3DVisuals {
     this.rimMat.dispose();
     this.fissureMat.dispose();
     this.crackMat.dispose();
+    this.damageCrackMat.dispose();
     this.linkMat.dispose();
     this.scene.remove(this.group);
   }

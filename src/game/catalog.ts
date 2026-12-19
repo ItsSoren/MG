@@ -1430,7 +1430,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
     rarity: 'epic',
     shortName: 'Barrière 3D',
     title: 'Rempart Polygonal',
-    description: 'Fait surgir du sol de fines parois prismatiques translucides orientées face à vous sur un octogone (1 s d’émergence avec secousse et fissures temporaires, 5 s à 10 s de maintien selon le rang), infligeant de légers dégâts aux ennemis qui les touchent sans les repousser, bloquant leur passage et faisant ricocher les projectiles. Recharge après disparition.',
+    description: 'Fait surgir du sol de fines parois prismatiques translucides (100 PV + 100 PV/niv., brisables en éclats) orientées face à la menace (1 s d’émergence, 5 s à 10 s de maintien), bloquant les ennemis, infligeant de légers dégâts au contact et faisant ricocher les projectiles. Recharge après disparition.',
     awakenedDescription: 'Variante Niv. 4 · Ultime Niv. 6.',
     maxRank: 6,
     variantRank: 4,
@@ -1439,9 +1439,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
         id: 'barrier_var_citadel',
         weaponId: 'barrier_3d',
         name: 'Rempart Continu',
-        tagline: '+1 segment · Long mur courbé · +25% éruption',
-        description: 'Soude toujours les pans en un long mur incurvé massif avec paroi plus haute et dégâts d’émergence accrus.',
-        tags: ['+1 segment', 'Mur continu', '+25% dégâts'],
+        tagline: '+1 segment · +35% PV mur · +25% éruption',
+        description: 'Soude toujours les pans en un long mur incurvé massif face aux ennemis avec paroi plus haute, +35% PV et dégâts accrus.',
+        tags: ['+1 segment', '+35% PV mur', '+25% dégâts'],
         ultimateIds: ['barrier_ult_fortress', 'barrier_ult_mirror'],
       },
       {
@@ -2696,7 +2696,7 @@ export function mineCount(rank: number, saturation = false, cluster = false) {
 }
 
 export function mineCooldown(rank: number, awakened: boolean, cluster = false) {
-  return cluster ? 1.15 : awakened ? 1.02 : Math.max(1.05, 1.68-rank*0.14);
+  return cluster ? 0.90 : awakened ? 1.02 : Math.max(1.05, 1.68-rank*0.14);
 }
 
 export function getVortexCooldown(rank: number, fold = false) {
@@ -2705,6 +2705,7 @@ export function getVortexCooldown(rank: number, fold = false) {
 
 export function getAegisCooldown(effectiveRank: number, awakened: boolean, variant?: UltimateVariantId): number {
   if (variant === 'scythe_whirl') return 2.2;
+  if (variant === 'scythe_phantom') return 2.12;
   return awakened ? 2.56 : Math.max(2.68, 3.44 - effectiveRank * 0.18);
 }
 
@@ -2715,7 +2716,12 @@ export function getPrismCooldown(rank: number, awakened: boolean, variant?: Ulti
 
 export function getGuillotineCooldown(rank: number, awakened: boolean, variant?: UltimateVariantId): number {
   const base = variant === 'guillotine_execute'
-    ? 1.12 : awakened ? 1.22 : Math.max(1.22, 1.95 - (rank - 1) * 0.2);
+    ? 1.12
+    : variant === 'guillotine_grid'
+      ? 1.02
+      : awakened
+        ? 1.22
+        : Math.max(1.22, 1.95 - (rank - 1) * 0.2);
   return base * 1.33;
 }
 
@@ -2948,12 +2954,14 @@ export function getAbilityStatsLine(
         : `DMG ${rayDmg}/beam · ${shards} glass shards · Slow (1s recovery) · ${fmtCd(cd)}`;
     }
     case 'barrier_3d': {
-      const segs = Math.min(8, Math.round(effRank) + (isAwakened ? 1 : 0));
+      const segs = Math.min(8, Math.round(effRank) + (effRank >= 4 ? 1 : 0));
       const holdSec = Math.round(5 + (effRank - 1));
+      const wallHp = Math.round(effRank) * 100;
       const cd = Math.max(2.0, 3.2 - (effRank - 1) * 0.22);
+      const contactDmg = Math.round(dmg * (1.85 + (effRank - 1) * 0.25) * 0.42);
       return isFr
-        ? `Contact ${Math.round(dmg * 0.42)} · ${segs} seg. · Maintien ${holdSec} s · ${fmtCd(cd)}`
-        : `Contact ${Math.round(dmg * 0.42)} · ${segs} seg. · Hold ${holdSec} s · ${fmtCd(cd)}`;
+        ? `Mur ${wallHp} PV · Contact ${contactDmg} · ${segs} seg. · ${holdSec} s · ${fmtCd(cd)}`
+        : `Wall ${wallHp} HP · Contact ${contactDmg} · ${segs} seg. · ${holdSec} s · ${fmtCd(cd)}`;
     }
     case 'cube_volley': {
       const rawStep = Math.floor((Math.max(1, rank) - 1) / 2);
@@ -3197,7 +3205,7 @@ export function getUpgradeTags(id: AbilityId, currRank: number, nextRank: number
       const tags: string[] = [];
       if (isNew) tags.push('+weapon');
       pushTierTag(tags);
-      tags.push('+1 wall segment', '+1 s hold', 'Light contact DMG', 'Ricochet wall');
+      tags.push(isNew ? '100 HP wall' : '+100 wall HP', '+1 wall segment', '+1 s hold', 'Ricochet wall');
       return tags;
     }
     case 'cube_volley': {

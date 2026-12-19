@@ -49,6 +49,7 @@ export class KaleideodSystem {
   shards: KaleideoShard[] = [];
   refractionBursts: RefractionBurst[] = [];
   cooldown = 0;
+  private domeTickTimer = 0;
   private nextShardId = 1;
   private targetsBuffer: Enemy[] = [];
   private lastPlayerPos = { x: 0, z: 0 };
@@ -57,6 +58,7 @@ export class KaleideodSystem {
     this.shards.length = 0;
     this.refractionBursts.length = 0;
     this.cooldown = 0;
+    this.domeTickTimer = 0;
   }
 
   cast(
@@ -74,7 +76,8 @@ export class KaleideodSystem {
     const duration = 5.0;
     const rankMult = 1.0 + (rank - 1) * 0.18;
     // Damage reduced by an additional 30% (0.152 * 0.70 = 0.1064)
-    const needleDmg = baseDmg * 0.1064 * rankMult;
+    const ultBoost = ult === 'kaleideod_ult_supernova' ? 1.22 : ult === 'kaleideod_ult_cathedral' ? 1.15 : 1.0;
+    const needleDmg = baseDmg * 0.1064 * rankMult * ultBoost;
     const spreadScale = Math.max(0.85, Math.min(2.4, areaMult));
 
     // Asymmetric off-center cloud drift so shards never form a neat symmetrical ring around the player
@@ -339,14 +342,16 @@ export class KaleideodSystem {
             }
           }
 
-          // Ultimate: Supernova Kaléidoscopique spawns seeking shards if killed
-          if (!s.isVisualOnly && ult === 'kaleideod_ult_supernova' && best.hp <= 0) {
+          // Ultimate: Supernova Kaléidoscopique fires seeking mirror splinters on kill AND on every convergence / 2nd discharge
+          if (!s.isVisualOnly && ult === 'kaleideod_ult_supernova' && (best.hp <= 0 || hits >= 2 || s.shotTargetIds.size % 2 === 0)) {
             onFlash(best.x, best.z, 4.5 * s.areaMult);
-            const splinters = grid.queryRadius(best.x, best.z, 6.0 * s.areaMult, this.targetsBuffer);
+            const isKillBurst = best.hp <= 0;
+            const splinters = grid.queryRadius(best.x, best.z, (isKillBurst ? 6.0 : 4.8) * s.areaMult, this.targetsBuffer);
+            const burstMult = isKillBurst ? 2.2 : 0.78;
             for (let m = 0; m < splinters.length && m < 6; m++) {
               const se = splinters[m];
               if (se.hp > 0) {
-                onHit(se, s.damage * 2.2);
+                onHit(se, s.damage * burstMult);
                 se.slowRecoverTimer = 1.0;
               }
             }
@@ -354,6 +359,48 @@ export class KaleideodSystem {
         } else {
           // No un-shot target in range yet; retry shortly without firing
           s.fireTimer = 0.10;
+        }
+      }
+    }
+
+    // Ultimate: Cathédrale de Verre — continuous cutting laser curtains beneath the active shard dome
+    if (ult === 'kaleideod_ult_cathedral') {
+      let localActive = 0;
+      let sumX = 0;
+      let sumZ = 0;
+      let refDmg = 0;
+      let refArea = 1;
+      for (let i = 0; i < this.shards.length; i++) {
+        const s = this.shards[i];
+        if (s.isVisualOnly || s.vanishing || s.y >= 18.0) continue;
+        localActive++;
+        sumX += s.x;
+        sumZ += s.z;
+        refDmg = Math.max(refDmg, s.damage);
+        refArea = Math.max(refArea, s.areaMult);
+      }
+      if (localActive >= 3 && refDmg > 0) {
+        this.domeTickTimer -= dt * effReload;
+        if (this.domeTickTimer <= 0) {
+          this.domeTickTimer = 0.28;
+          const cx = sumX / localActive;
+          const cz = sumZ / localActive;
+          let maxDist = 4.5 * refArea;
+          for (let i = 0; i < this.shards.length; i++) {
+            const s = this.shards[i];
+            if (s.isVisualOnly || s.vanishing || s.y >= 18.0) continue;
+            const d = Math.hypot(s.x - cx, s.z - cz);
+            if (d > maxDist) maxDist = d;
+          }
+          const domeR = Math.min(24 * refArea, maxDist + 2.4 * refArea);
+          const domeEnemies = grid.queryRadius(cx, cz, domeR, this.targetsBuffer);
+          const domeTickDmg = refDmg * 1.05;
+          for (let i = 0; i < domeEnemies.length; i++) {
+            const en = domeEnemies[i];
+            if (en.hp <= 0) continue;
+            onHit(en, domeTickDmg);
+            en.slowRecoverTimer = Math.max(en.slowRecoverTimer ?? 0, 0.5);
+          }
         }
       }
     }

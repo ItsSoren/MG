@@ -17,6 +17,9 @@ export interface BarrierWallSegment {
   halfThick: number;
   height: number;
   angle: number;
+  hp: number;
+  maxHp: number;
+  damageFlash: number;
   life: number;
   maxLife: number;
   riseDuration: number;
@@ -30,12 +33,19 @@ export interface BarrierWallSegment {
 }
 
 export interface BarrierLaserLink {
+  wallAId: number;
+  wallBId: number;
   x0: number;
   z0: number;
   x1: number;
   z1: number;
   damage: number;
   tickTimer: number;
+  life: number;
+  maxLife: number;
+  riseDuration: number;
+  areaMult: number;
+  isVisualOnly?: boolean;
 }
 
 export interface BarrierEnemyPushEvent {
@@ -44,7 +54,42 @@ export interface BarrierEnemyPushEvent {
   radius: number;
 }
 
+export interface BarrierWallShatterEvent {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  cx: number;
+  cz: number;
+  nx: number;
+  nz: number;
+  length: number;
+  height: number;
+}
+
+export interface BarrierMirrorPulseEvent {
+  wallId: number;
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+  target: Enemy;
+  damage: number;
+  areaMult: number;
+}
+
 const OCTAGON_SIDES = 8;
+
+// Precomputed evenly-spaced dispersed octagon face layouts for Perimeter / split walls (1..7 segments)
+const DISPERSED_FACE_PATTERNS: Record<number, readonly number[]> = {
+  1: [0],
+  2: [0, 4],
+  3: [0, 3, 6],
+  4: [0, 2, 4, 6],
+  5: [0, 1, 3, 5, 6],
+  6: [0, 1, 3, 4, 6, 7],
+  7: [0, 1, 2, 4, 5, 6, 7],
+};
 
 function closestPointOnSegment(
   px: number,
@@ -91,14 +136,16 @@ export class Barrier3DSystem {
     areaMult: number,
     branch?: WeaponVariantId,
     ult?: UltimateVariantId,
-    isVisualOnly = false
+    isVisualOnly = false,
+    durationMult = 1
   ): boolean {
     const effRank = Math.max(1, Math.min(6, Math.round(rank)));
     const spread = Math.max(0.85, Math.min(2.5, areaMult));
+    const durScale = Math.max(0.8, Math.min(2.2, durationMult));
 
-    // Duration: 1.0s rise + 5.0s at rank 1 up to 10.0s at rank 6
+    // Duration: 1.0s rise + 5.0s at rank 1 up to 10.0s at rank 6 (scaled by Zone Mastery durationBonus)
     const riseDuration = 1.0;
-    const activeDuration = 5.0 + (effRank - 1) * 1.0;
+    const activeDuration = (5.0 + (effRank - 1) * 1.0) * durScale;
     const totalLife = riseDuration + activeDuration;
 
     const isCitadel = branch === 'barrier_var_citadel';
@@ -110,52 +157,84 @@ export class Barrier3DSystem {
     if (isPrismCage) segmentCount = OCTAGON_SIDES;
     segmentCount = Math.max(1, Math.min(OCTAGON_SIDES, segmentCount));
 
-    const eruptionDmg = baseDmg * (1.85 + (effRank - 1) * 0.25) * (isCitadel ? 1.25 : 1.0);
-    const height = (isCitadel ? 3.85 : 3.25) * Math.min(1.25, 0.95 + spread * 0.1);
+    // Destructible barrier HP: 100 HP at rank 1 + 100 HP per rank (Citadel reinforces wall HP by +35%)
+    const wallMaxHp = Math.round(effRank * 100 * (isCitadel ? 1.35 : 1.0));
+    const isMirror = ult === 'barrier_ult_mirror';
+    const eruptionDmg =
+      baseDmg *
+      (1.85 + (effRank - 1) * 0.25) *
+      (isCitadel ? 1.25 : 1.0) *
+      (isMirror ? 1.2 : isPrismCage ? 1.18 : 1.0);
+    const height = (isCitadel ? 3.95 : 3.25) * Math.min(1.25, 0.95 + spread * 0.1);
     const halfThick = isCitadel ? 0.28 : 0.20;
 
-    // Pick octagon indices around the player:
-    // Either a contiguous multi-segment curved wall or split walls at distinct sectors around the player.
-    const startIdx = Math.floor(Math.random() * OCTAGON_SIDES);
+    // Pick octagon face indices cleanly:
+    // - Prism Cage: full 8-sided enclosure centered on baseAngle
+    // - Citadel & contiguous casts: welded curved arc centered on baseAngle (facing nearest threat)
+    // - Perimeter / split casts: evenly spaced distinct flank walls with zero clipping between adjacent faces
     const useContiguous =
       isPrismCage ||
       isCitadel ||
-      (segmentCount >= 2 && !isPerimeter && Math.random() < 0.5);
+      segmentCount === 1 ||
+      (!isPerimeter && Math.random() < 0.55);
 
     const chosenFaces: Array<{ faceIdx: number; groupId: number }> = [];
+    let rotOffset = baseAngle;
+
     if (isPrismCage) {
       for (let i = 0; i < OCTAGON_SIDES; i++) {
-        chosenFaces.push({ faceIdx: (startIdx + i) % OCTAGON_SIDES, groupId: 0 });
+        chosenFaces.push({ faceIdx: i, groupId: 0 });
       }
     } else if (useContiguous) {
+      // Center the contiguous curved arc around baseAngle so the rampart rises facing oncoming enemies
+      const centerShift = ((segmentCount - 1) * 0.5 * (Math.PI * 2)) / OCTAGON_SIDES;
+      rotOffset = baseAngle - centerShift + (Math.random() - 0.5) * 0.18;
       for (let i = 0; i < segmentCount; i++) {
-        chosenFaces.push({ faceIdx: (startIdx + i) % OCTAGON_SIDES, groupId: 0 });
+        chosenFaces.push({ faceIdx: i, groupId: 0 });
       }
     } else {
-      // Split across multiple flanks around the octagon (creating separate walls forcing detours)
-      const stride = Math.max(2, Math.floor(OCTAGON_SIDES / segmentCount));
-      let cursor = startIdx;
-      const used = new Set<number>();
-      for (let i = 0; i < segmentCount; i++) {
-        let f = cursor % OCTAGON_SIDES;
-        while (used.has(f)) f = (f + 1) % OCTAGON_SIDES;
-        used.add(f);
-        const groupId = Math.floor(i / Math.max(1, Math.ceil(segmentCount / 3)));
-        chosenFaces.push({ faceIdx: f, groupId });
-        cursor += i % 2 === 1 ? stride : 1;
+      const pattern = DISPERSED_FACE_PATTERNS[segmentCount] ?? DISPERSED_FACE_PATTERNS[4];
+      const faceSet = new Set<number>(pattern);
+      rotOffset = baseAngle + (Math.random() - 0.5) * 0.35;
+      // Assign connected contiguous runs the SAME groupId so adjacent corners seal flush with identical ringR
+      const sorted = [...pattern].sort((a, b) => a - b);
+      const groupByFace = new Map<number, number>();
+      let nextGroup = 0;
+      for (let i = 0; i < sorted.length; i++) {
+        const f = sorted[i];
+        const prev = (f + OCTAGON_SIDES - 1) % OCTAGON_SIDES;
+        if (i > 0 && sorted[i - 1] === prev) {
+          groupByFace.set(f, groupByFace.get(prev)!);
+        } else {
+          groupByFace.set(f, nextGroup++);
+        }
+      }
+      // Wrap-around check: if face 7 and face 0 are both present, weld them to group 0 so corners match!
+      if (faceSet.has(0) && faceSet.has(OCTAGON_SIDES - 1)) {
+        const g7 = groupByFace.get(OCTAGON_SIDES - 1)!;
+        const g0 = groupByFace.get(0)!;
+        if (g7 !== g0) {
+          for (const [f, g] of groupByFace) {
+            if (g === g7) groupByFace.set(f, g0);
+          }
+        }
+      }
+      for (let i = 0; i < sorted.length; i++) {
+        const f = sorted[i];
+        chosenFaces.push({ faceIdx: f, groupId: groupByFace.get(f)! });
       }
     }
 
-    // Group radius slightly randomized per contiguous wall / cluster around the player
     const groupRadii = new Map<number, number>();
-    const rotOffset = baseAngle + (Math.random() - 0.5) * 0.45;
     const spawnedThisCast: BarrierWallSegment[] = [];
 
     for (let i = 0; i < chosenFaces.length; i++) {
       const { faceIdx, groupId } = chosenFaces[i];
       let ringR = groupRadii.get(groupId);
       if (ringR === undefined) {
-        ringR = (5.4 + Math.random() * 3.1) * spread;
+        ringR = isPrismCage
+          ? (6.4 + Math.random() * 1.4) * spread
+          : (5.4 + Math.random() * 2.8) * spread;
         groupRadii.set(groupId, ringR);
       }
 
@@ -165,8 +244,10 @@ export class Barrier3DSystem {
       const tx = -nz;
       const tz = nx;
 
-      // Octagon side half-length = R * tan(pi / 8) with slight 4% overlap so contiguous corners seal cleanly
-      const halfLen = ringR * Math.tan(Math.PI / OCTAGON_SIDES) * 1.04;
+      // Prism Cage leaves crisp ~28% laser-gate doorways bridged by slicing optical beams;
+      // normal/Citadel/Perimeter walls overlap by 4% so contiguous corners seal cleanly.
+      const edgeFill = isPrismCage ? 0.72 : 1.04;
+      const halfLen = ringR * Math.tan(Math.PI / OCTAGON_SIDES) * edgeFill;
       const cx = ox + nx * ringR;
       const cz = oz + nz * ringR;
       const x0 = cx - tx * halfLen;
@@ -190,13 +271,17 @@ export class Barrier3DSystem {
         halfThick,
         height,
         angle: Math.atan2(tz, tx),
+        hp: wallMaxHp,
+        maxHp: wallMaxHp,
+        damageFlash: 0,
         life: totalLife,
         maxLife: totalLife,
         riseDuration,
         phase: 'rising',
         riseProgress: 0,
         damage: eruptionDmg,
-        pulseTimer: 1.4,
+        // Stagger Fortress seismic pulses across walls so waves ripple crisply shortly after emergence
+        pulseTimer: 0.35 + (i % 4) * 0.22,
         areaMult: spread,
         isVisualOnly,
         hitIds: new Set<number>(),
@@ -205,18 +290,25 @@ export class Barrier3DSystem {
       spawnedThisCast.push(seg);
     }
 
-    // Prismatic Enclosure connects adjacent wall tips with laser cuts
-    if (isPrismCage && !isVisualOnly && spawnedThisCast.length >= 2) {
+    // Prismatic Enclosure connects adjacent wall pillars with visible volumetric laser gates
+    if (isPrismCage && spawnedThisCast.length >= 2) {
       for (let i = 0; i < spawnedThisCast.length; i++) {
         const a = spawnedThisCast[i];
         const b = spawnedThisCast[(i + 1) % spawnedThisCast.length];
         this.links.push({
+          wallAId: a.id,
+          wallBId: b.id,
           x0: a.x1,
           z0: a.z1,
           x1: b.x0,
           z1: b.z0,
-          damage: eruptionDmg * 0.45,
+          damage: eruptionDmg * 0.48,
           tickTimer: 0.25,
+          life: totalLife,
+          maxLife: totalLife,
+          riseDuration,
+          areaMult: spread,
+          isVisualOnly,
         });
       }
     }
@@ -224,16 +316,69 @@ export class Barrier3DSystem {
     return true;
   }
 
+  private removeLinksForWall(wallId: number) {
+    for (let i = this.links.length - 1; i >= 0; i--) {
+      if (this.links[i].wallAId === wallId || this.links[i].wallBId === wallId) {
+        this.links.splice(i, 1);
+      }
+    }
+  }
+
+  private emitShatter(w: BarrierWallSegment, onWallShatter?: (evt: BarrierWallShatterEvent) => void) {
+    this.removeLinksForWall(w.id);
+    onWallShatter?.({
+      x0: w.x0,
+      z0: w.z0,
+      x1: w.x1,
+      z1: w.z1,
+      cx: w.cx,
+      cz: w.cz,
+      nx: w.nx,
+      nz: w.nz,
+      length: w.length,
+      height: w.height,
+    });
+  }
+
+  /**
+   * Inflicts damage to a specific standing barrier wall (e.g., from an enemy orb impact).
+   * Returns true if the wall shattered into shards.
+   */
+  damageWallById(
+    wallId: number,
+    amount: number,
+    onWallShatter?: (evt: BarrierWallShatterEvent) => void
+  ): boolean {
+    if (amount <= 0) return false;
+    for (let i = this.walls.length - 1; i >= 0; i--) {
+      const w = this.walls[i];
+      if (w.id !== wallId || w.isVisualOnly) continue;
+      w.hp -= amount;
+      w.damageFlash = 1.0;
+      if (w.hp <= 0) {
+        w.hp = 0;
+        this.walls.splice(i, 1);
+        this.emitShatter(w, onWallShatter);
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
   update(
     dt: number,
     grid: SpatialHashGrid,
-    _isHeavyEnemy: (e: Enemy) => boolean,
+    isHeavyEnemy: (e: Enemy) => boolean,
     onHit: (e: Enemy, damage: number, crit?: boolean) => void,
     onPulseRing?: (evt: BarrierEnemyPushEvent) => void,
     ult?: UltimateVariantId,
-    reloadMult = 1
+    reloadMult = 1,
+    onWallShatter?: (evt: BarrierWallShatterEvent) => void,
+    onMirrorPulse?: (evt: BarrierMirrorPulseEvent) => void
   ) {
     const isFortress = ult === 'barrier_ult_fortress';
+    const isMirror = ult === 'barrier_ult_mirror';
     const effReload = Math.max(0.25, reloadMult);
 
     for (const [eid, rem] of this.contactCooldowns) {
@@ -244,7 +389,11 @@ export class Barrier3DSystem {
     for (let i = this.walls.length - 1; i >= 0; i--) {
       const w = this.walls[i];
       w.life -= dt;
+      if (w.damageFlash > 0) {
+        w.damageFlash = Math.max(0, w.damageFlash - dt * 5.2);
+      }
       if (w.life <= 0) {
+        this.removeLinksForWall(w.id);
         this.walls.splice(i, 1);
         continue;
       }
@@ -260,8 +409,10 @@ export class Barrier3DSystem {
 
       if (w.isVisualOnly) continue;
 
-      // Light contact damage for any enemy touching the barrier without pushing them back
+      // Contact tick: light barrier damage to touching enemies without knockback,
+      // while enemies batter the wall's HP until it shatters into shards!
       const near = grid.queryRadius(w.cx, w.cz, w.length * 0.58 + 1.8, this.queryBuf);
+      let wallBroken = false;
       for (let k = 0; k < near.length; k++) {
         const e = near[k];
         if (e.hp <= 0) continue;
@@ -270,18 +421,36 @@ export class Barrier3DSystem {
         const dz = e.z - qz;
         const hitR = w.halfThick + e.radius + 0.22;
         if (dx * dx + dz * dz <= hitR * hitR) {
+          let dealtContact = false;
           if (w.phase === 'rising' && !w.hitIds.has(e.id)) {
             w.hitIds.add(e.id);
             this.contactCooldowns.set(e.id, 0.42);
             onHit(e, w.damage * 0.42, false);
+            dealtContact = true;
           } else if (!this.contactCooldowns.has(e.id)) {
             this.contactCooldowns.set(e.id, 0.42);
             onHit(e, w.damage * 0.22, false);
+            dealtContact = true;
+          }
+
+          // Enemy batters the standing barrier wall; bosses crush walls faster
+          if (dealtContact && e.hp > 0) {
+            const enemySwing = Math.max(4, e.damage || 8) * (e.isBoss ? 1.65 : e.isElite ? 1.25 : 1.0);
+            w.hp -= enemySwing;
+            w.damageFlash = 1.0;
+            if (w.hp <= 0) {
+              w.hp = 0;
+              this.walls.splice(i, 1);
+              this.emitShatter(w, onWallShatter);
+              wallBroken = true;
+              break;
+            }
           }
         }
       }
+      if (wallBroken) continue;
 
-      // Seismic Bastion ultimate: periodic kinetic pulse from standing walls (no pushback)
+      // Seismic Bastion ultimate: periodic kinetic shockwaves pushing back & damaging nearby foes
       if (isFortress && w.phase === 'active' && w.life > 0.3) {
         w.pulseTimer -= dt * effReload;
         if (w.pulseTimer <= 0) {
@@ -293,35 +462,71 @@ export class Barrier3DSystem {
             const e = pulseNear[k];
             if (e.hp <= 0) continue;
             onHit(e, w.damage * 0.58, false);
+            const push = isHeavyEnemy(e) ? 0.65 : 2.15;
+            const pdx = e.x - w.cx;
+            const pdz = e.z - w.cz;
+            const pd = Math.hypot(pdx, pdz);
+            const dirX = pd > 0.15 ? pdx / pd : w.nx;
+            const dirZ = pd > 0.15 ? pdz / pd : w.nz;
+            e.x += dirX * push;
+            e.z += dirZ * push;
           }
-          onPulseRing?.({ x: w.cx, z: w.cz, radius: 3.6 * areaScale });
+          onPulseRing?.({ x: w.cx, z: w.cz, radius: pulseR });
+        }
+      }
+
+      // Refractive Wall (barrier_ult_mirror): actively refracts ambient light into counter-lances at nearby threats
+      if (isMirror && onMirrorPulse && w.phase === 'active' && w.life > 0.25) {
+        w.pulseTimer -= dt * effReload;
+        if (w.pulseTimer <= 0) {
+          w.pulseTimer = 0.85;
+          const areaScale = w.areaMult ?? 1;
+          const scanR = 16 * areaScale;
+          const tgt = grid.queryNearest(w.cx, w.cz, scanR);
+          if (tgt && tgt.hp > 0) {
+            onMirrorPulse({
+              wallId: w.id,
+              x: w.cx + w.nx * 0.35,
+              z: w.cz + w.nz * 0.35,
+              nx: w.nx,
+              nz: w.nz,
+              target: tgt,
+              damage: w.damage * 0.52,
+              areaMult: areaScale,
+            });
+          }
         }
       }
     }
 
-    // Clear links once local active walls expire (ignore remote visual-only walls)
-    if (!this.hasActiveWalls()) {
-      this.links.length = 0;
-    } else if (this.links.length > 0 && ult === 'barrier_ult_prism_cage') {
-      const linkPad = 0.55 * (this.walls[0]?.areaMult ?? 1);
-      for (let i = 0; i < this.links.length; i++) {
-        const lk = this.links[i];
-        lk.tickTimer -= dt * effReload;
-        if (lk.tickTimer <= 0) {
-          lk.tickTimer = 0.25;
-          const midX = (lk.x0 + lk.x1) * 0.5;
-          const midZ = (lk.z0 + lk.z1) * 0.5;
-          const halfSpan = Math.hypot(lk.x1 - lk.x0, lk.z1 - lk.z0) * 0.5;
-          const near = grid.queryRadius(midX, midZ, halfSpan + 1.4 + linkPad, this.queryBuf);
-          for (let k = 0; k < near.length; k++) {
-            const e = near[k];
-            if (e.hp <= 0) continue;
-            const { qx, qz } = closestPointOnSegment(e.x, e.z, lk.x0, lk.z0, lk.x1, lk.z1);
-            const dx = e.x - qx;
-            const dz = e.z - qz;
-            if (dx * dx + dz * dz <= (e.radius + linkPad) * (e.radius + linkPad)) {
-              onHit(e, lk.damage, false);
-            }
+    // Update Prismatic Enclosure laser links individually with clean lifecycle & rise gating
+    for (let i = this.links.length - 1; i >= 0; i--) {
+      const lk = this.links[i];
+      lk.life -= dt;
+      if (lk.life <= 0) {
+        this.links.splice(i, 1);
+        continue;
+      }
+      if (lk.isVisualOnly) continue;
+      const age = lk.maxLife - lk.life;
+      if (age < lk.riseDuration * 0.75) continue;
+
+      lk.tickTimer -= dt * effReload;
+      if (lk.tickTimer <= 0) {
+        lk.tickTimer = 0.25;
+        const linkPad = 0.55 * lk.areaMult;
+        const midX = (lk.x0 + lk.x1) * 0.5;
+        const midZ = (lk.z0 + lk.z1) * 0.5;
+        const halfSpan = Math.hypot(lk.x1 - lk.x0, lk.z1 - lk.z0) * 0.5;
+        const near = grid.queryRadius(midX, midZ, halfSpan + 1.4 + linkPad, this.queryBuf);
+        for (let k = 0; k < near.length; k++) {
+          const e = near[k];
+          if (e.hp <= 0) continue;
+          const { qx, qz } = closestPointOnSegment(e.x, e.z, lk.x0, lk.z0, lk.x1, lk.z1);
+          const dx = e.x - qx;
+          const dz = e.z - qz;
+          if (dx * dx + dz * dz <= (e.radius + linkPad) * (e.radius + linkPad)) {
+            onHit(e, lk.damage, false);
           }
         }
       }

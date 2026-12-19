@@ -13,7 +13,7 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
     const { player: remote, weaponId, rank, tier, angle, targetDist } = evt;
     const dx = remote.renderX - this.playerX;
     const dz = remote.renderZ - this.playerZ;
-    if (dx * dx + dz * dz > 62 * 62) return;
+    if (dx * dx + dz * dz > 85 * 85) return;
 
     const ox = remote.renderX;
     const oz = remote.renderZ;
@@ -492,9 +492,9 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
             tz,
             radius: 3.6 * rankScale,
             damagePerTick: 0,
-            life: 2.8,
-            maxLife: 2.8,
-            tickTimer: 99,
+            life: 5.2,
+            maxLife: 5.2,
+            tickTimer: 0.35,
             isAwakened,
             rank: Math.min(6, effRank),
             isVisualOnly: true,
@@ -551,9 +551,12 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
             damagePerTick: 0,
             life: 8.1,
             maxLife: 8.1,
+            sourceY: 22,
+            spin: 0,
             tickTimer: 99,
+            subTickTimer: 0.9,
             prismBeamAngle: angle,
-            prismFlash: 0.8,
+            prismFlash: 0,
             isAwakened,
             isVisualOnly: true,
             visualColorHex: colorHex,

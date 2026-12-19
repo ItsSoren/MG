@@ -5711,6 +5711,17 @@ export class MonolithSceneRenderer {
   private coopAllyShieldMat!: THREE.MeshBasicMaterial;
   private coopAllySkinMeshes: THREE.InstancedMesh[] = [];
   private coopAllySkinMats: THREE.MeshPhysicalMaterial[] = [];
+  private coopAllyJointMeshes: THREE.InstancedMesh[] = [];
+  private coopAllyEnchantAuraMeshes: THREE.InstancedMesh[] = [];
+  private coopAllyEnchantAuraMats: THREE.ShaderMaterial[] = [];
+  private coopAllyEnchantUniforms: Array<{
+    uEnchantActive: { value: number };
+    uEnchantTime: { value: number };
+    uEnchantColor: { value: THREE.Color };
+    uEnchantRainbow: { value: number };
+    uEnchantIsBiColor: { value: number };
+    uEnchantSecondaryColor: { value: THREE.Color };
+  }> = [];
   private coopZapTrails = new Map<number, Array<{ t: number; x: number; z: number; heading: number }>>();
   private coopZapWasActive = new Map<number, number>();
   private coopAllyProjected4D: THREE.Vector3[] = Array.from({ length: 16 }, () => new THREE.Vector3());
@@ -6168,114 +6179,8 @@ export class MonolithSceneRenderer {
       envMap: this.tesseractEnvMap,
       envMapIntensity: 1.55,
     });
-    this.tesseractEdgeMat.customProgramCacheKey = () => 'tesseract_enchant_pbr_v2';
-    this.tesseractEdgeMat.onBeforeCompile = (shader) => {
-      shader.uniforms.uEnchantActive = this.tesseractEnchantUniforms.uEnchantActive;
-      shader.uniforms.uEnchantTime = this.tesseractEnchantUniforms.uEnchantTime;
-      shader.uniforms.uEnchantColor = this.tesseractEnchantUniforms.uEnchantColor;
-      shader.uniforms.uEnchantRainbow = this.tesseractEnchantUniforms.uEnchantRainbow;
-      shader.uniforms.uEnchantIsBiColor = this.tesseractEnchantUniforms.uEnchantIsBiColor;
-      shader.uniforms.uEnchantSecondaryColor = this.tesseractEnchantUniforms.uEnchantSecondaryColor;
-
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `
-          #include <common>
-          uniform float uEnchantActive;
-          uniform float uEnchantTime;
-          uniform vec3 uEnchantColor;
-          uniform float uEnchantRainbow;
-          uniform float uEnchantIsBiColor;
-          uniform vec3 uEnchantSecondaryColor;
-          `
-        )
-        .replace(
-          '#include <dithering_fragment>',
-          `
-          #include <dithering_fragment>
-          vec3 eViewDir = normalize(vViewPosition);
-          float eNdotV = clamp(abs(dot(normalize(vNormal), eViewDir)), 0.0, 1.0);
-          float eFresnel = pow(1.0 - eNdotV, 1.75);
-          if (uEnchantActive > 0.5) {
-            vec2 gCoord = vViewPosition.xy * 1.18 + vec2(vViewPosition.z * 0.42, -vViewPosition.z * 0.31);
-            float bandA = 0.5 + 0.5 * sin(gCoord.x * 5.2 + gCoord.y * 2.8 - uEnchantTime * 3.1);
-            float bandB = 0.5 + 0.5 * sin(gCoord.x * -3.6 + gCoord.y * 5.8 + uEnchantTime * 2.25);
-            float streakA = pow(bandA, 3.8);
-            float streakB = pow(bandB, 4.2);
-            float crossSparkle = pow(clamp(bandA * bandB * 1.15, 0.0, 1.0), 2.8);
-            vec3 rainbowTint = clamp(1.15 * (0.5 + 0.5 * cos(6.28318 * (gCoord.x * 0.35 + gCoord.y * 0.30 - uEnchantTime * 0.35 + vec3(0.0, 0.33, 0.67)))), 0.0, 1.0);
-            float biWave = 0.5 + 0.5 * sin(gCoord.x * 3.4 + gCoord.y * 2.2 - uEnchantTime * 2.2);
-            vec3 biColorHue = mix(uEnchantColor, uEnchantSecondaryColor, smoothstep(0.25, 0.75, biWave));
-            vec3 baseHue = mix(uEnchantColor, biColorHue, uEnchantIsBiColor);
-            vec3 glintHue = mix(baseHue, rainbowTint, uEnchantRainbow);
-            float waveShimmer = streakA * 0.62 + streakB * 0.52 + crossSparkle * 1.1;
-            float rimGlow = 0.28 + eFresnel * 0.95;
-            float glintMask = clamp(waveShimmer * 0.88 + rimGlow * 0.52, 0.0, 1.45);
-            float surfaceLuma = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
-            vec3 baseTinted = mix(gl_FragColor.rgb, glintHue * 0.95, clamp(surfaceLuma * 0.5 * glintMask, 0.0, 0.65));
-            gl_FragColor.rgb = baseTinted + glintHue * (waveShimmer * 0.72 + eFresnel * 0.55) + vec3(1.0) * crossSparkle * 0.32;
-          } else {
-            gl_FragColor.rgb += vec3(0.76, 0.8, 0.88) * eFresnel * 0.14;
-          }
-          `
-        );
-    };
-
-    this.tesseractEnchantAuraMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uEnchantTime: this.tesseractEnchantUniforms.uEnchantTime,
-        uEnchantColor: this.tesseractEnchantUniforms.uEnchantColor,
-        uEnchantRainbow: this.tesseractEnchantUniforms.uEnchantRainbow,
-        uEnchantIsBiColor: this.tesseractEnchantUniforms.uEnchantIsBiColor,
-        uEnchantSecondaryColor: this.tesseractEnchantUniforms.uEnchantSecondaryColor,
-      },
-      vertexShader: `
-        varying vec3 vAuraNormal;
-        varying vec3 vAuraViewPos;
-        void main() {
-          vec4 mvPos = vec4(position, 1.0);
-          #ifdef USE_INSTANCING
-            mvPos = instanceMatrix * mvPos;
-            vAuraNormal = normalize(normalMatrix * mat3(instanceMatrix) * normal);
-          #else
-            vAuraNormal = normalize(normalMatrix * normal);
-          #endif
-          mvPos = modelViewMatrix * mvPos;
-          vAuraViewPos = -mvPos.xyz;
-          gl_Position = projectionMatrix * mvPos;
-        }
-      `,
-      fragmentShader: `
-        uniform float uEnchantTime;
-        uniform vec3 uEnchantColor;
-        uniform float uEnchantRainbow;
-        uniform float uEnchantIsBiColor;
-        uniform vec3 uEnchantSecondaryColor;
-        varying vec3 vAuraNormal;
-        varying vec3 vAuraViewPos;
-        void main() {
-          vec3 vDir = normalize(vAuraViewPos);
-          float ndv = clamp(abs(dot(normalize(vAuraNormal), vDir)), 0.0, 1.0);
-          float rim = pow(1.0 - ndv, 1.45);
-          vec2 gUv = vAuraViewPos.xy * 1.1 + vec2(vAuraViewPos.z * 0.35, -vAuraViewPos.z * 0.28);
-          float w1 = 0.5 + 0.5 * sin(gUv.x * 5.0 + gUv.y * 2.9 - uEnchantTime * 3.1);
-          float w2 = 0.5 + 0.5 * sin(gUv.x * -3.5 + gUv.y * 5.5 + uEnchantTime * 2.25);
-          float shimmer = pow(w1, 3.5) * 0.65 + pow(w2, 3.8) * 0.55 + 0.25;
-          vec3 rainbow = clamp(1.15 * (0.5 + 0.5 * cos(6.28318 * (gUv.x * 0.32 + gUv.y * 0.28 - uEnchantTime * 0.35 + vec3(0.0, 0.33, 0.67)))), 0.0, 1.0);
-          float biW = 0.5 + 0.5 * sin(gUv.x * 3.4 + gUv.y * 2.2 - uEnchantTime * 2.2);
-          vec3 biHue = mix(uEnchantColor, uEnchantSecondaryColor, smoothstep(0.25, 0.75, biW));
-          vec3 baseH = mix(uEnchantColor, biHue, uEnchantIsBiColor);
-          vec3 hue = mix(baseH, rainbow, uEnchantRainbow);
-          float alpha = clamp((0.14 + rim * 0.42) * shimmer, 0.0, 0.60);
-          gl_FragColor = vec4(hue * (0.95 + shimmer * 0.65), alpha);
-        }
-      `,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.FrontSide,
-    });
+    this.attachTesseractEnchantShader(this.tesseractEdgeMat, this.tesseractEnchantUniforms);
+    this.tesseractEnchantAuraMat = this.createTesseractEnchantAuraMaterial(this.tesseractEnchantUniforms);
 
     this.tesseractInnerMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.tesseractXrayMat = new THREE.MeshBasicMaterial({
@@ -8344,25 +8249,53 @@ export class MonolithSceneRenderer {
     this.coopAllyShieldInst.renderOrder = 5;
     this.coopAllyShieldInst.setColorAt(0, new THREE.Color(0xffffff));
 
-    // Per-slot real PBR skin meshes so every ally displays their exact color + material + enchant in co-op
+    // Per-slot complete PBR + Glint Shader + Joints + Additive Enchant Aura meshes (100% parity with local player)
     for (let i = 0; i < MAX_COOP_ALLIES; i++) {
+      const uniforms = this.createTesseractEnchantUniforms();
       const mat = new THREE.MeshPhysicalMaterial({
         color: 0xffffff,
-        metalness: 0.25,
-        roughness: 0.45,
-        clearcoat: 0,
-        clearcoatRoughness: 0.35,
+        metalness: 0.14,
+        roughness: 0.68,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.24,
+        iridescence: 0,
+        iridescenceIOR: 1.3,
+        sheen: 0,
+        sheenRoughness: 0.5,
+        sheenColor: new THREE.Color(0xffffff),
+        envMap: this.tesseractEnvMap,
+        envMapIntensity: 1.55,
         transparent: false,
         opacity: 1,
       });
-      this.disposableMats.push(mat);
+      this.attachTesseractEnchantShader(mat, uniforms);
+      const auraMat = this.createTesseractEnchantAuraMaterial(uniforms);
+      this.disposableMats.push(mat, auraMat);
+
       const inst = new THREE.InstancedMesh(this.sharedStrutGeo, mat, 32);
       inst.count = 0;
+      inst.castShadow = true;
       inst.frustumCulled = false;
-      inst.renderOrder = 4;
+      inst.renderOrder = 3;
+
+      const jointInst = new THREE.InstancedMesh(this.sharedJointGeo, mat, 16);
+      jointInst.count = 0;
+      jointInst.castShadow = true;
+      jointInst.frustumCulled = false;
+      jointInst.renderOrder = 3;
+
+      const auraInst = new THREE.InstancedMesh(this.sharedStrutGeo, auraMat, 32);
+      auraInst.count = 0;
+      auraInst.frustumCulled = false;
+      auraInst.renderOrder = 4;
+
+      this.coopAllyEnchantUniforms.push(uniforms);
       this.coopAllySkinMats.push(mat);
       this.coopAllySkinMeshes.push(inst);
-      this.scene.add(inst);
+      this.coopAllyJointMeshes.push(jointInst);
+      this.coopAllyEnchantAuraMats.push(auraMat);
+      this.coopAllyEnchantAuraMeshes.push(auraInst);
+      this.scene.add(inst, jointInst, auraInst);
     }
 
     const tetherGeo = new THREE.BoxGeometry(0.095, 1.0, 0.095);
@@ -8900,6 +8833,9 @@ export class MonolithSceneRenderer {
       this.coopAllyEdgeInst,
       this.coopAllyInnerInst,
       this.coopAllyShieldInst,
+      ...this.coopAllySkinMeshes.slice(0, 1),
+      ...this.coopAllyJointMeshes.slice(0, 1),
+      ...this.coopAllyEnchantAuraMeshes.slice(0, 1),
       this.coopTetherParticleInst,
       this.introHyperEdgeInst,
     ];
@@ -8954,6 +8890,292 @@ export class MonolithSceneRenderer {
       this.overlayCtx.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
       this.overlayDirty = false;
     }
+  }
+
+  private createTesseractEnchantUniforms() {
+    return {
+      uEnchantActive: { value: 0 },
+      uEnchantTime: { value: 0 },
+      uEnchantColor: { value: new THREE.Color(0xa855f7) },
+      uEnchantRainbow: { value: 0 },
+      uEnchantIsBiColor: { value: 0 },
+      uEnchantSecondaryColor: { value: new THREE.Color(0xffffff) },
+    };
+  }
+
+  private attachTesseractEnchantShader(
+    mat: THREE.MeshPhysicalMaterial,
+    uniforms: {
+      uEnchantActive: { value: number };
+      uEnchantTime: { value: number };
+      uEnchantColor: { value: THREE.Color };
+      uEnchantRainbow: { value: number };
+      uEnchantIsBiColor: { value: number };
+      uEnchantSecondaryColor: { value: THREE.Color };
+    }
+  ): void {
+    mat.customProgramCacheKey = () => 'tesseract_enchant_pbr_v2';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uEnchantActive = uniforms.uEnchantActive;
+      shader.uniforms.uEnchantTime = uniforms.uEnchantTime;
+      shader.uniforms.uEnchantColor = uniforms.uEnchantColor;
+      shader.uniforms.uEnchantRainbow = uniforms.uEnchantRainbow;
+      shader.uniforms.uEnchantIsBiColor = uniforms.uEnchantIsBiColor;
+      shader.uniforms.uEnchantSecondaryColor = uniforms.uEnchantSecondaryColor;
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `
+          #include <common>
+          uniform float uEnchantActive;
+          uniform float uEnchantTime;
+          uniform vec3 uEnchantColor;
+          uniform float uEnchantRainbow;
+          uniform float uEnchantIsBiColor;
+          uniform vec3 uEnchantSecondaryColor;
+          `
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `
+          #include <dithering_fragment>
+          vec3 eViewDir = normalize(vViewPosition);
+          float eNdotV = clamp(abs(dot(normalize(vNormal), eViewDir)), 0.0, 1.0);
+          float eFresnel = pow(1.0 - eNdotV, 1.75);
+          if (uEnchantActive > 0.5) {
+            vec2 gCoord = vViewPosition.xy * 1.18 + vec2(vViewPosition.z * 0.42, -vViewPosition.z * 0.31);
+            float bandA = 0.5 + 0.5 * sin(gCoord.x * 5.2 + gCoord.y * 2.8 - uEnchantTime * 3.1);
+            float bandB = 0.5 + 0.5 * sin(gCoord.x * -3.6 + gCoord.y * 5.8 + uEnchantTime * 2.25);
+            float streakA = pow(bandA, 3.8);
+            float streakB = pow(bandB, 4.2);
+            float crossSparkle = pow(clamp(bandA * bandB * 1.15, 0.0, 1.0), 2.8);
+            vec3 rainbowTint = clamp(1.15 * (0.5 + 0.5 * cos(6.28318 * (gCoord.x * 0.35 + gCoord.y * 0.30 - uEnchantTime * 0.35 + vec3(0.0, 0.33, 0.67)))), 0.0, 1.0);
+            float biWave = 0.5 + 0.5 * sin(gCoord.x * 3.4 + gCoord.y * 2.2 - uEnchantTime * 2.2);
+            vec3 biColorHue = mix(uEnchantColor, uEnchantSecondaryColor, smoothstep(0.25, 0.75, biWave));
+            vec3 baseHue = mix(uEnchantColor, biColorHue, uEnchantIsBiColor);
+            vec3 glintHue = mix(baseHue, rainbowTint, uEnchantRainbow);
+            float waveShimmer = streakA * 0.62 + streakB * 0.52 + crossSparkle * 1.1;
+            float rimGlow = 0.28 + eFresnel * 0.95;
+            float glintMask = clamp(waveShimmer * 0.88 + rimGlow * 0.52, 0.0, 1.45);
+            float surfaceLuma = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+            vec3 baseTinted = mix(gl_FragColor.rgb, glintHue * 0.95, clamp(surfaceLuma * 0.5 * glintMask, 0.0, 0.65));
+            gl_FragColor.rgb = baseTinted + glintHue * (waveShimmer * 0.72 + eFresnel * 0.55) + vec3(1.0) * crossSparkle * 0.32;
+          } else {
+            gl_FragColor.rgb += vec3(0.76, 0.8, 0.88) * eFresnel * 0.14;
+          }
+          `
+        );
+    };
+  }
+
+  private createTesseractEnchantAuraMaterial(uniforms: {
+    uEnchantTime: { value: number };
+    uEnchantColor: { value: THREE.Color };
+    uEnchantRainbow: { value: number };
+    uEnchantIsBiColor: { value: number };
+    uEnchantSecondaryColor: { value: THREE.Color };
+  }): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uEnchantTime: uniforms.uEnchantTime,
+        uEnchantColor: uniforms.uEnchantColor,
+        uEnchantRainbow: uniforms.uEnchantRainbow,
+        uEnchantIsBiColor: uniforms.uEnchantIsBiColor,
+        uEnchantSecondaryColor: uniforms.uEnchantSecondaryColor,
+      },
+      vertexShader: `
+        varying vec3 vAuraNormal;
+        varying vec3 vAuraViewPos;
+        void main() {
+          vec4 mvPos = vec4(position, 1.0);
+          #ifdef USE_INSTANCING
+            mvPos = instanceMatrix * mvPos;
+            vAuraNormal = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+          #else
+            vAuraNormal = normalize(normalMatrix * normal);
+          #endif
+          mvPos = modelViewMatrix * mvPos;
+          vAuraViewPos = -mvPos.xyz;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uEnchantTime;
+        uniform vec3 uEnchantColor;
+        uniform float uEnchantRainbow;
+        uniform float uEnchantIsBiColor;
+        uniform vec3 uEnchantSecondaryColor;
+        varying vec3 vAuraNormal;
+        varying vec3 vAuraViewPos;
+        void main() {
+          vec3 vDir = normalize(vAuraViewPos);
+          float ndv = clamp(abs(dot(normalize(vAuraNormal), vDir)), 0.0, 1.0);
+          float rim = pow(1.0 - ndv, 1.45);
+          vec2 gUv = vAuraViewPos.xy * 1.1 + vec2(vAuraViewPos.z * 0.35, -vAuraViewPos.z * 0.28);
+          float w1 = 0.5 + 0.5 * sin(gUv.x * 5.0 + gUv.y * 2.9 - uEnchantTime * 3.1);
+          float w2 = 0.5 + 0.5 * sin(gUv.x * -3.5 + gUv.y * 5.5 + uEnchantTime * 2.25);
+          float shimmer = pow(w1, 3.5) * 0.65 + pow(w2, 3.8) * 0.55 + 0.25;
+          vec3 rainbow = clamp(1.15 * (0.5 + 0.5 * cos(6.28318 * (gUv.x * 0.32 + gUv.y * 0.28 - uEnchantTime * 0.35 + vec3(0.0, 0.33, 0.67)))), 0.0, 1.0);
+          float biW = 0.5 + 0.5 * sin(gUv.x * 3.4 + gUv.y * 2.2 - uEnchantTime * 2.2);
+          vec3 biHue = mix(uEnchantColor, uEnchantSecondaryColor, smoothstep(0.25, 0.75, biW));
+          vec3 baseH = mix(uEnchantColor, biHue, uEnchantIsBiColor);
+          vec3 hue = mix(baseH, rainbow, uEnchantRainbow);
+          float alpha = clamp((0.14 + rim * 0.42) * shimmer, 0.0, 0.60);
+          gl_FragColor = vec4(hue * (0.95 + shimmer * 0.65), alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.FrontSide,
+    });
+  }
+
+  private renderCoopAllySkinSlot(
+    slotIdx: number,
+    timeSec: number,
+    edgeT: number,
+    colorId: TesseractColorId,
+    materialId: TesseractMaterialId,
+    energyColorId: EnergyColorId,
+    enchantEnabled: boolean,
+    enchantColorId: EnchantmentColorId | undefined,
+    opts: {
+      isGhost: boolean;
+      isShield: boolean;
+      isDodging: boolean;
+      inZapFlash: boolean;
+      allyEdgeIdx: number;
+      allyShieldIdx: number;
+    }
+  ): { allyEdgeIdx: number; allyShieldIdx: number } {
+    const { isGhost, isShield, isDodging, inZapFlash } = opts;
+    let { allyEdgeIdx, allyShieldIdx } = opts;
+
+    const colorDef = getTesseractColorDef(colorId);
+    const matDef = getTesseractMaterialDef(materialId);
+    const eColor = getEnergyColorDef(energyColorId);
+    const enchDef = getEnchantmentColorDef(enchantColorId ?? 'arcane_violet');
+    const hasEnchant = !isGhost && Boolean(enchantEnabled);
+
+    const skinMesh = this.coopAllySkinMeshes[slotIdx];
+    const jointMesh = this.coopAllyJointMeshes[slotIdx];
+    const auraMesh = this.coopAllyEnchantAuraMeshes[slotIdx];
+    const skinMat = this.coopAllySkinMats[slotIdx];
+    const enchUniforms = this.coopAllyEnchantUniforms[slotIdx];
+
+    skinMat.color.setHex(isGhost ? 0x94a3b8 : colorDef.hex);
+    skinMat.metalness = isGhost ? 0.1 : matDef.metalness;
+    skinMat.roughness = isGhost ? 0.7 : matDef.roughness;
+    skinMat.clearcoat = isGhost ? 0 : (matDef.clearcoat ?? 0);
+    skinMat.clearcoatRoughness = matDef.clearcoatRoughness ?? 0.2;
+    skinMat.iridescence = isGhost ? 0 : (matDef.iridescence ?? 0);
+    skinMat.iridescenceIOR = matDef.iridescenceIOR ?? 1.3;
+    skinMat.sheen = isGhost ? 0 : (matDef.sheen ?? 0);
+    skinMat.sheenRoughness = matDef.sheenRoughness ?? 0.5;
+    skinMat.sheenColor.setHex(isGhost ? 0x94a3b8 : colorDef.hex).lerp(_color.setHex(0xffffff), 0.45);
+    const wantTrans = isGhost || matDef.transparent;
+    if (skinMat.transparent !== wantTrans) {
+      skinMat.transparent = wantTrans;
+      skinMat.needsUpdate = true;
+    }
+    skinMat.opacity = isGhost ? 0.42 : matDef.opacity;
+    if (isDodging || inZapFlash) {
+      skinMat.emissive.setHex(0x38bdf8);
+      skinMat.emissiveIntensity = isDodging ? 0.95 : 0.55;
+    } else {
+      skinMat.emissive.setHex(0x000000);
+      skinMat.emissiveIntensity = 0;
+    }
+
+    enchUniforms.uEnchantActive.value = hasEnchant ? 1.0 : 0.0;
+    enchUniforms.uEnchantTime.value = timeSec;
+    enchUniforms.uEnchantColor.value.setHex(enchDef.hex);
+    enchUniforms.uEnchantRainbow.value = enchDef.isRainbow ? 1.0 : 0.0;
+    enchUniforms.uEnchantIsBiColor.value = enchDef.isBiColor ? 1.0 : 0.0;
+    if (enchDef.secondaryHex) {
+      enchUniforms.uEnchantSecondaryColor.value.setHex(enchDef.secondaryHex);
+    }
+
+    const innerPulse = 0.88 + Math.sin(timeSec * 4.0) * 0.12;
+    const showStatusOverlay = isShield || isGhost || isDodging || inZapFlash;
+
+    for (let eIdx = 0; eIdx < 32; eIdx++) {
+      const [ia, ib] = TESSERACT_EDGES[eIdx];
+      const va = this.coopAllyProjected4D[ia];
+      const vb = this.coopAllyProjected4D[ib];
+      _pos.addVectors(va, vb).multiplyScalar(0.5);
+      _dir.subVectors(vb, va);
+      const len = _dir.length() || 0.01;
+      _dir.divideScalar(len);
+      _quat.setFromUnitVectors(_up, _dir);
+
+      _scale.set(edgeT, len + edgeT * 0.45, edgeT);
+      _mat4.compose(_pos, _quat, _scale);
+      skinMesh.setMatrixAt(eIdx, _mat4);
+
+      if (hasEnchant) {
+        _scale.set(edgeT * 1.36, len + edgeT * 0.65, edgeT * 1.36);
+        _mat4.compose(_pos, _quat, _scale);
+        auraMesh.setMatrixAt(eIdx, _mat4);
+      }
+
+      _scale.set(edgeT * 0.34, len + edgeT * 0.08, edgeT * 0.34);
+      _mat4.compose(_pos, _quat, _scale);
+      this.coopAllyInnerInst.setMatrixAt(allyEdgeIdx, _mat4);
+      if (isDodging) {
+        _color.setHex(0xffffff);
+      } else if (isGhost) {
+        _color.setHex(0x67e8f9);
+      } else if (energyColorId === 'prism_classic') {
+        _color.setHex(0xffffff);
+      } else {
+        _color.setHex(eColor.hex).multiplyScalar(innerPulse);
+      }
+      this.coopAllyInnerInst.setColorAt(allyEdgeIdx, _color);
+      allyEdgeIdx++;
+
+      if (showStatusOverlay) {
+        const jitter = isDodging ? 1.56 + Math.sin(timeSec * 42 + eIdx) * 0.26 : 1.48;
+        _scale.set(edgeT * jitter, len + edgeT * 0.58, edgeT * jitter);
+        _mat4.compose(_pos, _quat, _scale);
+        this.coopAllyShieldInst.setMatrixAt(allyShieldIdx, _mat4);
+        _color.setHex(
+          isDodging || inZapFlash
+            ? eIdx % 2 === 0
+              ? 0x38bdf8
+              : 0xffffff
+            : isGhost
+              ? 0x38bdf8
+              : 0xffffff
+        );
+        this.coopAllyShieldInst.setColorAt(allyShieldIdx, _color);
+        allyShieldIdx++;
+      }
+    }
+
+    skinMesh.count = 32;
+    skinMesh.instanceMatrix.needsUpdate = true;
+
+    const jointSize = edgeT * 1.18;
+    _quat.identity();
+    _scale.setScalar(jointSize);
+    for (let j = 0; j < 16; j++) {
+      _mat4.compose(this.coopAllyProjected4D[j], _quat, _scale);
+      jointMesh.setMatrixAt(j, _mat4);
+    }
+    jointMesh.count = 16;
+    jointMesh.instanceMatrix.needsUpdate = true;
+
+    if (hasEnchant) {
+      auraMesh.count = 32;
+      auraMesh.instanceMatrix.needsUpdate = true;
+    } else {
+      auraMesh.count = 0;
+    }
+
+    return { allyEdgeIdx, allyShieldIdx };
   }
 
   private createSimplePool(
@@ -13792,6 +14014,11 @@ export class MonolithSceneRenderer {
       this.coopAllyEdgeInst.count = 0;
       this.coopAllyInnerInst.count = 0;
       this.coopAllyShieldInst.count = 0;
+      for (let s = 0; s < this.coopAllySkinMeshes.length; s++) {
+        this.coopAllySkinMeshes[s].count = 0;
+        this.coopAllyJointMeshes[s].count = 0;
+        this.coopAllyEnchantAuraMeshes[s].count = 0;
+      }
       this.coopTetherParticleInst.count = 0;
       this.introHyperEdgeInst.count = 0;
       this.introShockSphereMesh.visible = false;
@@ -14004,7 +14231,7 @@ export class MonolithSceneRenderer {
     this.advanceQualitySmoothing(dt, effectiveArena);
     this.floorMesh.visible = true;
     this.floorMesh.position.set(sancFocusX, 0, sancFocusZ);
-    const tileWorldSize = 240 / 14;
+    const tileWorldSize = 240 / (this.floorTex.repeat.x || 14);
     this.floorTex.offset.set(sancFocusX / tileWorldSize, -sancFocusZ / tileWorldSize);
     this.floorHoleUniforms.uHolesEnabled.value = 0;
     this.floorHoleUniforms.uHoleTime.value = timeSec;
@@ -14799,7 +15026,7 @@ export class MonolithSceneRenderer {
     this.advanceQualitySmoothing(dt, effectiveArena);
     this.floorMesh.visible = true;
     this.floorMesh.position.set(lobbyFocusX, 0, lobbyFocusZ);
-    const tileWorldSize = 240 / 14;
+    const tileWorldSize = 240 / (this.floorTex.repeat.x || 14);
     this.floorTex.offset.set(lobbyFocusX / tileWorldSize, -lobbyFocusZ / tileWorldSize);
     this.floorHoleUniforms.uHolesEnabled.value = 0;
     this.floorHoleUniforms.uHoleTime.value = timeSec;
@@ -15072,9 +15299,10 @@ export class MonolithSceneRenderer {
       false
     );
 
-    // 4. Remote Allies 4D Tesseracts & Proximity Plasma
+    // 4. Remote Allies 4D Tesseracts (Complete Local-Parity PBR + Glint Shader + Joints + Aura)
     let allyEdgeIdx = 0;
     let allyShieldIdx = 0;
+    let lobbySkinSlotUsed = 0;
     const maxRemotes = Math.min(MAX_COOP_ALLIES, remoteMembers.length);
 
     for (let rIdx = 0; rIdx < maxRemotes; rIdx++) {
@@ -15116,42 +15344,27 @@ export class MonolithSceneRenderer {
         );
       }
 
-      const outerHex = getTesseractColorDef(rp.colorId).hex;
-      const energyHex = getEnergyColorDef(rp.energyColorId).palette.primaryHex;
-      const edgeT = 0.10;
-
-      for (let eIdx = 0; eIdx < 32; eIdx++) {
-        const [ia, ib] = TESSERACT_EDGES[eIdx];
-        const va = this.coopAllyProjected4D[ia];
-        const vb = this.coopAllyProjected4D[ib];
-        _pos.addVectors(va, vb).multiplyScalar(0.5);
-        _dir.subVectors(vb, va);
-        const len = _dir.length() || 0.01;
-        _dir.divideScalar(len);
-        _quat.setFromUnitVectors(_up, _dir);
-
-        _scale.set(edgeT, len + edgeT * 0.45, edgeT);
-        _mat4.compose(_pos, _quat, _scale);
-        this.coopAllyEdgeInst.setMatrixAt(allyEdgeIdx, _mat4);
-        _color.setHex(outerHex);
-        this.coopAllyEdgeInst.setColorAt(allyEdgeIdx, _color);
-
-        _scale.set(edgeT * 0.36, len + edgeT * 0.08, edgeT * 0.36);
-        _mat4.compose(_pos, _quat, _scale);
-        this.coopAllyInnerInst.setMatrixAt(allyEdgeIdx, _mat4);
-        _color.setHex(energyHex);
-        this.coopAllyInnerInst.setColorAt(allyEdgeIdx, _color);
-        allyEdgeIdx++;
-
-        if (rp.enchantEnabled) {
-          _scale.set(edgeT * 1.35, len + edgeT * 0.45, edgeT * 1.35);
-          _mat4.compose(_pos, _quat, _scale);
-          this.coopAllyShieldInst.setMatrixAt(allyShieldIdx, _mat4);
-          _color.setHex(getEnchantmentColorDef(rp.enchantColorId ?? 'arcane_violet').hex);
-          this.coopAllyShieldInst.setColorAt(allyShieldIdx, _color);
-          allyShieldIdx++;
+      const res = this.renderCoopAllySkinSlot(
+        lobbySkinSlotUsed,
+        timeSec,
+        0.102,
+        rp.colorId,
+        rp.materialId,
+        rp.energyColorId,
+        Boolean(rp.enchantEnabled),
+        rp.enchantColorId,
+        {
+          isGhost: false,
+          isShield: false,
+          isDodging: false,
+          inZapFlash: false,
+          allyEdgeIdx,
+          allyShieldIdx,
         }
-      }
+      );
+      lobbySkinSlotUsed++;
+      allyEdgeIdx = res.allyEdgeIdx;
+      allyShieldIdx = res.allyShieldIdx;
 
       if (ambShadowIdx < MAX_SHADOWS) {
         _pos.set(rp.renderX, 0.02, rp.renderZ);
@@ -15162,7 +15375,12 @@ export class MonolithSceneRenderer {
       }
     }
 
-    this.syncInstancedMesh(this.coopAllyEdgeInst, allyEdgeIdx, true);
+    for (let s = lobbySkinSlotUsed; s < this.coopAllySkinMeshes.length; s++) {
+      this.coopAllySkinMeshes[s].count = 0;
+      this.coopAllyJointMeshes[s].count = 0;
+      this.coopAllyEnchantAuraMeshes[s].count = 0;
+    }
+    this.syncInstancedMesh(this.coopAllyEdgeInst, 0, true);
     this.syncInstancedMesh(this.coopAllyInnerInst, allyEdgeIdx, true);
     this.syncInstancedMesh(this.coopAllyShieldInst, allyShieldIdx, true);
 
@@ -17066,7 +17284,7 @@ export class MonolithSceneRenderer {
     }
 
     this.floorMesh.position.set(camFocusX, 0, camFocusZ);
-    const tileWorldSize = 240 / 14;
+    const tileWorldSize = 240 / (this.floorTex.repeat.x || 14);
     this.floorTex.offset.set(camFocusX / tileWorldSize, -camFocusZ / tileWorldSize);
     this.floorHoleUniforms.uHolesEnabled.value =
       engine.config.arenaId === 'colossal_island' ? 1 : 0;
@@ -17545,6 +17763,55 @@ export class MonolithSceneRenderer {
         }
       }
     }
+    // Remote Co-op Allies' continuous Pendulums (synced via pendulumRank)
+    const coopRemotesForWeapons = engine.getRemotePlayers();
+    for (let r = 0; r < coopRemotesForWeapons.length && pendBobIdx < MAX_PENDULUMS; r++) {
+      const rp = coopRemotesForWeapons[r];
+      const pRank = rp.pendulumRank ?? 0;
+      if (!rp.connected || rp.status === 'ghost' || pRank <= 0) continue;
+      if (!this.isWorldVisible(rp.renderX, rp.renderZ, 11.5, 4.0)) continue;
+      const bobCount = pRank >= 5 ? 2 : 1;
+      const armLen = Math.min(8.4, 4.4 + pRank * 0.42);
+      const bobScale = 0.72 + Math.min(0.45, pRank * 0.06);
+      const linkScale = 0.76;
+      const linkStep = Math.max(0.32, 0.4 * linkScale);
+      for (let b = 0; b < bobCount && pendBobIdx < MAX_PENDULUMS; b++) {
+        const ang = engine.elapsedSec * (2.35 + pRank * 0.14) + rp.slot * 1.7 + b * Math.PI;
+        const bx = rp.renderX + Math.cos(ang) * armLen;
+        const bz = rp.renderZ + Math.sin(ang) * armLen;
+        const by = 0.92 + Math.sin(engine.elapsedSec * 4.2 + b) * 0.12;
+        const adx = rp.renderX - bx;
+        const ady = 1.35 - by;
+        const adz = rp.renderZ - bz;
+        const aLen = Math.hypot(adx, ady, adz) || 1;
+        _dir.set(adx / aLen, ady / aLen, adz / aLen);
+        _pos.set(bx, by, bz);
+        _quat.setFromUnitVectors(_up, _dir);
+        _quatSpin.setFromAxisAngle(_up, engine.elapsedSec * 2.8 + b);
+        _quat.multiply(_quatSpin);
+        _scale.set(bobScale * 1.15, bobScale * 0.74, bobScale * 1.15);
+        _mat4.compose(_pos, _quat, _scale);
+        this.pendulumBobPool.main.setMatrixAt(pendBobIdx, _mat4);
+        this.pendulumBobPool.outline.setMatrixAt(pendBobIdx, _mat4);
+        pendBobIdx++;
+
+        const startDist = bobScale * 0.52;
+        const usableLen = Math.max(0.4, aLen - startDist - 0.65);
+        const linkCount = Math.min(26, Math.ceil(usableLen / linkStep));
+        for (let k = 0; k < linkCount && pendChainIdx < MAX_PENDULUM_CHAIN_LINKS; k++) {
+          const dAlong = startDist + (k + 0.5) * linkStep;
+          _pos.set(bx + _dir.x * dAlong, by + _dir.y * dAlong, bz + _dir.z * dAlong);
+          _quat.setFromUnitVectors(_up, _dir);
+          _quatSpin.setFromAxisAngle(_up, (k & 1) === 0 ? 0 : Math.PI * 0.5);
+          _quat.multiply(_quatSpin);
+          _scale.setScalar(linkScale);
+          _mat4.compose(_pos, _quat, _scale);
+          this.pendulumChainPool.main.setMatrixAt(pendChainIdx, _mat4);
+          this.pendulumChainPool.outline.setMatrixAt(pendChainIdx, _mat4);
+          pendChainIdx++;
+        }
+      }
+    }
     this.syncPoolCounts(this.pendulumBobPool, pendBobIdx);
     this.syncPoolCounts(this.pendulumChainPool, pendChainIdx);
 
@@ -17585,6 +17852,40 @@ export class MonolithSceneRenderer {
       _color.setHSL(specHue, 0.92, 0.64 + m.pulseFlash * 0.2);
       this.minkowskiInnerPool.setColorAt(minkIdx, _color);
       minkIdx++;
+    }
+    // Remote Co-op Allies' continuous Minkowski Mirrors (synced via minkowskiRank)
+    for (let r = 0; r < coopRemotesForWeapons.length && minkIdx < MAX_MINKOWSKI; r++) {
+      const rp = coopRemotesForWeapons[r];
+      const mRank = rp.minkowskiRank ?? 0;
+      if (!rp.connected || rp.status === 'ghost' || mRank <= 0) continue;
+      if (!this.isWorldVisible(rp.renderX, rp.renderZ, 8.5, 3.0)) continue;
+      const cloneCount = mRank >= 5 ? 2 : 1;
+      const orbitR = 3.2 + Math.min(2.4, mRank * 0.28);
+      const scale = 0.72 + Math.min(0.28, mRank * 0.04);
+      for (let c = 0; c < cloneCount && minkIdx < MAX_MINKOWSKI; c++) {
+        const ang = engine.elapsedSec * 1.45 + rp.slot * 1.3 + c * Math.PI;
+        const mx = rp.renderX + Math.cos(ang) * orbitR;
+        const mz = rp.renderZ + Math.sin(ang) * orbitR;
+        const roll = engine.elapsedSec * 2.2 + c * 1.7;
+        const hoverY = 1.15 + Math.abs(Math.sin(roll * 2.0)) * 0.22;
+        _pos.set(mx, hoverY, mz);
+        _euler.set(roll * 0.85, -(ang + Math.PI * 0.5), Math.sin(roll * 0.65 + c) * 0.35);
+        _quat.setFromEuler(_euler);
+        _scale.setScalar(scale);
+        _mat4.compose(_pos, _quat, _scale);
+        this.minkowskiOuterPool.setMatrixAt(minkIdx, _mat4);
+        _color.setRGB(1.0, 0.25, ((rp.slot + c) * 0.27) % 1.0);
+        this.minkowskiOuterPool.setColorAt(minkIdx, _color);
+
+        _euler.set(-roll * 1.4 + c, ang - engine.elapsedSec * 2.2, roll * 1.05);
+        _quat.setFromEuler(_euler);
+        _scale.setScalar(scale * 0.94);
+        _mat4.compose(_pos, _quat, _scale);
+        this.minkowskiInnerPool.setMatrixAt(minkIdx, _mat4);
+        _color.setHSL((engine.elapsedSec * 0.26 + (rp.slot + c) * 0.19) % 1.0, 0.92, 0.64);
+        this.minkowskiInnerPool.setColorAt(minkIdx, _color);
+        minkIdx++;
+      }
     }
     this.syncInstancedMesh(this.minkowskiOuterPool, minkIdx, true);
     this.syncInstancedMesh(this.minkowskiInnerPool, minkIdx, true);
@@ -19650,80 +19951,28 @@ export class MonolithSceneRenderer {
         );
       }
 
-      const colorDef = getTesseractColorDef(rp.tesseractColorId);
-      const matDef = getTesseractMaterialDef(rp.tesseractMaterialId);
-      const outerHex = isGhost ? 0x94a3b8 : colorDef.hex;
-      const energyHex = isGhost ? 0x67e8f9 : getEnergyColorDef(rp.energyColorId).palette.primaryHex;
-      const enchantHex = getEnchantmentColorDef(rp.enchantColorId ?? 'arcane_violet').hex;
-      const edgeT = tier >= 3 ? 0.11 : 0.096;
-
-      // Apply exact remote PBR material skin to dedicated ally slot mesh!
-      const skinMesh = this.coopAllySkinMeshes[skinSlotUsed];
-      const skinMat = this.coopAllySkinMats[skinSlotUsed];
-      skinSlotUsed++;
-      skinMat.color.setHex(outerHex);
-      skinMat.metalness = isGhost ? 0.1 : (matDef.metalness ?? 0.25);
-      skinMat.roughness = isGhost ? 0.7 : (matDef.roughness ?? 0.45);
-      skinMat.clearcoat = isGhost ? 0 : (matDef.clearcoat ?? 0);
-      skinMat.clearcoatRoughness = matDef.clearcoatRoughness ?? 0.35;
-      const wantTrans = isGhost || Boolean(matDef.transparent);
-      if (skinMat.transparent !== wantTrans) {
-        skinMat.transparent = wantTrans;
-        skinMat.needsUpdate = true;
-      }
-      skinMat.opacity = isGhost ? 0.48 : (matDef.opacity ?? 1);
-      if (isDodging || inZapFlash) {
-        skinMat.emissive.setHex(0x38bdf8);
-        skinMat.emissiveIntensity = isDodging ? 0.95 : 0.55;
-      } else if (hasEnchant) {
-        skinMat.emissive.setHex(enchantHex);
-        skinMat.emissiveIntensity = 0.28 + Math.sin(tCoop * 5.2 + rp.slot) * 0.14;
-      } else {
-        skinMat.emissive.setHex(0x000000);
-        skinMat.emissiveIntensity = 0;
-      }
-
-      for (let eIdx = 0; eIdx < 32; eIdx++) {
-        const [ia, ib] = TESSERACT_EDGES[eIdx];
-        const va = this.coopAllyProjected4D[ia];
-        const vb = this.coopAllyProjected4D[ib];
-        _pos.addVectors(va, vb).multiplyScalar(0.5);
-        _dir.subVectors(vb, va);
-        const len = _dir.length() || 0.01;
-        _dir.divideScalar(len);
-        _quat.setFromUnitVectors(_up, _dir);
-
-        _scale.set(edgeT, len + edgeT * 0.45, edgeT);
-        _mat4.compose(_pos, _quat, _scale);
-        skinMesh.setMatrixAt(eIdx, _mat4);
-
-        _scale.set(edgeT * 0.36, len + edgeT * 0.08, edgeT * 0.36);
-        _mat4.compose(_pos, _quat, _scale);
-        this.coopAllyInnerInst.setMatrixAt(allyEdgeIdx, _mat4);
-        _color.setHex(isDodging ? 0xffffff : energyHex);
-        this.coopAllyInnerInst.setColorAt(allyEdgeIdx, _color);
-        allyEdgeIdx++;
-
-        if (isShield || isGhost || isDodging || inZapFlash || hasEnchant) {
-          const jitter = isDodging ? 1.56 + Math.sin(tCoop * 42 + eIdx) * 0.26 : 1.48;
-          _scale.set(edgeT * jitter, len + edgeT * 0.58, edgeT * jitter);
-          _mat4.compose(_pos, _quat, _scale);
-          this.coopAllyShieldInst.setMatrixAt(allyShieldIdx, _mat4);
-          _color.setHex(
-            isDodging || inZapFlash
-              ? (eIdx % 2 === 0 ? 0x38bdf8 : 0xffffff)
-              : isGhost
-                ? 0x38bdf8
-                : hasEnchant
-                  ? enchantHex
-                  : 0xffffff
-          );
-          this.coopAllyShieldInst.setColorAt(allyShieldIdx, _color);
-          allyShieldIdx++;
+      const edgeT = tier >= 3 ? 0.118 : 0.102;
+      const res = this.renderCoopAllySkinSlot(
+        skinSlotUsed,
+        tCoop,
+        edgeT,
+        rp.tesseractColorId,
+        rp.tesseractMaterialId,
+        rp.energyColorId,
+        hasEnchant,
+        rp.enchantColorId,
+        {
+          isGhost,
+          isShield,
+          isDodging,
+          inZapFlash,
+          allyEdgeIdx,
+          allyShieldIdx,
         }
-      }
-      skinMesh.count = 32;
-      skinMesh.instanceMatrix.needsUpdate = true;
+      );
+      skinSlotUsed++;
+      allyEdgeIdx = res.allyEdgeIdx;
+      allyShieldIdx = res.allyShieldIdx;
 
       if (!isGhost && shadowIdx < MAX_SHADOWS) {
         _pos.set(drawX, 0.02, drawZ);
@@ -19735,6 +19984,8 @@ export class MonolithSceneRenderer {
     }
     for (let s = skinSlotUsed; s < this.coopAllySkinMeshes.length; s++) {
       this.coopAllySkinMeshes[s].count = 0;
+      this.coopAllyJointMeshes[s].count = 0;
+      this.coopAllyEnchantAuraMeshes[s].count = 0;
     }
     this.syncInstancedMesh(this.coopAllyEdgeInst, 0, true);
     this.syncInstancedMesh(this.coopAllyInnerInst, allyEdgeIdx, true);

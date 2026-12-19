@@ -1469,6 +1469,278 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   console.log(`Pure rarity draft odds OK: passive_renaissance=${renCount}, kaleideod=${kalCount} (ratio ${ratio.toFixed(2)})`);
 }
 
+// Barrier 3D destructible HP (100 + 100/lv), shattering into shards, and upgraded variants/ultimates
+{
+  const eb = make();
+  fire(eb, 'barrier_3d', 1);
+  assert.equal(eb.barrier3d.walls.length, 1);
+  eq(eb.barrier3d.walls[0].maxHp, 100);
+  eq(eb.barrier3d.walls[0].hp, 100);
 
+  const eb6 = make();
+  fire(eb6, 'barrier_3d', 6);
+  assert.equal(eb6.barrier3d.walls.length, 6);
+  eq(eb6.barrier3d.walls[0].maxHp, 600);
 
+  // Citadel +35% wall HP (810 HP at rank 6) + Fortress knockback
+  const ecit = make();
+  ecit.weaponVariants.barrier_3d = 'barrier_var_citadel';
+  ecit.weaponUltimates.barrier_3d = 'barrier_ult_fortress';
+  fire(ecit, 'barrier_3d', 6);
+  eq(ecit.barrier3d.walls[0].maxHp, 810);
+  const w0 = ecit.barrier3d.walls[0];
+  w0.life = w0.maxLife - w0.riseDuration - 0.1;
+  w0.phase = 'active';
+  w0.riseProgress = 1;
+  w0.pulseTimer = 0.01;
+  const foe = { id: 99201, kind: 'cube_heavy', x: w0.cx + w0.nx * 1.4, z: w0.cz + w0.nz * 1.4, radius: 0.7, hp: 5000, maxHp: 5000, damage: 12 };
+  ecit.enemies = [foe];
+  ecit.grid.clear();
+  ecit.grid.insert(foe);
+  const beforeDist = Math.hypot(foe.x - w0.cx, foe.z - w0.cz);
+  ecit.barrier3d.update(0.05, ecit.grid, () => false, () => {}, () => {}, 'barrier_ult_fortress', 1);
+  const afterDist = Math.hypot(foe.x - w0.cx, foe.z - w0.cz);
+  assert.ok(afterDist > beforeDist + 0.5, 'Fortress pulse should radially knock back nearby non-heavy enemies');
 
+  // Prism Cage builds 8 visible laser bridges; shattering an attached wall emits shards and severs its attached laser links
+  const ep = make();
+  ep.weaponVariants.barrier_3d = 'barrier_var_perimeter';
+  ep.weaponUltimates.barrier_3d = 'barrier_ult_prism_cage';
+  fire(ep, 'barrier_3d', 6);
+  assert.equal(ep.barrier3d.walls.length, 8);
+  assert.equal(ep.barrier3d.links.length, 8);
+  const linkLen = Math.hypot(
+    ep.barrier3d.links[0].x1 - ep.barrier3d.links[0].x0,
+    ep.barrier3d.links[0].z1 - ep.barrier3d.links[0].z0
+  );
+  assert.ok(linkLen > 1.0, `Prism Cage laser bridge should span a visible gap, got ${linkLen.toFixed(2)}`);
+  const targetWallId = ep.barrier3d.walls[0].id;
+  const shardsBefore = ep.shards.length;
+  const shattered = ep.barrier3d.damageWallById(targetWallId, 9999, ep.barrierShatter);
+  assert.equal(shattered, true);
+  assert.equal(ep.barrier3d.walls.length, 7);
+  assert.equal(ep.barrier3d.links.length, 6, 'Shattering 1 Prism Cage wall must break its 2 attached laser links');
+  assert.ok(ep.shards.length > shardsBefore, 'Shattering a barrier wall must spawn crystalline shards');
+
+  // Mirror Prism absorbs hostile enemy_orb and converts it into an outward counter-lance
+  const em = make();
+  em.weaponUltimates.barrier_3d = 'barrier_ult_mirror';
+  fire(em, 'barrier_3d', 3);
+  const mw = em.barrier3d.walls[0];
+  mw.life = mw.maxLife - 1.1;
+  mw.phase = 'active';
+  mw.riseProgress = 1;
+  const orb = {
+    id: 99301, kind: 'enemy_orb', x: mw.cx + mw.nx * 0.85, z: mw.cz + mw.nz * 0.85, y: 0.9,
+    vx: -mw.nx * 18, vy: 0, vz: -mw.nz * 18, radius: 0.4, damage: 20, pierce: 1, bouncesLeft: 0,
+    life: 2, maxLife: 2, spin: 0, isAwakened: false, hitIds: new Set(),
+  };
+  em.projectiles = [orb];
+  const wallHpBefore = mw.hp;
+  em.updateProjectiles(0.05, 1, 1, 1);
+  assert.ok(!em.projectiles.some((p) => p.kind === 'enemy_orb'), 'Mirror Prism must consume intercepted enemy_orb');
+  assert.ok(em.projectiles.some((p) => p.kind === 'lance' && p.isMini), 'Mirror Prism must spawn reflected counter-lance');
+  assert.ok(mw.hp < wallHpBefore, 'Enemy orb impact must damage the barrier wall');
+
+  console.log('Barrier 3D HP (100+100/lv), shattering shards, Citadel/Fortress/Prism Cage/Mirror OK');
+}
+
+// Ultimate power & bugfix regressions (v02.19.009 audit across all 25 weapons / 78 ultimates)
+{
+  // 1. disc_spin: stationary saw on a heavy boss must connect continuous grind ticks (fixed missing +ge.radius in queryRadius)
+  const ed = make();
+  ed.godMode = true;
+  ed.weaponVariants.disc = 'disc_var_orbit';
+  ed.weaponUltimates.disc = 'disc_spin';
+  ed.weaponRanks.disc = WEAPON_DEFS.disc.maxRank;
+  ed.enemies.length = 0;
+  ed.spawnEnemyAt('tetra_dart', 5, 0, false, false);
+  const dBoss = ed.enemies[0];
+  Object.assign(dBoss, { hp: 1e7, maxHp: 1e7, isBoss: true, radius: 1.4 });
+  let discHits = 0;
+  const origDmgD = ed.damageEnemy.bind(ed);
+  ed.damageEnemy = (t, ...a) => {
+    const before = t.hp;
+    origDmgD(t, ...a);
+    if (t.hp < before) discHits++;
+  };
+  for (let i = 0; i < 90; i++) {
+    dBoss.x = 5;
+    dBoss.z = 0;
+    ed.step(1 / 30, 16 / 9);
+  }
+  assert.ok(discHits >= 8, `disc_spin stationary saw must grind boss continuously, got ${discHits} hits`);
+
+  // 2. familiar_artillery (4 pods) & familiar_swarm (center beam hits distant boss cleanly)
+  const efa = make();
+  efa.weaponRanks.familiar = 6;
+  efa.weaponVariants.familiar = 'familiar_var_artillery';
+  efa.weaponUltimates.familiar = 'familiar_artillery';
+  efa.step(1 / 60, 16 / 9);
+  assert.equal(efa.familiarVisuals.length, 4, 'familiar_artillery must deploy 4 heavy artillery pods');
+
+  const efs = make();
+  efs.godMode = true;
+  efs.weaponVariants.familiar = 'familiar_var_swarm';
+  efs.weaponUltimates.familiar = 'familiar_swarm';
+  efs.weaponRanks.familiar = WEAPON_DEFS.familiar.maxRank;
+  efs.enemies.length = 0;
+  efs.spawnEnemyAt('tetra_dart', 14, 0, false, false);
+  const fBoss = efs.enemies[0];
+  Object.assign(fBoss, { hp: 1e7, maxHp: 1e7, isBoss: true, radius: 1.4 });
+  let swarmDmg = 0;
+  const origDmgF = efs.damageEnemy.bind(efs);
+  efs.damageEnemy = (t, ...a) => {
+    const before = t.hp;
+    origDmgF(t, ...a);
+    swarmDmg += before - t.hp;
+  };
+  for (let i = 0; i < 90; i++) {
+    fBoss.x = 14;
+    fBoss.z = 0;
+    efs.step(1 / 30, 16 / 9);
+  }
+  assert.ok(swarmDmg > 150, `familiar_swarm twin focus must hit distant boss cleanly, got ${swarmDmg}`);
+
+  // 3. kaleideod_ult_cathedral (continuous dome ticks) & kaleideod_ult_supernova (solo boss convergence splinters)
+  const seededRng = (seed) => {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  };
+  for (const ult of ['kaleideod_ult_cathedral', 'kaleideod_ult_supernova']) {
+    const ekBase = make();
+    ekBase.rng = seededRng(777);
+    ekBase.godMode = true;
+    ekBase.weaponVariants.kaleideod = 'kaleideod_var_prism_chime';
+    ekBase.weaponRanks.kaleideod = WEAPON_DEFS.kaleideod.maxRank;
+    ekBase.enemies.length = 0;
+    ekBase.spawnEnemyAt('tetra_dart', 6, 0, false, false);
+    Object.assign(ekBase.enemies[0], { hp: 1e7, maxHp: 1e7, isBoss: true, radius: 1.4 });
+    let baseDmgTot = 0;
+    const origBase = ekBase.damageEnemy.bind(ekBase);
+    ekBase.damageEnemy = (t, ...a) => {
+      const b = t.hp;
+      origBase(t, ...a);
+      baseDmgTot += b - t.hp;
+    };
+    for (let i = 0; i < 240; i++) {
+      ekBase.enemies[0].x = 6;
+      ekBase.enemies[0].z = 0;
+      ekBase.step(1 / 30, 16 / 9);
+    }
+
+    const ekUlt = make();
+    ekUlt.rng = seededRng(777);
+    ekUlt.godMode = true;
+    ekUlt.weaponVariants.kaleideod = 'kaleideod_var_prism_chime';
+    ekUlt.weaponUltimates.kaleideod = ult;
+    ekUlt.weaponRanks.kaleideod = WEAPON_DEFS.kaleideod.maxRank;
+    ekUlt.enemies.length = 0;
+    ekUlt.spawnEnemyAt('tetra_dart', 6, 0, false, false);
+    Object.assign(ekUlt.enemies[0], { hp: 1e7, maxHp: 1e7, isBoss: true, radius: 1.4 });
+    let ultDmgTot = 0;
+    const origUlt = ekUlt.damageEnemy.bind(ekUlt);
+    ekUlt.damageEnemy = (t, ...a) => {
+      const b = t.hp;
+      origUlt(t, ...a);
+      ultDmgTot += b - t.hp;
+    };
+    for (let i = 0; i < 240; i++) {
+      ekUlt.enemies[0].x = 6;
+      ekUlt.enemies[0].z = 0;
+      ekUlt.step(1 / 30, 16 / 9);
+    }
+    assert.ok(
+      ultDmgTot > baseDmgTot * 1.15,
+      `${ult} must beat base kaleideod_var_prism_chime on boss (${ultDmgTot} vs ${baseDmgTot})`
+    );
+  }
+
+  // 4. laser_sweep locks primary targets while sweeping 8 solar spokes
+  const el = make();
+  el.weaponVariants.laser = 'laser_var_sweep';
+  el.weaponUltimates.laser = 'laser_sweep';
+  el.enemies.length = 0;
+  el.spawnEnemyAt('tetra_dart', 7, 0, false, false);
+  el.spawnEnemyAt('tetra_dart', 0, 9, false, false);
+  el.step(1 / 60, 16 / 9);
+  el.beams.length = 0;
+  fire(el, 'laser', 6);
+  const sweepBeams = el.beams.filter((b) => b.kind === 'laser');
+  assert.equal(sweepBeams.length, 8, 'laser_sweep on laser_var_sweep must project 8 beams');
+
+  // 5. mine_cluster chain-lightning zaps surrounding threats cleanly
+  const emc = make();
+  emc.godMode = true;
+  emc.weaponVariants.tesseract_mines = 'mine_var_saturation';
+  emc.weaponUltimates.tesseract_mines = 'mine_cluster';
+  emc.enemies.length = 0;
+  emc.spawnEnemyAt('tetra_dart', 0, 0, false, false);
+  emc.spawnEnemyAt('tetra_dart', 9, 0, false, false);
+  Object.assign(emc.enemies[0], { hp: 1e6, maxHp: 1e6 });
+  Object.assign(emc.enemies[1], { hp: 1e6, maxHp: 1e6 });
+  const farBefore = emc.enemies[1].hp;
+  emc.step(1 / 60, 16 / 9);
+  fire(emc, 'tesseract_mines', 5);
+  for (const p of emc.projectiles) {
+    if (p.kind === 'tesseract_mine') {
+      p.armed = true;
+      p.armTimer = 0;
+      p.x = 0.2;
+      p.z = 0;
+    }
+  }
+  emc.enemies[0].x = 0.2;
+  emc.enemies[0].z = 0;
+  emc.updateProjectiles(1 / 30, 1, 1, 1);
+  assert.ok(emc.enemies[1].hp < farBefore, 'mine_cluster detonation must arc chain-lightning to nearby out-of-blast foes');
+
+  // 6. barrier_ult_mirror emits active counter-lances against threats even without enemy orbs
+  const ebm = make();
+  ebm.weaponUltimates.barrier_3d = 'barrier_ult_mirror';
+  fire(ebm, 'barrier_3d', 6);
+  const mw = ebm.barrier3d.walls[0];
+  mw.life = mw.maxLife - mw.riseDuration - 0.1;
+  mw.phase = 'active';
+  mw.riseProgress = 1;
+  mw.pulseTimer = 0.01;
+  ebm.enemies.length = 0;
+  ebm.spawnEnemyAt('tetra_dart', mw.cx + mw.nx * 5, mw.cz + mw.nz * 5, false, false);
+  ebm.projectiles.length = 0;
+  ebm.step(1 / 60, 16 / 9);
+  assert.ok(
+    ebm.projectiles.some((p) => p.kind === 'lance' && p.isMini),
+    'barrier_ult_mirror active walls must emit periodic counter-lances toward threats'
+  );
+
+  // 7. Cooldown contracts & execute scaling checks
+  const egBase = make();
+  egBase.weaponVariants.guillotine = 'guillotine_var_verdict';
+  fire(egBase, 'guillotine', 6);
+  const gzBase = egBase.zones.find((z) => z.kind === 'guillotine_frame');
+
+  const egUlt = make();
+  egUlt.weaponVariants.guillotine = 'guillotine_var_verdict';
+  egUlt.weaponUltimates.guillotine = 'guillotine_execute';
+  fire(egUlt, 'guillotine', 6);
+  const gzUlt = egUlt.zones.find((z) => z.kind === 'guillotine_frame');
+  assert.ok(
+    gzBase && gzUlt && gzUlt.damagePerTick > gzBase.damagePerTick * 1.2,
+    `guillotine_execute must deal elevated slash damage (${gzUlt?.damagePerTick} vs ${gzBase?.damagePerTick})`
+  );
+
+  // 8. Barrier 3D rank 6 Citadel strictly exceeds rank 5 wall HP and eruption damage
+  const eb5 = make();
+  eb5.weaponVariants.barrier_3d = 'barrier_var_citadel';
+  fire(eb5, 'barrier_3d', 5);
+  const eb6Cit = make();
+  eb6Cit.weaponVariants.barrier_3d = 'barrier_var_citadel';
+  fire(eb6Cit, 'barrier_3d', 6);
+  assert.ok(eb6Cit.barrier3d.walls[0].maxHp > eb5.barrier3d.walls[0].maxHp);
+  assert.ok(eb6Cit.barrier3d.walls[0].damage > eb5.barrier3d.walls[0].damage);
+
+  console.log('Ultimate power parity & targeting regressions (disc_spin, familiars, kaleideod, laser_sweep, mine_cluster, barrier_ult_mirror, guillotine) OK');
+}

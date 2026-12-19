@@ -1,5 +1,6 @@
 import { PLAYER_DIGITS, encodeExtension, decodeExtension, encodeEnemies, decodeEnemies, newer, type FireSample, type EnemySample } from './coopProtocol';
 import {
+  BOSS_MODIFIER_ORDER,
   CoopRtcBridge,
   decodeBinaryHostSync,
   decodeBinaryPlayerState,
@@ -24,6 +25,7 @@ import type {
   EnchantmentColorId,
   EnergyColorId,
   EnemyKind,
+  EnemyModifierId,
   MapStyleId,
   RemotePlayerState,
   SpawnArenaId,
@@ -493,10 +495,11 @@ export function encodeCoopHostPacket(params: {
     clampDigits(params.elapsedSec, 5);
 
   const bList = params.bosses ?? [];
-  const bCount = Math.min(2, bList.length);
+  const bCount = Math.min(3, bList.length);
+  const slotCount = bCount >= 3 ? 3 : 2;
   out += String(bCount);
 
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < slotCount; i++) {
     if (i < bCount) {
       const b = bList[i];
       const kindIdx = BOSS_KIND_ORDER.indexOf(b.kind as BossKind);
@@ -509,7 +512,9 @@ export function encodeCoopHostPacket(params: {
       const atkSeq = Math.max(0, Math.min(15, Math.round(b.attackSeq)));
       const invulnDigit = b.invuln ? '1' : '0';
       const dirDeg = wrapDeg(b.dirRad);
-      const slotTrailer = i === 0 ? mapStyleDigits + '00' : '0000';
+      const modIdx = b.modifier ? BOSS_MODIFIER_ORDER.indexOf(b.modifier) + 1 : 0;
+      const modDigit = String(Math.max(0, Math.min(9, modIdx)));
+      const slotTrailer = i === 0 ? mapStyleDigits + modDigit + '0' : modDigit + '000';
 
       out +=
         clampDigits(b.syncId % 100_000, 5) +
@@ -527,7 +532,7 @@ export function encodeCoopHostPacket(params: {
       out += i === 0 ? '0'.repeat(29) + mapStyleDigits + '00' : '0'.repeat(33);
     }
   }
-  return out + encodeEnemies(params.enemies);
+  return out + encodeEnemies(params.enemies, bCount >= 3 ? 7 : 9);
 }
 
 export function decodeCoopHostPacket(digits: string): CoopHostSignal | null {
@@ -541,8 +546,9 @@ export function decodeCoopHostPacket(digits: string): CoopHostSignal | null {
   const elapsedSec = Number(digits.slice(18, 23));
 
   const bosses: CoopHostBossState[] = [];
+  let bCount = 0;
   if (digits.length >= 24) {
-    const bCount = Math.min(2, Number(digits.slice(23, 24)) || 0);
+    bCount = Math.min(3, Number(digits.slice(23, 24)) || 0);
     for (let i = 0; i < bCount; i++) {
       const offset = 24 + i * 33;
       if (digits.length >= offset + 29) {
@@ -557,6 +563,9 @@ export function decodeCoopHostPacket(digits: string): CoopHostSignal | null {
         const attackSeq = Number(digits.slice(offset + 23, offset + 25));
         const invuln = digits.slice(offset + 25, offset + 26) === '1';
         const dirRad = degToRad(Number(digits.slice(offset + 26, offset + 29)));
+        const modPos = i === 0 ? offset + 31 : offset + 29;
+        const modIdx = digits.length > modPos ? Number(digits.slice(modPos, modPos + 1)) || 0 : 0;
+        const modifier: EnemyModifierId | undefined = modIdx > 0 ? BOSS_MODIFIER_ORDER[modIdx - 1] : undefined;
         bosses.push({
           syncId,
           kind,
@@ -568,6 +577,7 @@ export function decodeCoopHostPacket(digits: string): CoopHostSignal | null {
           attackSeq,
           invuln,
           dirRad,
+          modifier,
         });
       }
     }
@@ -584,7 +594,7 @@ export function decodeCoopHostPacket(digits: string): CoopHostSignal | null {
     elapsedSec,
     tsModMs,
     bosses,
-    enemies: decodeEnemies(digits),
+    enemies: decodeEnemies(digits, bCount >= 3 ? 123 : 90),
   };
 }
 
@@ -1027,6 +1037,8 @@ export class CoopTurboWarpSession {
   private flushTimer: number | null = null;
   private retryDelayMs = 1500;
   private remotes = new Map<number, RemotePlayerState>();
+  private lastPlayedFireSeqBySlot = new Map<number, number>();
+  private lastHostBossFingerprint = '';
   private hostSignal: CoopHostSignal | null = null;
   private pendingVars = new Map<string, string>();
   private lastSentAtMs = new Map<string, number>();
@@ -1289,6 +1301,8 @@ export class CoopTurboWarpSession {
       this.flushTimer = null;
     }
     this.pendingVars.clear();
+    this.lastPlayedFireSeqBySlot.clear();
+    this.lastHostBossFingerprint = '';
     if (this.ws) {
       try {
         this.ws.close();
@@ -1323,11 +1337,10 @@ export class CoopTurboWarpSession {
     const varName = `☁ P${slot}`;
 
     // 1. Direct WebRTC P2P binary fast-path (30-40 Hz, ~60 bytes, zero relay hop)
+    // Only route over reliable RTC when a genuinely new discrete event occurred (NOT just because rolling recentShots is non-empty!)
     const hasDiscreteEvent =
       urgent ||
-      Boolean(input.events && input.events.length > 0) ||
       Boolean(input.bossDmgDelta && input.bossDmgDelta > 0) ||
-      Boolean(input.killSyncId1) ||
       Boolean(input.inLobby) ||
       Boolean(input.shiftSeconds && input.shiftSeconds > 0);
 
@@ -1349,7 +1362,7 @@ export class CoopTurboWarpSession {
 
     // 2. BroadcastChannel (local multi-tab) + TurboWarp Cloud Relay (discovery, fallback, keep-alive)
     const allDirect = sentOverRtc > 0 && this.allPeersDirect();
-    const needsRelayKeepAlive = !allDirect || hasDiscreteEvent || now - this.lastRelayKeepAliveMs >= 950;
+    const needsRelayKeepAlive = !allDirect || Boolean(input.inLobby) || now - this.lastRelayKeepAliveMs >= 950;
     const packet = encodeCoopPlayerPacket(input);
     if (this.bc) {
       try {
@@ -1360,7 +1373,8 @@ export class CoopTurboWarpSession {
     }
     if (needsRelayKeepAlive) {
       this.lastRelayKeepAliveMs = now;
-      this.sendOverRelayWs(varName, packet, urgent || hasDiscreteEvent);
+      // Never bypass TurboWarp 100ms rate-limit on routine in-game ticks so the relay never drops/throttles packets
+      this.sendOverRelayWs(varName, packet, Boolean(input.inLobby));
     }
   }
 
@@ -1489,7 +1503,14 @@ export class CoopTurboWarpSession {
       bosses: params.bosses,
     };
 
-    // 1. Direct WebRTC P2P binary host sync (up to 24 enemies + bosses at ~13-16 Hz)
+    // Detect boss roster/mutation/death/attack transitions so Host pushes them over reliable channel immediately
+    const bossFingerprint = (params.bosses ?? [])
+      .map((b) => `${b.syncId}:${b.kind}:${b.modifier ?? ''}:${b.hpPermille <= 0 ? 0 : 1}:${b.attackSeq}`)
+      .join('|');
+    const bossTransition = bossFingerprint !== this.lastHostBossFingerprint;
+    this.lastHostBossFingerprint = bossFingerprint;
+
+    // 1. Direct WebRTC P2P binary host sync (up to 3 bosses + 24 enemies at ~13-20 Hz)
     let sentOverRtc = 0;
     if (this.rtc && this.rtc.getDirectPeerCount() > 0) {
       const buf = encodeBinaryHostSync({
@@ -1497,15 +1518,15 @@ export class CoopTurboWarpSession {
         tsModMs,
       });
       sentOverRtc =
-        params.runState !== 'in_game'
+        params.runState !== 'in_game' || bossTransition
           ? this.rtc.broadcastReliable(buf)
           : this.rtc.broadcastFast(buf);
     }
 
-    // 2. TurboWarp Cloud Relay (legacy-compatible 9-enemy packet + authoritative room state)
+    // 2. TurboWarp Cloud Relay (compatible 2-to-3 boss packet + authoritative room state)
     const allDirect = sentOverRtc > 0 && this.allPeersDirect();
     const stateTransition = params.runState !== 'in_game';
-    const needsRelay = !allDirect || stateTransition || now - this.lastHostRelayKeepAliveMs >= 900;
+    const needsRelay = !allDirect || stateTransition || bossTransition || now - this.lastHostRelayKeepAliveMs >= 900;
     const packet = encodeCoopHostPacket(params);
     if (this.bc) {
       try {
@@ -1516,7 +1537,7 @@ export class CoopTurboWarpSession {
     }
     if (needsRelay) {
       this.lastHostRelayKeepAliveMs = now;
-      this.sendOverRelayWs('☁ HOST', packet, stateTransition || !allDirect);
+      this.sendOverRelayWs('☁ HOST', packet, stateTransition);
     }
   }
 
@@ -1689,31 +1710,60 @@ export class CoopTurboWarpSession {
       this.onLobbyEmoteCb?.(slot, state.lobbyEmote);
     }
 
-    // Check remote weapons fire
-    if (prev && !state.inLobby && state.status !== 'ghost') {
-      if (state.events?.length) {
-        for (const event of state.events) {
-          if (newer(event.seq, prev.fireSeq, 1000)) this.onRemoteFireCb?.({ player: state, ...event });
+    // Check remote weapons fire with per-slot monotonic sequence tracking (zero dropped or duplicated shots)
+    if (state.inLobby) {
+      this.lastPlayedFireSeqBySlot.delete(slot);
+    } else if (state.status !== 'ghost') {
+      const prevPlayed = this.lastPlayedFireSeqBySlot.get(slot);
+      if (prevPlayed === undefined) {
+        // First in-game packet: if transitioning straight from lobby, play any opening shots from seq 0;
+        // otherwise anchor at current fireSeq so we don't replay stale pre-join history.
+        if (prev?.inLobby) {
+          let cursor = 0;
+          if (state.events?.length) {
+            for (const event of state.events) {
+              if (newer(event.seq, cursor, 1000)) {
+                cursor = event.seq;
+                this.onRemoteFireCb?.({ player: state, ...event });
+              }
+            }
+          }
+          this.lastPlayedFireSeqBySlot.set(slot, cursor || state.fireSeq);
+        } else {
+          this.lastPlayedFireSeqBySlot.set(slot, state.fireSeq);
         }
-      } else if (state.fireSeq !== prev.fireSeq) {
-        this.onRemoteFireCb?.({
-          player: state,
-          weaponId: state.lastWeaponId,
-          rank: state.lastWeaponRank,
-          tier: state.lastWeaponTier,
-          angle: state.fireAngle,
-          targetDist: state.fireTargetDist,
-        });
-      }
-      if (!state.events?.length && state.secondWeaponRank > 0 && newer(state.secondFireSeq, prev.fireSeq, 1000)) {
-        this.onRemoteFireCb?.({
-          player: state,
-          weaponId: state.secondWeaponId,
-          rank: state.secondWeaponRank,
-          tier: state.secondWeaponRank >= 15 ? 2 : state.secondWeaponRank >= 8 ? 1 : 0,
-          angle: state.secondFireAngle,
-          targetDist: state.fireTargetDist,
-        });
+      } else {
+        let cursor = prevPlayed;
+        if (state.events?.length) {
+          for (const event of state.events) {
+            if (newer(event.seq, cursor, 1000)) {
+              cursor = event.seq;
+              this.onRemoteFireCb?.({ player: state, ...event });
+            }
+          }
+        } else if (newer(state.fireSeq, cursor, 1000)) {
+          cursor = state.fireSeq;
+          this.onRemoteFireCb?.({
+            player: state,
+            weaponId: state.lastWeaponId,
+            rank: state.lastWeaponRank,
+            tier: state.lastWeaponTier,
+            angle: state.fireAngle,
+            targetDist: state.fireTargetDist,
+          });
+        }
+        if (!state.events?.length && state.secondWeaponRank > 0 && newer(state.secondFireSeq, cursor, 1000)) {
+          cursor = state.secondFireSeq;
+          this.onRemoteFireCb?.({
+            player: state,
+            weaponId: state.secondWeaponId,
+            rank: state.secondWeaponRank,
+            tier: state.secondWeaponRank >= 15 ? 2 : state.secondWeaponRank >= 8 ? 1 : 0,
+            angle: state.secondFireAngle,
+            targetDist: state.fireTargetDist,
+          });
+        }
+        this.lastPlayedFireSeqBySlot.set(slot, cursor);
       }
     }
 
@@ -1759,6 +1809,7 @@ export class CoopTurboWarpSession {
       if (!Number.isInteger(slot) || slot < 1 || slot > 9 || slot === this.localSlot) return;
       if (digits === '0' || digits.length < 10) {
         this.rtc?.closePeer(slot, 0);
+        this.lastPlayedFireSeqBySlot.delete(slot);
         if (this.remotes.delete(slot)) {
           this.onLobbyPeerUpdateCb?.(this.getRemotePlayers(25_000));
         }

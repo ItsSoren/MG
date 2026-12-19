@@ -7,6 +7,7 @@ import type {
   CoopHostBossState,
   CoopPlayerStatus,
   EnchantmentColorId,
+  EnemyModifierId,
   EnergyColorId,
   MapStyleId,
   RemotePlayerState,
@@ -71,6 +72,16 @@ const BOSS_KINDS: readonly BossKind[] = [
   'boss_bridgebreaker',
   'boss_maelstrom',
   'boss_sovereign',
+];
+
+export const BOSS_MODIFIER_ORDER: readonly EnemyModifierId[] = [
+  'glitch',
+  'big',
+  'phase',
+  'aegis',
+  'volatile',
+  'siphon',
+  'nemesis',
 ];
 
 const STATUS_LIST: readonly CoopPlayerStatus[] = ['alive', 'ghost', 'shield'];
@@ -228,7 +239,7 @@ export function encodeBinaryPlayerState(
   input: BinaryPlayerStateInput,
   includeMeta: boolean
 ): ArrayBuffer {
-  const events = input.events && input.events.length > 0 ? input.events.slice(-6) : null;
+  const events = input.events && input.events.length > 0 ? input.events.slice(-8) : null;
   const hasTail =
     includeMeta ||
     Boolean(events) ||
@@ -519,7 +530,7 @@ export function encodeBinaryHostSync(params: {
   bosses?: CoopHostBossState[];
   enemies?: EnemySample[];
 }): ArrayBuffer {
-  const bosses = (params.bosses ?? []).slice(0, 2);
+  const bosses = (params.bosses ?? []).slice(0, 3);
   const enemies = (params.enemies ?? []).slice(0, 24);
   const HEADER_SIZE = 18;
   const BOSS_SIZE = 24;
@@ -555,7 +566,10 @@ export function encodeBinaryHostSync(params: {
     dv.setFloat32(o, b.z, true); o += 4;
     dv.setUint16(o, Math.max(0, Math.min(1000, Math.round(b.hpPermille))), true); o += 2;
     dv.setInt16(o, Math.round(b.dirRad * 1000), true); o += 2;
-    dv.setUint32(o, 0, true); o += 4;
+    const modIdx = b.modifier ? BOSS_MODIFIER_ORDER.indexOf(b.modifier) + 1 : 0;
+    dv.setUint8(o++, modIdx & 0xff);
+    dv.setUint8(o++, 0);
+    dv.setUint16(o, 0, true); o += 2;
   }
 
   for (const e of enemies) {
@@ -608,8 +622,10 @@ export function decodeBinaryHostSync(buf: ArrayBuffer): CoopHostSignal | null {
     const z = dv.getFloat32(o, true); o += 4;
     const hpPermille = dv.getUint16(o, true); o += 2;
     const dirRad = dv.getInt16(o, true) / 1000; o += 2;
-    o += 4;
-    bosses.push({ syncId, kind, x, z, hpPermille, phase, attackKind, attackSeq, invuln, dirRad });
+    const modIdx = dv.getUint8(o++);
+    const modifier: EnemyModifierId | undefined = modIdx > 0 ? BOSS_MODIFIER_ORDER[modIdx - 1] : undefined;
+    o += 3;
+    bosses.push({ syncId, kind, x, z, hpPermille, phase, attackKind, attackSeq, invuln, dirRad, modifier });
   }
 
   const enemies: EnemySample[] = [];

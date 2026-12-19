@@ -153,4 +153,78 @@ assert.ok(downSeen&&preset==='medium');
   }
 }
 
-console.log('Coop clocks, casts, deduplication, damage, corrections, WebRTC binary codecs, AutoQualityController, weapon/passive coop compat OK');
+// Verify 3 simultaneous bosses + exact modifier roundtrip (binary & TurboWarp relay),
+// Guest authoritative boss sync + pruning, full skin metadata, and remote Prism/Pylon simulation.
+{
+  const threeBosses = [
+    { syncId: 1001, kind: 'boss_architect', x: 5, z: -6, hpPermille: 820, phase: 2, attackKind: 1, attackSeq: 2, invuln: false, dirRad: 0.4, modifier: 'glitch' },
+    { syncId: 1002, kind: 'boss_seraph', x: -9, z: 4, hpPermille: 540, phase: 1, attackKind: 3, attackSeq: 5, invuln: true, dirRad: -1.1, modifier: 'aegis' },
+    { syncId: 1003, kind: 'boss_leviathan', x: 14, z: 11, hpPermille: 310, phase: 3, attackKind: 2, attackSeq: 7, invuln: false, dirRad: 2.0, modifier: 'volatile' },
+  ];
+  const bin3 = encodeBinaryHostSync({ runState: 'in_game', seed: 77, arenaId: 'base', elapsedSec: 120, tsModMs: 1234, bosses: threeBosses, enemies: [] });
+  const decBin3 = decodeBinaryHostSync(bin3);
+  assert.equal(decBin3.bosses.length, 3);
+  assert.deepEqual(decBin3.bosses.map((b) => [b.kind, b.modifier]), [
+    ['boss_architect', 'glitch'],
+    ['boss_seraph', 'aegis'],
+    ['boss_leviathan', 'volatile'],
+  ]);
+  const relay3 = encodeCoopHostPacket({ runState: 'in_game', seed: 77, arenaId: 'base', elapsedSec: 120, bosses: threeBosses, enemies: [] });
+  const decRelay3 = decodeCoopHostPacket(relay3);
+  assert.equal(decRelay3.bosses.length, 3);
+  assert.deepEqual(decRelay3.bosses.map((b) => [b.kind, b.modifier]), [
+    ['boss_architect', 'glitch'],
+    ['boss_seraph', 'aegis'],
+    ['boss_leviathan', 'volatile'],
+  ]);
+
+  // Guest reconciles exact 3 bosses + modifiers and prunes any phantom boss absent for 2 consecutive host ticks
+  const guest = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, {
+    arenaId: 'base',
+    coop: { roomCode: 'boss-sync', twChannelId: 'local', slot: 2, pseudo: 'Guest', isHost: false, seed: 77, initialPlayerCount: 2 },
+  }));
+  guest.reconcileHostSignalAsGuest({ runState: 'in_game', seed: 77, arenaId: 'base', elapsedSec: 120, bosses: threeBosses });
+  const syncedBosses = guest.enemies.filter((en) => en.isBoss && !en.isDecoy);
+  assert.equal(syncedBosses.length, 3);
+  assert.deepEqual(syncedBosses.map((b) => [b.kind, b.modifier]), [
+    ['boss_architect', 'glitch'],
+    ['boss_seraph', 'aegis'],
+    ['boss_leviathan', 'volatile'],
+  ]);
+  // Drop boss #3 from Host list: survives 1 missed tick, pruned on 2nd consecutive missed tick
+  guest.reconcileHostSignalAsGuest({ runState: 'in_game', seed: 77, arenaId: 'base', elapsedSec: 121, bosses: threeBosses.slice(0, 2) });
+  assert.equal(guest.enemies.filter((en) => en.isBoss && !en.isDecoy).length, 3);
+  guest.reconcileHostSignalAsGuest({ runState: 'in_game', seed: 77, arenaId: 'base', elapsedSec: 122, bosses: threeBosses.slice(0, 2) });
+  assert.equal(guest.enemies.filter((en) => en.isBoss && !en.isDecoy).length, 2);
+
+  // Full remote skin metadata roundtrip (material + enchant enabled + enchant color)
+  const skinBin = encodeBinaryPlayerState({
+    slot: 2, pseudo: 'Glint', x: 0, z: 0, vx: 0, vz: 0, heading: 0, level: 10, hpPct: 100,
+    status: 'alive', ghostRemainSec: 0, tesseractColorId: 'obsidian', energyColorId: 'prism_classic',
+    tesseractMaterialId: 'holographic_glass', enchantEnabled: true, enchantColorId: 'prism_rainbow',
+    lastWeaponId: 'lance', lastWeaponRank: 3, lastWeaponTier: 1, fireSeq: 1, fireAngle: 0, fireTargetDist: 8,
+    inLobby: true, lobbyReady: true, killSeq: 0, killX: 0, killZ: 0, killTier: 1, packetStamp: 12,
+  }, true);
+  const decSkin = decodeBinaryPlayerState(skinBin, 1000);
+  assert.equal(decSkin.tesseractMaterialId, 'holographic_glass');
+  assert.equal(decSkin.enchantEnabled, true);
+  assert.equal(decSkin.enchantColorId, 'prism_rainbow');
+
+  // Remote prism_node runs full 5-phase descent -> charge -> Bifröst with ZERO damage to local enemies
+  const sim = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+  const dummy = { id: 77701, kind: 'cube_heavy', x: 5, z: 0, vx: 0, vz: 0, radius: 0.9, hp: 1000, maxHp: 1000, speed: 0, xpValue: 5, flashTimer: 0 };
+  sim.enemies = [dummy];
+  sim.grid.insert(dummy);
+  sim.spawnRemoteWeaponVisual({
+    player: { ...receiver.getRemotePlayers()[0], renderX: 0, renderZ: 0 },
+    weaponId: 'prism_array', rank: 4, tier: 1, angle: 0, targetDist: 5, radius: 1.5,
+  });
+  const remotePrism = sim.zones.find((z) => z.kind === 'prism_node' && z.isVisualOnly);
+  assert.ok(remotePrism);
+  for (let s = 0; s < 220; s++) sim.updateZones(1 / 60);
+  assert.equal(remotePrism.bifrostTriggered, true, 'Remote Prism must animate through Bifröst trigger');
+  assert.equal(dummy.hp, 1000, 'Remote Prism must inflict zero local damage');
+}
+
+console.log('Coop clocks, casts, deduplication, damage, corrections, WebRTC binary codecs, 3-boss+modifier sync, full skins, AutoQualityController, weapon/passive coop compat OK');
+
