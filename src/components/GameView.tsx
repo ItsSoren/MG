@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import type { User } from 'firebase/auth';
 import { Check, ChevronDown, Copy, Newspaper, Trophy, Users } from 'lucide-react';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, type ComponentType, type LazyExoticComponent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ARENA_LABELS,
   ENEMY_CATALOG,
@@ -137,6 +137,7 @@ import type {
   EnemyKind,
   GameStatus,
   HudSnapshot,
+  MapStyleId,
   MeritStore,
   PassiveId,
   PendingEvolution,
@@ -172,36 +173,77 @@ import { t as translate, useTranslation } from '../game/i18n';
 import { UiIcon, WeaponIcon } from './MonolithIcons';
 import { NotifyBadge, ScrollArea } from './ScrollArea';
 
-import { ArenaPreviewGlyph } from './ArenaSelectorModal';
+import { ArenaPreviewGlyph, ArenaSelectorModal } from './ArenaSelectorModal';
 
-const ArenaSelectorModal = lazy(() =>
-  import('./ArenaSelectorModal').then((m) => ({ default: m.ArenaSelectorModal }))
-);
-const CodexModal = lazy(() =>
+const CHUNK_RELOAD_KEY = 'mg_chunk_reload_ts';
+const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
+
+function isModuleImportError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /importing a module script failed|failed to fetch dynamically imported module|loading chunk|loading css chunk/i.test(
+    msg
+  );
+}
+
+function lazyWithRetry<T extends ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): LazyExoticComponent<T> {
+  return lazy(async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const mod = await factory();
+        return mod;
+      } catch (err) {
+        lastError = err;
+        if (!isModuleImportError(err)) {
+          throw err;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, attempt === 0 ? 300 : 800));
+      }
+    }
+    if (typeof window !== 'undefined' && isModuleImportError(lastError)) {
+      try {
+        const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+        const now = Date.now();
+        if (!lastReload || now - lastReload > CHUNK_RELOAD_COOLDOWN_MS) {
+          window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now));
+          window.location.reload();
+          return new Promise<{ default: T }>(() => {});
+        }
+      } catch {
+        // Ignore sessionStorage errors (e.g. restricted private browsing).
+      }
+    }
+    throw lastError;
+  });
+}
+
+const CodexModal = lazyWithRetry(() =>
   import('./CodexModal').then((m) => ({ default: m.CodexModal }))
 );
-const CoopLobbyOverlay = lazy(() =>
+const CoopLobbyOverlay = lazyWithRetry(() =>
   import('./CoopLobbyOverlay').then((m) => ({ default: m.CoopLobbyOverlay }))
 );
-const DebugPanelModal = lazy(() =>
+const DebugPanelModal = lazyWithRetry(() =>
   import('./DebugPanelModal').then((m) => ({ default: m.DebugPanelModal }))
 );
-const LeaderboardModal = lazy(() =>
+const LeaderboardModal = lazyWithRetry(() =>
   import('./LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }))
 );
-const LevelRoadmapModal = lazy(() =>
+const LevelRoadmapModal = lazyWithRetry(() =>
   import('./LevelRoadmapModal').then((m) => ({ default: m.LevelRoadmapModal }))
 );
-const MeritConstellationModal = lazy(() =>
+const MeritConstellationModal = lazyWithRetry(() =>
   import('./MeritConstellationModal').then((m) => ({ default: m.MeritConstellationModal }))
 );
-const SettingsModal = lazy(() =>
+const SettingsModal = lazyWithRetry(() =>
   import('./SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
-const TesseractStudioModal = lazy(() =>
+const TesseractStudioModal = lazyWithRetry(() =>
   import('./TesseractStudioModal').then((m) => ({ default: m.TesseractStudioModal }))
 );
-const NewsInboxModal = lazy(() =>
+const NewsInboxModal = lazyWithRetry(() =>
   import('./NewsInboxModal').then((m) => ({ default: m.NewsInboxModal }))
 );
 
@@ -209,10 +251,15 @@ let monolithEngineModPromise: Promise<typeof import('../game/monolithEngine')> |
 let cachedMonolithEngineCtor: typeof import('../game/monolithEngine').MonolithEngine | null = null;
 function loadMonolithEngine() {
   if (!monolithEngineModPromise) {
-    monolithEngineModPromise = import('../game/monolithEngine').then((m) => {
-      cachedMonolithEngineCtor = m.MonolithEngine;
-      return m;
-    });
+    monolithEngineModPromise = import('../game/monolithEngine')
+      .then((m) => {
+        cachedMonolithEngineCtor = m.MonolithEngine;
+        return m;
+      })
+      .catch((err) => {
+        monolithEngineModPromise = null;
+        throw err;
+      });
   }
   return monolithEngineModPromise;
 }
@@ -220,7 +267,10 @@ function loadMonolithEngine() {
 let firebaseClientModPromise: Promise<typeof import('../game/firebaseClient')> | null = null;
 function loadFirebaseClient() {
   if (!firebaseClientModPromise) {
-    firebaseClientModPromise = import('../game/firebaseClient');
+    firebaseClientModPromise = import('../game/firebaseClient').catch((err) => {
+      firebaseClientModPromise = null;
+      throw err;
+    });
   }
   return firebaseClientModPromise;
 }
@@ -228,7 +278,10 @@ function loadFirebaseClient() {
 let cloudSyncModPromise: Promise<typeof import('../game/cloudSync')> | null = null;
 function loadCloudSync() {
   if (!cloudSyncModPromise) {
-    cloudSyncModPromise = import('../game/cloudSync');
+    cloudSyncModPromise = import('../game/cloudSync').catch((err) => {
+      cloudSyncModPromise = null;
+      throw err;
+    });
   }
   return cloudSyncModPromise;
 }
@@ -236,7 +289,10 @@ function loadCloudSync() {
 let turboWarpModPromise: Promise<typeof import('../game/turbowarpCloud')> | null = null;
 function loadTurboWarp() {
   if (!turboWarpModPromise) {
-    turboWarpModPromise = import('../game/turbowarpCloud');
+    turboWarpModPromise = import('../game/turbowarpCloud').catch((err) => {
+      turboWarpModPromise = null;
+      throw err;
+    });
   }
   return turboWarpModPromise;
 }
@@ -772,6 +828,9 @@ export function GameView() {
     if (debugPanelOpen) setDebugPanelMounted(true);
   }, [debugPanelOpen]);
   const [leaderboardInitialTab, setLeaderboardInitialTab] = useState<'global' | 'v2_relay'>('global');
+  const [coopHostMapStyle, setCoopHostMapStyle] = useState<MapStyleId | null>(null);
+  const coopHostMapStyleRef = useRef<MapStyleId | null>(null);
+  coopHostMapStyleRef.current = coopHostMapStyle;
   const [arenaModalOpen, setArenaModalOpen] = useState<boolean>(false);
   const [cubeStudioOpen, setCubeStudioOpen] = useState<boolean>(false);
   const [roadmapOpen, setRoadmapOpen] = useState<boolean>(false);
@@ -929,6 +988,8 @@ export function GameView() {
         }
       }
       setLastCoopRoom(null);
+      coopHostMapStyleRef.current = null;
+      setCoopHostMapStyle(null);
     }
     for (let i = 0; i < coopLabelElsRef.current.length; i++) {
       const el = coopLabelElsRef.current[i];
@@ -1466,10 +1527,29 @@ export function GameView() {
   }, [cameraMode]);
 
   useEffect(() => {
-    if (rendererRef.current) {
-      rendererRef.current.setMapStyle(progression.selectedMapStyle ?? 'default');
+    const renderer = rendererRef.current;
+    const myStyle: MapStyleId = progression.selectedMapStyle ?? 'default';
+    const liveSess = coopLobbySessionRef.current;
+    const curUser = effectiveCloudUserRef.current;
+    const isLobbyHost = Boolean(
+      status === 'COOP_LOBBY' && liveSess && curUser && liveSess.room.hostUid === curUser.uid
+    );
+    const isCoopGuest =
+      (status === 'COOP_LOBBY' && !isLobbyHost) ||
+      Boolean(activeConfig.coop && !activeConfig.coop.isHost);
+    if (renderer) {
+      renderer.setMapStyle(isCoopGuest && coopHostMapStyle ? coopHostMapStyle : myStyle);
     }
-  }, [progression.selectedMapStyle]);
+    if (isLobbyHost && liveSess) {
+      coopLobbyTwRef.current?.sendHostSignal({
+        runState: 'lobby',
+        seed: liveSess.room.seed,
+        arenaId: liveSess.room.arenaId,
+        mapStyleId: myStyle,
+        elapsedSec: 0,
+      });
+    }
+  }, [progression.selectedMapStyle, coopHostMapStyle, status, activeConfig.coop]);
 
   const unreadNewsCount = useMemo(
     () => getUnreadNewsCount(progression.claimedNewsIds, progression.seenNewsIds),
@@ -2044,6 +2124,11 @@ export function GameView() {
           enchantColorId: prog.selectedEnchantColor,
         }),
         weaponTree: weaponTreeRef.current,
+        mapStyleId: coopOverride?.coop
+          ? coopOverride.coop.isHost
+            ? (prog.selectedMapStyle ?? 'default')
+            : (coopHostMapStyleRef.current ?? 'default')
+          : (prog.selectedMapStyle ?? 'default'),
         coop: coopOverride?.coop,
       };
       if (coopOverride?.coop) {
@@ -2055,11 +2140,17 @@ export function GameView() {
         activeCoopRef.current = roomCtx;
         setLastCoopRoom(roomCtx);
         setLastCoopSeed(coopOverride.coop.seed);
+        if (coopOverride.coop.isHost) {
+          coopHostMapStyleRef.current = null;
+          setCoopHostMapStyle(null);
+        }
         setAutoRejoinRoomCode(null);
         setLeaderboardOpen(false);
       } else {
         setLastCoopRoom(null);
         setLastCoopSeed(null);
+        coopHostMapStyleRef.current = null;
+        setCoopHostMapStyle(null);
       }
 
       setDimensionInput(cfg.dimensionWord);
@@ -2300,6 +2391,8 @@ export function GameView() {
       coopLobbyReadyRef.current = false;
       coopLobbyRemotesRef.current = [];
       setCoopLobbyRemotes([]);
+      coopHostMapStyleRef.current = null;
+      setCoopHostMapStyle(null);
       setCoopLobbyTwStatus('connecting');
       coopLobbyPeerSmoothRef.current.clear();
 
@@ -2402,6 +2495,7 @@ export function GameView() {
                   runState: 'lobby',
                   seed: liveSess.room.seed,
                   arenaId: liveSess.room.arenaId,
+                  mapStyleId: progressionRef.current.selectedMapStyle ?? 'default',
                   elapsedSec: 0,
                 });
               }
@@ -2419,6 +2513,12 @@ export function GameView() {
           onHostSignal: (sig) => {
             const liveSess = coopLobbySessionRef.current;
             if (!liveSess) return;
+            const user = effectiveCloudUserRef.current;
+            const isHost = Boolean(user && liveSess.room.hostUid === user.uid);
+            if (!isHost && sig.mapStyleId) {
+              coopHostMapStyleRef.current = sig.mapStyleId;
+              setCoopHostMapStyle(sig.mapStyleId);
+            }
             if (sig.runState === 'in_game') {
               startCoopCountdownAndLaunch(liveSess.room, liveSess.mySlot, sig.seed, sig.arenaId);
             } else if (sig.runState === 'lobby') {
@@ -2447,6 +2547,7 @@ export function GameView() {
             runState: 'lobby',
             seed: session.room.seed,
             arenaId: session.room.arenaId,
+            mapStyleId: progressionRef.current.selectedMapStyle ?? 'default',
             elapsedSec: 0,
           });
         }
@@ -2520,6 +2621,8 @@ export function GameView() {
     setCoopLobbySession(null);
     coopLobbyRemotesRef.current = [];
     setCoopLobbyRemotes([]);
+    coopHostMapStyleRef.current = null;
+    setCoopHostMapStyle(null);
     setHud(null);
     setStatusSynced('TITLE_MENU');
   }, [disposeLobbyResources, setStatusSynced]);
@@ -2539,6 +2642,7 @@ export function GameView() {
       runState: 'lobby',
       seed: sess.room.seed,
       arenaId,
+      mapStyleId: progressionRef.current.selectedMapStyle ?? 'default',
       elapsedSec: 0,
     });
     void loadCloudSync()
@@ -2567,6 +2671,7 @@ export function GameView() {
       runState: 'lobby',
       seed: freshSeed,
       arenaId: sess.room.arenaId,
+      mapStyleId: progressionRef.current.selectedMapStyle ?? 'default',
       elapsedSec: 0,
     });
     void loadCloudSync()
@@ -2595,6 +2700,7 @@ export function GameView() {
       runState: 'in_game',
       seed: sess.room.seed,
       arenaId: sess.room.arenaId,
+      mapStyleId: progressionRef.current.selectedMapStyle ?? 'default',
       elapsedSec: 0,
     });
     void loadCloudSync()
@@ -3071,8 +3177,20 @@ export function GameView() {
         void loadMonolithEngine();
       }, 90);
 
-      void import('../game/monolithRenderer').then(({ MonolithSceneRenderer }) => {
-        if (disposed) return;
+      void import('../game/monolithRenderer')
+        .catch((err) => {
+          if (!disposed) {
+            const msg =
+              err instanceof Error
+                ? err.message
+                : 'Échec du chargement du moteur 3D. Vérifie ta connexion puis recharge la page.';
+            setWebglError(msg);
+          }
+          return null;
+        })
+        .then((mod) => {
+          if (disposed || !mod) return;
+          const { MonolithSceneRenderer } = mod;
 
         let renderer: MonolithSceneRenderer;
         try {
@@ -3100,7 +3218,7 @@ export function GameView() {
         }
         renderer.screenShakeEnabled = screenShakeEnabled;
         renderer.setCameraMode(cameraModeRef.current);
-        renderer.setMapStyle(progressionRef.current.selectedMapStyle ?? 'default');
+        renderer.setMapStyle(coopHostMapStyleRef.current ?? progressionRef.current.selectedMapStyle ?? 'default');
         rendererRef.current = renderer;
 
         let contextLostBannerTimer: number | null = null;
@@ -3210,8 +3328,11 @@ export function GameView() {
             if (!disposed && showBootPrep) setPrepOverlay(null);
           });
 
+        let consecutiveTickErrors = 0;
         const tick = () => {
           if (disposed) return;
+          let earlyReturn = false;
+          try {
           const now = performance.now();
           const rawFrameMs = now - lastTime;
           const dt = Math.min(0.05, Math.max(0.001, rawFrameMs / 1000));
@@ -3251,6 +3372,7 @@ export function GameView() {
                     prog.enchantEnabled,
                     prog.selectedEnchantColor
                   );
+                  earlyReturn = true;
                   renderer.scheduleNextTick(tick);
                   return;
                 }
@@ -3668,6 +3790,16 @@ export function GameView() {
             autoQualityCtrlRef.current.clearWindow();
           }
 
+          if (
+            engine.config.coop &&
+            !engine.config.coop.isHost &&
+            engine.coopHostMapStyleId &&
+            engine.coopHostMapStyleId !== coopHostMapStyleRef.current
+          ) {
+            coopHostMapStyleRef.current = engine.coopHostMapStyleId;
+            renderer.setMapStyle(engine.coopHostMapStyleId);
+            setCoopHostMapStyle(engine.coopHostMapStyleId);
+          }
           renderer.renderGame(engine, dt);
 
           // Keep manual ground cursor position glued to mouse pointer as camera follows player
@@ -3846,7 +3978,20 @@ export function GameView() {
         renderer.renderGame(engine, 0);
       }
 
-      renderer.scheduleNextTick(tick);
+          consecutiveTickErrors = 0;
+          } catch (err) {
+            consecutiveTickErrors++;
+            console.error('[Magic Geometry 3D tick]', err);
+            if (consecutiveTickErrors >= 5) {
+              const msg = err instanceof Error ? err.message : 'Erreur interne du moteur 3D.';
+              setWebglError(msg);
+              return;
+            }
+          }
+
+          if (!earlyReturn && !disposed) {
+            renderer.scheduleNextTick(tick);
+          }
     };
 
         renderer.scheduleNextTick(tick);
@@ -4669,23 +4814,31 @@ export function GameView() {
           {/* MOBILE / TABLET (< lg): Featherweight Top Bar + Open 3D Stage + Compact Thumb Dock */}
           <div className="fixed inset-0 z-30 lg:hidden flex flex-col justify-between safe-frame pointer-events-none">
             <div className="flex flex-col gap-2">
-              {/* Single-row minimal header */}
+              {/* Row 1: Full-width brand title + dedicated version tag (zero overlap at any width) */}
               <header
-                className={`bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] px-3 py-2 flex items-center justify-between gap-2 ${
+                className={`bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] px-3 py-2 flex items-center justify-between gap-2 overflow-hidden ${
                   menuExiting
                     ? 'pointer-events-none ui-dock-left-out'
                     : 'pointer-events-auto ui-panel-enter'
                 }`}
               >
-                <div className="min-w-0 flex flex-col leading-none gap-0.5">
-                  <h1 className="font-[family-name:var(--font-display)] text-[13px] min-[400px]:text-[14px] font-extrabold tracking-[-0.02em] text-[#0E0E10] whitespace-nowrap">
-                    MAGIC GEOMETRY
-                  </h1>
-                  <span className="text-[10px] font-mono font-bold text-[#52525B] tabular-nums">
-                    {GAME_VERSION}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <h1 className="font-[family-name:var(--font-display)] text-[14px] min-[400px]:text-[15.5px] font-extrabold tracking-[-0.02em] leading-none text-[#0E0E10] whitespace-nowrap truncate">
+                  MAGIC GEOMETRY
+                </h1>
+                <span className="text-[10px] font-mono font-bold text-[#52525B] tabular-nums whitespace-nowrap shrink-0">
+                  {GAME_VERSION}
+                </span>
+              </header>
+
+              {/* Row 2: Polygons & Level (left) + 4 quiet icon buttons (right) */}
+              <div
+                className={`flex items-center justify-between gap-1.5 ${
+                  menuExiting
+                    ? 'pointer-events-none ui-dock-right-out'
+                    : 'pointer-events-auto ui-panel-delay-1'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
                   <button
                     type="button"
                     data-polygon-wallet="true"
@@ -4694,7 +4847,7 @@ export function GameView() {
                       openConstellation('TITLE_MENU');
                     }}
                     aria-label={`${merits.killBank} ${t('miniTesseractsUnit')}`}
-                    className="inline-flex items-center gap-1 h-8 px-2 bg-[#FEF9C3] active:bg-[#FDE047] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[10.5px] font-mono font-extrabold text-[#0E0E10] tabular-nums whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1 h-8 px-2 bg-[#FEF9C3] active:bg-[#FDE047] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-[10.5px] font-mono font-extrabold text-[#0E0E10] tabular-nums whitespace-nowrap cursor-pointer"
                   >
                     <PolygonResourceIcon size={11} animate={false} />
                     <span>{formatPolygonAmount(merits.killBank, lang)}</span>
@@ -4707,7 +4860,7 @@ export function GameView() {
                       setRoadmapOpen(true);
                     }}
                     aria-label={`Open Level Roadmap, Level ${progression.level}`}
-                    className="inline-flex items-center gap-1 h-8 px-2 bg-[#FFFFFF] active:bg-[#0E0E10] active:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] text-[10.5px] font-mono font-extrabold tabular-nums whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1 h-8 px-2 bg-[#F7F7F5]/95 active:bg-[#0E0E10] active:text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-[10.5px] font-mono font-extrabold tabular-nums whitespace-nowrap cursor-pointer"
                   >
                     <span>Lv.{progression.level}</span>
                     {(unseenInfo.roadmapCount + claimableRoadmapCount) > 0 && (
@@ -4718,85 +4871,77 @@ export function GameView() {
                     )}
                   </button>
                 </div>
-              </header>
-
-              {/* Whisper-quiet right-aligned floating utility buttons */}
-              <div
-                className={`flex items-center justify-end gap-1.5 ${
-                  menuExiting
-                    ? 'pointer-events-none ui-dock-right-out'
-                    : 'pointer-events-auto ui-panel-delay-1'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    gameAudio.playUiModal(true);
-                    closeMenuPopovers();
-                    setArenaModalOpen(false);
-                    setCubeStudioOpen(true);
-                  }}
-                  aria-label={t('cubeStudioTitle')}
-                  className="relative w-9 h-9 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
-                >
-                  {tesseractSwatch('w-4 h-4')}
-                  {unseenInfo.hypercubeCount > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
-                    />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeMenuPopovers();
-                    openNewsInbox();
-                  }}
-                  aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
-                  className="relative w-9 h-9 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
-                >
-                  <Newspaper size={15} strokeWidth={2.2} />
-                  {unclaimedGiftCount > 0 ? (
-                    <NotifyBadge
-                      count={unclaimedGiftCount}
-                      tone="amber"
-                      className="absolute -top-1.5 -right-1.5 h-[15px] min-w-[15px] px-1 text-[8px]"
-                    />
-                  ) : unreadNewsCount > 0 ? (
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#06B6D4] border border-[#0E0E10]"
-                    />
-                  ) : null}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    gameAudio.playUiModal(true);
-                    closeMenuPopovers();
-                    openLeaderboardSafe('global', { closeMobileDim: true });
-                  }}
-                  aria-label={t('leaderboardBtn')}
-                  className="relative w-9 h-9 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
-                >
-                  <Trophy size={15} strokeWidth={2.2} />
-                  {effectiveCloudUser && (
-                    <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#059669] border border-[#0E0E10]" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    gameAudio.playUiClick();
-                    closeMenuPopovers();
-                    setSettingsOpen(true);
-                  }}
-                  aria-label={t('settings')}
-                  className="w-9 h-9 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
-                >
-                  <UiIcon kind="settings" size={15} />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      gameAudio.playUiModal(true);
+                      closeMenuPopovers();
+                      setArenaModalOpen(false);
+                      setCubeStudioOpen(true);
+                    }}
+                    aria-label={t('cubeStudioTitle')}
+                    className="relative w-8 h-8 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
+                  >
+                    {tesseractSwatch('w-4 h-4')}
+                    {unseenInfo.hypercubeCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
+                      />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMenuPopovers();
+                      openNewsInbox();
+                    }}
+                    aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
+                    className="relative w-8 h-8 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
+                  >
+                    <Newspaper size={14} strokeWidth={2.2} />
+                    {unclaimedGiftCount > 0 ? (
+                      <NotifyBadge
+                        count={unclaimedGiftCount}
+                        tone="amber"
+                        className="absolute -top-1.5 -right-1.5 h-[15px] min-w-[15px] px-1 text-[8px]"
+                      />
+                    ) : unreadNewsCount > 0 ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#06B6D4] border border-[#0E0E10]"
+                      />
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      gameAudio.playUiModal(true);
+                      closeMenuPopovers();
+                      openLeaderboardSafe('global', { closeMobileDim: true });
+                    }}
+                    aria-label={t('leaderboardBtn')}
+                    className="relative w-8 h-8 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
+                  >
+                    <Trophy size={14} strokeWidth={2.2} />
+                    {effectiveCloudUser && (
+                      <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#059669] border border-[#0E0E10]" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      gameAudio.playUiClick();
+                      closeMenuPopovers();
+                      setSettingsOpen(true);
+                    }}
+                    aria-label={t('settings')}
+                    className="w-8 h-8 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
+                  >
+                    <UiIcon kind="settings" size={14} />
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -7411,23 +7556,21 @@ export function GameView() {
          ============================================================ */}
       <AnimatePresence>
       {arenaModalOpen && status === 'TITLE_MENU' && (
-        <Suspense fallback={null}>
-          <ArenaSelectorModal
-            key="arena-selector-modal"
-            progression={progression}
-            unseenKeys={unseenInfo.unseenKeys}
-            lang={lang}
-            t={t}
-            onSelectArena={(arenaId) => updateProgression({ selectedArena: arenaId })}
-            onAcknowledgeKeys={acknowledgeUnlockKeys}
-            onLaunchArena={() => startRun()}
-            onClose={() => {
-              gameAudio.playUiModal(false);
-              acknowledgeUnlockKeys(unseenInfo.arenaKeys);
-              setArenaModalOpen(false);
-            }}
-          />
-        </Suspense>
+        <ArenaSelectorModal
+          key="arena-selector-modal"
+          progression={progression}
+          unseenKeys={unseenInfo.unseenKeys}
+          lang={lang}
+          t={t}
+          onSelectArena={(arenaId) => updateProgression({ selectedArena: arenaId })}
+          onAcknowledgeKeys={acknowledgeUnlockKeys}
+          onLaunchArena={() => startRun()}
+          onClose={() => {
+            gameAudio.playUiModal(false);
+            acknowledgeUnlockKeys(unseenInfo.arenaKeys);
+            setArenaModalOpen(false);
+          }}
+        />
       )}
       </AnimatePresence>
 
@@ -7618,6 +7761,7 @@ export function GameView() {
             dimensionWord={dimensionInput}
             selectedTesseractColorId={progression.selectedTesseractColor}
             selectedEnergyColorId={progression.selectedEnergyColor}
+            selectedMapStyleId={progression.selectedMapStyle ?? 'default'}
             autoRejoinRoomCode={autoRejoinRoomCode}
             lastCoopSeed={lastCoopSeed}
             onAutoRejoinHandled={() => setAutoRejoinRoomCode(null)}

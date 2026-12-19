@@ -1,5 +1,6 @@
 import { WEAPON_DEFS, WEAPON_ORDER } from './catalog';
 import type { EnemySample, FireSample } from './coopProtocol';
+import { MAP_STYLE_IDS } from './mapStyles';
 import type {
   AtmosphericEventKind,
   BossKind,
@@ -7,6 +8,7 @@ import type {
   CoopPlayerStatus,
   EnchantmentColorId,
   EnergyColorId,
+  MapStyleId,
   RemotePlayerState,
   SpawnArenaId,
   StandardEnemyKind,
@@ -509,6 +511,7 @@ export function encodeBinaryHostSync(params: {
   runState: 'lobby' | 'in_game' | 'ended';
   seed: number;
   arenaId: SpawnArenaId;
+  mapStyleId?: MapStyleId;
   elapsedSec: number;
   tsModMs: number;
   weatherKind?: AtmosphericEventKind | null;
@@ -525,9 +528,12 @@ export function encodeBinaryHostSync(params: {
   const dv = new DataView(buf);
   let o = 0;
 
+  const arenaIdx = Math.max(0, ARENA_IDS.indexOf(params.arenaId)) & 0x0f;
+  const mapStyleIdx = Math.max(0, MAP_STYLE_IDS.indexOf(params.mapStyleId ?? 'default')) & 0x0f;
+
   dv.setUint8(o++, RTC_MSG_HOST_SYNC);
   dv.setUint8(o++, params.runState === 'in_game' ? 1 : params.runState === 'ended' ? 2 : 0);
-  dv.setUint8(o++, Math.max(0, ARENA_IDS.indexOf(params.arenaId)));
+  dv.setUint8(o++, arenaIdx | (mapStyleIdx << 4));
   dv.setUint8(o++, (bosses.length & 3) | ((enemies.length & 31) << 2));
   dv.setUint32(o, params.seed >>> 0, true); o += 4;
   dv.setFloat32(o, params.elapsedSec, true); o += 4;
@@ -571,7 +577,9 @@ export function decodeBinaryHostSync(buf: ArrayBuffer): CoopHostSignal | null {
   const rsByte = dv.getUint8(o++);
   const runState: CoopHostSignal['runState'] =
     rsByte === 1 ? 'in_game' : rsByte === 2 ? 'ended' : 'lobby';
-  const arenaId = ARENA_IDS[dv.getUint8(o++)] ?? 'base';
+  const arenaAndStyleByte = dv.getUint8(o++);
+  const arenaId = ARENA_IDS[arenaAndStyleByte & 0x0f] ?? 'base';
+  const mapStyleId: MapStyleId = MAP_STYLE_IDS[(arenaAndStyleByte >> 4) & 0x0f] ?? 'default';
   const counts = dv.getUint8(o++);
   const bossCount = counts & 3;
   const enemyCount = (counts >> 2) & 31;
@@ -615,7 +623,7 @@ export function decodeBinaryHostSync(buf: ArrayBuffer): CoopHostSignal | null {
     }
   }
 
-  return { runState, seed, arenaId, elapsedSec, tsModMs, weatherKind, weatherRemainSec, bosses, enemies };
+  return { runState, seed, arenaId, mapStyleId, elapsedSec, tsModMs, weatherKind, weatherRemainSec, bosses, enemies };
 }
 
 export function encodeBinaryPingPong(type: 3 | 4, sentAtMs: number): ArrayBuffer {

@@ -406,6 +406,8 @@ export const MAP_STYLES: MapStyleDef[] = [
 
 export const CUSTOM_MAP_STYLES: MapStyleDef[] = MAP_STYLES.filter((s) => s.id !== 'default');
 
+export const MAP_STYLE_IDS: MapStyleId[] = MAP_STYLES.map((s) => s.id);
+
 export function getMapStyleDef(id: MapStyleId | string | undefined): MapStyleDef {
   return MAP_STYLES.find((s) => s.id === id) ?? MAP_STYLES[0];
 }

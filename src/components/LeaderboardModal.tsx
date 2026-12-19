@@ -48,6 +48,7 @@ import type {
   CoopMemberSnapshot,
   CoopRunConfig,
   EnergyColorId,
+  MapStyleId,
   RemotePlayerState,
   SpawnArenaId,
   TesseractColorId,
@@ -69,6 +70,7 @@ interface LeaderboardModalProps {
   initialTab?: 'global' | 'v2_relay';
   selectedTesseractColorId?: TesseractColorId;
   selectedEnergyColorId?: EnergyColorId;
+  selectedMapStyleId?: MapStyleId;
   autoRejoinRoomCode?: string | null;
   lastCoopSeed?: number | null;
   onAutoRejoinHandled?: () => void;
@@ -316,6 +318,7 @@ export function LeaderboardModal({
   initialTab = 'global',
   selectedTesseractColorId = 'obsidian',
   selectedEnergyColorId = 'prism_classic',
+  selectedMapStyleId = 'default',
   autoRejoinRoomCode = null,
   lastCoopSeed = null,
   onAutoRejoinHandled,
@@ -393,6 +396,8 @@ export function LeaderboardModal({
   selectedTesseractColorRef.current = selectedTesseractColorId;
   const selectedEnergyColorRef = useRef<EnergyColorId>(selectedEnergyColorId);
   selectedEnergyColorRef.current = selectedEnergyColorId;
+  const selectedMapStyleRef = useRef<MapStyleId>(selectedMapStyleId);
+  selectedMapStyleRef.current = selectedMapStyleId;
   const reassigningSlotRef = useRef<string | null>(null);
   const onAfkKickRef = useRef(onAfkKick);
   onAfkKickRef.current = onAfkKick;
@@ -703,6 +708,7 @@ export function LeaderboardModal({
               runState: 'lobby',
               seed: activeRoomRef.current.seed,
               arenaId: activeRoomRef.current.arenaId,
+              mapStyleId: selectedMapStyleRef.current,
               elapsedSec: 0,
             });
           }
@@ -760,6 +766,7 @@ export function LeaderboardModal({
         runState: 'lobby',
         seed: initRoom.seed,
         arenaId: initRoom.arenaId,
+        mapStyleId: selectedMapStyleRef.current,
         elapsedSec: 0,
       });
     }
@@ -1115,6 +1122,7 @@ export function LeaderboardModal({
       runState: 'lobby',
       seed: nextSeed,
       arenaId: nextArenaId,
+      mapStyleId: selectedMapStyleRef.current,
       elapsedSec: 0,
     });
     if (activeRoom.visibility === 'public') {
@@ -1229,6 +1237,7 @@ export function LeaderboardModal({
         runState: 'in_game',
         seed: finalSeed,
         arenaId: activeRoom.arenaId,
+        mapStyleId: selectedMapStyleRef.current,
         elapsedSec: 0,
       });
       if (activeRoom.visibility === 'public') {

@@ -1129,6 +1129,7 @@ export interface RunConfig {
   enchantIsBiColor?: boolean;
   enchantSecondaryHex?: number;
   firstRunGuided?: boolean;
+  mapStyleId?: MapStyleId;
   coop?: CoopRunConfig;
 }
 

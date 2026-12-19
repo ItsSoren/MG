@@ -23,6 +23,10 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
 
   public render(): ReactNode {
     if (this.state.hasError) {
+      const isModuleLoadErr =
+        /importing a module script failed|failed to fetch dynamically imported module|loading chunk|loading css chunk/i.test(
+          this.state.message
+        );
       return (
         <div className="min-h-screen w-full flex items-center justify-center bg-[#F5F5F3] text-[#0E0E10] p-6">
           <div className="max-w-md w-full bg-[#FFFFFF] border-[3px] border-[#0E0E10] shadow-[0_6px_0_#0E0E10] p-6 space-y-4">
@@ -30,10 +34,14 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
               Tesseract Recovery
             </div>
             <h1 className="text-lg font-extrabold tracking-tight">
-              Une erreur inattendue est survenue
+              {isModuleLoadErr
+                ? 'Mise à jour ou module introuvable'
+                : 'Une erreur inattendue est survenue'}
             </h1>
             <p className="text-xs font-mono text-[#4C4E54] break-words">
-              {this.state.message.slice(0, 220)}
+              {isModuleLoadErr
+                ? 'Le navigateur n’a pas pu charger un module du jeu (connexion interrompue ou version obsolète). Rechargez la page.'
+                : this.state.message.slice(0, 220)}
             </p>
             <button
               type="button"

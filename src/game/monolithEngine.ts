@@ -80,6 +80,7 @@ import type {
   FamiliarVisualState,
   FractureShard,
   HudSnapshot,
+  MapStyleId,
   MinkowskiReflectionState,
   OrbitVisualState,
   PassiveId,
@@ -253,6 +254,7 @@ export class MonolithEngine {
   readonly kaleideod = new KaleideodSystem();
   readonly barrier3d = new Barrier3DSystem();
   shiftSeconds = 0;
+  public coopHostMapStyleId: MapStyleId | null = null;
   markedId = -1;
   private revived = false;
   private warpSeconds = 0;
@@ -810,6 +812,7 @@ export class MonolithEngine {
           runState: 'in_game',
           seed: coop.seed,
           arenaId: config.arenaId,
+          mapStyleId: config.mapStyleId ?? 'default',
           elapsedSec: 0,
         });
       }
@@ -2163,12 +2166,14 @@ export class MonolithEngine {
   }
 
   public disposeCoopSession(): void {
+    this.coopHostMapStyleId = null;
     if (this.coopSession) {
       if (this.config.coop?.isHost) {
         this.coopSession.sendHostSignal({
           runState: 'ended',
           seed: this.config.coop.seed,
           arenaId: this.config.arenaId,
+          mapStyleId: this.config.mapStyleId ?? 'default',
           elapsedSec: this.elapsedSec,
         });
       }
@@ -2466,6 +2471,7 @@ export class MonolithEngine {
           runState: 'in_game',
           seed: coop.seed,
           arenaId: this.config.arenaId,
+          mapStyleId: this.config.mapStyleId ?? 'default',
           elapsedSec: this.elapsedSec,
           weatherKind: this.atmosphericEventKind,
           weatherRemainSec: this.atmosphericEventRemaining,
@@ -2612,6 +2618,9 @@ export class MonolithEngine {
   public reconcileHostSignalAsGuest(signal: CoopHostSignal): void {
     if (this.config.coop && signal.seed !== this.config.coop.seed) return;
     this.coopLastHostSignalMs = Date.now();
+    if (signal.mapStyleId) {
+      this.coopHostMapStyleId = signal.mapStyleId;
+    }
 
     // Sync weather event strictly from Host when present (binary P2P packet)
     if (signal.weatherKind !== undefined) {
@@ -3128,6 +3137,7 @@ export class MonolithEngine {
             runState: 'ended',
             seed: this.config.coop.seed,
             arenaId: this.config.arenaId,
+            mapStyleId: this.config.mapStyleId ?? 'default',
             elapsedSec: this.elapsedSec,
           });
         }
@@ -3625,6 +3635,7 @@ export class MonolithEngine {
             runState: 'ended',
             seed: this.config.coop.seed,
             arenaId: this.config.arenaId,
+            mapStyleId: this.config.mapStyleId ?? 'default',
             elapsedSec: this.elapsedSec,
           });
         }

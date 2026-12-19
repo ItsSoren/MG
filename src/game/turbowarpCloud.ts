@@ -13,6 +13,7 @@ import {
   TESSERACT_MATERIALS,
 } from './progression';
 import { WEAPON_ORDER } from './catalog';
+import { MAP_STYLE_IDS } from './mapStyles';
 import { isDebugSandboxActive } from './debugSandbox';
 import { recordTurboWarpReceive, recordTurboWarpSend } from './firebaseQuota';
 import type {
@@ -23,6 +24,7 @@ import type {
   EnchantmentColorId,
   EnergyColorId,
   EnemyKind,
+  MapStyleId,
   RemotePlayerState,
   SpawnArenaId,
   TesseractColorId,
@@ -146,6 +148,7 @@ export interface CoopHostSignal {
   runState: 'lobby' | 'in_game' | 'ended';
   seed: number;
   arenaId: SpawnArenaId;
+  mapStyleId?: MapStyleId;
   elapsedSec: number;
   tsModMs: number;
   weatherKind?: AtmosphericEventKind | null;
@@ -473,12 +476,15 @@ export function encodeCoopHostPacket(params: {
   runState: 'lobby' | 'in_game' | 'ended';
   seed: number;
   arenaId: SpawnArenaId;
+  mapStyleId?: MapStyleId;
   elapsedSec: number;
   bosses?: CoopHostBossState[];
   enemies?: EnemySample[];
 }): string {
   const tsModMs = Date.now() % 10_000_000;
   const stateDigit = params.runState === 'in_game' ? '1' : params.runState === 'ended' ? '2' : '0';
+  const mapStyleIdx = Math.max(0, MAP_STYLE_IDS.indexOf(params.mapStyleId ?? 'default'));
+  const mapStyleDigits = clampDigits(mapStyleIdx, 2);
   let out =
     clampDigits(tsModMs, 7) +
     stateDigit +
@@ -503,6 +509,7 @@ export function encodeCoopHostPacket(params: {
       const atkSeq = Math.max(0, Math.min(15, Math.round(b.attackSeq)));
       const invulnDigit = b.invuln ? '1' : '0';
       const dirDeg = wrapDeg(b.dirRad);
+      const slotTrailer = i === 0 ? mapStyleDigits + '00' : '0000';
 
       out +=
         clampDigits(b.syncId % 100_000, 5) +
@@ -515,9 +522,9 @@ export function encodeCoopHostPacket(params: {
         clampDigits(atkSeq, 2) +
         invulnDigit +
         clampDigits(dirDeg, 3) +
-        '0000';
+        slotTrailer;
     } else {
-      out += '0'.repeat(33);
+      out += i === 0 ? '0'.repeat(29) + mapStyleDigits + '00' : '0'.repeat(33);
     }
   }
   return out + encodeEnemies(params.enemies);
@@ -566,10 +573,14 @@ export function decodeCoopHostPacket(digits: string): CoopHostSignal | null {
     }
   }
 
+  const mapStyleId: MapStyleId =
+    digits.length >= 55 ? (MAP_STYLE_IDS[Number(digits.slice(53, 55))] ?? 'default') : 'default';
+
   return {
     runState,
     seed,
     arenaId,
+    mapStyleId,
     elapsedSec,
     tsModMs,
     bosses,
@@ -1457,6 +1468,7 @@ export class CoopTurboWarpSession {
     runState: 'lobby' | 'in_game' | 'ended';
     seed: number;
     arenaId: SpawnArenaId;
+    mapStyleId?: MapStyleId;
     elapsedSec: number;
     weatherKind?: AtmosphericEventKind | null;
     weatherRemainSec?: number;
@@ -1469,6 +1481,7 @@ export class CoopTurboWarpSession {
       runState: params.runState,
       seed: params.seed,
       arenaId: params.arenaId,
+      mapStyleId: params.mapStyleId,
       elapsedSec: params.elapsedSec,
       tsModMs,
       weatherKind: params.weatherKind,
@@ -1605,6 +1618,7 @@ export class CoopTurboWarpSession {
       this.hostSignal?.seed === sig.seed &&
       this.hostSignal.runState === sig.runState &&
       this.hostSignal.arenaId === sig.arenaId &&
+      this.hostSignal.mapStyleId === sig.mapStyleId &&
       !newer(sig.tsModMs, this.hostSignal.tsModMs, 10_000_000)
     ) {
       return;

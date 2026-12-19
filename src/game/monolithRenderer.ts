@@ -8243,13 +8243,13 @@ export class MonolithSceneRenderer {
     );
     this.disposableMats.push(msToonMat, msGlowMat, msAmbientMat);
 
-    this.mapStyleBasePool = this.createSimplePool(msBaseGeo, msToonMat, 28);
-    this.mapStyleMidPool = this.createSimplePool(msMidGeo, msToonMat, 28);
-    this.mapStyleTopPool = this.createSimplePool(msTopGeo, msToonMat, 28);
-    this.mapStyleGiftPool = this.createSimplePool(msGiftGeo, msToonMat, 40);
-    this.mapStyleRibbonPool = this.createSimplePool(msRibbonGeo, msGlowMat, 80);
-    this.mapStyleStarPool = this.createSimplePool(msStarGeo, msGlowMat, 32);
-    this.mapStyleOrnamentPool = this.createSimplePool(msOrnamentGeo, msGlowMat, 64);
+    this.mapStyleBasePool = this.createSimplePool(msBaseGeo, msToonMat, 48);
+    this.mapStyleMidPool = this.createSimplePool(msMidGeo, msToonMat, 48);
+    this.mapStyleTopPool = this.createSimplePool(msTopGeo, msToonMat, 48);
+    this.mapStyleGiftPool = this.createSimplePool(msGiftGeo, msToonMat, 80);
+    this.mapStyleRibbonPool = this.createSimplePool(msRibbonGeo, msGlowMat, 160);
+    this.mapStyleStarPool = this.createSimplePool(msStarGeo, msGlowMat, 48);
+    this.mapStyleOrnamentPool = this.createSimplePool(msOrnamentGeo, msGlowMat, 120);
     this.mapStyleAmbientPool = this.createSimplePool(msAmbientGeo, msAmbientMat, 180);
     this.mapStyleAmbientPool.renderOrder = 13;
     this.mapStyleBasePool.setColorAt(0, new THREE.Color(0xffffff));
@@ -10097,6 +10097,19 @@ export class MonolithSceneRenderer {
   }
 
   private updateMapStyleDecor(timeSec: number, centerX: number, centerZ: number): void {
+    if (
+      this.bootStage < 3 ||
+      !this.mapStyleBasePool ||
+      !this.mapStyleMidPool ||
+      !this.mapStyleTopPool ||
+      !this.mapStyleGiftPool ||
+      !this.mapStyleRibbonPool ||
+      !this.mapStyleStarPool ||
+      !this.mapStyleOrnamentPool ||
+      !this.mapStyleAmbientPool
+    ) {
+      return;
+    }
     const style = getMapStyleDef(this.currentMapStyleId);
     if (style.decorKind === 'none' || style.id === 'default') {
       if (this.mapStyleBasePool.count > 0) this.mapStyleBasePool.count = 0;
@@ -10110,10 +10123,12 @@ export class MonolithSceneRenderer {
       return;
     }
 
-    // Tile landmarks on a large world grid wrapping smoothly around the camera/player
-    const cellSpan = 64;
-    const baseCellX = Math.floor(centerX / cellSpan) * cellSpan;
-    const baseCellZ = Math.floor(centerZ / cellSpan) * cellSpan;
+    // Tile landmarks on a continuous 3x3 world-locked grid around the player/camera
+    // so decorations stay permanently anchored in world space with zero popping or disappearing.
+    const cellSpan = 30;
+    const baseCellX = Math.floor(centerX / cellSpan);
+    const baseCellZ = Math.floor(centerZ / cellSpan);
+    const maxDistSq = 46 * 46;
 
     let baseIdx = 0;
     let midIdx = 0;
@@ -10133,149 +10148,170 @@ export class MonolithSceneRenderer {
     const isEmber = style.decorKind === 'ember';
     const isToxic = style.decorKind === 'toxic';
 
-    const landmarkCount = isXmas ? 18 : 14;
-    for (let i = 0; i < landmarkCount; i++) {
-      const ang = i * 2.39996323 + 0.45;
-      const ring = 14 + ((i * 11.7) % 24);
-      const rawX = baseCellX + Math.cos(ang) * ring;
-      const rawZ = baseCellZ + Math.sin(ang) * ring;
-      // Keep direct spawn center clear around the player / tesseract plinth
-      const dx = rawX - centerX;
-      const dz = rawZ - centerZ;
-      if (dx * dx + dz * dz < 68) continue;
+    const hashUnit = (a: number, b: number, salt: number): number => {
+      let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b ^ 0xc2b2ae35, 0x27d4eb2f) ^ Math.imul(salt, 0x165667b1);
+      h ^= h >>> 15;
+      h = Math.imul(h, 0x2c1b3c6d);
+      h ^= h >>> 12;
+      return ((h >>> 0) & 0xffff) / 65536;
+    };
 
-      const s = 0.85 + ((i * 7) % 5) * 0.14;
-      if (isXmas && baseIdx < 28 && midIdx < 28 && topIdx < 28) {
-        // Tiered pine tree with frosty upper crown + bright spinning golden star
-        _quat.identity();
-        _pos.set(rawX, 1.15 * s, rawZ);
-        _scale.set(s * 1.12, s * 1.0, s * 1.12);
-        _mat4.compose(_pos, _quat, _scale);
-        this.mapStyleBasePool.setMatrixAt(baseIdx, _mat4);
-        this.mapStyleBasePool.setColorAt(baseIdx, this._atmoColorA.setHex(0x14532d));
-        baseIdx++;
+    const propsPerCell = isXmas ? 3 : 2;
+    for (let oz = -1; oz <= 1; oz++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        const cx = baseCellX + ox;
+        const cz = baseCellZ + oz;
+        for (let slot = 0; slot < propsPerCell; slot++) {
+          const u1 = hashUnit(cx, cz, slot * 7 + 1);
+          const u2 = hashUnit(cx, cz, slot * 7 + 2);
+          const u3 = hashUnit(cx, cz, slot * 7 + 3);
+          const u4 = hashUnit(cx, cz, slot * 7 + 4);
+          const rawX = (cx + 0.14 + u1 * 0.72) * cellSpan;
+          const rawZ = (cz + 0.14 + u2 * 0.72) * cellSpan;
 
-        _pos.set(rawX, 2.35 * s, rawZ);
-        _scale.set(s * 1.02, s * 0.96, s * 1.02);
-        _mat4.compose(_pos, _quat, _scale);
-        this.mapStyleMidPool.setMatrixAt(midIdx, _mat4);
-        this.mapStyleMidPool.setColorAt(midIdx, this._atmoColorA.setHex(0x15803d));
-        midIdx++;
+          // Keep the central Title/lobby spawn plinth clear, never cull near moving player
+          if (rawX * rawX + rawZ * rawZ < 76) continue;
+          const dx = rawX - centerX;
+          const dz = rawZ - centerZ;
+          if (dx * dx + dz * dz > maxDistSq) continue;
 
-        _pos.set(rawX, 3.4 * s, rawZ);
-        _scale.set(s * 0.9, s * 0.92, s * 0.9);
-        _mat4.compose(_pos, _quat, _scale);
-        this.mapStyleTopPool.setMatrixAt(topIdx, _mat4);
-        this.mapStyleTopPool.setColorAt(topIdx, this._atmoColorA.setHex(i % 2 === 0 ? 0xf8fafc : 0x16a34a));
-        topIdx++;
+          const seedIdx = Math.floor(u4 * 1024) + slot * 13;
+          const ang = u3 * Math.PI * 2;
+          const s = 0.86 + u3 * 0.56;
 
-        if (starIdx < 32) {
-          _pos.set(rawX, 4.45 * s + Math.sin(timeSec * 2.6 + i) * 0.08, rawZ);
-          _euler.set(0, timeSec * 1.8 + i, 0.25);
-          _quat.setFromEuler(_euler);
-          _scale.setScalar(0.95 * s);
-          _mat4.compose(_pos, _quat, _scale);
-          this.mapStyleStarPool.setMatrixAt(starIdx, _mat4);
-          this.mapStyleStarPool.setColorAt(starIdx, this._atmoColorA.setHex(0xfacc15));
-          starIdx++;
-        }
+          if (isXmas && baseIdx < 48 && midIdx < 48 && topIdx < 48) {
+            // Tiered pine tree with frosty upper crown + bright spinning golden star
+            _quat.identity();
+            _pos.set(rawX, 1.15 * s, rawZ);
+            _scale.set(s * 1.12, s * 1.0, s * 1.12);
+            _mat4.compose(_pos, _quat, _scale);
+            this.mapStyleBasePool.setMatrixAt(baseIdx, _mat4);
+            this.mapStyleBasePool.setColorAt(baseIdx, this._atmoColorA.setHex(0x14532d));
+            baseIdx++;
 
-        // 1–2 wrapped 3D gift boxes right beneath each tree
-        const giftsHere = i % 2 === 0 ? 2 : 1;
-        for (let g = 0; g < giftsHere && giftIdx < 40 && ribIdx + 1 < 80; g++) {
-          const gAng = ang + 1.2 + g * 2.1;
-          const gx = rawX + Math.cos(gAng) * (1.55 * s);
-          const gz = rawZ + Math.sin(gAng) * (1.55 * s);
-          const gs = 0.72 + ((i + g * 3) % 4) * 0.14;
-          const boxHex = pal[(i + g) % pal.length];
-          const ribHex = boxHex === 0xfacc15 ? 0xdc2626 : boxHex === 0xdc2626 ? 0xfacc15 : 0xffffff;
-          _euler.set(0, (i * 0.7 + g * 1.1) % Math.PI, 0);
-          _quat.setFromEuler(_euler);
-          _pos.set(gx, 0.42 * gs, gz);
-          _scale.set(gs, gs, gs);
-          _mat4.compose(_pos, _quat, _scale);
-          this.mapStyleGiftPool.setMatrixAt(giftIdx, _mat4);
-          this.mapStyleGiftPool.setColorAt(giftIdx, this._atmoColorA.setHex(boxHex));
-          giftIdx++;
+            _pos.set(rawX, 2.35 * s, rawZ);
+            _scale.set(s * 1.02, s * 0.96, s * 1.02);
+            _mat4.compose(_pos, _quat, _scale);
+            this.mapStyleMidPool.setMatrixAt(midIdx, _mat4);
+            this.mapStyleMidPool.setColorAt(midIdx, this._atmoColorA.setHex(0x15803d));
+            midIdx++;
 
-          this.mapStyleRibbonPool.setMatrixAt(ribIdx, _mat4);
-          this.mapStyleRibbonPool.setColorAt(ribIdx, this._atmoColorA.setHex(ribHex));
-          ribIdx++;
+            _pos.set(rawX, 3.4 * s, rawZ);
+            _scale.set(s * 0.9, s * 0.92, s * 0.9);
+            _mat4.compose(_pos, _quat, _scale);
+            this.mapStyleTopPool.setMatrixAt(topIdx, _mat4);
+            this.mapStyleTopPool.setColorAt(topIdx, this._atmoColorA.setHex(seedIdx % 2 === 0 ? 0xf8fafc : 0x16a34a));
+            topIdx++;
 
-          _euler.set(0, ((i * 0.7 + g * 1.1) % Math.PI) + Math.PI * 0.5, 0);
-          _quat.setFromEuler(_euler);
-          _mat4.compose(_pos, _quat, _scale);
-          this.mapStyleRibbonPool.setMatrixAt(ribIdx, _mat4);
-          this.mapStyleRibbonPool.setColorAt(ribIdx, this._atmoColorA.setHex(ribHex));
-          ribIdx++;
-        }
+            if (starIdx < 48) {
+              _pos.set(rawX, 4.45 * s + Math.sin(timeSec * 2.6 + seedIdx) * 0.08, rawZ);
+              _euler.set(0, timeSec * 1.8 + seedIdx, 0.25);
+              _quat.setFromEuler(_euler);
+              _scale.setScalar(0.95 * s);
+              _mat4.compose(_pos, _quat, _scale);
+              this.mapStyleStarPool.setMatrixAt(starIdx, _mat4);
+              this.mapStyleStarPool.setColorAt(starIdx, this._atmoColorA.setHex(0xfacc15));
+              starIdx++;
+            }
 
-        // Festive glowing ornament baubles orbiting gently around the tree tiers
-        for (let b = 0; b < 3 && ornIdx < 64; b++) {
-          const bAng = b * 2.094 + i * 0.9 + timeSec * 0.25;
-          const bR = (0.75 + b * 0.22) * s;
-          const by = (1.1 + b * 0.78) * s;
-          _pos.set(rawX + Math.cos(bAng) * bR, by, rawZ + Math.sin(bAng) * bR);
-          _quat.identity();
-          _scale.setScalar(0.95 * s);
-          _mat4.compose(_pos, _quat, _scale);
-          this.mapStyleOrnamentPool.setMatrixAt(ornIdx, _mat4);
-          this.mapStyleOrnamentPool.setColorAt(
-            ornIdx,
-            this._atmoColorA.setHex(b === 0 ? 0xfacc15 : b === 1 ? 0xef4444 : 0x38bdf8)
-          );
-          ornIdx++;
-        }
-      } else if (baseIdx < 28) {
-        // Distinct architectural landmarks for each of the other 7 custom styles
-        const bob = Math.sin(timeSec * 1.6 + i * 1.1) * (isGilded || isSynth || isBlueprint ? 0.35 : 0.08);
-        const prim = pal[i % pal.length];
-        const sec = pal[(i + 1) % pal.length];
-        _euler.set(0, timeSec * (isSynth || isBlueprint ? 0.6 : 0.12) + i, isAurora ? 0.18 : 0);
-        _quat.setFromEuler(_euler);
-        const baseY = isEmber || isToxic || isAurora ? 1.5 * s : 1.1 * s;
-        _pos.set(rawX, baseY, rawZ);
-        _scale.set(
-          isSakura ? 0.7 * s : isEmber ? 0.8 * s : 0.95 * s,
-          isAurora ? 1.9 * s : isEmber ? 2.1 * s : 1.3 * s,
-          isSakura ? 0.7 * s : 0.95 * s
-        );
-        _mat4.compose(_pos, _quat, _scale);
-        this.mapStyleBasePool.setMatrixAt(baseIdx, _mat4);
-        this.mapStyleBasePool.setColorAt(baseIdx, this._atmoColorA.setHex(prim));
-        baseIdx++;
+            // 1–2 wrapped 3D gift boxes right beneath each tree
+            const giftsHere = seedIdx % 2 === 0 ? 2 : 1;
+            for (let g = 0; g < giftsHere && giftIdx < 80 && ribIdx + 1 < 160; g++) {
+              const gAng = ang + 1.2 + g * 2.1;
+              const gx = rawX + Math.cos(gAng) * (1.55 * s);
+              const gz = rawZ + Math.sin(gAng) * (1.55 * s);
+              const gs = 0.72 + ((seedIdx + g * 3) % 4) * 0.14;
+              const boxHex = pal[(seedIdx + g) % pal.length];
+              const ribHex = boxHex === 0xfacc15 ? 0xdc2626 : boxHex === 0xdc2626 ? 0xfacc15 : 0xffffff;
+              _euler.set(0, (seedIdx * 0.7 + g * 1.1) % Math.PI, 0);
+              _quat.setFromEuler(_euler);
+              _pos.set(gx, 0.42 * gs, gz);
+              _scale.set(gs, gs, gs);
+              _mat4.compose(_pos, _quat, _scale);
+              this.mapStyleGiftPool.setMatrixAt(giftIdx, _mat4);
+              this.mapStyleGiftPool.setColorAt(giftIdx, this._atmoColorA.setHex(boxHex));
+              giftIdx++;
 
-        if (starIdx < 32) {
-          _pos.set(rawX, (isSakura ? 3.2 : isGilded ? 3.6 : 3.9) * s + bob, rawZ);
-          _euler.set(timeSec * 0.9 + i, timeSec * 1.3 + i, 0.3);
-          _quat.setFromEuler(_euler);
-          _scale.setScalar(isGilded ? 1.45 * s : isBlueprint ? 1.25 * s : 1.05 * s);
-          _mat4.compose(_pos, _quat, _scale);
-          this.mapStyleStarPool.setMatrixAt(starIdx, _mat4);
-          this.mapStyleStarPool.setColorAt(starIdx, this._atmoColorA.setHex(sec));
-          starIdx++;
-        }
+              this.mapStyleRibbonPool.setMatrixAt(ribIdx, _mat4);
+              this.mapStyleRibbonPool.setColorAt(ribIdx, this._atmoColorA.setHex(ribHex));
+              ribIdx++;
 
-        if (giftIdx < 40) {
-          _euler.set(0, i * 0.8, 0);
-          _quat.setFromEuler(_euler);
-          _pos.set(rawX + Math.cos(ang + 1.4) * 1.7, 0.55 * s + (isSakura ? 1.1 : 0), rawZ + Math.sin(ang + 1.4) * 1.7);
-          _scale.set(isSakura ? 0.65 * s : 0.85 * s, isToxic ? 1.15 * s : 0.75 * s, isSakura ? 0.65 * s : 0.85 * s);
-          _mat4.compose(_pos, _quat, _scale);
-          this.mapStyleGiftPool.setMatrixAt(giftIdx, _mat4);
-          this.mapStyleGiftPool.setColorAt(giftIdx, this._atmoColorA.setHex(sec));
-          giftIdx++;
-        }
+              _euler.set(0, ((seedIdx * 0.7 + g * 1.1) % Math.PI) + Math.PI * 0.5, 0);
+              _quat.setFromEuler(_euler);
+              _mat4.compose(_pos, _quat, _scale);
+              this.mapStyleRibbonPool.setMatrixAt(ribIdx, _mat4);
+              this.mapStyleRibbonPool.setColorAt(ribIdx, this._atmoColorA.setHex(ribHex));
+              ribIdx++;
+            }
 
-        if (ornIdx < 64 && (isSakura || isSynth || isGilded || isAurora || isToxic || isBlueprint)) {
-          const oAng = timeSec * (isSynth ? 0.9 : 0.4) + i * 1.3;
-          _pos.set(rawX + Math.cos(oAng) * 1.4 * s, 2.3 * s + bob, rawZ + Math.sin(oAng) * 1.4 * s);
-          _quat.identity();
-          _scale.setScalar(0.95 * s);
-          _mat4.compose(_pos, _quat, _scale);
-          this.mapStyleOrnamentPool.setMatrixAt(ornIdx, _mat4);
-          this.mapStyleOrnamentPool.setColorAt(ornIdx, this._atmoColorA.setHex(pal[(i + 2) % pal.length]));
-          ornIdx++;
+            // Festive glowing ornament baubles orbiting gently around the tree tiers
+            for (let b = 0; b < 3 && ornIdx < 120; b++) {
+              const bAng = b * 2.094 + seedIdx * 0.9 + timeSec * 0.25;
+              const bR = (0.75 + b * 0.22) * s;
+              const by = (1.1 + b * 0.78) * s;
+              _pos.set(rawX + Math.cos(bAng) * bR, by, rawZ + Math.sin(bAng) * bR);
+              _quat.identity();
+              _scale.setScalar(0.95 * s);
+              _mat4.compose(_pos, _quat, _scale);
+              this.mapStyleOrnamentPool.setMatrixAt(ornIdx, _mat4);
+              this.mapStyleOrnamentPool.setColorAt(
+                ornIdx,
+                this._atmoColorA.setHex(b === 0 ? 0xfacc15 : b === 1 ? 0xef4444 : 0x38bdf8)
+              );
+              ornIdx++;
+            }
+          } else if (baseIdx < 48) {
+            // Distinct architectural landmarks for each of the other 7 custom styles
+            const bob = Math.sin(timeSec * 1.6 + seedIdx * 1.1) * (isGilded || isSynth || isBlueprint ? 0.35 : 0.08);
+            const prim = pal[seedIdx % pal.length];
+            const sec = pal[(seedIdx + 1) % pal.length];
+            _euler.set(0, timeSec * (isSynth || isBlueprint ? 0.6 : 0.12) + seedIdx, isAurora ? 0.18 : 0);
+            _quat.setFromEuler(_euler);
+            const baseY = isEmber || isToxic || isAurora ? 1.5 * s : 1.1 * s;
+            _pos.set(rawX, baseY, rawZ);
+            _scale.set(
+              isSakura ? 0.7 * s : isEmber ? 0.8 * s : 0.95 * s,
+              isAurora ? 1.9 * s : isEmber ? 2.1 * s : 1.3 * s,
+              isSakura ? 0.7 * s : 0.95 * s
+            );
+            _mat4.compose(_pos, _quat, _scale);
+            this.mapStyleBasePool.setMatrixAt(baseIdx, _mat4);
+            this.mapStyleBasePool.setColorAt(baseIdx, this._atmoColorA.setHex(prim));
+            baseIdx++;
+
+            if (starIdx < 48) {
+              _pos.set(rawX, (isSakura ? 3.2 : isGilded ? 3.6 : 3.9) * s + bob, rawZ);
+              _euler.set(timeSec * 0.9 + seedIdx, timeSec * 1.3 + seedIdx, 0.3);
+              _quat.setFromEuler(_euler);
+              _scale.setScalar(isGilded ? 1.45 * s : isBlueprint ? 1.25 * s : 1.05 * s);
+              _mat4.compose(_pos, _quat, _scale);
+              this.mapStyleStarPool.setMatrixAt(starIdx, _mat4);
+              this.mapStyleStarPool.setColorAt(starIdx, this._atmoColorA.setHex(sec));
+              starIdx++;
+            }
+
+            if (giftIdx < 80) {
+              _euler.set(0, seedIdx * 0.8, 0);
+              _quat.setFromEuler(_euler);
+              _pos.set(rawX + Math.cos(ang + 1.4) * 1.7, 0.55 * s + (isSakura ? 1.1 : 0), rawZ + Math.sin(ang + 1.4) * 1.7);
+              _scale.set(isSakura ? 0.65 * s : 0.85 * s, isToxic ? 1.15 * s : 0.75 * s, isSakura ? 0.65 * s : 0.85 * s);
+              _mat4.compose(_pos, _quat, _scale);
+              this.mapStyleGiftPool.setMatrixAt(giftIdx, _mat4);
+              this.mapStyleGiftPool.setColorAt(giftIdx, this._atmoColorA.setHex(sec));
+              giftIdx++;
+            }
+
+            if (ornIdx < 120 && (isSakura || isSynth || isGilded || isAurora || isToxic || isBlueprint)) {
+              const oAng = timeSec * (isSynth ? 0.9 : 0.4) + seedIdx * 1.3;
+              _pos.set(rawX + Math.cos(oAng) * 1.4 * s, 2.3 * s + bob, rawZ + Math.sin(oAng) * 1.4 * s);
+              _quat.identity();
+              _scale.setScalar(0.95 * s);
+              _mat4.compose(_pos, _quat, _scale);
+              this.mapStyleOrnamentPool.setMatrixAt(ornIdx, _mat4);
+              this.mapStyleOrnamentPool.setColorAt(ornIdx, this._atmoColorA.setHex(pal[(seedIdx + 2) % pal.length]));
+              ornIdx++;
+            }
+          }
         }
       }
     }
@@ -10317,19 +10353,21 @@ export class MonolithSceneRenderer {
       if (this.mapStyleOrnamentPool.instanceColor) this.mapStyleOrnamentPool.instanceColor.needsUpdate = true;
     }
 
-    // 160 themed drifting ambient particles (falling snow for Christmas, rising embers, sakura petals, etc.)
+    // 160 themed drifting ambient particles wrapped smoothly in world space around the player
     const ambCount = this.isMobileDevice ? 90 : 160;
+    const ambSpan = 52;
+    const ambHalf = ambSpan * 0.5;
     const falling = isXmas || isSakura;
     for (let i = 0; i < ambCount; i++) {
-      const rx = ((i * 19.37) % 52) - 26;
-      const rz = ((i * 29.71) % 52) - 26;
       const speed = isXmas ? 0.16 + (i % 5) * 0.04 : isEmber ? 0.28 + (i % 6) * 0.05 : 0.14 + (i % 5) * 0.03;
       const phase = (timeSec * speed + i * 0.173) % 1;
       const py = falling ? 14.5 * (1 - phase) + 0.3 : 0.4 + phase * 12.5;
       const driftX = Math.sin(timeSec * (0.9 + (i % 4) * 0.25) + i) * 1.6;
       const driftZ = Math.cos(timeSec * (0.8 + (i % 3) * 0.3) + i * 0.7) * 1.6;
+      const wx = ((i * 19.37 + driftX - centerX + ambHalf) % ambSpan + ambSpan) % ambSpan - ambHalf + centerX;
+      const wz = ((i * 29.71 + driftZ - centerZ + ambHalf) % ambSpan + ambSpan) % ambSpan - ambHalf + centerZ;
       const ps = isXmas ? 0.75 + (i % 4) * 0.24 : 0.65 + (i % 3) * 0.25;
-      _pos.set(centerX + rx + driftX, py, centerZ + rz + driftZ);
+      _pos.set(wx, py, wz);
       _euler.set(timeSec * 0.8 + i, timeSec * 1.2 + i, 0);
       _quat.setFromEuler(_euler);
       _scale.set(isSakura ? ps * 1.35 : ps, isSakura ? ps * 0.35 : ps, ps);
@@ -10624,7 +10662,7 @@ export class MonolithSceneRenderer {
         this.fogOverlayMat.uniforms.uFogColor.value.setHex(this.baseFogOverlayHex);
         this.applyFogBlend(this.fogBlend);
       }
-      if (this.katnysHeartPool.count > 0) {
+      if (this.katnysHeartPool && this.katnysHeartPool.count > 0) {
         this.katnysHeartPool.count = 0;
       }
       return;
@@ -10805,7 +10843,7 @@ export class MonolithSceneRenderer {
       this.keyLight.intensity = this.baseKeyIntensity * (1 - 0.06 * eased + flash * 0.38);
     }
 
-    if (kind === 'katnys') {
+    if (kind === 'katnys' && this.katnysHeartPool) {
       const t = engine.elapsedSec;
       const maxH = 260;
       let idx = 0;
@@ -10881,7 +10919,7 @@ export class MonolithSceneRenderer {
       if (this.katnysHeartPool.instanceColor) {
         this.katnysHeartPool.instanceColor.needsUpdate = true;
       }
-    } else if (this.katnysHeartPool.count > 0) {
+    } else if (this.katnysHeartPool && this.katnysHeartPool.count > 0) {
       this.katnysHeartPool.count = 0;
     }
   }
@@ -11294,6 +11332,7 @@ export class MonolithSceneRenderer {
       this.introHyperEdgeInst.count = 0;
       this.introShockSphereMesh.visible = false;
       this.introShockOuterMesh.visible = false;
+      if (this.katnysHeartPool) this.katnysHeartPool.count = 0;
     }
   }
 
