@@ -1,0 +1,756 @@
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Crown,
+  Dices,
+  Flame,
+  Hand,
+  LogOut,
+  Map as MapIcon,
+  Move,
+  Play,
+  ShieldCheck,
+  Users,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
+  getEnergyColorDef,
+  getSpawnArenaDef,
+  getTesseractColorDef,
+} from '../game/progression';
+import { gameAudio } from '../game/sound';
+import type {
+  SpawnArenaId,
+  TesseractColorId,
+  TesseractMaterialId,
+  EnergyColorId,
+  EnchantmentColorId,
+  ProjectedPlayerLabel,
+  CoopMemberSnapshot,
+} from '../game/types';
+import type { V2RoomSummary } from '../game/cloudSync';
+
+const ARENA_ORDER: SpawnArenaId[] = [
+  'base',
+  'fog_desert',
+  'columns_zone',
+  'abyss',
+  'colossal_island',
+];
+
+export interface CoopLobbySessionData {
+  room: V2RoomSummary;
+  members: CoopMemberSnapshot[];
+  mySlot: number;
+}
+
+export interface CoopLobbyRemoteMember {
+  slot: number;
+  pseudo: string;
+  accountLevel: number;
+  isHost: boolean;
+  isReady: boolean;
+  connected: boolean;
+  colorId: TesseractColorId;
+  materialId: TesseractMaterialId;
+  energyColorId: EnergyColorId;
+  enchantEnabled?: boolean;
+  enchantColorId?: EnchantmentColorId;
+  renderX: number;
+  renderZ: number;
+  renderHeading: number;
+  pingPulse?: number;
+}
+
+export interface CoopLobbyOverlayProps {
+  session: CoopLobbySessionData;
+  remoteMembers: ReadonlyArray<CoopLobbyRemoteMember>;
+  projectedLabels: ProjectedPlayerLabel[];
+  twStatus: 'offline' | 'connecting' | 'connected' | 'reconnecting';
+  isLocalReady: boolean;
+  isHost: boolean;
+  accountLevel: number;
+  localPseudo?: string;
+  localColorId?: TesseractColorId;
+  localEnergyColorId?: EnergyColorId;
+  activeEmotes?: Record<number, { emoteId: number; ts: number }>;
+  onToggleReady: () => void;
+  onLeaveRoom: () => void;
+  onUpdateArena: (arenaId: SpawnArenaId) => void;
+  onRandomizeSeed: () => void;
+  onLaunchMatch: () => void;
+  onTriggerEmote: (emoteId: number) => void;
+  launchCountdown: number | null;
+  onTouchSteer?: (dx: number, dy: number, active: boolean) => void;
+}
+
+interface MergedRosterEntry {
+  slot: number;
+  pseudo: string;
+  accountLevel: number;
+  isHost: boolean;
+  isLocal: boolean;
+  isReady: boolean;
+  liveConnected: boolean;
+  colorId: TesseractColorId;
+  energyColorId: EnergyColorId;
+}
+
+const EMOTE_DEFS = [
+  { id: 1, label: 'Salut', key: '1', Icon: Hand, accent: '#0284C7' },
+  { id: 2, label: 'Signal', key: '2', Icon: Zap, accent: '#D97706' },
+  { id: 3, label: 'Prêt', key: '3', Icon: ShieldCheck, accent: '#059669' },
+  { id: 4, label: 'Turbo', key: '4', Icon: Flame, accent: '#E11D48' },
+] as const;
+
+function getEmoteById(id: number) {
+  return EMOTE_DEFS.find((e) => e.id === id) ?? null;
+}
+
+export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
+  session,
+  remoteMembers,
+  projectedLabels,
+  twStatus,
+  isLocalReady,
+  isHost,
+  accountLevel,
+  localPseudo,
+  localColorId = 'obsidian',
+  localEnergyColorId = 'prism_classic',
+  activeEmotes = {},
+  onToggleReady,
+  onLeaveRoom,
+  onUpdateArena,
+  onRandomizeSeed,
+  onLaunchMatch,
+  onTriggerEmote,
+  launchCountdown,
+  onTouchSteer,
+}) => {
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [mapDrawerOpen, setMapDrawerOpen] = useState(false);
+  const [rosterOpenMobile, setRosterOpenMobile] = useState(false);
+  const joystickTouchRef = useRef<{ originX: number; originY: number; curX: number; curY: number } | null>(null);
+  const [joystickActive, setJoystickActive] = useState(false);
+  const [joystickPos, setJoystickPos] = useState({ x: 0, y: 0 });
+
+  const arenaDef = getSpawnArenaDef(session.room.arenaId);
+  const maxPlayers = Math.max(2, session.room.maxPlayers || 9);
+
+  // Merge Firestore members + live TurboWarp peers + local player into one authoritative roster
+  const roster = useMemo<MergedRosterEntry[]>(() => {
+    const map = new Map<number, MergedRosterEntry>();
+    const hostMemberSlot =
+      session.members.find((m) => m.uid === session.room.hostUid)?.slot ?? 1;
+
+    for (const m of session.members) {
+      map.set(m.slot, {
+        slot: m.slot,
+        pseudo: m.pseudo || `Voyageur-${m.slot}`,
+        accountLevel: m.accountLevel ?? 1,
+        isHost: m.uid === session.room.hostUid || m.slot === hostMemberSlot,
+        isLocal: m.slot === session.mySlot,
+        isReady: Boolean(m.ready),
+        liveConnected: m.slot === session.mySlot,
+        colorId: m.tesseractColorId || 'obsidian',
+        energyColorId: m.energyColorId || 'prism_classic',
+      });
+    }
+
+    for (const rp of remoteMembers) {
+      if (rp.slot === session.mySlot) continue;
+      if (!rp.connected && !map.has(rp.slot)) continue;
+      const existing = map.get(rp.slot);
+      map.set(rp.slot, {
+        slot: rp.slot,
+        pseudo: rp.pseudo || existing?.pseudo || `Voyageur-${rp.slot}`,
+        accountLevel: rp.accountLevel || existing?.accountLevel || 1,
+        isHost: Boolean(existing?.isHost || rp.isHost || rp.slot === hostMemberSlot),
+        isLocal: false,
+        isReady: rp.connected ? Boolean(rp.isReady) : Boolean(existing?.isReady),
+        liveConnected: Boolean(rp.connected),
+        colorId: rp.colorId || existing?.colorId || 'obsidian',
+        energyColorId: rp.energyColorId || existing?.energyColorId || 'prism_classic',
+      });
+    }
+
+    const existingMe = map.get(session.mySlot);
+    map.set(session.mySlot, {
+      slot: session.mySlot,
+      pseudo: localPseudo || existingMe?.pseudo || `Voyageur-${session.mySlot}`,
+      accountLevel: accountLevel || existingMe?.accountLevel || 1,
+      isHost,
+      isLocal: true,
+      isReady: isHost ? true : isLocalReady,
+      liveConnected: true,
+      colorId: localColorId,
+      energyColorId: localEnergyColorId,
+    });
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.isHost !== b.isHost) return a.isHost ? -1 : 1;
+      return a.slot - b.slot;
+    });
+  }, [
+    accountLevel,
+    isHost,
+    isLocalReady,
+    localColorId,
+    localEnergyColorId,
+    localPseudo,
+    remoteMembers,
+    session.members,
+    session.mySlot,
+    session.room.hostUid,
+  ]);
+
+  const guestEntries = useMemo(() => roster.filter((p) => !p.isHost), [roster]);
+  const readyGuestCount = useMemo(
+    () => guestEntries.filter((p) => p.isReady).length,
+    [guestEntries]
+  );
+  const allGuestsReady = guestEntries.length === 0 || readyGuestCount === guestEntries.length;
+  const canHostLaunch = isHost && allGuestsReady;
+
+  const handleCopyCode = useCallback(() => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(session.room.roomId).catch(() => {});
+      setCopiedCode(true);
+      gameAudio.playUiClick();
+      window.setTimeout(() => setCopiedCode(false), 2000);
+    }
+  }, [session.room.roomId]);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, [data-lobby-ui="true"]')) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    joystickTouchRef.current = {
+      originX: touch.clientX,
+      originY: touch.clientY,
+      curX: touch.clientX,
+      curY: touch.clientY,
+    };
+    setJoystickActive(true);
+    setJoystickPos({ x: touch.clientX, y: touch.clientY });
+    onTouchSteer?.(0, 0, true);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const sp = joystickTouchRef.current;
+    if (!sp) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    sp.curX = touch.clientX;
+    sp.curY = touch.clientY;
+    const dx = sp.curX - sp.originX;
+    const dy = sp.curY - sp.originY;
+    const dist = Math.hypot(dx, dy);
+    const maxRadius = 44;
+    const clampedDist = Math.min(dist, maxRadius);
+    const normX = dist > 0 ? (dx / dist) * (clampedDist / maxRadius) : 0;
+    const normY = dist > 0 ? (dy / dist) * (clampedDist / maxRadius) : 0;
+    onTouchSteer?.(normX, normY, true);
+  };
+
+  const handleTouchEnd = () => {
+    joystickTouchRef.current = null;
+    setJoystickActive(false);
+    onTouchSteer?.(0, 0, false);
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === '1') onTriggerEmote(1);
+      else if (e.key === '2') onTriggerEmote(2);
+      else if (e.key === '3') onTriggerEmote(3);
+      else if (e.key === '4') onTriggerEmote(4);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onTriggerEmote]);
+
+  const statusMeta =
+    twStatus === 'connected'
+      ? { label: 'En direct', dot: 'bg-[#10B981]' }
+      : twStatus === 'connecting' || twStatus === 'reconnecting'
+        ? { label: 'Synchro...', dot: 'bg-[#F59E0B] animate-pulse' }
+        : { label: 'Hors ligne', dot: 'bg-[#E11D48]' };
+
+  return (
+    <div
+      className="fixed inset-0 pointer-events-none select-none overflow-hidden z-30 flex flex-col justify-between p-3 sm:p-5"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+    >
+      {/* 1. Floating 3D Player Badges + Emote Bubbles */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+        {projectedLabels.map((lbl) => {
+          if (!lbl.visible) return null;
+          const entry = roster.find((r) => r.slot === lbl.slot);
+          const displayPseudo = entry?.pseudo || lbl.pseudo;
+          const displayHost = entry ? entry.isHost : Boolean(lbl.isHost);
+          const displayReady = entry ? entry.isReady : Boolean(lbl.isReady);
+          const activeEmoteObj = activeEmotes[lbl.slot];
+          const emoteDef = activeEmoteObj ? getEmoteById(activeEmoteObj.emoteId) : null;
+
+          return (
+            <div
+              key={`lobby-label-${lbl.slot}`}
+              className="absolute -translate-x-1/2 -translate-y-full flex flex-col items-center gap-1 will-change-transform"
+              style={{
+                left: `${Math.round(lbl.screenX)}px`,
+                top: `${Math.round(lbl.screenY) - 14}px`,
+              }}
+            >
+              <AnimatePresence>
+                {emoteDef && (
+                  <motion.div
+                    key={`${lbl.slot}-${activeEmoteObj.ts}`}
+                    initial={{ opacity: 0, y: 8, scale: 0.7 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.8 }}
+                    transition={{ duration: 0.2 }}
+                    className="px-2 py-0.5 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#FFFFFF] shadow-[2px_2px_0_#0E0E10] flex items-center gap-1 text-[10px] font-mono font-extrabold uppercase tracking-wide"
+                  >
+                    <emoteDef.Icon size={11} style={{ color: emoteDef.accent }} />
+                    <span>{emoteDef.label}</span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <div
+                className={`px-2 py-0.5 border-2 border-[#0E0E10] shadow-[2px_2px_0_#0E0E10] flex items-center gap-1.5 font-mono text-[11px] font-extrabold leading-none ${
+                  lbl.isLocal
+                    ? 'bg-[#0E0E10] text-[#F7F7F5]'
+                    : 'bg-[#F7F7F5] text-[#0E0E10]'
+                }`}
+              >
+                {displayHost && <Crown size={11} className="text-[#F59E0B] shrink-0" />}
+                <span className="truncate max-w-[110px] sm:max-w-[140px]">{displayPseudo}</span>
+                <span
+                  className={`text-[9px] tabular-nums ${
+                    lbl.isLocal ? 'text-[#A1A1AA]' : 'text-[#52525B]'
+                  }`}
+                >
+                  N{entry?.accountLevel ?? lbl.accountLevel ?? 1}
+                </span>
+              </div>
+
+              <div
+                className={`px-1.5 py-[1px] border border-[#0E0E10] text-[8.5px] font-mono font-black uppercase tracking-wider leading-tight ${
+                  displayHost
+                    ? 'bg-[#F59E0B] text-[#0E0E10]'
+                    : displayReady
+                      ? 'bg-[#10B981] text-[#0E0E10]'
+                      : 'bg-[#F7F7F5] text-[#52525B]'
+                }`}
+              >
+                {displayHost ? 'Hôte' : displayReady ? 'Prêt' : 'Attente'}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 2. Top Architectural Bar */}
+      <div className="flex items-start justify-between gap-2 w-full max-w-6xl mx-auto">
+        <div
+          data-lobby-ui="true"
+          className="flex items-center gap-2 flex-wrap pointer-events-auto"
+        >
+          {/* Room Code Plinth */}
+          <button
+            type="button"
+            onClick={handleCopyCode}
+            title="Copier le code du salon"
+            className="h-9 px-3 bg-[#F7F7F5] hover:bg-[#FFFFFF] active:translate-y-[1px] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[3px_3px_0_#0E0E10] flex items-center gap-2 font-mono text-xs font-extrabold transition-colors cursor-pointer"
+          >
+            <span className="text-[#71717A] text-[10px] uppercase tracking-wider">Salon</span>
+            <span className="tracking-[0.14em] tabular-nums">{session.room.roomId}</span>
+            <span className="pl-1.5 border-l border-[#D4D4D8] flex items-center gap-1 text-[10px] text-[#52525B]">
+              {copiedCode ? (
+                <>
+                  <Check size={12} className="text-[#059669]" />
+                  <span className="text-[#059669] hidden sm:inline">Copié</span>
+                </>
+              ) : (
+                <Copy size={12} />
+              )}
+            </span>
+          </button>
+
+          {/* Network & Live Count */}
+          <div className="h-9 px-3 bg-[#F7F7F5] border-2 border-[#0E0E10] shadow-[3px_3px_0_#0E0E10] flex items-center gap-2 font-mono text-[11px] font-bold text-[#0E0E10]">
+            <span className={`w-2 h-2 rounded-full border border-[#0E0E10]/40 ${statusMeta.dot}`} />
+            <span className="hidden sm:inline uppercase tracking-wide text-[10px] text-[#52525B]">
+              {statusMeta.label}
+            </span>
+            <span className="pl-1.5 border-l border-[#D4D4D8] flex items-center gap-1 tabular-nums font-extrabold">
+              <Users size={12} />
+              {roster.length}/{maxPlayers}
+            </span>
+          </div>
+
+          {/* Active Arena Tag (Desktop) */}
+          <div className="hidden lg:flex h-9 px-3 bg-[#0E0E10] text-[#F7F7F5] border-2 border-[#0E0E10] shadow-[3px_3px_0_rgba(14,14,16,0.3)] items-center gap-2 font-mono text-[11px] font-bold">
+            <MapIcon size={12} className="text-[#F59E0B]" />
+            <span>{arenaDef.name}</span>
+            <span className="text-[#71717A]">·</span>
+            <span className="text-[#38BDF8] tabular-nums tracking-wide">
+              {session.room.dimensionWord || 'INFINI'}
+            </span>
+          </div>
+        </div>
+
+        {/* Leave Button */}
+        <button
+          type="button"
+          onClick={() => {
+            gameAudio.playUiClick();
+            onLeaveRoom();
+          }}
+          className="pointer-events-auto h-9 px-3 bg-[#F7F7F5] hover:bg-[#FEE2E2] active:translate-y-[1px] text-[#B91C1C] border-2 border-[#0E0E10] shadow-[3px_3px_0_#0E0E10] font-mono text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+        >
+          <LogOut size={13} />
+          <span className="hidden sm:inline">Quitter</span>
+        </button>
+      </div>
+
+      {/* 3. Live Left Squad Roster (Desktop open / Mobile toggleable) */}
+      <div className="flex-1 flex items-start justify-between w-full max-w-6xl mx-auto py-3 min-h-0">
+        <div data-lobby-ui="true" className="pointer-events-auto flex flex-col gap-1.5">
+          {/* Mobile toggle button */}
+          <button
+            type="button"
+            onClick={() => setRosterOpenMobile((v) => !v)}
+            className="sm:hidden px-2.5 py-1.5 bg-[#F7F7F5] border-2 border-[#0E0E10] shadow-[2px_2px_0_#0E0E10] font-mono text-[10px] font-extrabold uppercase tracking-wider text-[#0E0E10] flex items-center gap-1.5"
+          >
+            <Users size={12} />
+            <span>Escouade {roster.length}/{maxPlayers}</span>
+            {rosterOpenMobile ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+          </button>
+
+          <div
+            className={`${
+              rosterOpenMobile ? 'flex' : 'hidden sm:flex'
+            } flex-col w-[228px] sm:w-[248px] bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[4px_4px_0_#0E0E10] overflow-hidden`}
+          >
+            <div className="px-3 py-2 bg-[#0E0E10] text-[#F7F7F5] flex items-center justify-between font-mono text-[10px] font-black uppercase tracking-widest">
+              <span className="flex items-center gap-1.5">
+                <Users size={12} />
+                Escouade · {roster.length}/{maxPlayers}
+              </span>
+              <span className="text-[#10B981] tabular-nums">
+                {guestEntries.length > 0
+                  ? `${readyGuestCount}/${guestEntries.length} prêt${readyGuestCount > 1 ? 's' : ''}`
+                  : 'Hôte seul'}
+              </span>
+            </div>
+
+            <div className="divide-y divide-[#E4E4E7] max-h-[260px] overflow-y-auto">
+              {roster.map((member) => {
+                const swatchHex = getTesseractColorDef(member.colorId).css;
+                const energyCss = getEnergyColorDef(member.energyColorId).css;
+                return (
+                  <div
+                    key={`roster-slot-${member.slot}`}
+                    className={`px-2.5 py-2 flex items-center justify-between gap-2 ${
+                      member.isLocal ? 'bg-[#FFFFFF]' : 'bg-transparent'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div
+                        className="w-4 h-4 border-2 border-[#0E0E10] shrink-0 relative"
+                        style={{ backgroundColor: swatchHex }}
+                        title={`Slot ${member.slot}`}
+                      >
+                        <span
+                          className="absolute inset-[3px]"
+                          style={{ backgroundColor: energyCss }}
+                        />
+                      </div>
+                      <div className="min-w-0 flex flex-col">
+                        <div className="flex items-center gap-1">
+                          {member.isHost && (
+                            <Crown size={11} className="text-[#D97706] shrink-0" />
+                          )}
+                          <span className="font-mono text-[11px] font-extrabold text-[#0E0E10] truncate">
+                            {member.pseudo}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 font-mono text-[9px] font-bold text-[#71717A] tabular-nums">
+                          <span>Niv.{member.accountLevel}</span>
+                          {member.isLocal && (
+                            <span className="text-[#0E0E10] uppercase">· Vous</span>
+                          )}
+                          {!member.liveConnected && !member.isLocal && (
+                            <span className="text-[#D97706] uppercase">· Synchro</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`px-1.5 py-0.5 border border-[#0E0E10] font-mono text-[8.5px] font-black uppercase tracking-wider shrink-0 ${
+                        member.isHost
+                          ? 'bg-[#F59E0B] text-[#0E0E10]'
+                          : member.isReady
+                            ? 'bg-[#10B981] text-[#0E0E10]'
+                            : 'bg-[#E4E4E7] text-[#52525B]'
+                      }`}
+                    >
+                      {member.isHost ? 'Hôte' : member.isReady ? 'Prêt' : 'Attente'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Bottom Dock */}
+      <div className="w-full max-w-6xl mx-auto flex flex-col gap-2">
+        {/* Emotes & Movement Hint Row */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div
+            data-lobby-ui="true"
+            className="pointer-events-auto flex items-center gap-1 bg-[#F7F7F5]/95 p-1 border-2 border-[#0E0E10] shadow-[3px_3px_0_#0E0E10]"
+          >
+            {EMOTE_DEFS.map(({ id, label, key, Icon, accent }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  gameAudio.playUiSelect();
+                  onTriggerEmote(id);
+                }}
+                title={`${label} (${key})`}
+                className="px-2 py-1 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] active:translate-y-[1px] text-[#0E0E10] border border-[#0E0E10] font-mono text-[10px] font-extrabold uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer group"
+              >
+                <Icon size={12} style={{ color: accent }} />
+                <span className="hidden sm:inline">{label}</span>
+                <span className="text-[9px] text-[#71717A] group-hover:text-[#A1A1AA] hidden md:inline">
+                  {key}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 bg-[#F7F7F5]/90 border-2 border-[#0E0E10] font-mono text-[10px] font-bold text-[#52525B]">
+            <Move size={11} className="text-[#0E0E10]" />
+            <span>ZQSD / Flèches pour explorer le sanctuaire</span>
+          </div>
+        </div>
+
+        {/* Host Arena Selector Drawer */}
+        <AnimatePresence>
+          {mapDrawerOpen && isHost && (
+            <motion.div
+              data-lobby-ui="true"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              transition={{ duration: 0.16 }}
+              className="pointer-events-auto bg-[#F7F7F5] p-3 border-2 border-[#0E0E10] shadow-[4px_4px_0_#0E0E10] flex flex-col gap-2.5"
+            >
+              <div className="flex items-center justify-between font-mono text-[11px] font-black uppercase tracking-wider text-[#0E0E10]">
+                <span className="flex items-center gap-1.5">
+                  <MapIcon size={13} />
+                  Choisir l’arène
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMapDrawerOpen(false)}
+                  className="p-0.5 hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {ARENA_ORDER.map((aid) => {
+                  const def = getSpawnArenaDef(aid);
+                  const isUnlocked = accountLevel >= def.unlockLevel;
+                  const isSelected = session.room.arenaId === aid;
+                  return (
+                    <button
+                      key={aid}
+                      type="button"
+                      disabled={!isUnlocked}
+                      onClick={() => {
+                        onUpdateArena(aid);
+                        setMapDrawerOpen(false);
+                      }}
+                      className={`p-2.5 border-2 text-left flex flex-col gap-0.5 transition-colors ${
+                        isSelected
+                          ? 'border-[#0E0E10] bg-[#0E0E10] text-[#F7F7F5] shadow-[2px_2px_0_#F59E0B] cursor-pointer'
+                          : isUnlocked
+                            ? 'border-[#0E0E10] bg-[#FFFFFF] hover:bg-[#FEF3C7] text-[#0E0E10] cursor-pointer'
+                            : 'border-[#D4D4D8] bg-[#E4E4E7] text-[#71717A] cursor-not-allowed'
+                      }`}
+                    >
+                      <div className="font-mono text-[11px] font-extrabold truncate">
+                        {def.name}
+                      </div>
+                      <div
+                        className={`font-mono text-[9.5px] font-bold tabular-nums ${
+                          isSelected ? 'text-[#F59E0B]' : 'text-[#71717A]'
+                        }`}
+                      >
+                        {isUnlocked ? `Diff. ×${def.difficultyMult}` : `Débloque Niv. ${def.unlockLevel}`}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Main Bottom Action Dock */}
+        <div
+          data-lobby-ui="true"
+          className="pointer-events-auto bg-[#F7F7F5] border-2 border-[#0E0E10] shadow-[4px_4px_0_#0E0E10] p-2.5 sm:p-3 flex items-center justify-between gap-2.5 flex-wrap"
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            {isHost ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setMapDrawerOpen((p) => !p)}
+                  className="h-10 px-3 bg-[#FFFFFF] hover:bg-[#FEF3C7] active:translate-y-[1px] text-[#0E0E10] border-2 border-[#0E0E10] font-mono text-xs font-extrabold flex items-center gap-2 cursor-pointer transition-colors"
+                >
+                  <MapIcon size={14} className="text-[#D97706]" />
+                  <span className="hidden sm:inline text-[#71717A] uppercase text-[10px]">Arène</span>
+                  <span>{arenaDef.name}</span>
+                  {mapDrawerOpen ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onRandomizeSeed}
+                  title="Nouvelle graine dimensionnelle"
+                  className="h-10 px-3 bg-[#FFFFFF] hover:bg-[#E0F2FE] active:translate-y-[1px] text-[#0E0E10] border-2 border-[#0E0E10] font-mono text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Dices size={14} className="text-[#0284C7]" />
+                  <span className="hidden sm:inline text-[#71717A] uppercase text-[10px]">Graine</span>
+                  <span className="truncate max-w-[110px] tracking-wide">
+                    {session.room.dimensionWord || 'INFINI'}
+                  </span>
+                </button>
+              </>
+            ) : (
+              <div className="flex items-center gap-2 font-mono text-xs font-bold text-[#0E0E10] px-1">
+                <MapIcon size={14} className="text-[#D97706] shrink-0" />
+                <span className="font-extrabold">{arenaDef.name}</span>
+                <span className="text-[#A1A1AA]">·</span>
+                <span className="text-[#52525B] text-[11px]">
+                  {isLocalReady
+                    ? 'Prêt — en attente du lancement'
+                    : 'Confirmez quand vous êtes prêt'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 ml-auto">
+            {isHost ? (
+              <button
+                type="button"
+                disabled={!canHostLaunch || launchCountdown !== null}
+                onClick={onLaunchMatch}
+                className={`h-11 px-5 sm:px-6 font-mono text-xs sm:text-sm font-black uppercase tracking-wider border-2 border-[#0E0E10] flex items-center gap-2 transition-colors ${
+                  canHostLaunch && launchCountdown === null
+                    ? 'bg-[#10B981] hover:bg-[#34D399] active:translate-y-[1px] text-[#0E0E10] shadow-[3px_3px_0_#0E0E10] cursor-pointer'
+                    : 'bg-[#E4E4E7] text-[#71717A] cursor-not-allowed'
+                }`}
+              >
+                <Play size={14} className={canHostLaunch ? 'fill-[#0E0E10]' : ''} />
+                <span>
+                  {launchCountdown !== null
+                    ? `Départ ${launchCountdown}...`
+                    : canHostLaunch
+                      ? 'Lancer la partie'
+                      : `Attente (${readyGuestCount}/${guestEntries.length})`}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={launchCountdown !== null}
+                onClick={onToggleReady}
+                className={`h-11 px-5 sm:px-6 font-mono text-xs sm:text-sm font-black uppercase tracking-wider border-2 border-[#0E0E10] shadow-[3px_3px_0_#0E0E10] active:translate-y-[1px] flex items-center gap-2 transition-colors cursor-pointer ${
+                  isLocalReady
+                    ? 'bg-[#10B981] hover:bg-[#34D399] text-[#0E0E10]'
+                    : 'bg-[#0E0E10] hover:bg-[#27272A] text-[#F7F7F5]'
+                }`}
+              >
+                {isLocalReady ? <Check size={15} /> : <ShieldCheck size={15} />}
+                <span>{isLocalReady ? 'Prêt · Annuler' : 'Je suis prêt'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 5. Synchronized Launch Countdown Plinth */}
+      <AnimatePresence>
+        {launchCountdown !== null && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-40 flex items-center justify-center bg-[#0E0E10]/45 pointer-events-auto"
+          >
+            <motion.div
+              key={launchCountdown}
+              initial={{ scale: 0.78, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              className="px-10 py-7 bg-[#F7F7F5] border-[3px] border-[#0E0E10] shadow-[8px_8px_0_#0E0E10] text-center min-w-[260px]"
+            >
+              <div className="font-mono text-[10px] font-black uppercase tracking-[0.24em] text-[#71717A] mb-1">
+                {arenaDef.name}
+              </div>
+              <div className="font-mono text-7xl sm:text-8xl font-black text-[#0E0E10] tabular-nums leading-none">
+                {launchCountdown > 0 ? launchCountdown : 'GO'}
+              </div>
+              <div className="mt-3 h-2 w-full bg-[#E4E4E7] border border-[#0E0E10] overflow-hidden">
+                <motion.div
+                  initial={{ scaleX: 1 }}
+                  animate={{ scaleX: 0 }}
+                  transition={{ duration: 0.95, ease: 'linear' }}
+                  className="h-full origin-left bg-[#10B981]"
+                />
+              </div>
+              <div className="mt-2 font-mono text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#0E0E10]">
+                {launchCountdown > 0 ? 'Synchronisation des joueurs' : 'Immersion !'}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 6. Mobile Virtual Joystick Indicator */}
+      {joystickActive && (
+        <div
+          className="fixed pointer-events-none w-20 h-20 -ml-10 -mt-10 rounded-full border-2 border-[#0E0E10] bg-[#F7F7F5]/45 flex items-center justify-center z-50"
+          style={{ left: `${joystickPos.x}px`, top: `${joystickPos.y}px` }}
+        >
+          <div className="w-8 h-8 rounded-full bg-[#0E0E10] border-2 border-[#F7F7F5]" />
+        </div>
+      )}
+    </div>
+  );
+};

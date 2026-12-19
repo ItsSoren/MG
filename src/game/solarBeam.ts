@@ -1,0 +1,264 @@
+import type { Enemy, UltimateVariantId, WeaponVariantId } from './types';
+import type { SpatialHashGrid } from './spatialGrid';
+
+export interface SolarBeamInstance {
+  id: number;
+  ox: number;
+  oz: number;
+  angle: number;
+  phase: 'charging' | 'firing' | 'cooldown';
+  chargeTimer: number;   // 2.0s
+  fireTimer: number;     // 3.0s
+  cooldownTimer: number; // 5.0s
+  width: number;         // Base 4.0 units
+  length: number;        // 96.0 units (3x extended range)
+  tickInterval: number;  // 0.12s
+  damage: number;
+  rank: number;
+  areaMult: number;
+  branch?: WeaponVariantId;
+  ult?: UltimateVariantId;
+  isPlayer: boolean;
+  isVisualOnly?: boolean;
+  didShake: boolean;
+  lensY: number;
+}
+
+export interface SolarGroundScorch {
+  x: number;
+  z: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  damage: number;
+  isVisualOnly?: boolean;
+}
+
+export class SolarBeamSystem {
+  beams: SolarBeamInstance[] = [];
+  scorches: SolarGroundScorch[] = [];
+  private nextId = 1;
+  private targetsBuffer: Enemy[] = [];
+
+  clear() {
+    this.beams.length = 0;
+    this.scorches.length = 0;
+  }
+
+  cast(
+    ox: number,
+    oz: number,
+    angle: number,
+    rank: number,
+    baseDmg: number,
+    areaMult: number,
+    branch?: WeaponVariantId,
+    ult?: UltimateVariantId,
+    isPlayer = true,
+    isVisualOnly = false
+  ): boolean {
+    // Width: base 4.0 units, expanded by areaMult, variant, or ultimate
+    let beamWidth = 4.0 * Math.max(0.8, Math.min(2.8, areaMult));
+    if (branch === 'solar_beam_var_focal') beamWidth *= 1.35;
+    if (ult === 'solar_beam_ult_bifrost') beamWidth *= 1.5; // up to 6.0 units
+
+    // Damage scaling
+    const rankMult = 1.0 + (rank - 1) * 0.22;
+    const tickDmg = baseDmg * 0.42 * rankMult;
+
+    this.beams.push({
+      id: this.nextId++,
+      ox: ox + Math.cos(angle) * 2.0,
+      oz: oz + Math.sin(angle) * 2.0,
+      angle,
+      phase: 'charging',
+      chargeTimer: 2.0,
+      fireTimer: 3.0,
+      cooldownTimer: 5.0,
+      width: beamWidth,
+      length: 96.0 * (branch === 'solar_beam_var_focal' ? 1.15 : 1.0) * Math.max(0.9, 1 + (areaMult - 1) * 0.28),
+      tickInterval: 0.12,
+      damage: tickDmg,
+      rank,
+      areaMult,
+      branch,
+      ult,
+      isPlayer,
+      isVisualOnly,
+      didShake: false,
+      lensY: 1.8,
+    });
+
+    return true;
+  }
+
+  update(
+    dt: number,
+    _playerX: number,
+    _playerZ: number,
+    playerHeading: number,
+    grid: SpatialHashGrid,
+    onHit: (e: Enemy, damage: number) => void,
+    onFlash: (x: number, z: number, radius: number) => void,
+    onShake?: (intensity: number) => void,
+    reloadMult = 1
+  ) {
+    const effReload = Math.max(0.25, reloadMult);
+    // 1. Update ground scorches (lingering incandescent burns)
+    for (let i = this.scorches.length - 1; i >= 0; i--) {
+      const s = this.scorches[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        this.scorches.splice(i, 1);
+        continue;
+      }
+      // Deal periodic burn tick (local beams only)
+      if (!s.isVisualOnly && Math.random() < dt * 6.0) {
+        const inRadius = grid.queryRadius(s.x, s.z, s.radius, this.targetsBuffer);
+        for (let j = 0; j < inRadius.length; j++) {
+          const e = inRadius[j];
+          if (e.hp > 0) {
+            onHit(e, s.damage * dt * 2.5);
+            e.slowTimer = Math.max(e.slowTimer ?? 0, 0.25); // thermal stun / heat slow
+          }
+        }
+      }
+    }
+
+    // 2. Update active Solar Beams (strictly world-anchored once spawned; never follows player movement)
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      const b = this.beams[i];
+
+      if (b.phase === 'charging') {
+        b.chargeTimer -= dt * effReload;
+        if (b.chargeTimer <= 0) {
+          b.phase = 'firing';
+          // Trigger intense cinematic screen shake and muzzle shockwave on blast ignition
+          if (!b.didShake && b.isPlayer) {
+            b.didShake = true;
+            onShake?.(1.35);
+            onFlash(b.ox, b.oz, b.width * 2.1);
+          }
+        }
+        continue;
+      }
+
+      if (b.phase === 'firing') {
+        b.fireTimer -= dt;
+
+        // Ultimate: Bifrost Solaire pivots angle around its fixed world anchor
+        if (b.isPlayer && b.ult === 'solar_beam_ult_bifrost') {
+          const diff = Math.atan2(Math.sin(playerHeading - b.angle), Math.cos(playerHeading - b.angle));
+          b.angle += diff * Math.min(1.0, dt * 2.8);
+        }
+
+        // Damage tick interval (every 0.12s scaled by Cadence)
+        b.tickInterval -= dt * effReload;
+        if (b.tickInterval <= 0) {
+          b.tickInterval = 0.12;
+          if (b.isPlayer) {
+            onShake?.(0.24);
+          }
+
+          const cosA = Math.cos(b.angle);
+          const sinA = Math.sin(b.angle);
+          const halfW = b.width * 0.5;
+
+          if (!b.isVisualOnly) {
+            // Query broad circle covering the beam corridor
+            const cx = b.ox + cosA * (b.length * 0.5);
+            const cz = b.oz + sinA * (b.length * 0.5);
+            const broadR = b.length * 0.55 + halfW;
+            const candidates = grid.queryRadius(cx, cz, broadR, this.targetsBuffer);
+
+            for (let j = 0; j < candidates.length; j++) {
+              const e = candidates[j];
+              if (e.hp <= 0) continue;
+
+              // Project enemy position onto beam axis
+              const dx = e.x - b.ox;
+              const dz = e.z - b.oz;
+              const forwardProj = dx * cosA + dz * sinA;
+              const lateralProj = Math.abs(-dx * sinA + dz * cosA);
+
+              if (forwardProj >= -0.5 && forwardProj <= b.length && lateralProj <= halfW + (e.radius || 0.6)) {
+                let hitDmg = b.damage;
+                // Ultimate Bifrost bonus vs bosses / heavy targets
+                if (b.ult === 'solar_beam_ult_bifrost' && e.isBoss) {
+                  hitDmg *= 2.0;
+                }
+
+                onHit(e, hitDmg);
+                // Thermal radiation slows movement by 40%
+                e.slowTimer = Math.max(e.slowTimer ?? 0, 0.35);
+
+                // Variant: Éruption Coronaire creates persistent molten ground on hits/kills (3x marks)
+                if (b.branch === 'solar_beam_var_corona' && Math.random() < 0.75) {
+                  if (this.scorches.length < 144) {
+                    this.scorches.push({
+                      x: e.x,
+                      z: e.z,
+                      radius: 1.85 * b.areaMult,
+                      life: 3.5,
+                      maxLife: 3.5,
+                      damage: b.damage * 0.45,
+                    });
+                  }
+                }
+              }
+            }
+          }
+
+          // Leave 3x more little scorch decal marks scattered along the beam corridor
+          const markCount = 1 + (Math.random() < 0.65 ? 1 : 0);
+          for (let mc = 0; mc < markCount && this.scorches.length < 144; mc++) {
+            const dist = 2.5 + Math.random() * (b.length - 5.0);
+            const sizeJitter = 0.75 + Math.random() * 0.55;
+            this.scorches.push({
+              x: b.ox + cosA * dist + (Math.random() - 0.5) * b.width * 0.9,
+              z: b.oz + sinA * dist + (Math.random() - 0.5) * b.width * 0.9,
+              radius: 1.35 * sizeJitter * b.areaMult,
+              life: b.branch === 'solar_beam_var_corona' ? 4.5 : 2.6,
+              maxLife: b.branch === 'solar_beam_var_corona' ? 4.5 : 2.6,
+              damage: b.isVisualOnly ? 0 : b.damage * 0.35,
+              isVisualOnly: b.isVisualOnly,
+            });
+          }
+        }
+
+        // End of firing phase
+        if (b.fireTimer <= 0) {
+          // Ultimate: Singularité d'Hélios creates a gravitational implosion at beam end
+          if (!b.isVisualOnly && b.ult === 'solar_beam_ult_singularity') {
+            const implosionX = b.ox + Math.cos(b.angle) * 12.0;
+            const implosionZ = b.oz + Math.sin(b.angle) * 12.0;
+            const ampScale = Math.max(0.85, b.areaMult);
+            onFlash(implosionX, implosionZ, 7.5 * ampScale);
+            const inRange = grid.queryRadius(implosionX, implosionZ, 8.5 * ampScale, this.targetsBuffer);
+            for (let k = 0; k < inRange.length; k++) {
+              const enemy = inRange[k];
+              if (enemy.hp > 0) {
+                // Pull toward center
+                const pullDx = implosionX - enemy.x;
+                const pullDz = implosionZ - enemy.z;
+                enemy.x += pullDx * 0.65;
+                enemy.z += pullDz * 0.65;
+                onHit(enemy, b.damage * 6.5);
+              }
+            }
+          }
+
+          b.phase = 'cooldown';
+        }
+        continue;
+      }
+
+      if (b.phase === 'cooldown') {
+        b.cooldownTimer -= dt * effReload;
+        if (b.cooldownTimer <= 0) {
+          this.beams.splice(i, 1);
+        }
+      }
+    }
+  }
+}

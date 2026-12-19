@@ -1,0 +1,1379 @@
+import assert from 'node:assert/strict';
+import { MonolithEngine } from '../src/game/monolithEngine.ts';
+import { buildRunConfig, ENEMY_CATALOG, getAbilityStatsLine, getUpgradeTags, PASSIVE_DEFS, PASSIVE_ORDER, WEAPON_DEFS } from '../src/game/catalog.ts';
+import { CODEX_ENEMY_BOUNTIES, getCodexEnemyReward } from '../src/game/codex.ts';
+import { getWeaponBaseText } from '../src/game/weaponLocalization.ts';
+import {
+  areAllMeritsCrafted,
+  computeMeritBonuses,
+  createDefaultMeritStore,
+  forgeMeritsBatch,
+  MERIT_KILLS_COST,
+  MERIT_MAX_CAPS,
+  MERIT_TIER_WEIGHT,
+} from '../src/game/merits.ts';
+import {
+  createDefaultProgressionStore,
+  FIVE_STARTER_WEAPONS,
+  getClaimableRoadmapLevels,
+  getRoadmapTierPolygonReward,
+  getTotalSkinsPolygonCost,
+  isCosmeticOwned,
+  markRoadmapLevelsClaimed,
+  purchaseCosmetic,
+  STARTER_UNLOCK_LEVELS,
+} from '../src/game/progression.ts';
+import {
+  computeWeaponMasteryBonusAtRank,
+  createDefaultWeaponTreeStore,
+  getMasteryStepWeight,
+  getTotalProgressionPolygonCost,
+  getUltimateCost,
+  getWeaponMaxMasteryRank,
+} from '../src/game/weaponTree.ts';
+import { truncatedOctahedron } from '../src/game/focusVisuals.ts';
+import { gameAudio } from '../src/game/sound.ts';
+for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(gameAudio)))
+  if (k.startsWith('play')) gameAudio[k] = () => {};
+const make = () =>
+  new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+const fire = (e, id, rank = 1) => {
+  e.weaponRanks[id] = rank;
+  return e.fireWeaponById(id, e.computeStats(), false);
+};
+const tick = (e, n) => {
+  for (let i = 0; i < n; i++) e.step(1 / 60, 16 / 9);
+};
+const eq = (a, b) => assert.ok(Math.abs(a - b) < 0.0001, a + ' != ' + b);
+const geo = truncatedOctahedron();
+const points = new Set(),
+  faces = new Set();
+for (let i = 0; i < geo.attributes.position.count; i++) {
+  for (const [a, set] of [
+    [geo.attributes.position, points],
+    [geo.attributes.normal, faces],
+  ])
+    set.add([a.getX(i), a.getY(i), a.getZ(i)].map((x) => Math.round(x * 100)).join(','));
+}
+assert.equal(points.size, 24);
+assert.equal(faces.size, 14);
+for (const [i, n] of [6, 7, 8, 9, 10, 15].entries()) {
+  const e = make();
+  fire(e, 'hyperfold', i + 1);
+  assert.equal(e.focus.shots.length, n);
+  if (!i) eq(e.weaponCooldowns.hyperfold, 3);
+  const p = e.focus.shots[0];
+  e.focus.update(
+    0.99,
+    0,
+    0,
+    e.grid,
+    () => {},
+    () => {},
+  );
+  eq(Math.hypot(p.x, p.z), 3.5);
+  e.focus.update(
+    0.06,
+    0,
+    0,
+    e.grid,
+    () => {},
+    () => {},
+  );
+  assert.ok(Math.hypot(p.x, p.z) > 3.5);
+}
+console.log('Focus: 24 vertices, 14 faces, 6 ranks, cast delay, base cooldown');
+{
+  const e = make();
+  fire(e, 'hyperfold', 1);
+  const p = e.focus.shots[0];
+  e.focus.shots.length = 1;
+  p.x = 3.5;
+  p.z = 0;
+  p.angle = 0;
+  p.age = 1.15;
+  const target = { id: 9, x: 20, z: 0, radius: 0.6, hp: 10000 };
+  e.grid.insert(target);
+  const deltas = [];
+  let prev = p.angle;
+  for (let step = 0; step < 35 && e.focus.shots.length > 0; step++) {
+    e.focus.update(1 / 60, 0, 0, e.grid, () => {}, () => {});
+    deltas.push(p.angle - prev);
+    prev = p.angle;
+  }
+  assert.ok(Math.min(...deltas) < -0.005 && Math.max(...deltas) > 0.005, 'Focus homing should zigzag unstably');
+}
+for (const branch of WEAPON_DEFS.hyperfold.variants)
+  for (const ult of branch.ultimateIds) {
+    const e = make();
+    e.weaponVariants.hyperfold = branch.id;
+    e.weaponUltimates.hyperfold = ult;
+    fire(e, 'hyperfold', 6);
+    const p = e.focus.shots[0];
+    e.focus.shots.length = 1;
+    p.age = 1.2;
+    const target = { id: 1, x: p.x, z: p.z, radius: 1, hp: 10000 };
+    e.grid.insert(target);
+    let hits = 0;
+    e.focus.update(
+      0.02,
+      0,
+      0,
+      e.grid,
+      () => hits++,
+      () => {},
+    );
+    if (ult.endsWith('supercluster')) assert.equal(e.focus.shots.length, 3);
+    if (ult.endsWith('singularity')) assert.equal(e.focus.wells.length, 1);
+    if (ult.endsWith('hypernova')) assert.equal(hits, 2);
+    if (ult.endsWith('chronostasis')) eq(target.stunTimer, 2.5);
+    assert.ok(hits);
+    console.log(ult, 'OK');
+  }
+const e = make(),
+  base = e.computeStats();
+e.debugGrantPassive('passive_extension');
+assert.equal(e.maxHp, Math.round(315 * 1.15));
+for (let i = 0; i < 8; i++) e.debugGrantPassive('passive_spectral_void');
+eq(e.computeStats().speedMult / base.speedMult, 1.4);
+e.debugGrantPassive('passive_dimensional_dodge');
+e.rng = () => 0;
+e.invulnTimer = 0;
+e.takePlayerHit(10, 0, 1, { id: 55 });
+eq(e.shiftSeconds, 1);
+eq(e.hostileDt(1), 0.05);
+eq(e.computeStats().speedMult / base.speedMult, 1.4 * 1.5);
+assert.equal(e.markedId, 55);
+e.shiftSeconds = 0;
+e.passiveRanks.passive_dimensional_dodge = 0;
+e.debugGrantPassive('passive_renaissance');
+e.hp = 1;
+e.invulnTimer = 0;
+e.takePlayerHit(500);
+assert.ok(e.revived);
+eq(e.hp, Math.round(e.maxHp / 2));
+// Repeatable revive: Renaissance stays active and can revive multiple times consecutively
+e.hp = 1;
+e.invulnTimer = 0;
+e.takePlayerHit(500);
+eq(e.hp, Math.round(e.maxHp / 2));
+const a = make();
+const seen = new Set();
+for (let i = 0; i < 500; i++) for (const c of a.rollChoices()) seen.add(c.id);
+for (const id of PASSIVE_ORDER) assert.ok(seen.has(id), id);
+console.log('Passives: HP, speed, shift, repeatable revive, all ' + PASSIVE_ORDER.length + ' available');
+const b = make();
+fire(b, 'star_boomerang');
+b.projectiles.length = 1;
+const star = b.projectiles[0];
+eq(star.radius, 1.58 * Math.min(1.65, b.computeStats().areaMult));
+b.debugSpawnBoss();
+const enemy = b.enemies[0];
+enemy.x = star.x + 4;
+enemy.z = star.z;
+enemy.spawnAnim = 0.3;
+enemy.invulnTimer = 0;
+star.vx = 16.58;
+star.vz = 0;
+b.grid.insert(enemy);
+for (let j = 0; j < 20 && star.outgoing; j++) b.updateProjectiles(1 / 60, 1);
+assert.equal(star.outgoing, false);
+assert.ok(b.projectiles.includes(star));
+star.x = b.playerX;
+star.z = b.playerZ;
+b.updateProjectiles(0.01, 1);
+assert.equal(b.projectiles.length, 0);
+eq(b.starLock, 0.2);
+{
+  const x = make();
+  assert.equal(x.xpToNext, 49);
+  x.crystals.push({ id: 901, x: x.playerX, z: x.playerZ, vx: 0, vz: 0, suckProgress: 1, value: 4, tier: 1, magnetized: true, visualScale: 1, phase: 0 });
+  x.step(1 / 60, 16 / 9);
+  eq(x.xp, 4 * 0.725 * x.config.dimension.xpMult * x.merit.xpMult);
+  x.debugIncrementLevel();
+  assert.equal(x.xpToNext, 63);
+  x.debugIncrementLevel();
+  assert.equal(x.xpToNext, 78);
+  x.debugIncrementLevel();
+  assert.equal(x.xpToNext, 94);
+  x.debugIncrementLevel();
+  assert.equal(x.xpToNext, 112);
+  x.debugIncrementLevel();
+  assert.equal(x.xpToNext, 131);
+  console.log('XP: 50% liquid gain and uniform curve without early relief OK');
+}
+assert.equal(fire(b, 'star_boomerang'), false);
+console.log('Shuriken: collision, return, catch, lock');
+for (const id of ['trail', 'vortex', 'prism_array', 'scythe', 'hyperfold', 'star_boomerang']) {
+  const e = make();
+  e.debugGrantWeapon(id, true);
+  e.godMode = true;
+  e.keys.add('arrowright');
+  tick(e, 720);
+  assert.ok(Number.isFinite(e.hp + e.playerX));
+  console.log(id, '12s OK', e.zones.length, e.projectiles.length);
+}
+
+{
+  const e = make();
+  assert.equal(fire(e, 'prism_array'), false);
+  assert.equal(e.zones.length, 0);
+  const target = {id: 111, x: 5, z: 2, hp: 100000, maxHp: 100000, radius: 0.6, kind: 'cube_heavy'};
+  e.grid.insert(target);
+  fire(e, 'prism_array');
+  const prism = e.zones.find((z) => z.kind === 'prism_node');
+  assert.ok(prism);
+  eq(prism.x, target.x);
+  target.x += 1;
+  const advance = (n) => {
+    for (let i = 0; i < n; i++) e.updateZones(1 / 60);
+  };
+  advance(30);
+  assert.ok(prism.sourceY > 17.3);
+  eq(e.weaponCooldowns.prism_array, 2.75 * 1.33);
+  eq(prism.radius, (3.4 + 0.28) * Math.min(2.5, e.computeStats().areaMult) * 0.5);
+  advance(60);
+  assert.ok(prism.prismChargeSoundPlayed);
+  assert.ok(!prism.bifrostTriggered);
+  advance(89);
+  eq(prism.x, target.x);
+  assert.ok(!prism.bifrostTriggered);
+  advance(2);
+  assert.ok(prism.bifrostTriggered);
+  assert.ok(e.rings.length > 0);
+  const ringsAtLaunch = e.rings.length;
+  const hpAtLaunch = target.hp;
+  const firedX = prism.x;
+  target.x += 3;
+  // During 100ms laser descent (3.0..3.1s), prism keeps moving at half speed (6.375 u/s) while ground impact hasn't hit yet
+  advance(4);
+  assert.ok(prism.x > firedX && prism.x < firedX + 3, 'prism keeps moving slowly while firing');
+  eq(target.hp, hpAtLaunch);
+  assert.equal(e.rings.length, ringsAtLaunch);
+  // Move target under current prism position and finish 100ms descent into 1.0s ground strike
+  target.x = prism.x;
+  advance(10);
+  assert.ok(e.rings.length > ringsAtLaunch);
+  assert.ok(target.hp < hpAtLaunch);
+  advance(58);
+  assert.ok(prism.sourceY < 0);
+  const scorchX = prism.x;
+  target.x += 4;
+  advance(10);
+  eq(prism.x, scorchX);
+  assert.ok(e.zones.includes(prism));
+  advance(231);
+  assert.ok(!e.zones.includes(prism));
+  console.log('Prism: +50% faster 3.0s lock, 2x slower follow while firing, 100ms laser travel, strike, fixed scorch, expiry');
+}
+{
+  const e = make();
+  fire(e, 'trail');
+  const z = e.zones.find((z) => z.kind === 'trail_tile');
+  eq(z.maxLife, 7.5 * e.computeStats().areaMult);
+  e.playerX += 2;
+  fire(e, 'trail');
+  const z2 = e.zones.filter((z) => z.kind === 'trail_tile')[1];
+  eq(z.x1, z2.x0);
+  eq(z.z1, z2.z0);
+  for (let i = 0; i < Math.ceil(z.maxLife * 60) + 1; i++) e.updateZones(1 / 60);
+  assert.ok(!e.zones.includes(z));
+  const eLong = make();
+  eLong.debugGrantPassive('passive_area');
+  fire(eLong, 'trail', 5);
+  const zLong = eLong.zones.find((zz) => zz.kind === 'trail_tile');
+  assert.ok(zLong.maxLife > 7.5 * 1.5, 'expected upgrades to lengthen Sillage trail duration');
+  eq(zLong.radius, 2.15);
+  console.log('Trail: joined endpoints, 7.5 s (+50%), upgrades lengthen instead of widening');
+  // Cage Cristalline (trail_inferno): 2.5s persistent prism cage + pull + implosion
+  const cage = make();
+  cage.weaponVariants.trail = 'trail_var_scorch';
+  cage.weaponUltimates.trail = 'trail_inferno';
+  const cageEnemy = { id: 901, x: 2, z: 2, hp: 5000, maxHp: 5000, radius: 0.6 };
+  cage.enemies = [cageEnemy];
+  cage.grid.insert(cageEnemy);
+  const path = [[0, 0], [4, 0], [4, 4], [0, 4], [-0.5, 1.5], [2, -0.5]];
+  for (const [px, pz] of path) {
+    cage.playerX = px;
+    cage.playerZ = pz;
+    fire(cage, 'trail', 5);
+  }
+  const cageZone = cage.zones.find((zz) => zz.kind === 'trail_polygon_flash' && zz.variant === 'trail_inferno');
+  assert.ok(cageZone);
+  eq(cageZone.maxLife, 2.5);
+  const hpBeforeImplo = cageEnemy.hp;
+  for (let i = 0; i < 151; i++) cage.updateZones(1 / 60);
+  assert.ok(!cage.zones.includes(cageZone));
+  assert.ok(cageEnemy.hp < hpBeforeImplo);
+  // Fouet de Tension (trail_detonate): sharp turn snaps trailing segments into laser cuts
+  const snap = make();
+  snap.weaponVariants.trail = 'trail_var_ribbon';
+  snap.weaponUltimates.trail = 'trail_detonate';
+  for (let k = 0; k < 4; k++) {
+    snap.playerX = k * 2;
+    fire(snap, 'trail', 5);
+  }
+  snap.playerX -= 2;
+  fire(snap, 'trail', 5);
+  assert.ok(snap.beams.some((b) => b.kind === 'laser' && b.isUlt));
+  // Tissage Symétrique (trail_mirror): dual counter-weaving ribbons auto-cross and seal diamonds
+  const weave = make();
+  weave.weaponVariants.trail = 'trail_var_ribbon';
+  weave.weaponUltimates.trail = 'trail_mirror';
+  for (let k = 0; k < 7; k++) {
+    weave.playerX = k * 1.6;
+    fire(weave, 'trail', 5);
+  }
+  assert.ok(weave.zones.some((zz) => zz.kind === 'trail_polygon_flash' && zz.variant === 'trail_mirror'));
+  console.log('Trail ultimates: crystal cage, tension snap, symmetric weave');
+}
+{
+  const e = make();
+  e.playerHeading = 0;
+  e.grid.insert({ id: 76, x: -8, z: 0, hp: 10000, maxHp: 10000, radius: 0.5 });
+  fire(e, 'scythe');
+  eq(e.projectiles.find(p => p.kind === 'scythe_wave').spin, 0);
+  eq(e.weaponCooldowns.scythe, 3.26);
+  const p = e.projectiles.find((p) => p.kind === 'scythe_wave');
+  for (let i = 0; i < 8; i++) e.updateProjectiles(1 / 60, 1);
+  assert.equal(p.spikePhase, 'extend');
+  // Seed targets along the sweep so Aegis accumulates stacks before finishing its slash
+  for (let n = 0; n < 4; n++) {
+    const tAng = -0.6 + n * 0.4;
+    e.grid.insert({ id: 77 + n, x: Math.cos(tAng) * 5.6, z: Math.sin(tAng) * 5.6, hp: 10000, maxHp: 10000, radius: 0.6 });
+  }
+  for (let i = 0; i < 16; i++) e.updateProjectiles(1 / 60, 1);
+  assert.equal(p.spikePhase, 'slash');
+  const distance = Math.hypot(p.x - e.playerX, p.z - e.playerZ);
+  assert.ok(distance >= 5.449);
+  const rear = distance - 1.2 * p.spikeLength * 0.65 * 0.67 * Math.max(0.92, p.radius * 0.92);
+  assert.ok(rear > 1.28 * e.playerScale);
+  eq(Math.atan2(p.z - e.playerZ, p.x - e.playerX), Math.atan2(Math.sin(p.spin), Math.cos(p.spin)));
+  assert.ok(Math.abs(p.spin - Math.PI / 2) < 0.02);
+  e.playerHeading = Math.PI / 2;
+  e.updateProjectiles(1 / 120, 1);
+  assert.ok(p.z > e.playerZ);
+  // Verify no end particles and no stray end-of-slash projectiles on Aegis expiry
+  const shardsBeforeExpiry = e.shards.length;
+  for (let i = 0; i < 15; i++) e.updateProjectiles(1 / 60, 1);
+  assert.equal(e.shards.length, shardsBeforeExpiry, 'expected no end particles when Aegis expires');
+  assert.equal(e.projectiles.filter((pr) => pr.kind === 'lance').length, 0, 'expected no stray projectiles after Aegis slash');
+  const eBig = make();
+  fire(eBig, 'scythe', 6);
+  const pBig = eBig.projectiles.find((pr) => pr.kind === 'scythe_wave');
+  assert.ok(pBig.radius > p.radius * 1.5, 'expected upgrades to significantly grow Aegis size');
+  console.log('Aegis: 0.16s fast extend, 180° sweep, rank scaling, zero end projectiles');
+}
+{
+  const e = make();
+  fire(e, 'vortex');
+  const z = e.zones.find((z) => z.kind === 'vortex_rift');
+  assert.ok(z);
+  z.life = 0.01;
+  e.updateZones(0.02);
+  assert.ok(z.vortexIsCollapsing);
+  for (let i = 0; i < 89; i++) e.updateZones(1 / 60);
+  assert.ok(e.zones.includes(z));
+  e.updateZones(0.04);
+  assert.ok(!e.zones.includes(z));
+  console.log('Vortex: 1.5 s sink');
+}
+{
+  const e = make(),
+    base = e.computeStats();
+  e.debugGrantPassive('passive_warp_acceleration');
+  e.playerVx = 6;
+  tick(e, 1);
+  eq(e.computeStats().reloadMult / base.reloadMult, 1.08);
+  tick(e, 125);
+  eq(e.computeStats().reloadMult, base.reloadMult);
+  const d = make();
+  d.debugGrantPassive('passive_vampirism');
+  eq(d.computeStats().speedMult, base.speedMult);
+  d.debugGrantPassive('passive_hull');
+  eq(d.computeStats().speedMult, base.speedMult);
+  console.log('Warp: 2 s; Siphon and Hull: no speed');
+}
+
+{
+  const e = make();
+  fire(e, 'whip');
+  const slash = e.whipSlashes[0];
+  const cooldown = e.weaponCooldowns.whip;
+  assert.ok(cooldown > 0);
+  e.updateEffects(0.1);
+  eq(slash.life, slash.maxLife - 0.08);
+  eq(e.weaponCooldowns.whip, cooldown);
+  console.log('Whip: slash clock at 80% speed');
+}
+
+{
+  const e = make();
+  const target = { id: 42, hp: 1000, maxHp: 1000, x: 8, z: 0, radius: 1 };
+  e.damageEnemy(target, 300, false, true);
+  eq(target.hp, 799);
+
+  e.grid.insert(target);
+  fire(e, 'guillotine');
+  const frame = e.zones.find((z) => z.kind === 'guillotine_frame');
+  eq(e.weaponCooldowns.guillotine, 1.95 * 1.33);
+  eq(frame.lockDuration, (0.34 * 0.78) / 0.75);
+  e.updateZones(frame.lockDuration - 0.01);
+  assert.equal(frame.snapped, false);
+  e.updateZones(0.02);
+  assert.equal(frame.snapped, true);
+  console.log('Damage: 0.67 multiplier; Guillotine: lock timing and cooldown');
+}
+
+{
+  const e = make();
+  fire(e, 'mortar');
+  assert.equal(e.projectiles.length, 1);
+  eq(e.projectiles[0].vy, -74);
+  eq(e.weaponCooldowns.mortar, (1.42 - 0.11) * 1.22 * 0.7 + 1.0);
+  assert.equal(fire(e, 'mortar'), false);
+  assert.equal(e.projectiles.length, 1);
+  console.log('Mortar: single projectile, +1s cooldown, and floor-sink visual');
+}
+
+for (const variant of ['scythe_whirl','scythe_phantom','scythe_shatter','scythe_execute']) {
+  const e = make();
+  e.weaponUltimates.scythe = variant;
+  e.playerHeading = 0;
+  fire(e, 'scythe', 6);
+  const blades = e.projectiles.filter(p => p.kind === 'scythe_wave');
+  assert.equal(blades.length, 1);
+  const p = blades[0];
+  for (let i=0; i<28; i++) {
+    e.playerX += 0.1;
+    e.updateProjectiles(1/60,1);
+    eq(Math.hypot(p.x-e.playerX,p.z-e.playerZ),p.spikeDist);
+  }
+  if (variant === 'scythe_phantom') assert.equal(p.spikeSweepDir,-1);
+  if (variant === 'scythe_whirl') assert.ok(p.spin > Math.PI/4);
+  const prev = p.spin;
+  e.playerHeading = Math.PI;
+  e.updateProjectiles(1/60,1);
+  assert.ok(Math.abs(p.spin-prev)<0.6);
+  for (let i = 0; i < 30; i++) e.updateProjectiles(1 / 60, 1);
+  assert.equal(e.projectiles.filter((pr) => pr.kind === 'lance').length, 0);
+}
+console.log('Aegis: four single-blade ultimates, moving pivot and turn smoothing');
+
+{
+  const e = make();
+  fire(e,'vortex');
+  const v=e.zones.find(z=>z.kind==='vortex_rift');
+  eq(e.weaponCooldowns.vortex,6.5*1.33);
+  eq(v.maxRadius,6.58*0.67*e.computeStats().areaMult);
+  fire(e,'vortex');
+  assert.equal(e.zones.filter(z=>z.kind==='vortex_rift').length,1);
+  v.life=0.01;
+  e.updateZones(0.02);
+  const x=v.x, z=v.z;
+  e.updateZones(0.1);
+  eq(v.x,x); eq(v.z,z);
+  const a=make();
+  a.cursorWorldAngle=1.2;
+  fire(a,'scythe');
+  eq(a.projectiles.find(p=>p.kind==='scythe_wave').spin,1.2);
+  const b=make();
+  fire(b,'star_boomerang');
+  eq(b.projectiles.find(p=>p.kind==='star_boomerang').damage,24.5*b.computeStats().damageMult*2.05*0.67);
+  console.log('Vortex: cooldown, radius, cap and sink. Aegis aim and shuriken damage OK');
+}
+
+{
+  const e=make();
+  e.grid.insert({id:83,x:3,z:0,hp:1000,radius:0.6});
+  e.weaponVariants.guillotine='guillotine_var_frame';
+  e.weaponUltimates.guillotine='guillotine_grid';
+  fire(e,'guillotine',WEAPON_DEFS.guillotine.maxRank);
+  const grid=e.zones.find(z=>z.kind==='guillotine_frame');
+  eq(grid.radius, 6.4 * e.computeStats().areaMult);
+  assert.ok(grid.isGrid);
+  for(const kind of ['tesla_wire','trail_tile','pendulum_breach']){
+    const t=make();
+    const enemy={id:81,x:0,z:0,hp:1000,radius:0.6};
+    t.enemies=[enemy]; t.grid.insert(enemy);
+    let hits=0;
+    t.damageEnemy=()=>hits++;
+    t.zones=[1,2].map(id=>({id,kind,x:0,z:0,tx:1,tz:0,length:2,width:1,radius:2,life:1,maxLife:2,tickTimer:0,damagePerTick:5}));
+    t.updateZones(1/60);
+    assert.equal(hits,1,kind);
+  }
+  console.log('Guillotine grid cap and simultaneous zone hits OK');
+}
+
+{
+  const e=make();
+  e.weaponRanks={tesseract_mines:1};
+  const enemy={id:402,x:6,z:0,hp:10000,maxHp:10000,radius:0.5,kind:'tetra_dart'};
+  e.grid.insert(enemy);
+  fire(e,'tesseract_mines');
+  assert.equal(e.projectiles.length,1);
+  const mine=e.projectiles[0];
+  eq(mine.x,e.playerX); eq(mine.z,e.playerZ);
+  for(let i=0;i<44;i++) e.updateProjectiles(1/60,1);
+  assert.equal(mine.armed,false);
+  e.updateProjectiles(1/60,1);
+  assert.equal(mine.armed,true);
+  const slow=mine.spinMult;
+  enemy.x=2.5;
+  e.updateProjectiles(1/60,1);
+  assert.ok(mine.spinMult>slow);
+  mine.life=0.001;
+  e.updateProjectiles(1/60,1);
+  assert.ok(!e.projectiles.includes(mine));
+  for (const ring of e.rings.filter(r=>r.expandSpeed && r.fadeOutDuration)) {
+    eq(ring.expandSpeed,0.6*0.88*ring.maxRadius/ring.maxLife);
+  }
+  assert.ok(e.rings.some(r=>r.expandSpeed));
+  for(const [rank,n] of [[1,1],[2,2],[3,3],[4,3],[5,4]]){
+    const t=make();fire(t,'tesseract_mines',rank);
+    assert.equal(t.projectiles.filter(p=>p.kind==='tesseract_mine').length,n);
+  }
+  console.log('Mine: count, arming, proximity, fuse, shockwave speed OK');
+}
+for(const id of ['disc','star_boomerang','tesseract_mines','scythe','mortar','hyperfold','vortex','whip','prism_array','guillotine','pylon','laser','quake']){
+  const e=make();
+  e.weaponRanks={[id]:1};
+  e.grid.insert({id:28,x:6,z:0,hp:1e6,maxHp:1e6,radius:0.5});
+  fire(e,id);
+  const cd=e.weaponCooldowns[id];
+  assert.ok(cd>0,id);
+  const stats=e.computeStats();
+  stats.reloadMult=2;
+  e.updateWeapons(1/60,stats);
+  assert.equal(e.weaponCooldowns[id],cd,id+' reloaded during attack');
+  e.projectiles.length=e.zones.length=e.whipSlashes.length=e.focus.shots.length=e.pendingQuakeAftershocks.length=0;
+  e.attackTimers[id]=0;
+  e.updateWeapons(1/60,stats);
+  eq(e.weaponCooldowns[id],cd-2/60);
+}
+console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
+
+// Lance must reload immediately during arrow flight so Cadence merits visibly speed up shots
+{
+  const meritStore = createDefaultMeritStore();
+  meritStore.sockets.haste = ['ultimate', 'ultimate', 'ultimate', 'ultimate', 'ultimate'];
+  const bonuses = computeMeritBonuses(meritStore, 100);
+  // Rebalanced weights: 1 / 2 / 4 => 5 ultimate = 20 units * 4% = +80% cadence
+  eq(MERIT_TIER_WEIGHT.normal, 1);
+  eq(MERIT_TIER_WEIGHT.powerful, 2);
+  eq(MERIT_TIER_WEIGHT.ultimate, 4);
+  eq(bonuses.reloadBonus, 0.8);
+
+  const e = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', bonuses, { arenaId: 'base' }));
+  e.grid.insert({ id: 91, x: 10, z: 0, hp: 1e6, maxHp: 1e6, radius: 0.5 });
+  fire(e, 'lance', 1);
+  const cd = e.weaponCooldowns.lance;
+  assert.ok(e.projectiles.some((p) => p.kind === 'lance'));
+  const baseReload = make().computeStats().reloadMult;
+  const stats = e.computeStats();
+  const expectedReload = baseReload * (1 + bonuses.reloadBonus);
+  eq(stats.reloadMult, expectedReload);
+  e.updateWeapons(1 / 60, stats);
+  eq(e.weaponCooldowns.lance, cd - expectedReload / 60);
+
+  // Live stats line reflects reloadMult dynamically instead of static 1.14 s
+  const baseLine = getAbilityStatsLine('lance', 1, 'fr');
+  const fastLine = getAbilityStatsLine('lance', 1, 'fr', { reloadMult: 1.8 });
+  assert.ok(baseLine.includes('1.15'), baseLine);
+  assert.ok(fastLine.includes('0.64'), fastLine);
+  console.log('Lance cadence (free reload + rebalanced merits + live stats line) OK');
+}
+
+// Merit Shrine batch forging + permanent destruction once every cap is reached
+{
+  let st = createDefaultMeritStore();
+  st.killBank = MERIT_KILLS_COST * 100;
+  const batch = forgeMeritsBatch(st, 'normal', 5);
+  assert.equal(batch.crafted, 5);
+  assert.equal(batch.store.reserve.normal, 5);
+  assert.equal(batch.becameDestroyed, false);
+
+  // Set right below final cap (49/50 normal, 10/10 powerful, 5/5 ultimate)
+  st = createDefaultMeritStore();
+  st.killBank = MERIT_KILLS_COST * 10;
+  st.reserve.normal = MERIT_MAX_CAPS.normal - 1;
+  st.reserve.powerful = MERIT_MAX_CAPS.powerful;
+  st.reserve.ultimate = MERIT_MAX_CAPS.ultimate;
+  const finalCraft = forgeMeritsBatch(st, 'normal', 5);
+  assert.equal(finalCraft.crafted, 1);
+  assert.equal(finalCraft.becameDestroyed, true);
+  assert.equal(finalCraft.store.shrineDestroyed, true);
+  assert.equal(areAllMeritsCrafted(finalCraft.store), true);
+  const afterRuin = forgeMeritsBatch(finalCraft.store, 'normal', 1);
+  assert.equal(afterRuin.crafted, 0);
+  console.log('Merit Shrine batch forge & permanent shatter OK');
+}
+
+// Level Roadmap Polygon rewards & claim persistence
+{
+  let prog = createDefaultProgressionStore();
+  prog.level = 10;
+  const claimable = getClaimableRoadmapLevels(prog);
+  assert.ok(claimable.length >= 2);
+  const res = markRoadmapLevelsClaimed(prog, claimable);
+  assert.ok(res.polygonsEarned >= getRoadmapTierPolygonReward(claimable[0]));
+  assert.equal(getClaimableRoadmapLevels(res.store).length, 0);
+  console.log('Level Roadmap Polygon rewards OK');
+}
+
+// Orbits reworked stats: 0.75x speed, 1.33x scale, 1.25x radius + upgrade scaling
+{
+  const e = make();
+  e.weaponRanks = { orbit: 1 };
+  tick(e, 2);
+  assert.ok(e.orbitVisuals.length >= 2);
+  const o0 = e.orbitVisuals[0];
+  const r1 = Math.hypot(o0.x - e.playerX, o0.z - e.playerZ);
+  assert.ok(r1 > 4.8 && r1 < 6.2, 'expected reworked orbit radius ~5.59, got ' + r1);
+  assert.ok(o0.scale > 0.72, 'expected reworked orbit scale >0.72, got ' + o0.scale);
+  e.weaponRanks = { orbit: 4 };
+  const nearThreat = { id: 612, x: 7.5, z: 0, hp: 5000, maxHp: 5000, radius: 0.6 };
+  e.enemies.push(nearThreat);
+  e.grid.insert(nearThreat);
+  tick(e, 45);
+  const r4 = Math.hypot(e.orbitVisuals[0].x - e.playerX, e.orbitVisuals[0].z - e.playerZ);
+  assert.ok(r4 > r1, 'expected orbit upgrades to expand distance: ' + r4 + ' <= ' + r1);
+  // All satellites stay equidistant from the player (no ring teleport/lunge bias toward enemies)
+  for (const ov of e.orbitVisuals) {
+    eq(Math.hypot(ov.x - e.playerX, ov.z - e.playerZ), r4);
+  }
+  assert.equal(e.beams.filter((b) => b.kind === 'orbit_link').length, 0, 'orbits must not shoot autonomous lasers at enemies');
+  // Orbits pass straight through enemies cleanly without knocking them back
+  const passVictim = {
+    id: 613,
+    x: e.orbitVisuals[0].x,
+    z: e.orbitVisuals[0].z,
+    hp: 5000,
+    maxHp: 5000,
+    radius: 0.7,
+  };
+  const preX = passVictim.x;
+  const preZ = passVictim.z;
+  e.enemies.push(passVictim);
+  e.grid.insert(passVictim);
+  e.orbitHitCooldowns.clear();
+  e.updateWeapons(1 / 60, e.computeStats());
+  assert.ok(passVictim.hp < 5000, 'expected orbit satellite to damage overlapped enemy');
+  eq(passVictim.x, preX);
+  eq(passVictim.z, preZ);
+  console.log('Orbit reworked radius, scale, pass-through zero knockback & no autonomous lasers OK');
+}
+
+// 2 New Weapons: Solar Concentration (solar_beam) and KaléideoD (kaleideod)
+{
+  // 1. Solar Concentration (solar_beam)
+  const e1 = make();
+  e1.weaponRanks = { solar_beam: 1 };
+  fire(e1, 'solar_beam', 1);
+  assert.equal(e1.solarBeam.beams.length, 1);
+  const b = e1.solarBeam.beams[0];
+  assert.equal(b.phase, 'charging');
+  assert.equal(b.chargeTimer, 2.0);
+  assert.equal(b.fireTimer, 3.0);
+  assert.ok(b.width >= 4.0 && b.width <= 4.3, 'expected base width ~4.0, got ' + b.width);
+  eq(b.length, 96.0 * (1 + (e1.computeStats().areaMult - 1) * 0.28));
+  const spawnOx = b.ox;
+  const spawnOz = b.oz;
+  assert.ok(e1.weaponCooldowns.solar_beam >= 9.6, `expected doubled solar_beam CD >= 9.6, got ${e1.weaponCooldowns.solar_beam}`);
+
+  // Move player away during charge and fire: Solar Concentration must stay anchored in world space
+  e1.playerX = 24;
+  e1.playerZ = -18;
+  e1.grid.insert({ id: 991, x: spawnOx + 3, z: spawnOz, hp: 1000, maxHp: 1000, radius: 0.8 });
+  tick(e1, 60);
+  eq(b.ox, spawnOx);
+  eq(b.oz, spawnOz);
+  tick(e1, 70);
+  assert.equal(b.phase, 'firing');
+  eq(b.ox, spawnOx);
+  eq(b.oz, spawnOz);
+  assert.ok(b.didShake, 'expected screen shake on solar beam fire');
+
+  // Verify variants & ultimates + 3x ground scorch marks over firing window
+  const e1Ult = make();
+  e1Ult.weaponRanks = { solar_beam: 6 };
+  e1Ult.weaponVariants = { solar_beam: 'solar_beam_var_focal' };
+  e1Ult.weaponUltimates = { solar_beam: 'solar_beam_ult_bifrost' };
+  fire(e1Ult, 'solar_beam', 6);
+  const bUlt = e1Ult.solarBeam.beams[0];
+  assert.ok(bUlt.width >= 5.8, 'expected bifrost + focal width expansion: ' + bUlt.width);
+  for (let st = 0; st < 290; st++) {
+    e1Ult.solarBeam.update(1 / 60, 0, 0, 0, e1Ult.grid, () => {}, () => {});
+  }
+  assert.ok(e1Ult.solarBeam.scorches.length >= 25, 'expected 3x denser solar ground marks (>= 25 active), got ' + e1Ult.solarBeam.scorches.length);
+  console.log('Solar Concentration (solar_beam): charge 2s, width 4u, fire 3s, 3x ground marks & Bifrost OK');
+
+  // 2. KaléideoD (kaleideod)
+  const e2 = make();
+  e2.weaponRanks = { kaleideod: 1 };
+  fire(e2, 'kaleideod', 1);
+  assert.equal(e2.kaleideod.shards.length, 13, 'expected 13 sky glass fragments at rank 1, got ' + e2.kaleideod.shards.length);
+  const s0 = e2.kaleideod.shards[0];
+  assert.equal(s0.life, 5.0);
+  assert.ok(s0.scale >= 0.78 && s0.scale <= 1.25, 'expected restored fragment scale 0.78-1.24, got ' + s0.scale);
+  assert.ok(s0.y >= 25.0, 'expected fragments spawning high in the sky (y >= 25), got ' + s0.y);
+  assert.ok(s0.targetY >= 8.9 && s0.targetY <= 14.7, 'expected high irregular airspace targetY 9.0-14.6, got ' + s0.targetY);
+  const uniqueSeeds = new Set(e2.kaleideod.shards.map((s) => s.seed));
+  assert.equal(uniqueSeeds.size, e2.kaleideod.shards.length, 'expected every broken glass fragment to be unique');
+
+  // Verify strict never-shoot-same-target-twice, 100ms laser lifetime, 0.4-0.6s random CD & 1s gradual slow recovery
+  const enemyA = { id: 992, x: s0.targetX + 1.5, z: s0.targetZ, hp: 50000, maxHp: 50000, radius: 0.8, speed: 6, vx: 0, vz: 0, kind: 'cube_walker', flashTimer: 0, isElite: false, isBoss: false, dashCooldown: 99, telegraphTimer: 0, telegraphX: 0, telegraphZ: 0, spawnAnim: 0.3, xpValue: 0, damage: 1 };
+  const enemyB = { id: 993, x: s0.targetX + 2.5, z: s0.targetZ + 1.0, hp: 50000, maxHp: 50000, radius: 0.8, speed: 6, vx: 0, vz: 0, kind: 'cube_walker', flashTimer: 0, isElite: false, isBoss: false, dashCooldown: 99, telegraphTimer: 0, telegraphX: 0, telegraphZ: 0, spawnAnim: 0.3, xpValue: 0, damage: 1 };
+  e2.enemies.push(enemyA, enemyB);
+  e2.grid.insert(enemyA);
+  e2.grid.insert(enemyB);
+
+  let switchedTarget = false;
+  let sawBlinkTeleport = false;
+  let maxSlowRecoverSeenA = 0;
+  let prevTarget = undefined;
+  let prevShotCount = 0;
+  const s0SeenTargets = new Set();
+  for (let step = 0; step < 180; step++) {
+    tick(e2, 1);
+    if (enemyA.slowRecoverTimer && enemyA.slowRecoverTimer > maxSlowRecoverSeenA) {
+      maxSlowRecoverSeenA = enemyA.slowRecoverTimer;
+    }
+    if (s0.blinkFlash > 0.5) sawBlinkTeleport = true;
+    if (s0.shotTargetIds.size > prevShotCount) {
+      prevShotCount = s0.shotTargetIds.size;
+      assert.ok(s0.fireTimer >= 0.38 && s0.fireTimer <= 0.61, 'expected random 0.4-0.6s fireTimer after shot, got ' + s0.fireTimer);
+      assert.ok(!s0SeenTargets.has(s0.lastTargetId), 'shard must never shoot the same target twice');
+      s0SeenTargets.add(s0.lastTargetId);
+    }
+    if (s0.lastTargetId !== undefined) {
+      if (prevTarget !== undefined && s0.lastTargetId !== prevTarget) {
+        switchedTarget = true;
+      }
+      prevTarget = s0.lastTargetId;
+    }
+  }
+  assert.ok(enemyA.hp < 50000 && enemyB.hp < 50000, 'expected both targets hit via per-shot target switching');
+  assert.ok(switchedTarget, 'expected shard to switch target between consecutive shots');
+  assert.equal(s0SeenTargets.size, s0.shotTargetIds.size, 'every shot must target a fresh enemy');
+  assert.ok(sawBlinkTeleport, 'expected frequent unstable blink teleportation within 3.0s');
+  assert.ok(maxSlowRecoverSeenA > 0.9 && maxSlowRecoverSeenA <= 1.001, 'expected 1.0s gradual slow recovery on hit, got ' + maxSlowRecoverSeenA);
+
+  // Verify enemy speed recovers smoothly over 1.0s back to normal speed after KaléideoD hit
+  const eSlow = make();
+  eSlow.weaponRanks = {};
+  eSlow.enemies.length = 0;
+  const slowTarget = eSlow.spawnEnemyAt('tetra_dart', 12, 0, false, false);
+  slowTarget.slowRecoverTimer = 1.0;
+  tick(eSlow, 1);
+  const speedAtHit = Math.hypot(slowTarget.vx, slowTarget.vz);
+  tick(eSlow, 29); // ~0.5s total elapsed
+  const speedAtHalf = Math.hypot(slowTarget.vx, slowTarget.vz);
+  tick(eSlow, 31); // >1.0s total elapsed
+  const speedAtEnd = Math.hypot(slowTarget.vx, slowTarget.vz);
+  assert.ok(speedAtHit < speedAtHalf && speedAtHalf < speedAtEnd, 'expected enemy speed to recover smoothly over 1s: ' + [speedAtHit, speedAtHalf, speedAtEnd]);
+  assert.ok(Math.abs(speedAtEnd - slowTarget.speed) < 0.25, 'expected enemy to return to normal speed at 1s, got ' + speedAtEnd + ' vs ' + slowTarget.speed);
+
+  // Isolated 2-enemy check: single shard fires at most once per enemy and stops once all nearby targets have been shot
+  const e2Iso = make();
+  e2Iso.kaleideod.cast(0, 0, 1, 100, 1);
+  const isoShard = e2Iso.kaleideod.shards[0];
+  e2Iso.kaleideod.shards = [isoShard];
+  isoShard.y = 11;
+  isoShard.targetY = 11;
+  e2Iso.grid.clear();
+  const isoA = { id: 8801, x: isoShard.x + 1, z: isoShard.z, hp: 99999, maxHp: 99999, radius: 0.7 };
+  const isoB = { id: 8802, x: isoShard.x - 1, z: isoShard.z, hp: 99999, maxHp: 99999, radius: 0.7 };
+  e2Iso.grid.insert(isoA);
+  e2Iso.grid.insert(isoB);
+  let isoHitsOnA = 0;
+  let isoHitsOnB = 0;
+  for (let st = 0; st < 180; st++) {
+    e2Iso.kaleideod.update(1 / 60, 0, 0, e2Iso.grid, (tgt) => {
+      if (tgt.id === 8801) isoHitsOnA++;
+      if (tgt.id === 8802) isoHitsOnB++;
+    }, () => {});
+  }
+  assert.equal(isoShard.shotTargetIds.size, 2, 'expected isolated shard to record exactly 2 unique targets');
+  assert.equal(isoHitsOnA, 1, 'shard must never shoot target A twice');
+  assert.equal(isoHitsOnB, 1, 'shard must never shoot target B twice');
+
+  // Verify staggered teleport-vanish near end of attack (shards thin out gradually rather than all stopping at once)
+  let sawPartialThinning = false;
+  for (let step = 0; step < 130; step++) {
+    tick(e2, 1);
+    const rem = e2.kaleideod.shards.length;
+    if (rem > 0 && rem < 13) sawPartialThinning = true;
+  }
+  assert.ok(sawPartialThinning, 'expected KaléideoD shards to disappear progressively on teleport near the end');
+  assert.equal(e2.kaleideod.shards.length, 0, 'expected all KaléideoD shards to finish teleport-vanishing by end of attack');
+
+  // Verify rank 6 spawns 15 sky fragments (13-15 range)
+  const e2Rank6 = make();
+  e2Rank6.weaponRanks = { kaleideod: 6 };
+  fire(e2Rank6, 'kaleideod', 6);
+  assert.equal(e2Rank6.kaleideod.shards.length, 15, 'expected 15 broken glass fragments at rank 6');
+  console.log('KaléideoD (kaleideod): organic spawn, -30% dmg, 100ms laser, 0.4-0.6s random CD, 1s smooth slow recovery, strict no-repeat & teleport vanish OK');
+
+  // 3. Pendulum 33% slower slash sweep
+  const ePend = make();
+  ePend.weaponRanks = { pendulum: 1 };
+  let sweepTicks = 0;
+  for (let st = 0; st < 320; st++) {
+    tick(ePend, 1);
+    if (ePend.pendulumMode[0] === 0) sweepTicks++;
+    else if (sweepTicks > 10) break;
+  }
+  const sweepSec = sweepTicks / 60;
+  assert.ok(sweepSec > 2.55, 'expected 33% slower pendulum slash duration (> 2.55s at rank 1), got ' + sweepSec.toFixed(2) + 's');
+  console.log('Pendulum: 33% slower slash sweep OK (' + sweepSec.toFixed(2) + 's)');
+}
+
+// Random zone-drop weapons (Monolithe, Guillotine, Pylône, Vortex) must NOT auto-aim enemies or lock to cursor;
+// they drop randomly inside a zone around the player.
+{
+  const e = make();
+  const boss = { id: 777, x: -12, z: -10, vx: 0, vz: 0, hp: 5000, maxHp: 5000, radius: 1.5, isBoss: true };
+  e.enemies.push(boss);
+  e.grid.insert(boss);
+  e.setCursorWorldPos(9, 6);
+
+  // Guillotine drops randomly in a 3..13.5 zone around player across casts (never locked to boss or cursor)
+  const guilCoords = [];
+  for (let i = 0; i < 4; i++) {
+    fire(e, 'guillotine');
+    const guil = e.zones[e.zones.length - 1];
+    assert.equal(guil.kind, 'guillotine_frame');
+    const d = Math.hypot(guil.x, guil.z);
+    assert.ok(d >= 2.9 && d <= 13.6, 'expected guillotine within 3..13.5 zone around player, got ' + d);
+    guilCoords.push(`${guil.x.toFixed(2)},${guil.z.toFixed(2)}`);
+  }
+  assert.ok(new Set(guilCoords).size >= 3, 'expected guillotine drops to vary randomly around player');
+
+  // Monolithe (mortar) drops randomly in a 3.5..14.5 zone around player (ignores boss & cursor)
+  const mortarCoords = [];
+  for (let i = 0; i < 4; i++) {
+    e.projectiles.length = 0;
+    fire(e, 'mortar');
+    const shell = e.projectiles.find((p) => p.kind === 'mortar_shell');
+    assert.ok(shell);
+    const d = Math.hypot(shell.targetX, shell.targetZ);
+    assert.ok(d >= 3.4 && d <= 14.6, 'expected mortar drop within 3.5..14.5 zone around player, got ' + d);
+    assert.ok(Math.hypot(shell.targetX - boss.x, shell.targetZ - boss.z) > 0.25, 'mortar must not auto-aim boss');
+    mortarCoords.push(`${shell.targetX.toFixed(2)},${shell.targetZ.toFixed(2)}`);
+  }
+  assert.ok(new Set(mortarCoords).size >= 3, 'expected Monolithe drops to vary randomly around player');
+
+  // Pylône deploys randomly within a 3.5..12.5 zone around player
+  fire(e, 'pylon');
+  const pylon = e.zones.find((z) => z.kind === 'pylon');
+  assert.ok(pylon);
+  const pd = Math.hypot(pylon.x, pylon.z);
+  assert.ok(pd >= 3.4 && pd <= 14.0, 'expected pylon within zone around player, got ' + pd);
+
+  // Vortex launches in random directions around player
+  const vortexDirs = [];
+  for (let i = 0; i < 4; i++) {
+    e.zones.length = 0;
+    fire(e, 'vortex');
+    const vortex = e.zones.find((z) => z.kind === 'vortex_rift');
+    assert.ok(vortex);
+    vortexDirs.push(`${vortex.tx.toFixed(2)},${vortex.tz.toFixed(2)}`);
+  }
+  assert.ok(new Set(vortexDirs).size >= 3, 'expected vortex directions to vary randomly around player');
+  console.log('Random zone targeting around player (Monolithe, Guillotine, Pylône, Vortex): OK');
+}
+
+// Barrière 3D (barrier_3d): polygonal octagon wall segments rising around player, blocking enemies, ricocheting shots, shuriken-gated CD
+{
+  const e = make();
+  fire(e, 'barrier_3d', 1);
+  assert.equal(e.barrier3d.walls.length, 1, 'expected 1 wall segment at rank 1');
+  const w = e.barrier3d.walls[0];
+  eq(w.riseDuration, 1.0);
+  eq(w.maxLife, 6.0); // 1s rise + 5s active at rank 1
+  eq(w.halfThick, 0.20);
+  const wallCenterDist = Math.hypot(w.cx, w.cz);
+  assert.ok(wallCenterDist >= 4.5 && wallCenterDist <= 14.0);
+  // Outward normal points away from player anchor (0,0)
+  assert.ok(w.cx * w.nx + w.cz * w.nz > 0, 'wall normal must face outward away from player');
+
+  // Enemy touching the rising/active barrier takes light damage without being knocked back
+  const victim = { id: 901, x: w.cx, z: w.cz, vx: 0, vz: 0, hp: 2000, maxHp: 2000, radius: 0.5, modifier: 'normal' };
+  const preVX = victim.x;
+  const preVZ = victim.z;
+  e.grid.insert(victim);
+  e.barrier3d.update(0.25, e.grid, (en) => e.isEnemyHeavy(en), (en, dmg) => { en.hp -= dmg; });
+  assert.equal(w.phase, 'rising');
+  assert.ok(victim.hp < 2000, 'touching barrier must deal light damage');
+  eq(victim.x, preVX);
+  eq(victim.z, preVZ);
+
+  // Finish rise -> phase switches to 'active', continuing light contact damage on touch without pushback
+  e.barrier3d.update(0.85, e.grid, (en) => e.isEnemyHeavy(en), (en, dmg) => { en.hp -= dmg; });
+  assert.equal(w.phase, 'active');
+  const hpAfterRise = victim.hp;
+  e.barrier3d.update(0.5, e.grid, (en) => e.isEnemyHeavy(en), (en, dmg) => { en.hp -= dmg; });
+  assert.ok(victim.hp < hpAfterRise, 'touching active barrier must keep dealing light contact damage');
+  eq(victim.x, preVX);
+  eq(victim.z, preVZ);
+
+  // Physical enemy blocking: enemy walking inward from outside must be stopped on outer side and guided tangentially
+  const blockerTest = {
+    id: 902,
+    x: w.cx + w.nx * (w.halfThick + 0.5 + 0.15),
+    z: w.cz + w.nz * (w.halfThick + 0.5 + 0.15),
+    vx: -w.nx * 6,
+    vz: -w.nz * 6,
+    hp: 500,
+    maxHp: 500,
+    radius: 0.5,
+  };
+  const prevBX = blockerTest.x;
+  const prevBZ = blockerTest.z;
+  blockerTest.x += blockerTest.vx * (1 / 60);
+  blockerTest.z += blockerTest.vz * (1 / 60);
+  e.barrier3d.constrainEnemy(blockerTest, prevBX, prevBZ, 0, 0, 1 / 60);
+  const signedAfter = (blockerTest.x - w.cx) * w.nx + (blockerTest.z - w.cz) * w.nz;
+  assert.ok(signedAfter >= w.halfThick + blockerTest.radius, 'enemy must be blocked outside wall');
+
+  // Projectile ricochet off the wall normal (both player lance & hostile enemy_orb)
+  const projBounce = {
+    x: w.cx - w.nx * (w.halfThick + 0.25),
+    z: w.cz - w.nz * (w.halfThick + 0.25),
+    vx: w.nx * 30,
+    vz: w.nz * 30,
+    radius: 0.4,
+  };
+  const bRes = e.barrier3d.resolveProjectileRicochet(
+    projBounce,
+    w.cx - w.nx * 3,
+    w.cz - w.nz * 3
+  );
+  assert.ok(bRes.hit, 'expected projectile to ricochet off wall');
+  assert.ok(projBounce.vx * w.nx + projBounce.vz * w.nz < 0, 'ricocheted velocity must bounce back across normal');
+
+  // Shuriken-style cooldown gating: cooldown freezes while wall is still up
+  e.weaponRanks = { barrier_3d: 1 };
+  e.weaponCooldowns.barrier_3d = 1.5;
+  e.step(1 / 60, 16 / 9);
+  eq(e.weaponCooldowns.barrier_3d, 1.5);
+
+  // Rank 6 spawns 6 segments lasting 11s (1s rise + 10s hold); prism cage spawns 8 segments + links
+  const eMax = make();
+  eMax.weaponUltimates.barrier_3d = 'barrier_ult_prism_cage';
+  fire(eMax, 'barrier_3d', 6);
+  assert.equal(eMax.barrier3d.walls.length, 8);
+  assert.equal(eMax.barrier3d.links.length, 8);
+  eq(eMax.barrier3d.walls[0].maxLife, 11.0);
+
+  const e6 = make();
+  fire(e6, 'barrier_3d', 6);
+  assert.equal(e6.barrier3d.walls.length, 6);
+  eq(e6.barrier3d.walls[0].maxLife, 11.0);
+  console.log('Barrière 3D (barrier_3d): 1..6/8 octagon segments, 1s rise + 5..10s hold, physical blocking, ricochet & gated CD OK');
+}
+
+// 6 Starter Weapons Unlock Order + New Weapon: Salve Cubique (cube_volley)
+{
+  assert.deepEqual(FIVE_STARTER_WEAPONS, ['lance', 'cube_volley', 'laser', 'orbit', 'familiar', 'disc']);
+  eq(STARTER_UNLOCK_LEVELS.lance, 1);
+  eq(STARTER_UNLOCK_LEVELS.cube_volley, 5);
+  eq(STARTER_UNLOCK_LEVELS.laser, 12);
+  eq(STARTER_UNLOCK_LEVELS.orbit, 24);
+  eq(STARTER_UNLOCK_LEVELS.familiar, 40);
+  eq(STARTER_UNLOCK_LEVELS.disc, 60);
+
+  // Rank 1: 3 white cubes in arc, pierce=1, no explosion, +1 cube every 2 ranks, faster cadence
+  const e1 = make();
+  e1.grid.insert({ id: 951, x: 12, z: 0, hp: 500, maxHp: 500, radius: 0.6 });
+  fire(e1, 'cube_volley', 1);
+  const rank1Cubes = e1.projectiles.filter((p) => p.kind === 'cube_shard');
+  assert.equal(rank1Cubes.length, 3, 'expected 3 white cubes by default at rank 1');
+  for (const c of rank1Cubes) {
+    assert.equal(c.pierce, 1);
+    assert.equal(c.explodeOnHit, false);
+  }
+  const cd1 = e1.weaponCooldowns.cube_volley;
+
+  // Verify 0 pierce + 0 explosion on hit (first enemy hit consumes cube immediately without splashing neighbor)
+  const hitA = { id: 952, x: rank1Cubes[1].x + 0.05, z: rank1Cubes[1].z, hp: 2000, maxHp: 2000, radius: 0.8 };
+  const bystander = { id: 953, x: hitA.x + 1.2, z: hitA.z, hp: 2000, maxHp: 2000, radius: 0.6 };
+  e1.enemies = [hitA, bystander];
+  e1.grid.clear();
+  e1.grid.insert(hitA);
+  e1.grid.insert(bystander);
+  e1.projectiles = [rank1Cubes[1]];
+  e1.updateProjectiles(1 / 60, 1);
+  assert.ok(hitA.hp < 2000, 'cube must damage hit target');
+  eq(bystander.hp, 2000);
+  assert.equal(e1.projectiles.length, 0, 'cube must shatter cleanly with zero pierce');
+
+  // Every 2 ranks adds +1 cube and tightens cooldown
+  const e3 = make();
+  fire(e3, 'cube_volley', 3);
+  assert.equal(e3.projectiles.filter((p) => p.kind === 'cube_shard').length, 4);
+  assert.ok(e3.weaponCooldowns.cube_volley < cd1);
+
+  const e5 = make();
+  fire(e5, 'cube_volley', 5);
+  assert.equal(e5.projectiles.filter((p) => p.kind === 'cube_shard').length, 5);
+
+  // All 6 ultimates behave distinctly
+  const wide6 = make();
+  wide6.weaponUltimates.cube_volley = 'cube_ult_wide6';
+  fire(wide6, 'cube_volley', 6);
+  assert.equal(wide6.projectiles.filter((p) => p.kind === 'cube_shard').length, 6);
+
+  const narrow4 = make();
+  narrow4.weaponUltimates.cube_volley = 'cube_ult_narrow4';
+  fire(narrow4, 'cube_volley', 6);
+  assert.equal(narrow4.projectiles.filter((p) => p.kind === 'cube_shard').length, 4);
+
+  const twin = make();
+  twin.weaponRanks = { cube_volley: 6 };
+  twin.weaponUltimates.cube_volley = 'cube_ult_twin_burst';
+  fire(twin, 'cube_volley', 6);
+  assert.equal(twin.projectiles.filter((p) => p.kind === 'cube_shard').length, 4);
+  tick(twin, 10);
+  assert.equal(twin.projectiles.filter((p) => p.kind === 'cube_shard').length, 8);
+
+  const gatling = make();
+  gatling.weaponUltimates.cube_volley = 'cube_ult_gatling';
+  fire(gatling, 'cube_volley', 6);
+  assert.ok(gatling.weaponCooldowns.cube_volley < 0.45);
+
+  const nova = make();
+  nova.weaponUltimates.cube_volley = 'cube_ult_nova_ring';
+  fire(nova, 'cube_volley', 6);
+  assert.equal(nova.projectiles.filter((p) => p.kind === 'cube_shard').length, 11);
+
+  // Ricochet ultimate deflects without piercing
+  const rico = make();
+  rico.weaponUltimates.cube_volley = 'cube_ult_ricochet';
+  fire(rico, 'cube_volley', 6);
+  const rProj = rico.projectiles.find((p) => p.kind === 'cube_shard');
+  assert.equal(rProj.pierce, 1);
+  assert.equal(rProj.bouncesLeft, 2);
+  const rA = { id: 960, x: rProj.x + 0.05, z: rProj.z, hp: 5000, maxHp: 5000, radius: 0.7 };
+  const rB = { id: 961, x: rA.x + 4.0, z: rA.z + 2.0, hp: 5000, maxHp: 5000, radius: 0.7 };
+  rico.enemies = [rA, rB];
+  rico.grid.clear();
+  rico.grid.insert(rA);
+  rico.grid.insert(rB);
+  rico.projectiles = [rProj];
+  rico.updateProjectiles(1 / 60, 1);
+  assert.ok(rA.hp < 5000);
+  assert.equal(rProj.bouncesLeft, 1);
+  assert.equal(rico.projectiles.length, 1, 'ricochet cube deflects toward second target');
+  console.log('Starter progression (1/5/12/24/40/60) + Cubic Volley (cube_volley) 2 variants & 6 ultimates OK');
+}
+
+// Base Passives Overhaul + Global Weapon Scaling (Amplitude / Cadence / Force / Précision)
+{
+  assert.ok(PASSIVE_DEFS.passive_hull.title.includes('+90 PV'));
+  assert.ok(PASSIVE_DEFS.passive_hull.title.includes('Joueur'));
+  assert.ok(PASSIVE_DEFS.passive_vampirism.title.includes('+8 PV'));
+  assert.ok(PASSIVE_DEFS.passive_vampirism.title.includes('Joueur'));
+  assert.ok(PASSIVE_DEFS.passive_damage.description.includes('toutes vos armes'));
+  assert.ok(PASSIVE_DEFS.passive_reload.description.includes('toutes vos armes'));
+  assert.ok(PASSIVE_DEFS.passive_area.description.includes('toutes vos armes'));
+  assert.ok(PASSIVE_DEFS.passive_crit.description.includes('Toutes vos armes'));
+
+  const e = make();
+  const baseMaxHp = e.maxHp;
+  const baseMoveSpeed = e.computeStats().speedMult;
+  e.debugGrantPassive('passive_hull');
+  eq(e.maxHp, baseMaxHp + 90);
+  eq(e.computeStats().regenPerSec, 0.35);
+  eq(e.computeStats().speedMult, baseMoveSpeed);
+
+  e.debugGrantPassive('passive_vampirism');
+  eq(e.computeStats().speedMult, baseMoveSpeed);
+  e.hp = Math.max(1, e.maxHp - 30);
+  const hpBeforeSiphon = e.hp;
+  for (let i = 0; i < 19; i++) {
+    const dummy = { id: 970 + i, kind: 'tetra_dart', x: 5, z: 0, hp: 0, maxHp: 10, radius: 0.5, xpValue: 0 };
+    e.handleEnemyKilled(dummy);
+  }
+  assert.ok(e.hp >= hpBeforeSiphon + 8, 'Siphon must heal +8 HP per kill streak');
+
+  // Amplitude scales lasers, solar_beam, kaleideod, hyperfold, barrier_3d, familiar, disc, lance, cube_volley
+  const eBase = make();
+  const eArea = make();
+  for (let r = 0; r < 5; r++) {
+    eArea.debugGrantPassive('passive_area');
+    eArea.debugGrantPassive('passive_reload');
+    eArea.debugGrantPassive('passive_damage');
+  }
+  eBase.grid.insert({ id: 980, x: 8, z: 0, hp: 5000, maxHp: 5000, radius: 0.7 });
+  eArea.grid.insert({ id: 981, x: 8, z: 0, hp: 5000, maxHp: 5000, radius: 0.7 });
+  fire(eBase, 'laser', 2);
+  fire(eArea, 'laser', 2);
+  assert.ok(eArea.beams[0].width > eBase.beams[0].width, 'Amplitude widens laser beam');
+
+  fire(eBase, 'solar_beam', 2);
+  fire(eArea, 'solar_beam', 2);
+  assert.ok(eArea.solarBeam.beams[0].width > eBase.solarBeam.beams[0].width, 'Amplitude widens solar_beam');
+  assert.ok(eArea.solarBeam.beams[0].length > eBase.solarBeam.beams[0].length, 'Amplitude lengthens solar_beam');
+  eBase.solarBeam.update(0.1, eBase.playerX, eBase.playerZ, 0, eBase.grid, () => {}, () => {}, undefined, eBase.computeStats().reloadMult);
+  eArea.solarBeam.update(0.1, eArea.playerX, eArea.playerZ, 0, eArea.grid, () => {}, () => {}, undefined, eArea.computeStats().reloadMult);
+  assert.ok(eArea.solarBeam.beams[0].chargeTimer < eBase.solarBeam.beams[0].chargeTimer, 'Cadence accelerates solar_beam charge');
+
+  fire(eBase, 'hyperfold', 1);
+  fire(eArea, 'hyperfold', 1);
+  assert.ok(eArea.focus.shots[0].areaScale > eBase.focus.shots[0].areaScale, 'Amplitude scales Focus 4D visual/hitbox');
+
+  fire(eBase, 'kaleideod', 1);
+  fire(eArea, 'kaleideod', 1);
+  assert.ok(eArea.kaleideod.shards[0].areaMult > 1.5, 'Amplitude scales Kaleideod shards and beams');
+
+  fire(eBase, 'barrier_3d', 2);
+  fire(eArea, 'barrier_3d', 2);
+  assert.ok(eArea.barrier3d.walls[0].length > eBase.barrier3d.walls[0].length, 'Amplitude widens Barrier 3D segments');
+
+  fire(eBase, 'disc', 1);
+  fire(eArea, 'disc', 1);
+  assert.ok((eArea.projectiles.find((p) => p.kind === 'disc')?.visualScale ?? 1) > 1.2, 'Amplitude scales spinning disc visual');
+
+  fire(eBase, 'cube_volley', 1);
+  fire(eArea, 'cube_volley', 1);
+  assert.ok(
+    (eArea.projectiles.find((p) => p.kind === 'cube_shard')?.radius ?? 0) >
+      (eBase.projectiles.find((p) => p.kind === 'cube_shard')?.radius ?? 0) * 1.5,
+    'Amplitude scales cube shards both physically and visually'
+  );
+  console.log('Base passives (Coque +90, Siphon +8) & global weapon Amplitude/Cadence scaling OK');
+}
+
+// Enemy Shape Variety in Rush Hordes, Intercept Squads & Special Waves
+{
+  const e = make();
+  e.weaponRanks = {};
+  e.elapsedSec = 70;
+  e.hordeWaveTimer = 999;
+  e.interceptWaveTimer = 999;
+  e.traversalSquadTimer = 0.01;
+  e.enemies = [];
+  e.step(1 / 60, 16 / 9);
+  const seenRushKinds = new Set(e.enemies.filter((m) => m.isChargingSquad).map((m) => m.kind));
+  assert.ok(seenRushKinds.size >= 3, `expected varied rush horde shapes, got: ${[...seenRushKinds].join(', ')}`);
+
+  e.enemies = [];
+  e.traversalSquadTimer = 999;
+  e.hordeWaveTimer = 999;
+  e.interceptWaveTimer = 0.01;
+  e.elapsedSec = 75;
+  e.playerVx = 5.0;
+  e.playerVz = 0.0;
+  e.step(1 / 60, 16 / 9);
+  const seenSquadKinds = new Set(e.enemies.map((m) => m.kind));
+  assert.ok(seenSquadKinds.size >= 3, `expected varied intercept squad shapes, got: ${[...seenSquadKinds].join(', ')}`);
+  console.log('Enemy shape variety in rush hordes & intercept squads OK:', [...seenRushKinds], [...seenSquadKinds]);
+}
+
+// Drones (familiar) Independent Target Selection + Prisme +50% Lock / 2x Slower Firing Motion
+{
+  const e = make();
+  e.weaponRanks.familiar = 6; // 4 drones
+  e.familiarVisuals = [
+    { x: 1.5, y: 1.45, z: 0, angle: 0, scale: 0.72 },
+    { x: 0, y: 1.45, z: 1.5, angle: 1.57, scale: 0.72 },
+    { x: -1.5, y: 1.45, z: 0, angle: 3.14, scale: 0.72 },
+    { x: 0, y: 1.45, z: -1.5, angle: -1.57, scale: 0.72 },
+  ];
+  const targets = [
+    { id: 9901, kind: 'tetra_dart', x: 8, z: 0.2, hp: 500, maxHp: 500, radius: 0.5 },
+    { id: 9902, kind: 'cube_heavy', x: 8.5, z: 2.0, hp: 500, maxHp: 500, radius: 0.5 },
+    { id: 9903, kind: 'octa_drone', x: 8.8, z: -2.0, hp: 500, maxHp: 500, radius: 0.5 },
+    { id: 9904, kind: 'torus_weaver', x: 9.2, z: 3.8, hp: 500, maxHp: 500, radius: 0.5 },
+  ];
+  e.enemies.push(...targets);
+  for (const t of targets) e.grid.insert(t);
+  fire(e, 'familiar', 6);
+  const bolts = e.projectiles.filter((p) => p.kind === 'familiar_bolt');
+  assert.equal(bolts.length, 4);
+  const aimAngles = new Set(bolts.map((b) => Math.round(b.spin * 1000)));
+  assert.equal(aimAngles.size, 4, 'each drone must pick an independent target');
+
+  // Verify Prisme lock speed is 50% faster (12.75 u/s) and firing follow speed is 2x slower (6.375 u/s)
+  const ep = make();
+  const pt = { id: 9910, kind: 'cube_heavy', x: 5, z: 0, hp: 100000, maxHp: 100000, radius: 0.6 };
+  ep.enemies.push(pt);
+  ep.grid.insert(pt);
+  fire(ep, 'prism_array', 1);
+  const pNode = ep.zones.find((z) => z.kind === 'prism_node');
+  assert.ok(pNode);
+  pt.x = 15;
+  ep.updateZones(0.1); // 0.1s * 12.75 = 1.275
+  assert.ok(Math.abs((pNode.x - 5) - 1.275) < 0.05, `expected ~1.275 lock step, got ${pNode.x - 5}`);
+  // Advance into firing window (age ~ 3.2s)
+  for (let i = 0; i < 186; i++) ep.updateZones(1 / 60);
+  pt.x = pNode.x + 10;
+  const xBeforeFireStep = pNode.x;
+  ep.updateZones(0.1); // 0.1s * 6.375 = 0.6375
+  assert.ok(Math.abs((pNode.x - xBeforeFireStep) - 0.6375) < 0.05, `expected ~0.6375 firing step, got ${pNode.x - xBeforeFireStep}`);
+  console.log('Drones independent targeting & Prisme +50% lock / 2x slower firing follow OK');
+}
+
+// Codex 20x per-enemy difficulty-scaled Polygon bounties + synced weapon upgrade stats/tags/FR localization
+{
+  for (const kind of Object.keys(ENEMY_CATALOG)) {
+    assert.ok(CODEX_ENEMY_BOUNTIES[kind], `missing codex bounty for ${kind}`);
+    const reward = getCodexEnemyReward(kind);
+    assert.equal(reward.kills, reward.polygons);
+    assert.ok(reward.polygons >= 350, `expected >=350 Polygons for ${kind}, got ${reward.polygons}`);
+    assert.ok(reward.difficultyTier >= 1 && reward.difficultyTier <= 5);
+  }
+  assert.equal(getCodexEnemyReward('tetra_dart').polygons, 350);
+  assert.equal(getCodexEnemyReward('obelisk_colossus').polygons, 1600);
+  assert.equal(getCodexEnemyReward('boss_seraph').polygons, 1800);
+  assert.equal(getCodexEnemyReward('boss_sovereign').polygons, 10500);
+  assert.ok(
+    getCodexEnemyReward('boss_sovereign').polygons > getCodexEnemyReward('boss_seraph').polygons &&
+      getCodexEnemyReward('obelisk_colossus').polygons > getCodexEnemyReward('tetra_dart').polygons
+  );
+
+  // Weapon upgrade tags & stats reflect latest reworks
+  assert.ok(!getUpgradeTags('scythe', 1).includes('Final shards'), 'obsolete scythe Final shards tag must be removed');
+  assert.ok(!getUpgradeTags('prism_array', 1).includes('3× Refraction'), 'obsolete prism_array tag must be removed');
+  assert.ok(getUpgradeTags('familiar', 1).includes('Split targets'));
+  assert.ok(getUpgradeTags('orbit', 1).includes('Pass-through'));
+  assert.ok(getUpgradeTags('solar_beam', 2).includes('+22% DMG'));
+  assert.ok(getUpgradeTags('kaleideod', 2).includes('-0.22s CD'));
+  assert.ok(getAbilityStatsLine('prism_array', 1).includes('Track 2s'));
+  assert.ok(getAbilityStatsLine('prism_array', 1).includes('Follow beam 1.1s'));
+  assert.ok(getAbilityStatsLine('kaleideod', 1).includes('13 glass shards'));
+  assert.ok(getAbilityStatsLine('solar_beam', 1).includes('Charge 2s'));
+  for (const wid of ['scythe', 'vortex', 'trail', 'star_boomerang', 'prism_array']) {
+    const fr = getWeaponBaseText(WEAPON_DEFS[wid], 'fr');
+    const en = getWeaponBaseText(WEAPON_DEFS[wid], 'en');
+    assert.ok(fr.description && fr.description !== en.description, `expected FR base localization for ${wid}`);
+  }
+  console.log('Codex 20x per-enemy bounties & synced weapon upgrade stats/tags/localization OK');
+}
+
+// Exact 300k progression + 50k skins, escalating ultimates, per-weapon archetype mastery,
+// pure rarity draft odds, Green Tesseract 25%, Yellow Tesseract x3 + CD lock override, distinct shuriken targets
+{
+  const progCost = getTotalProgressionPolygonCost();
+  assert.equal(progCost.merits, 34000, `expected merits=34000, got ${progCost.merits}`);
+  assert.equal(progCost.variants, 19700, `expected variants=19700, got ${progCost.variants}`);
+  assert.equal(progCost.ultimates, 81000, `expected ultimates=81000, got ${progCost.ultimates}`);
+  assert.equal(progCost.mastery, 165300, `expected mastery=165300, got ${progCost.mastery}`);
+  assert.equal(progCost.total, 300000, `expected total progression=300000, got ${progCost.total}`);
+
+  const skinsCost = getTotalSkinsPolygonCost();
+  assert.equal(skinsCost.total, 50000, `expected total skins=50000, got ${skinsCost.total}`);
+
+  // Cosmetic purchase check
+  const p0 = { ...createDefaultProgressionStore(), level: 100 };
+  const m0 = { ...createDefaultMeritStore(), killBank: 2000 };
+  const bought = purchaseCosmetic(p0, m0, 'color', 'crimson');
+  assert.equal(bought.bought, true);
+  assert.equal(isCosmeticOwned(bought.progressionStore, 'color', 'crimson'), true);
+  assert.equal(bought.meritStore.killBank, 2000 - bought.cost);
+
+  // Ultimate escalation rises globally (+25) and on the same weapon (+300)
+  const t0 = createDefaultWeaponTreeStore();
+  const lanceAlt = WEAPON_DEFS.lance.ultimates[1].id;
+  const lanceAlt2 = WEAPON_DEFS.lance.ultimates[2].id;
+  const solarAlt = WEAPON_DEFS.solar_beam.ultimates[1].id;
+  const baseLance2 = getUltimateCost('lance', lanceAlt2, t0);
+  const baseSolar = getUltimateCost('solar_beam', solarAlt, t0);
+  const t1 = { ...t0, unlockedUltimates: [...t0.unlockedUltimates, lanceAlt] };
+  assert.equal(getUltimateCost('lance', lanceAlt2, t1), baseLance2 + 325);
+  assert.equal(getUltimateCost('solar_beam', solarAlt, t1), baseSolar + 25);
+
+  // Dynamic per-weapon maxRank mastery & escalating step weights
+  for (const [wid, def] of Object.entries(WEAPON_DEFS)) {
+    assert.equal(getWeaponMaxMasteryRank(wid), def.maxRank);
+  }
+  assert.ok(getMasteryStepWeight(2) > getMasteryStepWeight(1));
+  assert.ok(getMasteryStepWeight(5) > getMasteryStepWeight(4));
+  const lanceMax = computeWeaponMasteryBonusAtRank('lance', WEAPON_DEFS.lance.maxRank);
+  assert.ok(lanceMax.critChanceBonus > 0 && lanceMax.bonusProjectiles >= 1 && lanceMax.bonusPierce >= 2);
+  const solarMax = computeWeaponMasteryBonusAtRank('solar_beam', WEAPON_DEFS.solar_beam.maxRank);
+  assert.ok(solarMax.critDamageBonus > 0 && solarMax.durationBonus > 0);
+
+  // Solar Ray 2x CD tag
+  assert.ok(getUpgradeTags('solar_beam', 1, 2).includes('-0.4s CD'));
+  assert.ok(getAbilityStatsLine('passive_renaissance', 1).includes('∞'));
+
+  // Green Tesseract heals exact 25% max HP
+  const eg = make();
+  eg.maxHp = 400;
+  eg.hp = 100;
+  eg.crystals.push({
+    id: 88001,
+    x: eg.playerX,
+    z: eg.playerZ,
+    vx: 0,
+    vz: 0,
+    value: 0,
+    tier: 1,
+    phase: 0,
+    magnetized: true,
+    suckProgress: 0,
+    relicType: 'heal',
+  });
+  eg.updateCrystals(0.016);
+  eq(eg.hp, 200);
+
+  // Yellow Tesseract: x3 reloadMult + overrides active-attack lock to allow concurrent Solar Beams
+  const ef = make();
+  ef.frenzyTimer = 9.0;
+  assert.ok(Math.abs(ef.computeStats().reloadMult / make().computeStats().reloadMult - 3.0) < 0.01);
+  ef.weaponRanks = { solar_beam: 6 };
+  ef.enemies.push({ id: 88010, kind: 'cube_heavy', x: 10, z: 0, hp: 50000, maxHp: 50000, radius: 0.7 });
+  ef.grid.insert(ef.enemies[0]);
+  ef.weaponCooldowns.solar_beam = 0;
+  ef.updateWeapons(0.016, ef.computeStats());
+  assert.equal(ef.solarBeam.beams.length, 1);
+  // Simulate ticking during frenzy until cooldown expires while first Solar Beam is still charging/firing
+  for (let i = 0; i < 200 && ef.solarBeam.beams.length < 2; i++) {
+    ef.frenzyTimer = 9.0;
+    ef.updateWeapons(0.02, ef.computeStats());
+  }
+  assert.ok(ef.solarBeam.beams.length >= 2, `expected concurrent solar beams under frenzy, got ${ef.solarBeam.beams.length}`);
+
+  // Multiple shurikens pick distinct targets
+  const es = make();
+  es.enemies.push(
+    { id: 88101, kind: 'tetra_dart', x: 8, z: 0, hp: 500, maxHp: 500, radius: 0.5 },
+    { id: 88102, kind: 'cube_heavy', x: 0, z: 9, hp: 500, maxHp: 500, radius: 0.5 },
+    { id: 88103, kind: 'octa_drone', x: -10, z: 1, hp: 500, maxHp: 500, radius: 0.5 },
+    { id: 88104, kind: 'torus_weaver', x: 2, z: -11, hp: 500, maxHp: 500, radius: 0.5 }
+  );
+  for (const en of es.enemies) es.grid.insert(en);
+  fire(es, 'star_boomerang', 5);
+  const stars = es.projectiles.filter((p) => p.kind === 'star_boomerang');
+  assert.ok(stars.length >= 3);
+  const assignedTargets = new Set(stars.map((s) => s.homingTargetId));
+  assert.equal(assignedTargets.size, stars.length, 'each shuriken must target a distinct enemy');
+
+  console.log('Economy 300k/50k, escalating ultimates, archetype mastery, Green 25%, Yellow x3 CD override & distinct shurikens OK');
+}
+
+// Pure rarity-driven draft odds: passive_renaissance (mythic) vs mythic weapon (kaleideod)
+{
+  const er = make();
+  let renCount = 0;
+  let kalCount = 0;
+  const rolls = 4000;
+  for (let i = 0; i < rolls; i++) {
+    const picks = er.rollChoices();
+    for (const c of picks) {
+      if (c.id === 'passive_renaissance') renCount++;
+      if (c.id === 'kaleideod') kalCount++;
+    }
+  }
+  assert.ok(renCount > 20 && kalCount > 20, `too few mythic draws: ren=${renCount}, kal=${kalCount}`);
+  const ratio = renCount / kalCount;
+  assert.ok(ratio > 0.65 && ratio < 1.5, `mythic passive vs mythic weapon odds skewed: ren=${renCount}, kal=${kalCount}, ratio=${ratio.toFixed(2)}`);
+  console.log(`Pure rarity draft odds OK: passive_renaissance=${renCount}, kaleideod=${kalCount} (ratio ${ratio.toFixed(2)})`);
+}
+
+
+
+
