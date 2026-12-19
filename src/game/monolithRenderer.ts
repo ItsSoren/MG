@@ -2837,27 +2837,17 @@ function createCubeTrailMaterial(): THREE.ShaderMaterial {
       uniform vec3 uEnergyColor;
       uniform float uHasTint;
 
-      ${opticalSpectrum(0)}
-
       void main() {
-        // vUv.y = 0 right behind the cube, 1 at the rear tail tip
         float along = 1.0 - vUv.y;
-        float halfW = mix(0.05, 1.0, pow(along, 0.52));
-        float across = abs(vUv.x - 0.5) * 2.0 / max(0.05, halfW);
+        float across = abs(vUv.x - 0.5) * 2.0;
+        float body = exp(-across * across * 3.2) * smoothstep(1.0, 0.2, across);
+        float core = exp(-across * across * 12.0) * pow(along, 0.7);
+        float fade = pow(along, 0.85) * smoothstep(0.0, 0.05, vUv.y);
 
-        float body = exp(-across * across * 2.6) * smoothstep(1.06, 0.35, across);
-        float hotSpine = exp(-across * across * 13.5);
-        float darkHalo = smoothstep(0.45, 0.88, across) * smoothstep(1.12, 0.84, across) * pow(along, 0.82);
-        float fade = pow(along, 0.82) * smoothstep(0.0, 0.04, vUv.y);
-        float pulse = 0.90 + 0.10 * sin(vUv.y * 30.0 - uTime * 38.0);
+        vec3 baseCol = mix(vec3(0.92, 0.94, 0.96), uEnergyColor * 1.25, uHasTint);
+        vec3 col = mix(baseCol, vec3(1.0, 1.0, 1.0), core);
 
-        float fringeU = clamp((vUv.x - 0.5) * 1.15 + 0.5 + sin(vUv.y * 16.0 - uTime * 10.0) * 0.04, 0.0, 1.0);
-        vec3 baseCol = mix(vec3(0.86, 0.94, 1.0), uEnergyColor * 1.18, uHasTint);
-        vec3 prismCol = mix(baseCol, spectrumColor(fringeU), (1.0 - uHasTint) * 0.68 * smoothstep(0.10, 0.58, across));
-        vec3 col = mix(prismCol * pulse, vec3(0.06, 0.07, 0.11), darkHalo * 0.85);
-        col = mix(col, vec3(1.0, 1.0, 1.0), clamp(hotSpine * 1.15, 0.0, 1.0));
-
-        float alpha = clamp((body * 0.96 + darkHalo * 0.58) * fade, 0.0, 0.96);
+        float alpha = clamp(body * fade * 0.92, 0.0, 0.92);
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -13560,18 +13550,24 @@ export class MonolithSceneRenderer {
     this.targetDpr = this.computeEffectiveDpr();
   }
 
+  private customResScale = 2.5;
+
+  public setResolutionScale(scale: number): void {
+    this.customResScale = Math.max(1.0, Math.min(3.0, scale));
+    this.targetDpr = this.computeEffectiveDpr();
+    this.renderer.setPixelRatio(this.targetDpr);
+  }
+
   public getDynamicResolutionScale(): number {
     return this.dynamicResScale;
   }
 
   private computeEffectiveDpr(): number {
     const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const cap = this.isMobileDevice
-      ? this.qualityConfig.maxDprMobile
-      : this.qualityConfig.maxDprDesktop;
+    const cap = this.isMobileDevice ? 2.5 : 3.0;
     const base =
-      this.isSoftwareGl || this.safeMode ? Math.min(1, cap) : Math.min(nativeDpr, cap);
-    return Math.max(0.48, base * this.dynamicResScale);
+      this.isSoftwareGl || this.safeMode ? Math.min(1, cap) : Math.min(nativeDpr * this.customResScale, cap);
+    return Math.max(0.75, base * this.dynamicResScale);
   }
 
   public getGraphicsQuality(): GraphicsQualityPreset {

@@ -749,6 +749,13 @@ export function GameView() {
   const [cameraMode, setCameraMode] = useState<DynamicCameraMode>(() => loadSavedCameraMode());
   const cameraModeRef = useRef<DynamicCameraMode>(cameraMode);
   cameraModeRef.current = cameraMode;
+  const [resolutionScale, setResolutionScale] = useState<number>(() => {
+    if (typeof window === 'undefined') return 2.5;
+    const saved = localStorage.getItem('magic_geometry_res_scale');
+    return saved ? Math.max(1.0, Math.min(3.0, parseFloat(saved))) : 2.5;
+  });
+  const resolutionScaleRef = useRef<number>(resolutionScale);
+  resolutionScaleRef.current = resolutionScale;
 
   // Ctrl+Alt+S Debug Sandbox state
   const [debugPanelOpen, setDebugPanelOpen] = useState<boolean>(false);
@@ -3263,6 +3270,7 @@ export function GameView() {
         renderer.screenShakeEnabled = screenShakeEnabled;
         renderer.setCameraMode(cameraModeRef.current);
         renderer.setMapStyle(coopHostMapStyleRef.current ?? progressionRef.current.selectedMapStyle ?? 'default');
+        renderer.setResolutionScale(resolutionScaleRef.current);
         rendererRef.current = renderer;
 
         let contextLostBannerTimer: number | null = null;
@@ -7950,6 +7958,16 @@ export function GameView() {
           onChangeQualityChoice={handleChangeQualityChoice}
           onRecalibrateAutoQuality={handleRecalibrateAutoQuality}
           recalibratingQuality={recalibratingQuality}
+          resolutionScale={resolutionScale}
+          onChangeResolutionScale={(val) => {
+            setResolutionScale(val);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('magic_geometry_res_scale', String(val));
+            }
+            if (rendererRef.current) {
+              rendererRef.current.setResolutionScale(val);
+            }
+          }}
           cameraMode={cameraMode}
           onChangeCameraMode={handleChangeCameraMode}
           onReplayIntro={
