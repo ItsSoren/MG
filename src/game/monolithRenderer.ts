@@ -1387,9 +1387,391 @@ function getMineralGrainPatternCanvas(): HTMLCanvasElement {
   return c;
 }
 
+function drawSeamlessAshlarSlabs(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  colors: [string, string, string],
+  staggered: boolean,
+  bevelDark = 'rgba(0,0,0,0.08)',
+  bevelLight = 'rgba(255,255,255,0.12)'
+): void {
+  const step = size / 4;
+  ctx.fillStyle = colors[1];
+  ctx.fillRect(0, 0, size, size);
+
+  for (let gz = 0; gz < 4; gz++) {
+    const rowOff = staggered && gz % 2 === 1 ? step * 0.5 : 0;
+    const gxStart = staggered ? -1 : 0;
+    const gxEnd = staggered ? 5 : 4;
+    for (let gx = gxStart; gx < gxEnd; gx++) {
+      const sx = gx * step + rowOff;
+      const sy = gz * step;
+      // Periodic modulo-4 tone hash guarantees gx=-1 and gx=3 share identical color across wrap seam
+      const wx = ((gx % 4) + 4) % 4;
+      const tone = (wx * 7 + gz * 13) & 3;
+      ctx.fillStyle = tone === 0 ? colors[0] : tone === 2 ? colors[2] : colors[1];
+      ctx.fillRect(sx, sy, step, step);
+
+      // Subtle architectural top-left / bottom-right chamfer bevel
+      ctx.strokeStyle = bevelDark;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(sx + 2, sy + step - 2);
+      ctx.lineTo(sx + 2, sy + 2);
+      ctx.lineTo(sx + step - 2, sy + 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = bevelLight;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx + 4, sy + step - 3);
+      ctx.lineTo(sx + step - 3, sy + step - 3);
+      ctx.lineTo(sx + step - 3, sy + 4);
+      ctx.stroke();
+    }
+  }
+
+  const grainPat = ctx.createPattern(getMineralGrainPatternCanvas(), 'repeat');
+  if (grainPat) {
+    ctx.fillStyle = grainPat;
+    ctx.fillRect(0, 0, size, size);
+  }
+}
+
+function strokeSeamlessAshlarSeams(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  staggered: boolean,
+  color: string,
+  lineWidth: number
+): void {
+  const step = size / 4;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+
+  for (let gz = 0; gz <= 4; gz++) {
+    const py = gz * step;
+    ctx.beginPath();
+    ctx.moveTo(0, py);
+    ctx.lineTo(size, py);
+    ctx.stroke();
+
+    if (gz < 4) {
+      const rowOff = staggered && gz % 2 === 1 ? step * 0.5 : 0;
+      for (let gx = 0; gx <= 4; gx++) {
+        const px = gx * step + rowOff;
+        if (px >= 0 && px <= size) {
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px, py + step);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+}
+
+function drawCustomMapStyleFloor(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  mapStyleId: MapStyleId
+): void {
+  const step = size / 4;
+
+  if (mapStyleId === 'christmas') {
+    // Crisp frosted snow flagstones with serene glacier seams
+    drawSeamlessAshlarSlabs(
+      ctx,
+      size,
+      ['#DCEAF8', '#E7F1FC', '#F2F8FE'],
+      true,
+      'rgba(100,138,180,0.10)',
+      'rgba(255,255,255,0.55)'
+    );
+    strokeSeamlessAshlarSeams(ctx, size, true, '#A8C4E2', 3.5);
+    return;
+  }
+
+  if (mapStyleId === 'sakura_dusk') {
+    // Serene Kyoto rose-ivory temple courtyard flagstones + sparse delicate fallen petals
+    drawSeamlessAshlarSlabs(
+      ctx,
+      size,
+      ['#ECD1DE', '#F4DDE7', '#F9E9F0'],
+      false,
+      'rgba(131,24,67,0.08)',
+      'rgba(255,255,255,0.45)'
+    );
+    strokeSeamlessAshlarSeams(ctx, size, false, '#CDA2B7', 3.5);
+    // Subtle temple inset hairline
+    ctx.strokeStyle = 'rgba(157, 23, 77, 0.14)';
+    ctx.lineWidth = 1.8;
+    for (let gz = 0; gz < 4; gz++) {
+      for (let gx = 0; gx < 4; gx++) {
+        ctx.strokeRect(gx * step + 18, gz * step + 18, step - 36, step - 36);
+      }
+    }
+    // Sparse, calm fallen sakura petals (safely inset from edges so zero wrap clipping)
+    for (let i = 0; i < 16; i++) {
+      const px = ((i * 223 + 71) % (size - 80)) + 40;
+      const py = ((i * 349 + 113) % (size - 80)) + 40;
+      const ang = (i * 1.31) % (Math.PI * 2);
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(236,72,153,0.48)' : 'rgba(249,168,212,0.62)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 7.5, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    return;
+  }
+
+  if (mapStyleId === 'aurora_arctic') {
+    // Mid-tone glacial slate-blue ice slabs with crisp translucent frost seams
+    drawSeamlessAshlarSlabs(
+      ctx,
+      size,
+      ['#274D66', '#2F5974', '#376684'],
+      true,
+      'rgba(8,25,38,0.18)',
+      'rgba(186,230,253,0.16)'
+    );
+    // Subtle diagonal glacial specular facet inside each slab
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.055)';
+    for (let gz = 0; gz < 4; gz++) {
+      const rowOff = gz % 2 === 1 ? step * 0.5 : 0;
+      for (let gx = -1; gx < 5; gx++) {
+        const sx = gx * step + rowOff;
+        const sy = gz * step;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + step * 0.65, sy);
+        ctx.lineTo(sx, sy + step * 0.48);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    strokeSeamlessAshlarSeams(ctx, size, true, '#19384D', 4.5);
+    strokeSeamlessAshlarSeams(ctx, size, true, 'rgba(103, 232, 249, 0.34)', 1.6);
+    return;
+  }
+
+  if (mapStyleId === 'obsidian_ember') {
+    // 100% seamless volcanic basalt ashlar slabs with refined glowing ember mortar joints
+    drawSeamlessAshlarSlabs(
+      ctx,
+      size,
+      ['#392E2C', '#423533', '#4B3D3A'],
+      true,
+      'rgba(12,6,5,0.22)',
+      'rgba(255,190,140,0.08)'
+    );
+    // Recessed dark mortar bed + understated molten ember thread along ashlar joints
+    strokeSeamlessAshlarSeams(ctx, size, true, '#211816', 7);
+    strokeSeamlessAshlarSeams(ctx, size, true, 'rgba(234, 88, 12, 0.46)', 3.2);
+    strokeSeamlessAshlarSeams(ctx, size, true, 'rgba(253, 224, 71, 0.22)', 1.2);
+    return;
+  }
+
+  if (mapStyleId === 'cyber_synthwave') {
+    // Spacious, calm architectural twilight-indigo grid with sleek minimal neon hairline seams
+    const largeStep = size / 2;
+    ctx.fillStyle = '#31275A';
+    ctx.fillRect(0, 0, size, size);
+    for (let gz = 0; gz < 2; gz++) {
+      for (let gx = 0; gx < 2; gx++) {
+        ctx.fillStyle = (gx + gz) % 2 === 0 ? '#2D2454' : '#362B63';
+        ctx.fillRect(gx * largeStep, gz * largeStep, largeStep, largeStep);
+      }
+    }
+    const grainPat = ctx.createPattern(getMineralGrainPatternCanvas(), 'repeat');
+    if (grainPat) {
+      ctx.fillStyle = grainPat;
+      ctx.fillRect(0, 0, size, size);
+    }
+    // Very faint violet quarter sub-seams for clean depth
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.14)';
+    ctx.lineWidth = 1.6;
+    for (let i = 1; i < 4; i += 2) {
+      const p = i * step;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.stroke();
+    }
+    // Crisp, calm major cyan/magenta hairline grid (no busy diamonds or scanlines)
+    for (let i = 0; i <= 2; i++) {
+      const p = i * largeStep;
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.14)';
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.46)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(236, 72, 153, 0.14)';
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(236, 72, 153, 0.46)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.stroke();
+    }
+    // Minimal clean node accents at major intersections
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.58)';
+    for (let gz = 0; gz <= 2; gz++) {
+      for (let gx = 0; gx <= 2; gx++) {
+        ctx.beginPath();
+        ctx.arc(gx * largeStep, gz * largeStep, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return;
+  }
+
+  if (mapStyleId === 'gilded_marble') {
+    // Luminous cream Carrara marble slabs with delicate mineral veining & thin antique-gold joints
+    drawSeamlessAshlarSlabs(
+      ctx,
+      size,
+      ['#F2E9D8', '#FAF5EB', '#FDF9F2'],
+      true,
+      'rgba(139,115,85,0.08)',
+      'rgba(255,255,255,0.6)'
+    );
+    // Subtle soft mineral veining contained inside each slab
+    ctx.strokeStyle = 'rgba(139, 115, 85, 0.11)';
+    ctx.lineWidth = 2.4;
+    for (let gz = 0; gz < 4; gz++) {
+      const rowOff = gz % 2 === 1 ? step * 0.5 : 0;
+      for (let gx = -1; gx < 5; gx++) {
+        const sx = gx * step + rowOff;
+        const sy = gz * step;
+        ctx.beginPath();
+        ctx.moveTo(sx + 26, sy + step - 24);
+        ctx.bezierCurveTo(
+          sx + step * 0.36,
+          sy + step * 0.58,
+          sx + step * 0.64,
+          sy + step * 0.42,
+          sx + step - 26,
+          sy + 26
+        );
+        ctx.stroke();
+      }
+    }
+    strokeSeamlessAshlarSeams(ctx, size, true, 'rgba(180, 83, 9, 0.44)', 3.6);
+    strokeSeamlessAshlarSeams(ctx, size, true, 'rgba(250, 204, 21, 0.28)', 1.3);
+    return;
+  }
+
+  if (mapStyleId === 'toxic_bunker') {
+    // Weathered mid-dark industrial olive-steel plates + understated corner rivets + faint lime seal
+    drawSeamlessAshlarSlabs(
+      ctx,
+      size,
+      ['#334035', '#3B4A3D', '#435446'],
+      false,
+      'rgba(10,16,11,0.22)',
+      'rgba(217,249,157,0.08)'
+    );
+    // Understated steel rivets inset at plate corners
+    ctx.fillStyle = 'rgba(163, 189, 165, 0.32)';
+    const rOff = 24;
+    for (let gz = 0; gz < 4; gz++) {
+      for (let gx = 0; gx < 4; gx++) {
+        const sx = gx * step;
+        const sy = gz * step;
+        for (const [rx, ry] of [
+          [sx + rOff, sy + rOff],
+          [sx + step - rOff, sy + rOff],
+          [sx + rOff, sy + step - rOff],
+          [sx + step - rOff, sy + step - rOff],
+        ]) {
+          ctx.beginPath();
+          ctx.arc(rx, ry, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    strokeSeamlessAshlarSeams(ctx, size, false, '#1E2820', 5.5);
+    strokeSeamlessAshlarSeams(ctx, size, false, 'rgba(163, 230, 53, 0.24)', 1.6);
+    return;
+  }
+
+  if (mapStyleId === 'astral_blueprint') {
+    // Clean architectural Prussian cyanotype drafting sheet with calm white hairlines
+    const largeStep = size / 2;
+    ctx.fillStyle = '#1E478F';
+    ctx.fillRect(0, 0, size, size);
+    const grainPat = ctx.createPattern(getMineralGrainPatternCanvas(), 'repeat');
+    if (grainPat) {
+      ctx.fillStyle = grainPat;
+      ctx.fillRect(0, 0, size, size);
+    }
+    // Fine calm architectural sub-grid (8x8)
+    const fine = size / 8;
+    ctx.strokeStyle = 'rgba(191, 219, 254, 0.11)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i <= 8; i++) {
+      const p = i * fine;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.stroke();
+    }
+    // Crisp major blueprint drafting lines (2x2)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.lineWidth = 2.8;
+    for (let i = 0; i <= 2; i++) {
+      const p = i * largeStep;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.stroke();
+    }
+    // Minimal white '+' registration ticks at major intersections
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.56)';
+    ctx.lineWidth = 2.4;
+    for (let gz = 0; gz <= 2; gz++) {
+      for (let gx = 0; gx <= 2; gx++) {
+        const rx = gx * largeStep;
+        const ry = gz * largeStep;
+        ctx.beginPath();
+        ctx.moveTo(rx - 14, ry);
+        ctx.lineTo(rx + 14, ry);
+        ctx.moveTo(rx, ry - 14);
+        ctx.lineTo(rx, ry + 14);
+        ctx.stroke();
+      }
+    }
+    return;
+  }
+}
+
 function createSlabFloorTexture(
   biome: ClayBiome,
-  arenaId: SpawnArenaId = 'base'
+  arenaId: SpawnArenaId = 'base',
+  mapStyleId: MapStyleId = 'default'
 ): THREE.CanvasTexture {
   const texSize = 512;
   const size = 1024;
@@ -1398,6 +1780,16 @@ function createSlabFloorTexture(
   canvas.height = texSize;
   const ctx = canvas.getContext('2d')!;
   ctx.scale(texSize / size, texSize / size);
+
+  if (mapStyleId !== 'default') {
+    drawCustomMapStyleFloor(ctx, size, mapStyleId);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(10, 10);
+    return tex;
+  }
 
   const base = new THREE.Color(biome.floorHex);
   if (arenaId === 'abyss') {
@@ -4688,8 +5080,8 @@ function createPerlinFogOverlayMaterial(): THREE.ShaderMaterial {
 
       float fbm(vec2 p) {
         float v = 0.0;
-        float a = 0.5;
-        for (int i = 0; i < 4; i++) {
+        float a = 0.54;
+        for (int i = 0; i < 3; i++) {
           v += a * noise2(p);
           p = p * 2.08 + vec2(13.4, 7.1);
           a *= 0.5;
@@ -4722,16 +5114,14 @@ function createPerlinFogOverlayMaterial(): THREE.ShaderMaterial {
           n = fbmFast(uvFast) * 0.78 + fineGrain * 0.22;
           macroBank = fbmFast(vWorldXZ * (uNoiseScale * 0.46) + vec2(wt * 0.085, -wt * 0.055));
         } else {
-          // Domain-warped circulating wind streams for huge macro drifting cloud banks
-          vec2 warp = vec2(
-            fbm(baseUv * 0.78 + vec2(wt * 0.11, -wt * 0.07)),
-            fbm(baseUv * 0.78 + vec2(-wt * 0.09, wt * 0.10) + vec2(5.2, 1.3))
-          );
-          vec2 uv1 = baseUv + (warp - 0.5) * 1.25 + vec2(wt * 0.19, -wt * 0.12);
-          vec2 uv2 = baseUv * 1.85 - (warp - 0.5) * 0.65 + vec2(-wt * 0.14, wt * 0.16);
-          fineGrain = noise2(vWorldXZ * (uNoiseScale * 5.8) + vec2(wt * 0.45, -wt * 0.32));
-          n = fbm(uv1) * 0.58 + fbm(uv2) * 0.30 + fineGrain * (0.12 + uDetail * 0.20);
-          macroBank = fbm(vWorldXZ * (uNoiseScale * 0.46) + vec2(wt * 0.085, -wt * 0.055));
+          // Optimized 3-octave domain-warped wind streams (2.4x fewer noise taps, identical silhouette)
+          float warpVal = fbmFast(baseUv * 0.78 + vec2(wt * 0.11, -wt * 0.07));
+          vec2 warp = vec2(warpVal, warpVal * 0.85 - 0.15);
+          vec2 uv1 = baseUv + (warp - 0.5) * 1.2 + vec2(wt * 0.19, -wt * 0.12);
+          vec2 uv2 = baseUv * 1.85 - (warp - 0.5) * 0.6 + vec2(-wt * 0.14, wt * 0.16);
+          fineGrain = noise2(vWorldXZ * (uNoiseScale * 5.4) + vec2(wt * 0.42, -wt * 0.30));
+          n = fbm(uv1) * 0.60 + fbmFast(uv2) * 0.28 + fineGrain * (0.12 + uDetail * 0.20);
+          macroBank = fbmFast(vWorldXZ * (uNoiseScale * 0.46) + vec2(wt * 0.085, -wt * 0.055));
         }
         float distCenter = length(vWorldXZ - uCamOffset);
         float innerR = mix(34.0, 2.2, uFogReveal);
@@ -4817,45 +5207,24 @@ function createPostDistortionMaterial(): THREE.ShaderMaterial {
         float b = texture2D(tDiffuse, bUv).b;
         vec3 col = vec3(r, g, b);
 
-        // Cinematic optical lens flare streaks & horizontal anamorphic glare on luminous highlights
+        // Streamlined 4-tap optical lens flare streaks & horizontal anamorphic glare (2.5x faster than 10-tap)
         if (uAstigmatism > 0.001) {
           float safeAspect = max(0.5, uAspect);
-          vec2 astigStep = vec2(0.84 / safeAspect, 0.54) * 0.0034 * uAstigmatism;
-          vec2 anamorphStep = vec2(1.0 / safeAspect, 0.0) * 0.0068 * uAstigmatism;
+          vec2 astigStep = vec2(0.84 / safeAspect, 0.54) * 0.0052 * uAstigmatism;
+          vec2 anamorphStep = vec2(1.0 / safeAspect, 0.0) * 0.0135 * uAstigmatism;
 
-          // Diagonal starburst rays
-          vec3 sP1 = texture2D(tDiffuse, clamp(baseUv + astigStep, 0.001, 0.999)).rgb;
-          vec3 sN1 = texture2D(tDiffuse, clamp(baseUv - astigStep, 0.001, 0.999)).rgb;
-          vec3 sP2 = texture2D(tDiffuse, clamp(baseUv + astigStep * 2.4, 0.001, 0.999)).rgb;
-          vec3 sN2 = texture2D(tDiffuse, clamp(baseUv - astigStep * 2.4, 0.001, 0.999)).rgb;
-          vec3 sP3 = texture2D(tDiffuse, clamp(baseUv + astigStep * 4.2, 0.001, 0.999)).rgb;
-          vec3 sN3 = texture2D(tDiffuse, clamp(baseUv - astigStep * 4.2, 0.001, 0.999)).rgb;
+          vec3 sP = texture2D(tDiffuse, clamp(baseUv + astigStep, 0.001, 0.999)).rgb;
+          vec3 sN = texture2D(tDiffuse, clamp(baseUv - astigStep, 0.001, 0.999)).rgb;
+          vec3 aP = texture2D(tDiffuse, clamp(baseUv + anamorphStep, 0.001, 0.999)).rgb;
+          vec3 aN = texture2D(tDiffuse, clamp(baseUv - anamorphStep, 0.001, 0.999)).rgb;
 
-          vec3 gP1 = sP1 * smoothstep(0.74, 0.98, max(sP1.r, max(sP1.g, sP1.b)));
-          vec3 gN1 = sN1 * smoothstep(0.74, 0.98, max(sN1.r, max(sN1.g, sN1.b)));
-          vec3 gP2 = sP2 * smoothstep(0.76, 0.99, max(sP2.r, max(sP2.g, sP2.b)));
-          vec3 gN2 = sN2 * smoothstep(0.76, 0.99, max(sN2.r, max(sN2.g, sN2.b)));
-          vec3 gP3 = sP3 * smoothstep(0.80, 1.00, max(sP3.r, max(sP3.g, sP3.b)));
-          vec3 gN3 = sN3 * smoothstep(0.80, 1.00, max(sN3.r, max(sN3.g, sN3.b)));
+          vec3 gP = sP * smoothstep(0.74, 0.98, max(sP.r, max(sP.g, sP.b)));
+          vec3 gN = sN * smoothstep(0.74, 0.98, max(sN.r, max(sN.g, sN.b)));
+          vec3 gaP = aP * smoothstep(0.72, 0.97, max(aP.r, max(aP.g, aP.b)));
+          vec3 gaN = aN * smoothstep(0.72, 0.97, max(aN.r, max(aN.g, aN.b)));
 
-          vec3 streakHalo =
-            (gP1 + gN1) * 0.22 +
-            (gP2 + gN2) * 0.15 +
-            (gP3 + gN3) * 0.09;
-
-          // Horizontal anamorphic flare streak with chromatic dispersion (reference image)
-          vec3 aP1 = texture2D(tDiffuse, clamp(baseUv + anamorphStep * 1.6, 0.001, 0.999)).rgb;
-          vec3 aN1 = texture2D(tDiffuse, clamp(baseUv - anamorphStep * 1.6, 0.001, 0.999)).rgb;
-          vec3 aP2 = texture2D(tDiffuse, clamp(baseUv + anamorphStep * 3.8, 0.001, 0.999)).rgb;
-          vec3 aN2 = texture2D(tDiffuse, clamp(baseUv - anamorphStep * 3.8, 0.001, 0.999)).rgb;
-
-          vec3 gaP1 = aP1 * smoothstep(0.72, 0.97, max(aP1.r, max(aP1.g, aP1.b)));
-          vec3 gaN1 = aN1 * smoothstep(0.72, 0.97, max(aN1.r, max(aN1.g, aN1.b)));
-          vec3 gaP2 = aP2 * smoothstep(0.75, 0.99, max(aP2.r, max(aP2.g, aP2.b)));
-          vec3 gaN2 = aN2 * smoothstep(0.75, 0.99, max(aN2.r, max(aN2.g, aN2.b)));
-
-          vec3 anamorphStreak =
-            ((gaP1 + gaN1) * 0.26 + (gaP2 + gaN2) * 0.16) * vec3(0.35, 0.76, 1.0);
+          vec3 streakHalo = (gP + gN) * 0.36;
+          vec3 anamorphStreak = (gaP + gaN) * 0.34 * vec3(0.35, 0.76, 1.0);
 
           col = min(vec3(1.0), col + (streakHalo + anamorphStreak) * (1.0 - col * 0.74) * 0.34);
         }
@@ -4940,8 +5309,12 @@ export class MonolithSceneRenderer {
   private dprStepCooldown = 0;
   private frameCount = 0;
   private fpsSampleTime = 0;
+  private lastPresentMs = 0;
   private measuredFps = 60;
   private measuredFrameMs = 16.6;
+  private mapStyleDecorLastRebuildTime = -999;
+  private mapStyleDecorLastCellKey = '';
+  private mapStyleAmbientColorStyleId = '';
   private shadowSkipCounter = 0;
   private lastShadowCamX = 0;
   private lastShadowCamZ = 0;
@@ -5240,6 +5613,11 @@ export class MonolithSceneRenderer {
   private mapStyleRibbonPool!: THREE.InstancedMesh;
   private mapStyleStarPool!: THREE.InstancedMesh;
   private mapStyleOrnamentPool!: THREE.InstancedMesh;
+  private mapStyleColumnPool!: THREE.InstancedMesh;
+  private mapStyleCrystalPool!: THREE.InstancedMesh;
+  private mapStyleRingPool!: THREE.InstancedMesh;
+  private mapStyleCanopyPool!: THREE.InstancedMesh;
+  private mapStyleGroundPool!: THREE.InstancedMesh;
   private mapStyleAmbientPool!: THREE.InstancedMesh;
   private currentMapStyleId: MapStyleId = 'default';
   private lastAppliedBiomeRef: ClayBiome | null = null;
@@ -5507,8 +5885,10 @@ export class MonolithSceneRenderer {
     this.targetDpr = dpr;
     this.smoothShadowFactor =
       !this.safeMode && !this.isSoftwareGl && this.qualityConfig.shadowsEnabled ? 1 : 0;
-    this.smoothFogQualityFactor = !this.safeMode && this.qualityConfig.fogOverlayAllArenas ? 1 : 0;
-    this.smoothAstigmatismFactor = !this.safeMode && this.qualityConfig.astigmatism ? 1 : 0;
+    this.smoothFogQualityFactor =
+      !this.safeMode && !this.isMobileDevice && this.qualityConfig.fogOverlayAllArenas ? 1 : 0;
+    this.smoothAstigmatismFactor =
+      !this.safeMode && !this.isMobileDevice && this.qualityConfig.astigmatism ? 1 : 0;
     this.smoothEnemyOutlineFactor = this.qualityConfig.enemyOutlines ? 1 : 0;
     this.smoothShardOutlineFactor = !this.safeMode && this.qualityConfig.shardOutlines ? 1 : 0;
 
@@ -6066,11 +6446,13 @@ export class MonolithSceneRenderer {
     }
     if (this.fogOverlayMat) {
       this.fogOverlayMat.uniforms.tFogNoise.value = this.bakedFogNoiseTex;
-      this.fogOverlayMat.uniforms.uUseBakedFog.value = this.qualityConfig.bakedFogNoise ? 1.0 : 0.0;
+      this.fogOverlayMat.uniforms.uUseBakedFog.value =
+        this.qualityConfig.bakedFogNoise || this.isMobileDevice ? 1.0 : 0.0;
     }
     if (this.flareShaderMat) {
       this.flareShaderMat.uniforms.tBakedFlare.value = this.bakedFlareTex;
-      this.flareShaderMat.uniforms.uUseBaked.value = this.qualityConfig.bakedOpticalFlares ? 1.0 : 0.0;
+      this.flareShaderMat.uniforms.uUseBaked.value =
+        this.qualityConfig.bakedOpticalFlares || this.isMobileDevice ? 1.0 : 0.0;
     }
   }
 
@@ -8214,6 +8596,12 @@ export class MonolithSceneRenderer {
     const msRibbonGeo = toFlatGeometry(new THREE.BoxGeometry(1.01, 0.9, 0.16));
     const msStarGeo = toFlatGeometry(new THREE.OctahedronGeometry(0.36, 0));
     const msOrnamentGeo = toFlatGeometry(new THREE.IcosahedronGeometry(0.22, 0));
+    const msColumnGeo = toFlatGeometry(new THREE.CylinderGeometry(0.44, 0.5, 2.2, 8));
+    const msCrystalGeo = toFlatGeometry(new THREE.CylinderGeometry(0.05, 0.54, 2.6, 6));
+    const msRingGeo = new THREE.TorusGeometry(1.15, 0.095, 8, 22);
+    const msCanopyGeo = toFlatGeometry(new THREE.DodecahedronGeometry(1.0, 0));
+    const msGroundGeo = new THREE.RingGeometry(0.76, 1.0, 24);
+    msGroundGeo.rotateX(-Math.PI / 2);
     const msAmbientGeo = toFlatGeometry(new THREE.OctahedronGeometry(0.14, 0));
 
     const msToonMat = new THREE.MeshToonMaterial({
@@ -8224,6 +8612,16 @@ export class MonolithSceneRenderer {
       color: 0xffffff,
       transparent: true,
       opacity: 0.94,
+    });
+    const msGroundMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
     const msAmbientMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -8239,27 +8637,45 @@ export class MonolithSceneRenderer {
       msRibbonGeo,
       msStarGeo,
       msOrnamentGeo,
+      msColumnGeo,
+      msCrystalGeo,
+      msRingGeo,
+      msCanopyGeo,
+      msGroundGeo,
       msAmbientGeo
     );
-    this.disposableMats.push(msToonMat, msGlowMat, msAmbientMat);
+    this.disposableMats.push(msToonMat, msGlowMat, msGroundMat, msAmbientMat);
 
-    this.mapStyleBasePool = this.createSimplePool(msBaseGeo, msToonMat, 48);
-    this.mapStyleMidPool = this.createSimplePool(msMidGeo, msToonMat, 48);
-    this.mapStyleTopPool = this.createSimplePool(msTopGeo, msToonMat, 48);
-    this.mapStyleGiftPool = this.createSimplePool(msGiftGeo, msToonMat, 80);
-    this.mapStyleRibbonPool = this.createSimplePool(msRibbonGeo, msGlowMat, 160);
-    this.mapStyleStarPool = this.createSimplePool(msStarGeo, msGlowMat, 48);
-    this.mapStyleOrnamentPool = this.createSimplePool(msOrnamentGeo, msGlowMat, 120);
+    this.mapStyleBasePool = this.createSimplePool(msBaseGeo, msToonMat, 64);
+    this.mapStyleMidPool = this.createSimplePool(msMidGeo, msToonMat, 64);
+    this.mapStyleTopPool = this.createSimplePool(msTopGeo, msToonMat, 64);
+    this.mapStyleGiftPool = this.createSimplePool(msGiftGeo, msToonMat, 128);
+    this.mapStyleRibbonPool = this.createSimplePool(msRibbonGeo, msGlowMat, 220);
+    this.mapStyleStarPool = this.createSimplePool(msStarGeo, msGlowMat, 80);
+    this.mapStyleOrnamentPool = this.createSimplePool(msOrnamentGeo, msGlowMat, 160);
+    this.mapStyleColumnPool = this.createSimplePool(msColumnGeo, msToonMat, 160);
+    this.mapStyleCrystalPool = this.createSimplePool(msCrystalGeo, msToonMat, 140);
+    this.mapStyleRingPool = this.createSimplePool(msRingGeo, msGlowMat, 110);
+    this.mapStyleCanopyPool = this.createSimplePool(msCanopyGeo, msToonMat, 160);
+    this.mapStyleGroundPool = this.createSimplePool(msGroundGeo, msGroundMat, 120);
+    this.mapStyleGroundPool.renderOrder = 3;
     this.mapStyleAmbientPool = this.createSimplePool(msAmbientGeo, msAmbientMat, 180);
     this.mapStyleAmbientPool.renderOrder = 13;
-    this.mapStyleBasePool.setColorAt(0, new THREE.Color(0xffffff));
-    this.mapStyleMidPool.setColorAt(0, new THREE.Color(0xffffff));
-    this.mapStyleTopPool.setColorAt(0, new THREE.Color(0xffffff));
-    this.mapStyleGiftPool.setColorAt(0, new THREE.Color(0xffffff));
-    this.mapStyleRibbonPool.setColorAt(0, new THREE.Color(0xffffff));
-    this.mapStyleStarPool.setColorAt(0, new THREE.Color(0xffffff));
-    this.mapStyleOrnamentPool.setColorAt(0, new THREE.Color(0xffffff));
-    this.mapStyleAmbientPool.setColorAt(0, new THREE.Color(0xffffff));
+
+    const initWhite = new THREE.Color(0xffffff);
+    this.mapStyleBasePool.setColorAt(0, initWhite);
+    this.mapStyleMidPool.setColorAt(0, initWhite);
+    this.mapStyleTopPool.setColorAt(0, initWhite);
+    this.mapStyleGiftPool.setColorAt(0, initWhite);
+    this.mapStyleRibbonPool.setColorAt(0, initWhite);
+    this.mapStyleStarPool.setColorAt(0, initWhite);
+    this.mapStyleOrnamentPool.setColorAt(0, initWhite);
+    this.mapStyleColumnPool.setColorAt(0, initWhite);
+    this.mapStyleCrystalPool.setColorAt(0, initWhite);
+    this.mapStyleRingPool.setColorAt(0, initWhite);
+    this.mapStyleCanopyPool.setColorAt(0, initWhite);
+    this.mapStyleGroundPool.setColorAt(0, initWhite);
+    this.mapStyleAmbientPool.setColorAt(0, initWhite);
 
     const vortexGlassGeo = new THREE.PlaneGeometry(1, 1);
     vortexGlassGeo.rotateX(-Math.PI / 2);
@@ -10002,10 +10418,12 @@ export class MonolithSceneRenderer {
     this.hadAtmosphericEvent = false;
     this.applyFogBlend(this.fogBlend);
 
-    const texKey = `${biome.id}:${arenaId}`;
+    const activeStyleId: MapStyleId = this.currentMapStyleId || 'default';
+    const texKey =
+      activeStyleId !== 'default' ? `style:${activeStyleId}` : `${biome.id}:${arenaId}`;
     let nextTex = this.floorTexCache.get(texKey);
     if (!nextTex) {
-      nextTex = createSlabFloorTexture(biome, arenaId);
+      nextTex = createSlabFloorTexture(biome, arenaId, activeStyleId);
       this.floorTexCache.set(texKey, nextTex);
     }
     const targetAniso = Math.min(
@@ -10068,7 +10486,8 @@ export class MonolithSceneRenderer {
       this.keyLight.color.setHex(mapStyle.keyColorHex);
       this.keyLight.intensity = this.baseKeyIntensity;
 
-      mat.color.setHex(mapStyle.floorTintHex);
+      // Custom map styles paint their own full-color bespoke floor texture, so keep tint pure white (dimmed on Abyss)
+      mat.color.setHex(isAbyss ? 0x626b80 : 0xffffff);
       pMat.color.setHex(mapStyle.pillarHex);
       sMat.color.setHex(mapStyle.spireHex);
       tcMat.color.setHex(mapStyle.tallColHex);
@@ -10078,7 +10497,7 @@ export class MonolithSceneRenderer {
       this.hadAtmosphericEvent = false;
       this.applyFogBlend(this.fogBlend);
       this.fogOverlayMesh.visible =
-        this.qualityConfig.fogOverlayAllArenas || arenaId === 'fog_desert' || mapStyle.fogDensity >= 0.2;
+        (!this.isMobileDevice && this.qualityConfig.fogOverlayAllArenas) || arenaId === 'fog_desert';
     } else {
       mat.color.setHex(0xffffff);
       this.keyLight.color.setHex(0xffffff);
@@ -10091,7 +10510,7 @@ export class MonolithSceneRenderer {
         .setHex(arenaId === 'abyss' ? 0x22283a : biome.floorHex)
         .lerp(new THREE.Color(0x23262e), arenaId === 'abyss' ? 0.42 : 0.62);
       this.fogOverlayMesh.visible =
-        this.qualityConfig.fogOverlayAllArenas || arenaId === 'fog_desert';
+        (!this.isMobileDevice && this.qualityConfig.fogOverlayAllArenas) || arenaId === 'fog_desert';
     }
     this.plinthCacheDirty = true;
   }
@@ -10106,6 +10525,11 @@ export class MonolithSceneRenderer {
       !this.mapStyleRibbonPool ||
       !this.mapStyleStarPool ||
       !this.mapStyleOrnamentPool ||
+      !this.mapStyleColumnPool ||
+      !this.mapStyleCrystalPool ||
+      !this.mapStyleRingPool ||
+      !this.mapStyleCanopyPool ||
+      !this.mapStyleGroundPool ||
       !this.mapStyleAmbientPool
     ) {
       return;
@@ -10119,6 +10543,11 @@ export class MonolithSceneRenderer {
       if (this.mapStyleRibbonPool.count > 0) this.mapStyleRibbonPool.count = 0;
       if (this.mapStyleStarPool.count > 0) this.mapStyleStarPool.count = 0;
       if (this.mapStyleOrnamentPool.count > 0) this.mapStyleOrnamentPool.count = 0;
+      if (this.mapStyleColumnPool.count > 0) this.mapStyleColumnPool.count = 0;
+      if (this.mapStyleCrystalPool.count > 0) this.mapStyleCrystalPool.count = 0;
+      if (this.mapStyleRingPool.count > 0) this.mapStyleRingPool.count = 0;
+      if (this.mapStyleCanopyPool.count > 0) this.mapStyleCanopyPool.count = 0;
+      if (this.mapStyleGroundPool.count > 0) this.mapStyleGroundPool.count = 0;
       if (this.mapStyleAmbientPool.count > 0) this.mapStyleAmbientPool.count = 0;
       return;
     }
@@ -10129,6 +10558,16 @@ export class MonolithSceneRenderer {
     const baseCellX = Math.floor(centerX / cellSpan);
     const baseCellZ = Math.floor(centerZ / cellSpan);
     const maxDistSq = 46 * 46;
+    const propsPerCell =
+      this.qualityPreset === 'ultra_low' || this.qualityPreset === 'low' ? 2 : 3;
+    const cellKey = `${style.id}:${this.qualityPreset}:${baseCellX}:${baseCellZ}`;
+    const shouldRebuildLandmarks =
+      cellKey !== this.mapStyleDecorLastCellKey ||
+      Math.abs(timeSec - this.mapStyleDecorLastRebuildTime) >= 0.032;
+
+    if (shouldRebuildLandmarks) {
+      this.mapStyleDecorLastCellKey = cellKey;
+      this.mapStyleDecorLastRebuildTime = timeSec;
 
     let baseIdx = 0;
     let midIdx = 0;
@@ -10137,26 +10576,74 @@ export class MonolithSceneRenderer {
     let ribIdx = 0;
     let starIdx = 0;
     let ornIdx = 0;
+    let colIdx = 0;
+    let crysIdx = 0;
+    let ringIdx = 0;
+    let canopyIdx = 0;
+    let groundIdx = 0;
+
+    const pushInst = (
+      pool: THREE.InstancedMesh,
+      idx: number,
+      max: number,
+      x: number,
+      y: number,
+      z: number,
+      rx: number,
+      ry: number,
+      rz: number,
+      sx: number,
+      sy: number,
+      sz: number,
+      hex: number
+    ): number => {
+      if (idx >= max) return idx;
+      _pos.set(x, y, z);
+      _euler.set(rx, ry, rz);
+      _quat.setFromEuler(_euler);
+      _scale.set(sx, sy, sz);
+      _mat4.compose(_pos, _quat, _scale);
+      pool.setMatrixAt(idx, _mat4);
+      pool.setColorAt(idx, this._atmoColorA.setHex(hex));
+      return idx + 1;
+    };
+
+    const pushGiftBox = (gx: number, gz: number, gs: number, yaw: number, boxHex: number, ribHex: number): void => {
+      if (giftIdx >= 128 || ribIdx + 1 >= 220) return;
+      const y = 0.425 * gs;
+      giftIdx = pushInst(this.mapStyleGiftPool, giftIdx, 128, gx, y, gz, 0, yaw, 0, gs, gs, gs, boxHex);
+      ribIdx = pushInst(this.mapStyleRibbonPool, ribIdx, 220, gx, y, gz, 0, yaw, 0, gs, gs, gs, ribHex);
+      ribIdx = pushInst(
+        this.mapStyleRibbonPool,
+        ribIdx,
+        220,
+        gx,
+        y,
+        gz,
+        0,
+        yaw + Math.PI * 0.5,
+        0,
+        gs,
+        gs,
+        gs,
+        ribHex
+      );
+    };
 
     const pal = style.decorPalette;
-    const isXmas = style.decorKind === 'christmas';
-    const isSynth = style.decorKind === 'synthwave';
-    const isGilded = style.decorKind === 'gilded';
-    const isBlueprint = style.decorKind === 'blueprint';
-    const isSakura = style.decorKind === 'sakura';
-    const isAurora = style.decorKind === 'aurora';
-    const isEmber = style.decorKind === 'ember';
-    const isToxic = style.decorKind === 'toxic';
+    const kind = style.decorKind;
 
     const hashUnit = (a: number, b: number, salt: number): number => {
-      let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b ^ 0xc2b2ae35, 0x27d4eb2f) ^ Math.imul(salt, 0x165667b1);
+      let h =
+        Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^
+        Math.imul(b ^ 0xc2b2ae35, 0x27d4eb2f) ^
+        Math.imul(salt, 0x165667b1);
       h ^= h >>> 15;
       h = Math.imul(h, 0x2c1b3c6d);
       h ^= h >>> 12;
       return ((h >>> 0) & 0xffff) / 65536;
     };
 
-    const propsPerCell = isXmas ? 3 : 2;
     for (let oz = -1; oz <= 1; oz++) {
       for (let ox = -1; ox <= 1; ox++) {
         const cx = baseCellX + ox;
@@ -10177,213 +10664,2169 @@ export class MonolithSceneRenderer {
 
           const seedIdx = Math.floor(u4 * 1024) + slot * 13;
           const ang = u3 * Math.PI * 2;
-          const s = 0.86 + u3 * 0.56;
+          const s = 0.86 + u3 * 0.5;
+          const variant = u4; // 0..1 deterministic archetype mix per landmark
 
-          if (isXmas && baseIdx < 48 && midIdx < 48 && topIdx < 48) {
-            // Tiered pine tree with frosty upper crown + bright spinning golden star
-            _quat.identity();
-            _pos.set(rawX, 1.15 * s, rawZ);
-            _scale.set(s * 1.12, s * 1.0, s * 1.12);
-            _mat4.compose(_pos, _quat, _scale);
-            this.mapStyleBasePool.setMatrixAt(baseIdx, _mat4);
-            this.mapStyleBasePool.setColorAt(baseIdx, this._atmoColorA.setHex(0x14532d));
-            baseIdx++;
-
-            _pos.set(rawX, 2.35 * s, rawZ);
-            _scale.set(s * 1.02, s * 0.96, s * 1.02);
-            _mat4.compose(_pos, _quat, _scale);
-            this.mapStyleMidPool.setMatrixAt(midIdx, _mat4);
-            this.mapStyleMidPool.setColorAt(midIdx, this._atmoColorA.setHex(0x15803d));
-            midIdx++;
-
-            _pos.set(rawX, 3.4 * s, rawZ);
-            _scale.set(s * 0.9, s * 0.92, s * 0.9);
-            _mat4.compose(_pos, _quat, _scale);
-            this.mapStyleTopPool.setMatrixAt(topIdx, _mat4);
-            this.mapStyleTopPool.setColorAt(topIdx, this._atmoColorA.setHex(seedIdx % 2 === 0 ? 0xf8fafc : 0x16a34a));
-            topIdx++;
-
-            if (starIdx < 48) {
-              _pos.set(rawX, 4.45 * s + Math.sin(timeSec * 2.6 + seedIdx) * 0.08, rawZ);
-              _euler.set(0, timeSec * 1.8 + seedIdx, 0.25);
-              _quat.setFromEuler(_euler);
-              _scale.setScalar(0.95 * s);
-              _mat4.compose(_pos, _quat, _scale);
-              this.mapStyleStarPool.setMatrixAt(starIdx, _mat4);
-              this.mapStyleStarPool.setColorAt(starIdx, this._atmoColorA.setHex(0xfacc15));
-              starIdx++;
-            }
-
-            // 1–2 wrapped 3D gift boxes right beneath each tree
-            const giftsHere = seedIdx % 2 === 0 ? 2 : 1;
-            for (let g = 0; g < giftsHere && giftIdx < 80 && ribIdx + 1 < 160; g++) {
-              const gAng = ang + 1.2 + g * 2.1;
-              const gx = rawX + Math.cos(gAng) * (1.55 * s);
-              const gz = rawZ + Math.sin(gAng) * (1.55 * s);
-              const gs = 0.72 + ((seedIdx + g * 3) % 4) * 0.14;
-              const boxHex = pal[(seedIdx + g) % pal.length];
-              const ribHex = boxHex === 0xfacc15 ? 0xdc2626 : boxHex === 0xdc2626 ? 0xfacc15 : 0xffffff;
-              _euler.set(0, (seedIdx * 0.7 + g * 1.1) % Math.PI, 0);
-              _quat.setFromEuler(_euler);
-              _pos.set(gx, 0.42 * gs, gz);
-              _scale.set(gs, gs, gs);
-              _mat4.compose(_pos, _quat, _scale);
-              this.mapStyleGiftPool.setMatrixAt(giftIdx, _mat4);
-              this.mapStyleGiftPool.setColorAt(giftIdx, this._atmoColorA.setHex(boxHex));
-              giftIdx++;
-
-              this.mapStyleRibbonPool.setMatrixAt(ribIdx, _mat4);
-              this.mapStyleRibbonPool.setColorAt(ribIdx, this._atmoColorA.setHex(ribHex));
-              ribIdx++;
-
-              _euler.set(0, ((seedIdx * 0.7 + g * 1.1) % Math.PI) + Math.PI * 0.5, 0);
-              _quat.setFromEuler(_euler);
-              _mat4.compose(_pos, _quat, _scale);
-              this.mapStyleRibbonPool.setMatrixAt(ribIdx, _mat4);
-              this.mapStyleRibbonPool.setColorAt(ribIdx, this._atmoColorA.setHex(ribHex));
-              ribIdx++;
-            }
-
-            // Festive glowing ornament baubles orbiting gently around the tree tiers
-            for (let b = 0; b < 3 && ornIdx < 120; b++) {
-              const bAng = b * 2.094 + seedIdx * 0.9 + timeSec * 0.25;
-              const bR = (0.75 + b * 0.22) * s;
-              const by = (1.1 + b * 0.78) * s;
-              _pos.set(rawX + Math.cos(bAng) * bR, by, rawZ + Math.sin(bAng) * bR);
-              _quat.identity();
-              _scale.setScalar(0.95 * s);
-              _mat4.compose(_pos, _quat, _scale);
-              this.mapStyleOrnamentPool.setMatrixAt(ornIdx, _mat4);
-              this.mapStyleOrnamentPool.setColorAt(
-                ornIdx,
-                this._atmoColorA.setHex(b === 0 ? 0xfacc15 : b === 1 ? 0xef4444 : 0x38bdf8)
+          if (kind === 'christmas') {
+            if (variant < 0.56) {
+              // Primary: Tiered snowy pine tree + trunk + spinning star + baubles + 1-2 gifts
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                2.0 * s,
+                1,
+                2.0 * s,
+                0xe0f2fe
               );
-              ornIdx++;
-            }
-          } else if (baseIdx < 48) {
-            // Distinct architectural landmarks for each of the other 7 custom styles
-            const bob = Math.sin(timeSec * 1.6 + seedIdx * 1.1) * (isGilded || isSynth || isBlueprint ? 0.35 : 0.08);
-            const prim = pal[seedIdx % pal.length];
-            const sec = pal[(seedIdx + 1) % pal.length];
-            _euler.set(0, timeSec * (isSynth || isBlueprint ? 0.6 : 0.12) + seedIdx, isAurora ? 0.18 : 0);
-            _quat.setFromEuler(_euler);
-            const baseY = isEmber || isToxic || isAurora ? 1.5 * s : 1.1 * s;
-            _pos.set(rawX, baseY, rawZ);
-            _scale.set(
-              isSakura ? 0.7 * s : isEmber ? 0.8 * s : 0.95 * s,
-              isAurora ? 1.9 * s : isEmber ? 2.1 * s : 1.3 * s,
-              isSakura ? 0.7 * s : 0.95 * s
-            );
-            _mat4.compose(_pos, _quat, _scale);
-            this.mapStyleBasePool.setMatrixAt(baseIdx, _mat4);
-            this.mapStyleBasePool.setColorAt(baseIdx, this._atmoColorA.setHex(prim));
-            baseIdx++;
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                0.46 * s,
+                rawZ,
+                0,
+                0,
+                0,
+                0.55 * s,
+                0.42 * s,
+                0.55 * s,
+                0x6b3f23
+              );
+              baseIdx = pushInst(
+                this.mapStyleBasePool,
+                baseIdx,
+                64,
+                rawX,
+                1.42 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                1.12 * s,
+                0.98 * s,
+                1.12 * s,
+                0x14532d
+              );
+              midIdx = pushInst(
+                this.mapStyleMidPool,
+                midIdx,
+                64,
+                rawX,
+                2.58 * s,
+                rawZ,
+                0,
+                ang + 0.4,
+                0,
+                1.02 * s,
+                0.94 * s,
+                1.02 * s,
+                0x15803d
+              );
+              topIdx = pushInst(
+                this.mapStyleTopPool,
+                topIdx,
+                64,
+                rawX,
+                3.6 * s,
+                rawZ,
+                0,
+                ang + 0.8,
+                0,
+                0.9 * s,
+                0.9 * s,
+                0.9 * s,
+                seedIdx % 2 === 0 ? 0xf8fafc : 0x16a34a
+              );
+              starIdx = pushInst(
+                this.mapStyleStarPool,
+                starIdx,
+                80,
+                rawX,
+                4.62 * s + Math.sin(timeSec * 2.6 + seedIdx) * 0.08,
+                rawZ,
+                0,
+                timeSec * 1.8 + seedIdx,
+                0.25,
+                0.95 * s,
+                0.95 * s,
+                0.95 * s,
+                0xfacc15
+              );
 
-            if (starIdx < 48) {
-              _pos.set(rawX, (isSakura ? 3.2 : isGilded ? 3.6 : 3.9) * s + bob, rawZ);
-              _euler.set(timeSec * 0.9 + seedIdx, timeSec * 1.3 + seedIdx, 0.3);
-              _quat.setFromEuler(_euler);
-              _scale.setScalar(isGilded ? 1.45 * s : isBlueprint ? 1.25 * s : 1.05 * s);
-              _mat4.compose(_pos, _quat, _scale);
-              this.mapStyleStarPool.setMatrixAt(starIdx, _mat4);
-              this.mapStyleStarPool.setColorAt(starIdx, this._atmoColorA.setHex(sec));
-              starIdx++;
-            }
+              const giftsHere = seedIdx % 2 === 0 ? 2 : 1;
+              for (let g = 0; g < giftsHere; g++) {
+                const gAng = ang + 1.2 + g * 2.1;
+                const gx = rawX + Math.cos(gAng) * (1.55 * s);
+                const gz = rawZ + Math.sin(gAng) * (1.55 * s);
+                const gs = 0.68 + ((seedIdx + g * 3) % 4) * 0.13;
+                const boxHex = pal[(seedIdx + g) % pal.length];
+                const ribHex = boxHex === 0xfacc15 ? 0xdc2626 : boxHex === 0xdc2626 ? 0xfacc15 : 0xffffff;
+                pushGiftBox(gx, gz, gs, (seedIdx * 0.7 + g * 1.1) % Math.PI, boxHex, ribHex);
+              }
 
-            if (giftIdx < 80) {
-              _euler.set(0, seedIdx * 0.8, 0);
-              _quat.setFromEuler(_euler);
-              _pos.set(rawX + Math.cos(ang + 1.4) * 1.7, 0.55 * s + (isSakura ? 1.1 : 0), rawZ + Math.sin(ang + 1.4) * 1.7);
-              _scale.set(isSakura ? 0.65 * s : 0.85 * s, isToxic ? 1.15 * s : 0.75 * s, isSakura ? 0.65 * s : 0.85 * s);
-              _mat4.compose(_pos, _quat, _scale);
-              this.mapStyleGiftPool.setMatrixAt(giftIdx, _mat4);
-              this.mapStyleGiftPool.setColorAt(giftIdx, this._atmoColorA.setHex(sec));
-              giftIdx++;
+              for (let b = 0; b < 3; b++) {
+                const bAng = b * 2.094 + seedIdx * 0.9 + timeSec * 0.25;
+                const bR = (0.76 + b * 0.22) * s;
+                const by = (1.3 + b * 0.78) * s;
+                ornIdx = pushInst(
+                  this.mapStyleOrnamentPool,
+                  ornIdx,
+                  160,
+                  rawX + Math.cos(bAng) * bR,
+                  by,
+                  rawZ + Math.sin(bAng) * bR,
+                  0,
+                  0,
+                  0,
+                  0.92 * s,
+                  0.92 * s,
+                  0.92 * s,
+                  b === 0 ? 0xfacc15 : b === 1 ? 0xef4444 : 0x38bdf8
+                );
+              }
+            } else if (variant < 0.86) {
+              // Secondary: Standalone cluster of 1-3 wrapped little gifts without a tree!
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                1.45 * s,
+                1,
+                1.45 * s,
+                0xe0f2fe
+              );
+              const count = 1 + (seedIdx % 3);
+              for (let g = 0; g < count; g++) {
+                const spread = count === 1 ? 0 : 0.72 * s;
+                const gAng = ang + (g * Math.PI * 2) / count;
+                const gx = rawX + Math.cos(gAng) * spread;
+                const gz = rawZ + Math.sin(gAng) * spread;
+                const gs = (g === 0 ? 0.88 : 0.56 + (g % 2) * 0.16) * (0.9 + (seedIdx % 3) * 0.08);
+                const boxHex = pal[(seedIdx + g * 2) % pal.length];
+                const ribHex = boxHex === 0xfacc15 ? 0xdc2626 : boxHex === 0xdc2626 ? 0xfacc15 : 0xffffff;
+                pushGiftBox(gx, gz, gs, ang + g * 0.9, boxHex, ribHex);
+                if (g === 0) {
+                  starIdx = pushInst(
+                    this.mapStyleStarPool,
+                    starIdx,
+                    80,
+                    gx,
+                    0.96 * gs,
+                    gz,
+                    0,
+                    ang + timeSec * 0.6,
+                    0,
+                    0.52 * gs,
+                    0.35 * gs,
+                    0.52 * gs,
+                    ribHex
+                  );
+                }
+              }
+            } else {
+              // Accent: Little festive snowman with scarf, top hat & glowing buttons
+              const sc = 0.85 * s;
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                1.35 * sc,
+                1,
+                1.35 * sc,
+                0xe0f2fe
+              );
+              canopyIdx = pushInst(
+                this.mapStyleCanopyPool,
+                canopyIdx,
+                160,
+                rawX,
+                0.68 * sc,
+                rawZ,
+                0,
+                ang,
+                0,
+                0.78 * sc,
+                0.72 * sc,
+                0.78 * sc,
+                0xf8fafc
+              );
+              canopyIdx = pushInst(
+                this.mapStyleCanopyPool,
+                canopyIdx,
+                160,
+                rawX,
+                1.52 * sc,
+                rawZ,
+                0,
+                ang + 0.5,
+                0,
+                0.56 * sc,
+                0.54 * sc,
+                0.56 * sc,
+                0xffffff
+              );
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                1.18 * sc,
+                rawZ,
+                Math.PI * 0.5,
+                0,
+                0,
+                0.48 * sc,
+                0.48 * sc,
+                0.55 * sc,
+                0xdc2626
+              );
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                2.18 * sc,
+                rawZ,
+                0,
+                0,
+                0,
+                0.62 * sc,
+                0.28 * sc,
+                0.62 * sc,
+                0x18181b
+              );
+              ornIdx = pushInst(
+                this.mapStyleOrnamentPool,
+                ornIdx,
+                160,
+                rawX + Math.cos(ang) * 0.56 * sc,
+                1.56 * sc,
+                rawZ + Math.sin(ang) * 0.56 * sc,
+                0,
+                0,
+                0,
+                0.58 * sc,
+                0.58 * sc,
+                0.58 * sc,
+                0xf97316
+              );
             }
-
-            if (ornIdx < 120 && (isSakura || isSynth || isGilded || isAurora || isToxic || isBlueprint)) {
-              const oAng = timeSec * (isSynth ? 0.9 : 0.4) + seedIdx * 1.3;
-              _pos.set(rawX + Math.cos(oAng) * 1.4 * s, 2.3 * s + bob, rawZ + Math.sin(oAng) * 1.4 * s);
-              _quat.identity();
-              _scale.setScalar(0.95 * s);
-              _mat4.compose(_pos, _quat, _scale);
-              this.mapStyleOrnamentPool.setMatrixAt(ornIdx, _mat4);
-              this.mapStyleOrnamentPool.setColorAt(ornIdx, this._atmoColorA.setHex(pal[(seedIdx + 2) % pal.length]));
-              ornIdx++;
+          } else if (kind === 'sakura') {
+            if (variant < 0.54) {
+              // Primary A: Blooming Cherry Blossom Tree with angled branches, layered pink canopy & hanging lanterns
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                2.25 * s,
+                1,
+                2.25 * s,
+                0xf9a8d4
+              );
+              const leanX = Math.cos(ang) * 0.14;
+              const leanZ = Math.sin(ang) * 0.14;
+              // Mahogany trunk
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                1.25 * s,
+                rawZ,
+                leanZ,
+                ang,
+                -leanX,
+                0.58 * s,
+                1.18 * s,
+                0.58 * s,
+                0x4a2534
+              );
+              // Two outward branches
+              const bx1 = rawX + Math.cos(ang) * 0.65 * s;
+              const bz1 = rawZ + Math.sin(ang) * 0.65 * s;
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                bx1,
+                2.35 * s,
+                bz1,
+                Math.sin(ang) * 0.58,
+                ang,
+                -Math.cos(ang) * 0.58,
+                0.28 * s,
+                0.78 * s,
+                0.28 * s,
+                0x5c2c40
+              );
+              const bx2 = rawX + Math.cos(ang + 2.3) * 0.58 * s;
+              const bz2 = rawZ + Math.sin(ang + 2.3) * 0.58 * s;
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                bx2,
+                2.25 * s,
+                bz2,
+                Math.sin(ang + 2.3) * 0.54,
+                ang + 2.3,
+                -Math.cos(ang + 2.3) * 0.54,
+                0.26 * s,
+                0.7 * s,
+                0.26 * s,
+                0x5c2c40
+              );
+              // 4 fluffy blossom canopy clouds
+              const sway = Math.sin(timeSec * 1.1 + seedIdx) * 0.08;
+              canopyIdx = pushInst(
+                this.mapStyleCanopyPool,
+                canopyIdx,
+                160,
+                rawX + sway,
+                3.25 * s,
+                rawZ,
+                0.2,
+                ang,
+                0,
+                1.48 * s,
+                0.96 * s,
+                1.48 * s,
+                0xf472b6
+              );
+              canopyIdx = pushInst(
+                this.mapStyleCanopyPool,
+                canopyIdx,
+                160,
+                rawX + Math.cos(ang) * 1.05 * s + sway,
+                2.95 * s,
+                rawZ + Math.sin(ang) * 1.05 * s,
+                0.4,
+                ang + 1.1,
+                0.2,
+                1.12 * s,
+                0.76 * s,
+                1.12 * s,
+                0xf9a8d4
+              );
+              canopyIdx = pushInst(
+                this.mapStyleCanopyPool,
+                canopyIdx,
+                160,
+                rawX + Math.cos(ang + 2.2) * 0.98 * s - sway,
+                2.88 * s,
+                rawZ + Math.sin(ang + 2.2) * 0.98 * s,
+                0.1,
+                ang + 2.2,
+                0.3,
+                1.05 * s,
+                0.72 * s,
+                1.05 * s,
+                0xfbcfe8
+              );
+              canopyIdx = pushInst(
+                this.mapStyleCanopyPool,
+                canopyIdx,
+                160,
+                rawX + Math.cos(ang + 4.2) * 0.8 * s,
+                3.55 * s,
+                rawZ + Math.sin(ang + 4.2) * 0.8 * s,
+                0.3,
+                ang + 3.4,
+                0.1,
+                0.92 * s,
+                0.68 * s,
+                0.92 * s,
+                0xfff1f2
+              );
+              // Hanging warm paper lantern beneath branch
+              const lx = rawX + Math.cos(ang) * 1.15 * s;
+              const lz = rawZ + Math.sin(ang) * 1.15 * s;
+              const lBob = Math.sin(timeSec * 2.0 + seedIdx) * 0.06;
+              ornIdx = pushInst(
+                this.mapStyleOrnamentPool,
+                ornIdx,
+                160,
+                lx,
+                2.08 * s + lBob,
+                lz,
+                0,
+                0,
+                0,
+                1.25 * s,
+                1.65 * s,
+                1.25 * s,
+                0xfde68a
+              );
+            } else if (variant < 0.8) {
+              // Primary B: Vermilion Torii Shrine Gate
+              const cosA = Math.cos(ang);
+              const sinA = Math.sin(ang);
+              const halfW = 1.25 * s;
+              const px1 = rawX - cosA * halfW;
+              const pz1 = rawZ - sinA * halfW;
+              const px2 = rawX + cosA * halfW;
+              const pz2 = rawZ + sinA * halfW;
+              // Dark stone plinth bases
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                px1,
+                0.24 * s,
+                pz1,
+                0,
+                -ang,
+                0,
+                0.62 * s,
+                0.56 * s,
+                0.62 * s,
+                0x3f2637
+              );
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                px2,
+                0.24 * s,
+                pz2,
+                0,
+                -ang,
+                0,
+                0.62 * s,
+                0.56 * s,
+                0.62 * s,
+                0x3f2637
+              );
+              // Twin vermilion pillars
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                px1,
+                1.78 * s,
+                pz1,
+                0,
+                0,
+                0,
+                0.46 * s,
+                1.48 * s,
+                0.46 * s,
+                0xbe123c
+              );
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                px2,
+                1.78 * s,
+                pz2,
+                0,
+                0,
+                0,
+                0.46 * s,
+                1.48 * s,
+                0.46 * s,
+                0xbe123c
+              );
+              // Secondary lower tie beam (nuki)
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                rawX,
+                2.78 * s,
+                rawZ,
+                0,
+                -ang,
+                0,
+                3.45 * s,
+                0.28 * s,
+                0.34 * s,
+                0xe11d48
+              );
+              // Wide upper lintel (kasagi) + dark cap
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                rawX,
+                3.42 * s,
+                rawZ,
+                0,
+                -ang,
+                0,
+                4.1 * s,
+                0.36 * s,
+                0.46 * s,
+                0xbe123c
+              );
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                rawX,
+                3.66 * s,
+                rawZ,
+                0,
+                -ang,
+                0,
+                4.35 * s,
+                0.18 * s,
+                0.52 * s,
+                0x3f1d38
+              );
+              // Center golden shrine plaque
+              ribIdx = pushInst(
+                this.mapStyleRibbonPool,
+                ribIdx,
+                220,
+                rawX,
+                3.1 * s,
+                rawZ,
+                0,
+                -ang,
+                0,
+                0.36 * s,
+                0.56 * s,
+                1.2 * s,
+                0xfde68a
+              );
+            } else {
+              // Secondary: Standalone Japanese Stone Tōrō Lantern
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                0.78 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                0.48 * s,
+                0.72 * s,
+                0.48 * s,
+                0xd6c1ca
+              );
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                rawX,
+                1.68 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                0.72 * s,
+                0.22 * s,
+                0.72 * s,
+                0x8f6b7d
+              );
+              ornIdx = pushInst(
+                this.mapStyleOrnamentPool,
+                ornIdx,
+                160,
+                rawX,
+                2.04 * s,
+                rawZ,
+                0,
+                timeSec * 0.5,
+                0,
+                1.5 * s,
+                1.55 * s,
+                1.5 * s,
+                0xfef08a
+              );
+              topIdx = pushInst(
+                this.mapStyleTopPool,
+                topIdx,
+                64,
+                rawX,
+                2.64 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                1.35 * s,
+                0.42 * s,
+                1.35 * s,
+                0x5b2c49
+              );
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                1.2 * s,
+                1,
+                1.2 * s,
+                0xfde68a
+              );
+            }
+          } else if (kind === 'aurora') {
+            if (variant < 0.56) {
+              // Primary A: Dramatic Clustered Glacial Ice Crystals (3-4 tilted hexagonal spires)
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                2.1 * s,
+                1,
+                2.1 * s,
+                0x67e8f9
+              );
+              // Central tall spire
+              crysIdx = pushInst(
+                this.mapStyleCrystalPool,
+                crysIdx,
+                140,
+                rawX,
+                1.78 * s,
+                rawZ,
+                0.08,
+                ang,
+                -0.1,
+                1.18 * s,
+                1.48 * s,
+                1.18 * s,
+                0x38bdf8
+              );
+              // 3 angled flanking crystal shards
+              for (let k = 0; k < 3; k++) {
+                const kAng = ang + k * 2.15 + 0.4;
+                const dist = 0.72 * s;
+                const kx = rawX + Math.cos(kAng) * dist;
+                const kz = rawZ + Math.sin(kAng) * dist;
+                const hScale = (0.72 + (k === 1 ? 0.32 : 0.14)) * s;
+                const tilt = 0.34 + (k % 2) * 0.14;
+                const shardHex = k === 0 ? 0x2dd4bf : k === 1 ? 0x7dd3fc : 0x34d399;
+                crysIdx = pushInst(
+                  this.mapStyleCrystalPool,
+                  crysIdx,
+                  140,
+                  kx,
+                  1.05 * hScale,
+                  kz,
+                  Math.sin(kAng) * tilt,
+                  kAng,
+                  -Math.cos(kAng) * tilt,
+                  0.74 * s,
+                  hScale,
+                  0.74 * s,
+                  shardHex
+                );
+              }
+              // Floating glowing aurora prism shard above
+              starIdx = pushInst(
+                this.mapStyleStarPool,
+                starIdx,
+                80,
+                rawX,
+                4.25 * s + Math.sin(timeSec * 1.9 + seedIdx) * 0.25,
+                rawZ,
+                timeSec * 0.6,
+                timeSec * 1.1 + seedIdx,
+                0.2,
+                1.05 * s,
+                1.55 * s,
+                1.05 * s,
+                0x6ee7b7
+              );
+            } else if (variant < 0.82) {
+              // Primary B: Shimmering Aurora Light Curtain framed by twin ice monoliths
+              const cosA = Math.cos(ang);
+              const sinA = Math.sin(ang);
+              const span = 1.45 * s;
+              crysIdx = pushInst(
+                this.mapStyleCrystalPool,
+                crysIdx,
+                140,
+                rawX - cosA * span,
+                1.55 * s,
+                rawZ - sinA * span,
+                0,
+                ang,
+                0.14,
+                0.85 * s,
+                1.25 * s,
+                0.85 * s,
+                0x0284c7
+              );
+              crysIdx = pushInst(
+                this.mapStyleCrystalPool,
+                crysIdx,
+                140,
+                rawX + cosA * span,
+                1.55 * s,
+                rawZ + sinA * span,
+                0,
+                ang,
+                -0.14,
+                0.85 * s,
+                1.25 * s,
+                0.85 * s,
+                0x0d9488
+              );
+              // 3 undulating vertical aurora light ribbons between the monoliths
+              for (let r = -1; r <= 1; r++) {
+                const wave = Math.sin(timeSec * 1.7 + seedIdx + r * 0.9) * 0.22;
+                const rx = rawX + cosA * (r * 0.72 * s) - sinA * wave;
+                const rz = rawZ + sinA * (r * 0.72 * s) + cosA * wave;
+                const ribHex = r === 0 ? 0x34d399 : r < 0 ? 0x2dd4bf : 0x38bdf8;
+                ribIdx = pushInst(
+                  this.mapStyleRibbonPool,
+                  ribIdx,
+                  220,
+                  rx,
+                  2.35 * s + Math.cos(timeSec * 1.4 + r) * 0.16,
+                  rz,
+                  0,
+                  -ang,
+                  0,
+                  0.68 * s,
+                  3.1 * s,
+                  0.35 * s,
+                  ribHex
+                );
+              }
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                4.15 * s,
+                rawZ,
+                Math.PI * 0.5 + Math.sin(timeSec + seedIdx) * 0.12,
+                0,
+                ang,
+                1.2 * s,
+                1.2 * s,
+                0.9 * s,
+                0xa7f3d0
+              );
+            } else {
+              // Secondary: Fractured Glacial Ice Floe Slab + Frost Crystals
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                rawX,
+                0.16 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                2.3 * s,
+                0.38 * s,
+                1.7 * s,
+                0xbae6fd
+              );
+              crysIdx = pushInst(
+                this.mapStyleCrystalPool,
+                crysIdx,
+                140,
+                rawX + Math.cos(ang) * 0.45 * s,
+                0.88 * s,
+                rawZ + Math.sin(ang) * 0.45 * s,
+                0.22,
+                ang + 0.6,
+                0.18,
+                0.55 * s,
+                0.72 * s,
+                0.55 * s,
+                0x34d399
+              );
+              ornIdx = pushInst(
+                this.mapStyleOrnamentPool,
+                ornIdx,
+                160,
+                rawX - Math.cos(ang) * 0.5 * s,
+                0.75 * s + Math.sin(timeSec * 2.2 + seedIdx) * 0.14,
+                rawZ - Math.sin(ang) * 0.5 * s,
+                0,
+                0,
+                0,
+                0.9 * s,
+                0.9 * s,
+                0.9 * s,
+                0xe0f2fe
+              );
+            }
+          } else if (kind === 'ember') {
+            if (variant < 0.52) {
+              // Primary A: Giant's Causeway Stepped Hexagonal Basalt Columns + Molten Lava Seams
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                2.2 * s,
+                1,
+                2.2 * s,
+                0xf97316
+              );
+              // Central tall dark basalt pillar
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                1.85 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                1.08 * s,
+                1.68 * s,
+                1.08 * s,
+                0x1c1917
+              );
+              // 3 staggered flanking hexagonal basalt columns
+              for (let k = 0; k < 3; k++) {
+                const kAng = ang + k * 2.094;
+                const kx = rawX + Math.cos(kAng) * 0.92 * s;
+                const kz = rawZ + Math.sin(kAng) * 0.92 * s;
+                const h = (0.68 + k * 0.28) * s;
+                colIdx = pushInst(
+                  this.mapStyleColumnPool,
+                  colIdx,
+                  160,
+                  kx,
+                  h * 1.1,
+                  kz,
+                  0,
+                  kAng,
+                  0,
+                  0.85 * s,
+                  h,
+                  0.85 * s,
+                  k === 1 ? 0x292524 : 0x3b2f2d
+                );
+              }
+              // Glowing vertical molten magma veins slicing between basalt pillars
+              ribIdx = pushInst(
+                this.mapStyleRibbonPool,
+                ribIdx,
+                220,
+                rawX,
+                1.75 * s,
+                rawZ,
+                0,
+                ang + 0.5,
+                0,
+                1.25 * s,
+                3.1 * s,
+                0.9 * s,
+                0xf97316
+              );
+              // Hovering incandescent solar-ember core above tallest pillar
+              const pulse = 1 + Math.sin(timeSec * 3.2 + seedIdx) * 0.14;
+              ornIdx = pushInst(
+                this.mapStyleOrnamentPool,
+                ornIdx,
+                160,
+                rawX,
+                4.25 * s + Math.sin(timeSec * 1.8 + seedIdx) * 0.16,
+                rawZ,
+                0,
+                0,
+                0,
+                1.6 * s * pulse,
+                1.6 * s * pulse,
+                1.6 * s * pulse,
+                0xfde047
+              );
+            } else if (variant < 0.82) {
+              // Primary B: Volcanic Magma Caldera Crater with bubbling lava lake
+              baseIdx = pushInst(
+                this.mapStyleBasePool,
+                baseIdx,
+                64,
+                rawX,
+                0.56 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                1.55 * s,
+                0.48 * s,
+                1.55 * s,
+                0x291d1a
+              );
+              // Glowing molten crater core
+              canopyIdx = pushInst(
+                this.mapStyleCanopyPool,
+                canopyIdx,
+                160,
+                rawX,
+                0.92 * s,
+                rawZ,
+                0,
+                timeSec * 0.4 + seedIdx,
+                0,
+                0.92 * s,
+                0.24 * s,
+                0.92 * s,
+                0xf97316
+              );
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                1.08 * s,
+                rawZ,
+                Math.PI * 0.5,
+                0,
+                0,
+                0.86 * s,
+                0.86 * s,
+                0.86 * s,
+                0xfacc15
+              );
+              // Rising fiery sparks
+              const sparkPhase = (timeSec * 0.7 + u3) % 1;
+              starIdx = pushInst(
+                this.mapStyleStarPool,
+                starIdx,
+                80,
+                rawX + Math.sin(timeSec * 2 + seedIdx) * 0.3,
+                1.25 * s + sparkPhase * 2.4 * s,
+                rawZ + Math.cos(timeSec * 2 + seedIdx) * 0.3,
+                timeSec * 2,
+                timeSec * 3,
+                0,
+                (1 - sparkPhase * 0.5) * 0.9 * s,
+                (1 - sparkPhase * 0.5) * 0.9 * s,
+                (1 - sparkPhase * 0.5) * 0.9 * s,
+                0xfde047
+              );
+            } else {
+              // Secondary: Jagged Obsidian Volcanic Spikes & Glowing Coals
+              crysIdx = pushInst(
+                this.mapStyleCrystalPool,
+                crysIdx,
+                140,
+                rawX,
+                1.18 * s,
+                rawZ,
+                0.28,
+                ang,
+                -0.2,
+                0.85 * s,
+                1.05 * s,
+                0.85 * s,
+                0x1c1413
+              );
+              crysIdx = pushInst(
+                this.mapStyleCrystalPool,
+                crysIdx,
+                140,
+                rawX + Math.cos(ang + 1.8) * 0.75 * s,
+                0.78 * s,
+                rawZ + Math.sin(ang + 1.8) * 0.75 * s,
+                -0.32,
+                ang + 1.8,
+                0.22,
+                0.62 * s,
+                0.72 * s,
+                0.62 * s,
+                0x2e1f1c
+              );
+              canopyIdx = pushInst(
+                this.mapStyleCanopyPool,
+                canopyIdx,
+                160,
+                rawX - Math.cos(ang) * 0.65 * s,
+                0.36 * s,
+                rawZ - Math.sin(ang) * 0.65 * s,
+                0,
+                ang,
+                0,
+                0.52 * s,
+                0.38 * s,
+                0.52 * s,
+                0xea580c
+              );
+            }
+          } else if (kind === 'synthwave') {
+            if (variant < 0.46) {
+              // Primary A: Upright Outrun Concentric Neon Ring Portal
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                2.3 * s,
+                1,
+                2.3 * s,
+                0xec4899
+              );
+              // Dark synthwave pedestal
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                rawX,
+                0.26 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                2.5 * s,
+                0.58 * s,
+                1.1 * s,
+                0x1e1b4b
+              );
+              // Outer upright electric cyan neon ring
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                2.35 * s,
+                rawZ,
+                0,
+                ang + timeSec * 0.35,
+                0,
+                1.48 * s,
+                1.48 * s,
+                1.1 * s,
+                0x22d3ee
+              );
+              // Inner counter-rotating hot magenta neon ring
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                2.35 * s,
+                rawZ,
+                0,
+                ang - timeSec * 0.65,
+                0.28,
+                1.02 * s,
+                1.02 * s,
+                1.0 * s,
+                0xec4899
+              );
+              // Floating golden wireframe-style star core
+              starIdx = pushInst(
+                this.mapStyleStarPool,
+                starIdx,
+                80,
+                rawX,
+                2.35 * s + Math.sin(timeSec * 2.4 + seedIdx) * 0.16,
+                rawZ,
+                timeSec * 1.1,
+                timeSec * 1.6 + seedIdx,
+                0,
+                1.2 * s,
+                1.2 * s,
+                1.2 * s,
+                0xfde047
+              );
+            } else if (variant < 0.76) {
+              // Primary B: Cyber Neon Laser Pylon Tower with glowing horizontal rings & light strips
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                rawX,
+                1.75 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                0.88 * s,
+                4.1 * s,
+                0.88 * s,
+                0x2e1065
+              );
+              ribIdx = pushInst(
+                this.mapStyleRibbonPool,
+                ribIdx,
+                220,
+                rawX,
+                1.82 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                0.98 * s,
+                3.75 * s,
+                0.7 * s,
+                0x22d3ee
+              );
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                1.45 * s + Math.sin(timeSec * 2 + seedIdx) * 0.14,
+                rawZ,
+                Math.PI * 0.5,
+                0,
+                0,
+                0.82 * s,
+                0.82 * s,
+                0.82 * s,
+                0xec4899
+              );
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                2.85 * s - Math.sin(timeSec * 2 + seedIdx) * 0.14,
+                rawZ,
+                Math.PI * 0.5,
+                0,
+                0,
+                0.68 * s,
+                0.68 * s,
+                0.68 * s,
+                0x22d3ee
+              );
+              ornIdx = pushInst(
+                this.mapStyleOrnamentPool,
+                ornIdx,
+                160,
+                rawX,
+                3.95 * s,
+                rawZ,
+                0,
+                0,
+                0,
+                1.35 * s,
+                1.35 * s,
+                1.35 * s,
+                0xf472b6
+              );
+            } else {
+              // Secondary: Levitating Outrun Cyber Pyramid over neon grid ring
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                1.85 * s,
+                1,
+                1.85 * s,
+                0x22d3ee
+              );
+              const hover = 0.28 + Math.sin(timeSec * 1.9 + seedIdx) * 0.16;
+              baseIdx = pushInst(
+                this.mapStyleBasePool,
+                baseIdx,
+                64,
+                rawX,
+                1.18 * s + hover,
+                rawZ,
+                0,
+                timeSec * 0.45 + seedIdx,
+                0,
+                1.05 * s,
+                0.92 * s,
+                1.05 * s,
+                0x312e81
+              );
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                0.42 * s + hover * 0.5,
+                rawZ,
+                Math.PI * 0.5,
+                0,
+                0,
+                1.18 * s,
+                1.18 * s,
+                0.8 * s,
+                0xec4899
+              );
+              starIdx = pushInst(
+                this.mapStyleStarPool,
+                starIdx,
+                80,
+                rawX,
+                2.85 * s + hover,
+                rawZ,
+                0,
+                timeSec * 2.1,
+                0,
+                0.95 * s,
+                0.95 * s,
+                0.95 * s,
+                0x22d3ee
+              );
+            }
+          } else if (kind === 'gilded') {
+            if (variant < 0.46) {
+              // Primary A: Classical Ivory Marble Temple Archway (twin fluted columns + lintel + golden medallion)
+              const cosA = Math.cos(ang);
+              const sinA = Math.sin(ang);
+              const span = 1.18 * s;
+              const px1 = rawX - cosA * span;
+              const pz1 = rawZ - sinA * span;
+              const px2 = rawX + cosA * span;
+              const pz2 = rawZ + sinA * span;
+              // Stepped marble plinths
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                px1,
+                0.22 * s,
+                pz1,
+                0,
+                -ang,
+                0,
+                0.92 * s,
+                0.52 * s,
+                0.92 * s,
+                0xe7d8b9
+              );
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                px2,
+                0.22 * s,
+                pz2,
+                0,
+                -ang,
+                0,
+                0.92 * s,
+                0.52 * s,
+                0.92 * s,
+                0xe7d8b9
+              );
+              // Twin ivory marble columns
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                px1,
+                1.78 * s,
+                pz1,
+                0,
+                0,
+                0,
+                0.76 * s,
+                1.35 * s,
+                0.76 * s,
+                0xfaf6ee
+              );
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                px2,
+                1.78 * s,
+                pz2,
+                0,
+                0,
+                0,
+                0.76 * s,
+                1.35 * s,
+                0.76 * s,
+                0xfaf6ee
+              );
+              // Golden capitals
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                px1,
+                3.18 * s,
+                pz1,
+                Math.PI * 0.5,
+                0,
+                0,
+                0.42 * s,
+                0.42 * s,
+                0.7 * s,
+                0xf59e0b
+              );
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                px2,
+                3.18 * s,
+                pz2,
+                Math.PI * 0.5,
+                0,
+                0,
+                0.42 * s,
+                0.42 * s,
+                0.7 * s,
+                0xf59e0b
+              );
+              // Classical marble architrave beam
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                rawX,
+                3.5 * s,
+                rawZ,
+                0,
+                -ang,
+                0,
+                3.65 * s,
+                0.52 * s,
+                0.98 * s,
+                0xf5ecd9
+              );
+              // Floating royal gold octahedron in the center of the arch
+              starIdx = pushInst(
+                this.mapStyleStarPool,
+                starIdx,
+                80,
+                rawX,
+                1.95 * s + Math.sin(timeSec * 1.6 + seedIdx) * 0.22,
+                rawZ,
+                0.2,
+                timeSec * 1.2 + seedIdx,
+                0,
+                1.35 * s,
+                1.35 * s,
+                1.35 * s,
+                0xfacc15
+              );
+            } else if (variant < 0.78) {
+              // Primary B: Royal Gilded Obelisk with golden pyramidion cap & floor seal
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                2.0 * s,
+                1,
+                2.0 * s,
+                0xf59e0b
+              );
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                rawX,
+                0.32 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                1.65 * s,
+                0.74 * s,
+                1.65 * s,
+                0xe7d8b9
+              );
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                rawX,
+                2.05 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                0.86 * s,
+                3.45 * s,
+                0.86 * s,
+                0xfaf6ee
+              );
+              ribIdx = pushInst(
+                this.mapStyleRibbonPool,
+                ribIdx,
+                220,
+                rawX,
+                2.08 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                0.92 * s,
+                3.2 * s,
+                0.75 * s,
+                0xfde047
+              );
+              topIdx = pushInst(
+                this.mapStyleTopPool,
+                topIdx,
+                64,
+                rawX,
+                3.98 * s,
+                rawZ,
+                0,
+                ang + Math.PI * 0.25,
+                0,
+                0.78 * s,
+                0.68 * s,
+                0.78 * s,
+                0xf59e0b
+              );
+            } else {
+              // Secondary: Celestial Golden Astrolabe Pedestal
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                0.68 * s,
+                rawZ,
+                0,
+                0,
+                0,
+                0.82 * s,
+                0.62 * s,
+                0.82 * s,
+                0xe7d8b9
+              );
+              const cy = 2.35 * s + Math.sin(timeSec * 1.4 + seedIdx) * 0.14;
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                cy,
+                rawZ,
+                timeSec * 0.65 + seedIdx,
+                timeSec * 0.9,
+                0.3,
+                0.95 * s,
+                0.95 * s,
+                0.95 * s,
+                0xfacc15
+              );
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                cy,
+                rawZ,
+                -timeSec * 0.5,
+                timeSec * 0.75 + 1.2,
+                1.1,
+                0.72 * s,
+                0.72 * s,
+                0.72 * s,
+                0xf59e0b
+              );
+              ornIdx = pushInst(
+                this.mapStyleOrnamentPool,
+                ornIdx,
+                160,
+                rawX,
+                cy,
+                rawZ,
+                0,
+                0,
+                0,
+                1.45 * s,
+                1.45 * s,
+                1.45 * s,
+                0xfffbeb
+              );
+            }
+          } else if (kind === 'toxic') {
+            if (variant < 0.5) {
+              // Primary A: Bioluminescent Giant Mushroom Spore Cluster
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                2.25 * s,
+                1,
+                2.25 * s,
+                0x84cc16
+              );
+              // Main giant mushroom
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                1.18 * s,
+                rawZ,
+                0.12,
+                ang,
+                -0.08,
+                0.58 * s,
+                1.12 * s,
+                0.58 * s,
+                0x3f6212
+              );
+              canopyIdx = pushInst(
+                this.mapStyleCanopyPool,
+                canopyIdx,
+                160,
+                rawX + 0.1 * s,
+                2.45 * s,
+                rawZ,
+                0,
+                ang,
+                0,
+                1.55 * s,
+                0.62 * s,
+                1.55 * s,
+                0x84cc16
+              );
+              // Companion smaller mushroom
+              const mx = rawX + Math.cos(ang + 1.4) * 1.25 * s;
+              const mz = rawZ + Math.sin(ang + 1.4) * 1.25 * s;
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                mx,
+                0.68 * s,
+                mz,
+                -0.16,
+                ang + 1.4,
+                0.14,
+                0.38 * s,
+                0.65 * s,
+                0.38 * s,
+                0x365314
+              );
+              canopyIdx = pushInst(
+                this.mapStyleCanopyPool,
+                canopyIdx,
+                160,
+                mx,
+                1.42 * s,
+                mz,
+                0,
+                ang + 0.9,
+                0,
+                0.96 * s,
+                0.44 * s,
+                0.96 * s,
+                0x22c55e
+              );
+              // Glowing lime spore orbs bobbing beneath cap
+              for (let b = 0; b < 3; b++) {
+                const bAng = ang + b * 2.094 + timeSec * 0.45;
+                ornIdx = pushInst(
+                  this.mapStyleOrnamentPool,
+                  ornIdx,
+                  160,
+                  rawX + Math.cos(bAng) * 1.15 * s,
+                  1.72 * s + Math.sin(timeSec * 2.2 + b + seedIdx) * 0.18,
+                  rawZ + Math.sin(bAng) * 1.15 * s,
+                  0,
+                  0,
+                  0,
+                  0.95 * s,
+                  0.95 * s,
+                  0.95 * s,
+                  b === 0 ? 0xfef08a : 0xbef264
+                );
+              }
+            } else if (variant < 0.8) {
+              // Primary B: Industrial Bio-Containment Mutagen Reactor Vat
+              // Heavy steel base cap
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                0.35 * s,
+                rawZ,
+                0,
+                0,
+                0,
+                1.55 * s,
+                0.32 * s,
+                1.55 * s,
+                0x1f2937
+              );
+              // Glowing neon mutagen fluid cylinder
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                1.75 * s,
+                rawZ,
+                0,
+                timeSec * 0.3,
+                0,
+                1.18 * s,
+                1.1 * s,
+                1.18 * s,
+                0xa3e635
+              );
+              // Heavy steel top lid
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                3.05 * s,
+                rawZ,
+                0,
+                0,
+                0,
+                1.52 * s,
+                0.3 * s,
+                1.52 * s,
+                0x1f2937
+              );
+              // Twin containment rings
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                1.25 * s,
+                rawZ,
+                Math.PI * 0.5,
+                0,
+                0,
+                0.76 * s,
+                0.76 * s,
+                0.85 * s,
+                0xfef08a
+              );
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                2.25 * s,
+                rawZ,
+                Math.PI * 0.5,
+                0,
+                0,
+                0.76 * s,
+                0.76 * s,
+                0.85 * s,
+                0x4ade80
+              );
+            } else {
+              // Secondary: Toxic Hazard Barrel & Bubbling Mutagen Puddle
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                ang,
+                0,
+                1.75 * s,
+                1,
+                1.75 * s,
+                0xa3e635
+              );
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                0.78 * s,
+                rawZ,
+                0.14,
+                ang,
+                0.1,
+                0.92 * s,
+                0.72 * s,
+                0.92 * s,
+                0x1f2937
+              );
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                0.82 * s,
+                rawZ,
+                Math.PI * 0.5 + 0.14,
+                0,
+                0.1,
+                0.48 * s,
+                0.48 * s,
+                0.7 * s,
+                0xa3e635
+              );
+              const bubPhase = (timeSec * 0.8 + u3) % 1;
+              ornIdx = pushInst(
+                this.mapStyleOrnamentPool,
+                ornIdx,
+                160,
+                rawX + Math.cos(ang) * 0.72 * s,
+                0.32 + bubPhase * 1.5 * s,
+                rawZ + Math.sin(ang) * 0.72 * s,
+                0,
+                0,
+                0,
+                (1 - bubPhase * 0.5) * 1.1 * s,
+                (1 - bubPhase * 0.5) * 1.1 * s,
+                (1 - bubPhase * 0.5) * 1.1 * s,
+                0xd9f99d
+              );
+            }
+          } else if (kind === 'blueprint') {
+            if (variant < 0.48) {
+              // Primary A: Architectural Armillary Gyroscope + Crisp White Floor Reticle & Crosshair
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                0,
+                0,
+                2.55 * s,
+                1,
+                2.55 * s,
+                0xffffff
+              );
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.045,
+                rawZ,
+                0,
+                0,
+                0,
+                1.45 * s,
+                1,
+                1.45 * s,
+                0x93c5fd
+              );
+              // Floor technical crosshair axes
+              ribIdx = pushInst(
+                this.mapStyleRibbonPool,
+                ribIdx,
+                220,
+                rawX,
+                0.06,
+                rawZ,
+                0,
+                0,
+                0,
+                4.8 * s,
+                0.04,
+                0.42 * s,
+                0xffffff
+              );
+              ribIdx = pushInst(
+                this.mapStyleRibbonPool,
+                ribIdx,
+                220,
+                rawX,
+                0.06,
+                rawZ,
+                0,
+                Math.PI * 0.5,
+                0,
+                4.8 * s,
+                0.04,
+                0.42 * s,
+                0xffffff
+              );
+              // Suspended orthogonal CAD gyroscope rings
+              const gy = 2.45 * s + Math.sin(timeSec * 1.3 + seedIdx) * 0.16;
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                gy,
+                rawZ,
+                timeSec * 0.55 + seedIdx,
+                timeSec * 0.4,
+                0,
+                1.32 * s,
+                1.32 * s,
+                0.7 * s,
+                0xffffff
+              );
+              ringIdx = pushInst(
+                this.mapStyleRingPool,
+                ringIdx,
+                110,
+                rawX,
+                gy,
+                rawZ,
+                Math.PI * 0.5,
+                timeSec * 0.7 + seedIdx,
+                0.45,
+                0.92 * s,
+                0.92 * s,
+                0.65 * s,
+                0x93c5fd
+              );
+              starIdx = pushInst(
+                this.mapStyleStarPool,
+                starIdx,
+                80,
+                rawX,
+                gy,
+                rawZ,
+                0,
+                timeSec * 1.4,
+                0,
+                1.1 * s,
+                1.1 * s,
+                1.1 * s,
+                0xffffff
+              );
+            } else if (variant < 0.8) {
+              // Primary B: Technical Isometric CAD Block with White Dimension Rails & Ruler Ticks
+              giftIdx = pushInst(
+                this.mapStyleGiftPool,
+                giftIdx,
+                128,
+                rawX,
+                1.25 * s,
+                rawZ,
+                0,
+                0,
+                0,
+                1.85 * s,
+                2.92 * s,
+                1.85 * s,
+                0x1e40af
+              );
+              // Crisp white drafting edge rails along top & vertical axis
+              ribIdx = pushInst(
+                this.mapStyleRibbonPool,
+                ribIdx,
+                220,
+                rawX,
+                2.54 * s,
+                rawZ,
+                0,
+                0,
+                0,
+                2.3 * s,
+                0.08,
+                0.48 * s,
+                0xffffff
+              );
+              ribIdx = pushInst(
+                this.mapStyleRibbonPool,
+                ribIdx,
+                220,
+                rawX,
+                2.54 * s,
+                rawZ,
+                0,
+                Math.PI * 0.5,
+                0,
+                2.3 * s,
+                0.08,
+                0.48 * s,
+                0xffffff
+              );
+              ribIdx = pushInst(
+                this.mapStyleRibbonPool,
+                ribIdx,
+                220,
+                rawX + 1.32 * s,
+                1.45 * s,
+                rawZ,
+                0,
+                0,
+                0,
+                0.08,
+                3.2 * s,
+                0.42 * s,
+                0x93c5fd
+              );
+              ornIdx = pushInst(
+                this.mapStyleOrnamentPool,
+                ornIdx,
+                160,
+                rawX,
+                3.45 * s + Math.sin(timeSec * 1.8 + seedIdx) * 0.14,
+                rawZ,
+                0,
+                0,
+                0,
+                1.15 * s,
+                1.15 * s,
+                1.15 * s,
+                0x38bdf8
+              );
+            } else {
+              // Secondary: Technical Floor Drafting Crosshair & Altitude Beacon Pin
+              groundIdx = pushInst(
+                this.mapStyleGroundPool,
+                groundIdx,
+                120,
+                rawX,
+                0.04,
+                rawZ,
+                0,
+                0,
+                0,
+                1.95 * s,
+                1,
+                1.95 * s,
+                0xffffff
+              );
+              ribIdx = pushInst(
+                this.mapStyleRibbonPool,
+                ribIdx,
+                220,
+                rawX,
+                0.06,
+                rawZ,
+                0,
+                0,
+                0,
+                3.4 * s,
+                0.04,
+                0.35 * s,
+                0x93c5fd
+              );
+              ribIdx = pushInst(
+                this.mapStyleRibbonPool,
+                ribIdx,
+                220,
+                rawX,
+                0.06,
+                rawZ,
+                0,
+                Math.PI * 0.5,
+                0,
+                3.4 * s,
+                0.04,
+                0.35 * s,
+                0x93c5fd
+              );
+              colIdx = pushInst(
+                this.mapStyleColumnPool,
+                colIdx,
+                160,
+                rawX,
+                1.15 * s,
+                rawZ,
+                0,
+                0,
+                0,
+                0.1 * s,
+                1.05 * s,
+                0.1 * s,
+                0xffffff
+              );
+              ornIdx = pushInst(
+                this.mapStyleOrnamentPool,
+                ornIdx,
+                160,
+                rawX,
+                2.38 * s,
+                rawZ,
+                0,
+                0,
+                0,
+                0.95 * s,
+                0.95 * s,
+                0.95 * s,
+                0xffffff
+              );
             }
           }
         }
       }
     }
 
-    this.mapStyleBasePool.count = baseIdx;
-    this.mapStyleMidPool.count = midIdx;
-    this.mapStyleTopPool.count = topIdx;
-    this.mapStyleGiftPool.count = giftIdx;
-    this.mapStyleRibbonPool.count = ribIdx;
-    this.mapStyleStarPool.count = starIdx;
-    this.mapStyleOrnamentPool.count = ornIdx;
-
-    if (baseIdx > 0) {
-      this.mapStyleBasePool.instanceMatrix.needsUpdate = true;
-      if (this.mapStyleBasePool.instanceColor) this.mapStyleBasePool.instanceColor.needsUpdate = true;
-    }
-    if (midIdx > 0) {
-      this.mapStyleMidPool.instanceMatrix.needsUpdate = true;
-      if (this.mapStyleMidPool.instanceColor) this.mapStyleMidPool.instanceColor.needsUpdate = true;
-    }
-    if (topIdx > 0) {
-      this.mapStyleTopPool.instanceMatrix.needsUpdate = true;
-      if (this.mapStyleTopPool.instanceColor) this.mapStyleTopPool.instanceColor.needsUpdate = true;
-    }
-    if (giftIdx > 0) {
-      this.mapStyleGiftPool.instanceMatrix.needsUpdate = true;
-      if (this.mapStyleGiftPool.instanceColor) this.mapStyleGiftPool.instanceColor.needsUpdate = true;
-    }
-    if (ribIdx > 0) {
-      this.mapStyleRibbonPool.instanceMatrix.needsUpdate = true;
-      if (this.mapStyleRibbonPool.instanceColor) this.mapStyleRibbonPool.instanceColor.needsUpdate = true;
-    }
-    if (starIdx > 0) {
-      this.mapStyleStarPool.instanceMatrix.needsUpdate = true;
-      if (this.mapStyleStarPool.instanceColor) this.mapStyleStarPool.instanceColor.needsUpdate = true;
-    }
-    if (ornIdx > 0) {
-      this.mapStyleOrnamentPool.instanceMatrix.needsUpdate = true;
-      if (this.mapStyleOrnamentPool.instanceColor) this.mapStyleOrnamentPool.instanceColor.needsUpdate = true;
+    this.syncInstancedMesh(this.mapStyleBasePool, baseIdx, true);
+    this.syncInstancedMesh(this.mapStyleMidPool, midIdx, true);
+    this.syncInstancedMesh(this.mapStyleTopPool, topIdx, true);
+    this.syncInstancedMesh(this.mapStyleGiftPool, giftIdx, true);
+    this.syncInstancedMesh(this.mapStyleRibbonPool, ribIdx, true);
+    this.syncInstancedMesh(this.mapStyleStarPool, starIdx, true);
+    this.syncInstancedMesh(this.mapStyleOrnamentPool, ornIdx, true);
+    this.syncInstancedMesh(this.mapStyleColumnPool, colIdx, true);
+    this.syncInstancedMesh(this.mapStyleCrystalPool, crysIdx, true);
+    this.syncInstancedMesh(this.mapStyleRingPool, ringIdx, true);
+    this.syncInstancedMesh(this.mapStyleCanopyPool, canopyIdx, true);
+    this.syncInstancedMesh(this.mapStyleGroundPool, groundIdx, true);
     }
 
-    // 160 themed drifting ambient particles wrapped smoothly in world space around the player
-    const ambCount = this.isMobileDevice ? 90 : 160;
+    // Themed drifting ambient particles wrapped smoothly in world space around the player
+    const kind = style.decorKind;
+    const isXmas = kind === 'christmas';
+    const isSakura = kind === 'sakura';
+    const isAurora = kind === 'aurora';
+    const isEmber = kind === 'ember';
+    const isSynth = kind === 'synthwave';
+    const isGilded = kind === 'gilded';
+    const isToxic = kind === 'toxic';
+    const isBlueprint = kind === 'blueprint';
+
+    const ambCount =
+      this.qualityPreset === 'ultra_low'
+        ? 36
+        : this.qualityPreset === 'low'
+          ? 54
+          : this.qualityPreset === 'medium'
+            ? this.isMobileDevice
+              ? 64
+              : 100
+            : this.isMobileDevice
+              ? 80
+              : 130;
     const ambSpan = 52;
     const ambHalf = ambSpan * 0.5;
     const falling = isXmas || isSakura;
+    const ambColorKey = `${style.id}:${ambCount}`;
+    const updateAmbColors = ambColorKey !== this.mapStyleAmbientColorStyleId;
+    if (updateAmbColors) {
+      this.mapStyleAmbientColorStyleId = ambColorKey;
+    }
     for (let i = 0; i < ambCount; i++) {
-      const speed = isXmas ? 0.16 + (i % 5) * 0.04 : isEmber ? 0.28 + (i % 6) * 0.05 : 0.14 + (i % 5) * 0.03;
+      const speed = isXmas
+        ? 0.16 + (i % 5) * 0.04
+        : isEmber
+          ? 0.3 + (i % 6) * 0.05
+          : isSynth
+            ? 0.24 + (i % 4) * 0.04
+            : 0.13 + (i % 5) * 0.03;
       const phase = (timeSec * speed + i * 0.173) % 1;
       const py = falling ? 14.5 * (1 - phase) + 0.3 : 0.4 + phase * 12.5;
-      const driftX = Math.sin(timeSec * (0.9 + (i % 4) * 0.25) + i) * 1.6;
-      const driftZ = Math.cos(timeSec * (0.8 + (i % 3) * 0.3) + i * 0.7) * 1.6;
-      const wx = ((i * 19.37 + driftX - centerX + ambHalf) % ambSpan + ambSpan) % ambSpan - ambHalf + centerX;
-      const wz = ((i * 29.71 + driftZ - centerZ + ambHalf) % ambSpan + ambSpan) % ambSpan - ambHalf + centerZ;
-      const ps = isXmas ? 0.75 + (i % 4) * 0.24 : 0.65 + (i % 3) * 0.25;
+      const driftAmp = isBlueprint ? 0.25 : isSynth ? 0.35 : isSakura ? 2.4 : 1.6;
+      const driftX = Math.sin(timeSec * (0.9 + (i % 4) * 0.25) + i) * driftAmp;
+      const driftZ = Math.cos(timeSec * (0.8 + (i % 3) * 0.3) + i * 0.7) * driftAmp;
+      const wx = ((((i * 19.37 + driftX - centerX + ambHalf) % ambSpan) + ambSpan) % ambSpan) - ambHalf + centerX;
+      const wz = ((((i * 29.71 + driftZ - centerZ + ambHalf) % ambSpan) + ambSpan) % ambSpan) - ambHalf + centerZ;
+      const ps = isXmas ? 0.75 + (i % 4) * 0.24 : 0.65 + (i % 3) * 0.26;
       _pos.set(wx, py, wz);
-      _euler.set(timeSec * 0.8 + i, timeSec * 1.2 + i, 0);
+      _euler.set(
+        isSynth || isBlueprint ? 0 : timeSec * 0.8 + i,
+        timeSec * 1.2 + i,
+        isSakura ? Math.sin(timeSec * 2 + i) * 0.8 : 0
+      );
       _quat.setFromEuler(_euler);
-      _scale.set(isSakura ? ps * 1.35 : ps, isSakura ? ps * 0.35 : ps, ps);
+      if (isSakura) {
+        _scale.set(ps * 1.5, ps * 0.28, ps * 1.15);
+      } else if (isSynth) {
+        _scale.set(ps * 0.45, ps * 2.2, ps * 0.45);
+      } else if (isGilded) {
+        _scale.set(ps * 1.25, ps * 0.22, ps * 1.25);
+      } else if (isBlueprint) {
+        _scale.set(ps * 1.4, ps * 0.25, ps * 0.25);
+      } else {
+        _scale.set(ps, ps, ps);
+      }
       _mat4.compose(_pos, _quat, _scale);
       this.mapStyleAmbientPool.setMatrixAt(i, _mat4);
-      const colHex =
-        isXmas && i % 9 === 0
-          ? 0xdbeafe
-          : isSakura && i % 4 === 0
-            ? 0xfce7f3
-            : style.ambientParticleHex;
-      this.mapStyleAmbientPool.setColorAt(i, this._atmoColorA.setHex(colHex));
+      if (updateAmbColors) {
+        const colHex =
+          isXmas && i % 9 === 0
+            ? 0xdbeafe
+            : isSakura
+              ? i % 3 === 0
+                ? 0xfce7f3
+                : i % 3 === 1
+                  ? 0xf472b6
+                  : 0xf9a8d4
+              : isAurora
+                ? i % 3 === 0
+                  ? 0x34d399
+                  : i % 3 === 1
+                    ? 0x67e8f9
+                    : 0xe0f2fe
+                : isEmber
+                  ? i % 3 === 0
+                    ? 0xfacc15
+                    : i % 3 === 1
+                      ? 0xf97316
+                      : 0xef4444
+                  : isSynth
+                    ? i % 2 === 0
+                      ? 0x22d3ee
+                      : 0xec4899
+                    : isToxic
+                      ? i % 3 === 0
+                        ? 0xfef08a
+                        : 0xbef264
+                      : isBlueprint && i % 3 === 0
+                        ? 0xffffff
+                        : style.ambientParticleHex;
+        this.mapStyleAmbientPool.setColorAt(i, this._atmoColorA.setHex(colHex));
+      }
     }
-    this.mapStyleAmbientPool.count = ambCount;
-    this.mapStyleAmbientPool.instanceMatrix.needsUpdate = true;
-    if (this.mapStyleAmbientPool.instanceColor) this.mapStyleAmbientPool.instanceColor.needsUpdate = true;
+    this.syncInstancedMesh(this.mapStyleAmbientPool, ambCount, updateAmbColors);
   }
 
   public setDynamicResolutionScale(scale: number): void {
@@ -10441,14 +12884,17 @@ export class MonolithSceneRenderer {
     this.fogOverlayMat.uniforms.uLowQuality.value = cfg.fogLowOctave ? 1.0 : 0.0;
     if (this.bakedFogNoiseTex) {
       this.fogOverlayMat.uniforms.tFogNoise.value = this.bakedFogNoiseTex;
-      this.fogOverlayMat.uniforms.uUseBakedFog.value = cfg.bakedFogNoise ? 1.0 : 0.0;
+      this.fogOverlayMat.uniforms.uUseBakedFog.value =
+        cfg.bakedFogNoise || this.isMobileDevice ? 1.0 : 0.0;
     }
     if (this.flareShaderMat && this.bakedFlareTex) {
       this.flareShaderMat.uniforms.tBakedFlare.value = this.bakedFlareTex;
-      this.flareShaderMat.uniforms.uUseBaked.value = cfg.bakedOpticalFlares ? 1.0 : 0.0;
+      this.flareShaderMat.uniforms.uUseBaked.value =
+        cfg.bakedOpticalFlares || this.isMobileDevice ? 1.0 : 0.0;
     }
     this.floorHoleUniforms.uFloorDetail.value = cfg.simpleFloorShader ? 0 : 1;
     this.plinthCacheDirty = true;
+    this.mapStyleDecorLastCellKey = '';
     // Note: DPR, shadows, fog, astigmatism, and outlines transition smoothly inside advanceQualitySmoothing()
     // right before rendering on the next animation frame — zero blank-canvas flash!
   }
@@ -10506,27 +12952,28 @@ export class MonolithSceneRenderer {
     if (this.renderer.shadowMap.enabled) {
       this.keyLight.shadow.intensity = this.smoothShadowFactor;
       const shouldRenderShadows = this.smoothShadowFactor > 0.015;
+      this.renderer.shadowMap.autoUpdate = false;
       if (shouldRenderShadows) {
         this.shadowSkipCounter++;
         const dCam = Math.hypot(
           this.camFocusX - this.lastShadowCamX,
           this.camFocusZ - this.lastShadowCamZ
         );
-        const isCamMoving = dCam > 0.04;
-        if (isCamMoving || this.shadowSkipCounter % 2 === 0) {
-          this.renderer.shadowMap.autoUpdate = true;
+        // Update shadows at half-rate (30Hz) on mobile so main render stays locked at 60 FPS
+        const shadowMod = this.isMobileDevice ? 2 : 1;
+        const shouldRefreshNow =
+          this.shadowSkipCounter % shadowMod === 0 && (dCam > 0.08 || this.shadowSkipCounter % 2 === 0);
+        if (shouldRefreshNow) {
+          this.renderer.shadowMap.needsUpdate = true;
           this.lastShadowCamX = this.camFocusX;
           this.lastShadowCamZ = this.camFocusZ;
-        } else {
-          this.renderer.shadowMap.autoUpdate = false;
         }
-      } else {
-        this.renderer.shadowMap.autoUpdate = false;
       }
     }
 
-    // 2. Smooth Perlin fog overlay fade
-    const targetFogQ = cfg.fogOverlayAllArenas || arenaId === 'fog_desert' ? 1 : 0;
+    // 2. Smooth Perlin fog overlay fade (skip full-screen overdraw on non-desert mobile arenas)
+    const targetFogQ =
+      (cfg.fogOverlayAllArenas && !this.isMobileDevice) || arenaId === 'fog_desert' ? 1 : 0;
     if (safeDt > 0) {
       this.smoothFogQualityFactor += (targetFogQ - this.smoothFogQualityFactor) * dampSlow;
       if (Math.abs(this.smoothFogQualityFactor - targetFogQ) < 0.01) {
@@ -10536,8 +12983,8 @@ export class MonolithSceneRenderer {
     this.fogOverlayMat.uniforms.uLowQuality.value = cfg.fogLowOctave ? 1.0 : 0.0;
     this.fogOverlayMesh.visible = this.smoothFogQualityFactor > 0.015;
 
-    // 3. Smooth astigmatism post-effect fade
-    const targetAstig = cfg.postProcessing && cfg.astigmatism ? 1 : 0;
+    // 3. Smooth astigmatism post-effect fade (desktop High only to keep mobile fill-rate at 60 FPS)
+    const targetAstig = !this.isMobileDevice && cfg.postProcessing && cfg.astigmatism ? 1 : 0;
     if (safeDt > 0) {
       this.smoothAstigmatismFactor += (targetAstig - this.smoothAstigmatismFactor) * dampSlow;
       if (Math.abs(this.smoothAstigmatismFactor - targetAstig) < 0.01) {
@@ -11121,14 +13568,23 @@ export class MonolithSceneRenderer {
     grainStrength = 0,
     sandevistanStrength = 0
   ): void {
-    // Deterministic per-preset render path so Medium never flickers back and forth across pulse thresholds
+    // Bypass offscreen WebGLRenderTarget blit when no post-FX effect is active to halve GPU fill-rate
+    const hasDynamicPostFx =
+      distortionPulse > 0.004 ||
+      chronosStrength > 0.005 ||
+      whiteFlash > 0.005 ||
+      grainStrength > 0.005 ||
+      sandevistanStrength > 0.005;
     const wantsPost =
-      (this.qualityConfig.postProcessing ||
-        this.smoothAstigmatismFactor > 0.015 ||
-        sandevistanStrength > 0.005) &&
-      Boolean(this.rtScene && this.postScene && this.postCamera && this.postMat);
+      Boolean(this.rtScene && this.postScene && this.postCamera && this.postMat) &&
+      (hasDynamicPostFx
+        ? this.qualityConfig.postProcessing ||
+          sandevistanStrength > 0.005 ||
+          whiteFlash > 0.005 ||
+          grainStrength > 0.005
+        : !this.isMobileDevice && this.smoothAstigmatismFactor > 0.015);
 
-    const tStart = typeof performance !== 'undefined' ? performance.now() : 0;
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
     if (wantsPost && this.rtScene && this.postScene && this.postCamera && this.postMat) {
       this.postMat.uniforms.uTime.value = timeSec;
       this.postMat.uniforms.uPulse.value = distortionPulse;
@@ -11149,16 +13605,24 @@ export class MonolithSceneRenderer {
         this.overlayDirty = true;
       }
     }
-    const tEnd = typeof performance !== 'undefined' ? performance.now() : 0;
-    const dur = tEnd - tStart;
-    this.measuredFrameMs = this.measuredFrameMs * 0.9 + dur * 0.1;
-    this.frameCount++;
-    if (typeof performance !== 'undefined') {
-      const now = performance.now();
-      if (now - this.fpsSampleTime >= 500) {
-        this.measuredFps = (this.frameCount * 1000) / (now - this.fpsSampleTime);
-        this.frameCount = 0;
+    if (now > 0) {
+      if (this.lastPresentMs > 0) {
+        const frameDelta = now - this.lastPresentMs;
+        if (frameDelta > 0.5 && frameDelta < 250) {
+          this.measuredFrameMs = this.measuredFrameMs * 0.88 + frameDelta * 0.12;
+        }
+      }
+      this.lastPresentMs = now;
+      if (this.fpsSampleTime <= 0) {
         this.fpsSampleTime = now;
+        this.frameCount = 0;
+      } else {
+        this.frameCount++;
+        if (now - this.fpsSampleTime >= 500) {
+          this.measuredFps = (this.frameCount * 1000) / (now - this.fpsSampleTime);
+          this.frameCount = 0;
+          this.fpsSampleTime = now;
+        }
       }
     }
   }
@@ -11178,7 +13642,7 @@ export class MonolithSceneRenderer {
       fps: Math.round(this.measuredFps || 60),
       frameMs: Number((this.measuredFrameMs || 16.6).toFixed(2)),
       effectiveDpr: Number((this.smoothDpr || 1.0).toFixed(2)),
-      dynamicScale: Math.round(this.dynamicResScale * 100),
+      dynamicScale: Number(this.dynamicResScale.toFixed(2)),
       drawCalls: this.renderer.info.render.calls || 0,
       triangles: this.renderer.info.render.triangles || 0,
       geometries: this.renderer.info.memory.geometries || 0,

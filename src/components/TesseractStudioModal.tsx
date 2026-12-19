@@ -768,7 +768,12 @@ export function TesseractStudioModal({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {MAP_STYLES.map((style) => {
                       const isEquipped = (progression.selectedMapStyle ?? 'default') === style.id;
-                      const { state, cost, owned } = getSkinState('style', style.id, 1, isEquipped);
+                      const { state, cost, owned } = getSkinState(
+                        'style',
+                        style.id,
+                        style.unlockLevel,
+                        isEquipped
+                      );
                       const clickable = owned || state === 'affordable';
                       const name = lang === 'fr' ? style.nameFr : style.nameEn;
                       const desc = lang === 'fr' ? style.descFr : style.descEn;
@@ -805,7 +810,7 @@ export function TesseractStudioModal({
                                 />
                               ))}
                             </div>
-                            <PurchaseStateCornerGlyph state={state} unlockLevel={1} />
+                            <PurchaseStateCornerGlyph state={state} unlockLevel={style.unlockLevel} />
                           </div>
 
                           <div className="space-y-1 min-w-0">
@@ -825,13 +830,21 @@ export function TesseractStudioModal({
                             <p className="text-[10.5px] leading-snug text-[#52525B] line-clamp-2">
                               {desc}
                             </p>
-                            <div className="flex items-center justify-between text-[10px] font-mono text-[#3F3F46] pt-0.5">
+                            <div className="flex items-center justify-between text-[10px] font-mono text-[#3F3F46] pt-0.5 gap-2">
                               <span className="truncate">{decor}</span>
-                              {style.isGiftable && !owned && (
+                              {state === 'locked' ? (
+                                <span className="font-extrabold text-[#71717A] shrink-0">
+                                  {lang === 'fr' ? `Niv. ${style.unlockLevel}` : `Lv. ${style.unlockLevel}`}
+                                </span>
+                              ) : style.isGiftable && !owned ? (
                                 <span className="font-bold text-[#DC2626] shrink-0">
                                   {lang === 'fr' ? 'Offert · News' : 'Free · News'}
                                 </span>
-                              )}
+                              ) : style.unlockLevel > 1 && !owned ? (
+                                <span className="font-bold text-[#15803D] shrink-0">
+                                  {lang === 'fr' ? `Niv. ${style.unlockLevel} ✓` : `Lv. ${style.unlockLevel} ✓`}
+                                </span>
+                              ) : null}
                             </div>
                           </div>
                         </button>

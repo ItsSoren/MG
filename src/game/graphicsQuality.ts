@@ -117,8 +117,8 @@ export const GRAPHICS_QUALITY_CONFIGS: Record<GraphicsQualityPreset, GraphicsQua
   },
   medium: {
     id: 'medium',
-    maxDprDesktop: 1.35, // Sharp high-DPI look with clean post-FX and baked optical halos
-    maxDprMobile: 1.15,
+    maxDprDesktop: 1.3, // Sharp high-DPI look with clean post-FX and baked optical halos
+    maxDprMobile: 1.05,
     shadowsEnabled: false,
     shadowMapSize: 512,
     postProcessing: true,
@@ -145,12 +145,12 @@ export const GRAPHICS_QUALITY_CONFIGS: Record<GraphicsQualityPreset, GraphicsQua
   },
   high: {
     id: 'high',
-    maxDprDesktop: 1.85, // Maximum cinematic fidelity
-    maxDprMobile: 1.35,
+    maxDprDesktop: 1.65, // Maximum cinematic fidelity without excessive fill-rate overhead
+    maxDprMobile: 1.2,
     shadowsEnabled: true,
     shadowMapSize: 1024,
     postProcessing: true,
-    astigmatism: true, // Full multi-tap anamorphic streaks & starburst halos
+    astigmatism: true, // Optimized anamorphic streaks & starburst halos (desktop)
     bakedOpticalFlares: false, // Full procedural per-pixel optical shaders
     bakedFogNoise: false,
     fogOverlayAllArenas: true,
@@ -373,40 +373,40 @@ export class AutoQualityController {
       this.fpsWindow.shift();
     }
 
-    // 1. Continuous dynamic resolution smoothing (prioritizes sharpness while protecting 44+ FPS)
+    // 1. Continuous dynamic resolution smoothing (prioritizes sharpness while breaking out of 30 FPS VSync locks)
     if (this.fpsWindow.length >= 3) {
       let sum3 = 0;
       const start3 = this.fpsWindow.length - 3;
       for (let i = start3; i < this.fpsWindow.length; i++) sum3 += this.fpsWindow[i];
       const avg3 = sum3 / 3;
-      if (avg3 < 43 && currentDynamicScale > 0.62) {
-        const step = avg3 < 30 ? 0.05 : 0.03;
-        out.nextDynamicScale = Math.max(0.62, Number((currentDynamicScale - step).toFixed(3)));
-      } else if (avg3 >= 52 && currentDynamicScale < 1.0) {
+      if (avg3 < 46 && currentDynamicScale > 0.6) {
+        const step = avg3 < 35 ? 0.075 : 0.035;
+        out.nextDynamicScale = Math.max(0.6, Number((currentDynamicScale - step).toFixed(3)));
+      } else if (avg3 >= 54 && currentDynamicScale < 1.0) {
         out.nextDynamicScale = Math.min(1.0, Number((currentDynamicScale + 0.025).toFixed(3)));
       }
     }
 
-    // 2. Discrete downgrade after 8s sustained < 31 FPS once dynamic scale is near floor
+    // 2. Discrete downgrade after 5s sustained < 34 FPS once dynamic scale is near floor
     if (
       this.presetCooldownSec <= 0 &&
-      this.fpsWindow.length >= 8 &&
-      currentDynamicScale <= 0.66
+      this.fpsWindow.length >= 5 &&
+      currentDynamicScale <= 0.72
     ) {
-      let sum8 = 0;
-      let low8 = 0;
-      const start8 = this.fpsWindow.length - 8;
-      for (let i = start8; i < this.fpsWindow.length; i++) {
+      let sum5 = 0;
+      let low5 = 0;
+      const start5 = this.fpsWindow.length - 5;
+      for (let i = start5; i < this.fpsWindow.length; i++) {
         const v = this.fpsWindow[i];
-        sum8 += v;
-        if (v < 32) low8++;
+        sum5 += v;
+        if (v < 35) low5++;
       }
-      if (sum8 / 8 < 31 && low8 >= 6) {
+      if (sum5 / 5 < 34 && low5 >= 4) {
         const lower = getLowerGraphicsQuality(currentPreset);
         if (lower) {
           this.lastPreset = lower;
           this.clearWindow();
-          this.presetCooldownSec = 35.0;
+          this.presetCooldownSec = 28.0;
           return {
             nextPreset: lower,
             nextDynamicScale: 0.94,

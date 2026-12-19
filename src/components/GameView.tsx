@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import type { User } from 'firebase/auth';
 import { Check, ChevronDown, Copy, Newspaper, Trophy, Users } from 'lucide-react';
-import { Suspense, lazy, type ComponentType, type LazyExoticComponent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ARENA_LABELS,
   ENEMY_CATALOG,
@@ -163,89 +163,23 @@ import {
   type ChromeCardTier,
   type ChromeCardTint,
 } from './ChromeTiltCard';
-import type { CustomDebugRunConfig } from './DebugPanelModal';
-import type {
-  SanctuaryAvatarState,
-  SanctuaryShrineRuntimeState,
-} from './MeritConstellationModal';
-import type { CoopLobbySessionData } from './CoopLobbyOverlay';
 import { t as translate, useTranslation } from '../game/i18n';
 import { UiIcon, WeaponIcon } from './MonolithIcons';
 import { NotifyBadge, ScrollArea } from './ScrollArea';
-
 import { ArenaPreviewGlyph, ArenaSelectorModal } from './ArenaSelectorModal';
-
-const CHUNK_RELOAD_KEY = 'mg_chunk_reload_ts';
-const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
-
-function isModuleImportError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err ?? '');
-  return /importing a module script failed|failed to fetch dynamically imported module|loading chunk|loading css chunk/i.test(
-    msg
-  );
-}
-
-function lazyWithRetry<T extends ComponentType<any>>(
-  factory: () => Promise<{ default: T }>
-): LazyExoticComponent<T> {
-  return lazy(async () => {
-    let lastError: unknown;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const mod = await factory();
-        return mod;
-      } catch (err) {
-        lastError = err;
-        if (!isModuleImportError(err)) {
-          throw err;
-        }
-        await new Promise((resolve) => window.setTimeout(resolve, attempt === 0 ? 300 : 800));
-      }
-    }
-    if (typeof window !== 'undefined' && isModuleImportError(lastError)) {
-      try {
-        const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
-        const now = Date.now();
-        if (!lastReload || now - lastReload > CHUNK_RELOAD_COOLDOWN_MS) {
-          window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now));
-          window.location.reload();
-          return new Promise<{ default: T }>(() => {});
-        }
-      } catch {
-        // Ignore sessionStorage errors (e.g. restricted private browsing).
-      }
-    }
-    throw lastError;
-  });
-}
-
-const CodexModal = lazyWithRetry(() =>
-  import('./CodexModal').then((m) => ({ default: m.CodexModal }))
-);
-const CoopLobbyOverlay = lazyWithRetry(() =>
-  import('./CoopLobbyOverlay').then((m) => ({ default: m.CoopLobbyOverlay }))
-);
-const DebugPanelModal = lazyWithRetry(() =>
-  import('./DebugPanelModal').then((m) => ({ default: m.DebugPanelModal }))
-);
-const LeaderboardModal = lazyWithRetry(() =>
-  import('./LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }))
-);
-const LevelRoadmapModal = lazyWithRetry(() =>
-  import('./LevelRoadmapModal').then((m) => ({ default: m.LevelRoadmapModal }))
-);
-const MeritConstellationModal = lazyWithRetry(() =>
-  import('./MeritConstellationModal').then((m) => ({ default: m.MeritConstellationModal }))
-);
-const SettingsModal = lazyWithRetry(() =>
-  import('./SettingsModal').then((m) => ({ default: m.SettingsModal }))
-);
-const TesseractStudioModal = lazyWithRetry(() =>
-  import('./TesseractStudioModal').then((m) => ({ default: m.TesseractStudioModal }))
-);
-const NewsInboxModal = lazyWithRetry(() =>
-  import('./NewsInboxModal').then((m) => ({ default: m.NewsInboxModal }))
-);
+import { CodexModal } from './CodexModal';
+import { CoopLobbyOverlay, type CoopLobbySessionData } from './CoopLobbyOverlay';
+import { DebugPanelModal, type CustomDebugRunConfig } from './DebugPanelModal';
+import { LeaderboardModal } from './LeaderboardModal';
+import { LevelRoadmapModal } from './LevelRoadmapModal';
+import {
+  MeritConstellationModal,
+  type SanctuaryAvatarState,
+  type SanctuaryShrineRuntimeState,
+} from './MeritConstellationModal';
+import { NewsInboxModal } from './NewsInboxModal';
+import { SettingsModal } from './SettingsModal';
+import { TesseractStudioModal } from './TesseractStudioModal';
 
 let monolithEngineModPromise: Promise<typeof import('../game/monolithEngine')> | null = null;
 let cachedMonolithEngineCtor: typeof import('../game/monolithEngine').MonolithEngine | null = null;
@@ -7576,257 +7510,248 @@ export function GameView() {
 
       <AnimatePresence>
       {cubeStudioOpen && status === 'TITLE_MENU' && (
-        <Suspense fallback={null}>
-          <TesseractStudioModal
-            key="tesseract-studio-modal"
-            progression={progression}
-            polygonBank={merits.killBank}
-            unseenKeys={unseenInfo.unseenKeys}
-            lang={lang}
-            t={t}
-            onUpdateProgression={updateProgression}
-            onPurchaseCosmetic={handlePurchaseCosmetic}
-            onAcknowledgeKeys={acknowledgeUnlockKeys}
-            onClose={() => {
-              gameAudio.playUiModal(false);
-              acknowledgeUnlockKeys(unseenInfo.hypercubeKeys);
-              setCubeStudioOpen(false);
-            }}
-          />
-        </Suspense>
+        <TesseractStudioModal
+          key="tesseract-studio-modal"
+          progression={progression}
+          polygonBank={merits.killBank}
+          unseenKeys={unseenInfo.unseenKeys}
+          lang={lang}
+          t={t}
+          onUpdateProgression={updateProgression}
+          onPurchaseCosmetic={handlePurchaseCosmetic}
+          onAcknowledgeKeys={acknowledgeUnlockKeys}
+          onClose={() => {
+            gameAudio.playUiModal(false);
+            acknowledgeUnlockKeys(unseenInfo.hypercubeKeys);
+            setCubeStudioOpen(false);
+          }}
+        />
       )}
       </AnimatePresence>
 
       <AnimatePresence>
       {newsOpen && status === 'TITLE_MENU' && (
-        <Suspense fallback={null}>
-          <NewsInboxModal
-            key="news-inbox-modal"
-            claimedNewsIds={progression.claimedNewsIds ?? []}
-            lang={lang}
-            onClaimReward={handleClaimNewsReward}
-            onEquipChristmasPack={handleEquipChristmasPack}
-            onClose={() => {
-              gameAudio.playUiModal(false);
-              setNewsOpen(false);
-            }}
-          />
-        </Suspense>
+        <NewsInboxModal
+          key="news-inbox-modal"
+          claimedNewsIds={progression.claimedNewsIds ?? []}
+          lang={lang}
+          onClaimReward={handleClaimNewsReward}
+          onEquipChristmasPack={handleEquipChristmasPack}
+          onClose={() => {
+            gameAudio.playUiModal(false);
+            setNewsOpen(false);
+          }}
+        />
       )}
       </AnimatePresence>
 
       <AnimatePresence>
       {roadmapOpen && status === 'TITLE_MENU' && (
-        <Suspense fallback={null}>
-          <LevelRoadmapModal
-            key="level-roadmap-modal"
-            level={progression.level}
-            totalXp={progression.totalXp}
-            claimedRoadmapLevels={progression.claimedRoadmapLevels ?? []}
-            unseenKeys={unseenInfo.unseenKeys}
-            onClaimRoadmapPolygons={handleClaimRoadmapPolygons}
-            onClose={() => {
-              gameAudio.playUiModal(false);
-              setRoadmapOpen(false);
-            }}
-          />
-        </Suspense>
+        <LevelRoadmapModal
+          key="level-roadmap-modal"
+          level={progression.level}
+          totalXp={progression.totalXp}
+          claimedRoadmapLevels={progression.claimedRoadmapLevels ?? []}
+          unseenKeys={unseenInfo.unseenKeys}
+          onClaimRoadmapPolygons={handleClaimRoadmapPolygons}
+          onClose={() => {
+            gameAudio.playUiModal(false);
+            setRoadmapOpen(false);
+          }}
+        />
       )}
       </AnimatePresence>
 
       <AnimatePresence>
       {status === 'CONSTELLATION' && (
-        <Suspense fallback={null}>
-          <MeritConstellationModal
-            key="merit-constellation-modal"
-            store={merits}
-            weaponTree={weaponTree}
-            accountLevel={progression.level}
-            unseenKeys={unseenInfo.unseenKeys}
-            onAcknowledgeKeys={acknowledgeUnlockKeys}
-            rendererRef={rendererRef}
-            avatarRef={sanctuaryAvatarRef}
-            shrineRef={sanctuaryShrineRef}
-            onChangeStore={(next) => setMerits(saveMeritStore(next))}
-            onChangeWeaponTree={handleChangeWeaponTree}
-            onActiveSkillChange={(id) => {
-              activeConstellationSkillRef.current = id;
-            }}
-            onActiveWeaponChange={(id) => {
-              activeConstellationWeaponRef.current = id;
-            }}
-            onForgeOrSocketPulse={(strength) =>
-              rendererRef.current?.triggerConstellationPulse(strength)
-            }
-            onClose={closeConstellation}
-          />
-        </Suspense>
+        <MeritConstellationModal
+          key="merit-constellation-modal"
+          store={merits}
+          weaponTree={weaponTree}
+          accountLevel={progression.level}
+          unseenKeys={unseenInfo.unseenKeys}
+          onAcknowledgeKeys={acknowledgeUnlockKeys}
+          rendererRef={rendererRef}
+          avatarRef={sanctuaryAvatarRef}
+          shrineRef={sanctuaryShrineRef}
+          onChangeStore={(next) => setMerits(saveMeritStore(next))}
+          onChangeWeaponTree={handleChangeWeaponTree}
+          onActiveSkillChange={(id) => {
+            activeConstellationSkillRef.current = id;
+          }}
+          onActiveWeaponChange={(id) => {
+            activeConstellationWeaponRef.current = id;
+          }}
+          onForgeOrSocketPulse={(strength) =>
+            rendererRef.current?.triggerConstellationPulse(strength)
+          }
+          onClose={closeConstellation}
+        />
       )}
       </AnimatePresence>
 
       <AnimatePresence>
       {codexOpen && (
-        <Suspense fallback={null}>
-          <CodexModal
-            key="codex-modal"
-            codex={codex}
-            unseenKeys={unseenInfo.unseenKeys}
-            onAcknowledgeKeys={acknowledgeUnlockKeys}
-            onClaimEnemyReward={handleClaimCodexEnemyReward}
-            onClose={() => {
-              gameAudio.playUiModal(false);
-              setCodexOpen(false);
-            }}
-            onSelectDimension={(word) => {
-              setDimensionInput(word);
-              if (status !== 'TITLE_MENU' && status !== 'CONSTELLATION') {
-                startRun(word, selectedWeapon, regimeOverride);
-              }
-            }}
-          />
-        </Suspense>
+        <CodexModal
+          key="codex-modal"
+          codex={codex}
+          unseenKeys={unseenInfo.unseenKeys}
+          onAcknowledgeKeys={acknowledgeUnlockKeys}
+          onClaimEnemyReward={handleClaimCodexEnemyReward}
+          onClose={() => {
+            gameAudio.playUiModal(false);
+            setCodexOpen(false);
+          }}
+          onSelectDimension={(word) => {
+            setDimensionInput(word);
+            if (status !== 'TITLE_MENU' && status !== 'CONSTELLATION') {
+              startRun(word, selectedWeapon, regimeOverride);
+            }
+          }}
+        />
       )}
       </AnimatePresence>
 
       <AnimatePresence>
       {settingsOpen && (
-        <Suspense fallback={null}>
-          <SettingsModal
-            key="settings-modal"
-            isOpen={settingsOpen}
-            screenShakeEnabled={screenShakeEnabled}
-            onToggleScreenShake={(val) => {
-              setScreenShakeEnabled(val);
-              if (typeof window !== 'undefined') {
-                localStorage.setItem('magic_geometry_screenshake', String(val));
-              }
-              if (rendererRef.current) {
-                rendererRef.current.screenShakeEnabled = val;
-              }
-            }}
-            graphicsQuality={graphicsQuality}
-            qualityChoice={qualityChoice}
-            onChangeGraphicsQuality={handleChangeGraphicsQuality}
-            onChangeQualityChoice={handleChangeQualityChoice}
-            onRecalibrateAutoQuality={handleRecalibrateAutoQuality}
-            recalibratingQuality={recalibratingQuality}
-            cameraMode={cameraMode}
-            onChangeCameraMode={handleChangeCameraMode}
-            onReplayIntro={
-              status !== 'INTRO_CURTAIN' && status !== 'INTRO_CINEMATIC'
-                ? () => startIntroCinematic('settings_replay')
-                : undefined
+        <SettingsModal
+          key="settings-modal"
+          isOpen={settingsOpen}
+          screenShakeEnabled={screenShakeEnabled}
+          onToggleScreenShake={(val) => {
+            setScreenShakeEnabled(val);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('magic_geometry_screenshake', String(val));
             }
-            onResetAccount={handleResetAccount}
-            defaultCreditsOpen={settingsOpenCredits}
-            cloudUser={effectiveCloudUser}
-            authBusy={authBusy}
-            authError={authError}
-            onSignInGoogle={() => void handleSignInGoogle()}
-            onSignOutGoogle={() => void handleSignOutGoogle()}
-            onSyncCloudNow={() => void handleSyncCloudNow()}
-            onOpenLeaderboard={() => {
-              openLeaderboardSafe('global', { closeSettings: true });
-            }}
-            onClose={() => {
-              gameAudio.playUiModal(false);
-              setSettingsOpen(false);
-              setSettingsOpenCredits(false);
-            }}
-          />
-        </Suspense>
+            if (rendererRef.current) {
+              rendererRef.current.screenShakeEnabled = val;
+            }
+          }}
+          graphicsQuality={graphicsQuality}
+          qualityChoice={qualityChoice}
+          onChangeGraphicsQuality={handleChangeGraphicsQuality}
+          onChangeQualityChoice={handleChangeQualityChoice}
+          onRecalibrateAutoQuality={handleRecalibrateAutoQuality}
+          recalibratingQuality={recalibratingQuality}
+          cameraMode={cameraMode}
+          onChangeCameraMode={handleChangeCameraMode}
+          onReplayIntro={
+            status !== 'INTRO_CURTAIN' && status !== 'INTRO_CINEMATIC'
+              ? () => startIntroCinematic('settings_replay')
+              : undefined
+          }
+          onResetAccount={handleResetAccount}
+          defaultCreditsOpen={settingsOpenCredits}
+          cloudUser={effectiveCloudUser}
+          authBusy={authBusy}
+          authError={authError}
+          onSignInGoogle={() => void handleSignInGoogle()}
+          onSignOutGoogle={() => void handleSignOutGoogle()}
+          onSyncCloudNow={() => void handleSyncCloudNow()}
+          onOpenLeaderboard={() => {
+            openLeaderboardSafe('global', { closeSettings: true });
+          }}
+          onOpenDebug={() => {
+            engineRef.current?.clearKeys();
+            engineRef.current?.endPointer();
+            enterDebugSandbox();
+            setSettingsOpen(false);
+            setSettingsOpenCredits(false);
+            setDebugPanelOpen(true);
+          }}
+          onClose={() => {
+            gameAudio.playUiModal(false);
+            setSettingsOpen(false);
+            setSettingsOpenCredits(false);
+          }}
+        />
       )}
       </AnimatePresence>
 
       {leaderboardMounted && (
-        <Suspense fallback={null}>
-          <LeaderboardModal
-            isOpen={leaderboardOpen}
-            onClose={() => {
-              gameAudio.playUiModal(false);
-              setAutoRejoinRoomCode(null);
-              setLeaderboardOpen(false);
-            }}
-            initialTab={leaderboardInitialTab}
-            cloudUser={effectiveCloudUser}
-            authBusy={authBusy}
-            authError={authError}
-            onSignInGoogle={() => void handleSignInGoogle()}
-            onOpenSettings={() => {
-              setSettingsOpenCredits(false);
-              setSettingsOpen(true);
-            }}
-            selectedArenaId={progression.selectedArena}
-            accountLevel={progression.level}
-            dimensionWord={dimensionInput}
-            selectedTesseractColorId={progression.selectedTesseractColor}
-            selectedEnergyColorId={progression.selectedEnergyColor}
-            selectedMapStyleId={progression.selectedMapStyle ?? 'default'}
-            autoRejoinRoomCode={autoRejoinRoomCode}
-            lastCoopSeed={lastCoopSeed}
-            onAutoRejoinHandled={() => setAutoRejoinRoomCode(null)}
-            onAfkKick={(reason) => showTimedToast(reason, 4800)}
-            onEnterCoopLobby={(sess) => {
-              setLeaderboardOpen(false);
-              enterCoopLobby(sess);
-            }}
-            onLaunchCoopRun={(coopConfig, arenaId, word) => {
-              startRun(word, selectedWeapon, regimeOverride, {
-                coop: coopConfig,
-                arenaId,
-                word,
-              });
-            }}
-          />
-        </Suspense>
+        <LeaderboardModal
+          isOpen={leaderboardOpen}
+          onClose={() => {
+            gameAudio.playUiModal(false);
+            setAutoRejoinRoomCode(null);
+            setLeaderboardOpen(false);
+          }}
+          initialTab={leaderboardInitialTab}
+          cloudUser={effectiveCloudUser}
+          authBusy={authBusy}
+          authError={authError}
+          onSignInGoogle={() => void handleSignInGoogle()}
+          onOpenSettings={() => {
+            setSettingsOpenCredits(false);
+            setSettingsOpen(true);
+          }}
+          selectedArenaId={progression.selectedArena}
+          accountLevel={progression.level}
+          dimensionWord={dimensionInput}
+          selectedTesseractColorId={progression.selectedTesseractColor}
+          selectedEnergyColorId={progression.selectedEnergyColor}
+          selectedMapStyleId={progression.selectedMapStyle ?? 'default'}
+          autoRejoinRoomCode={autoRejoinRoomCode}
+          lastCoopSeed={lastCoopSeed}
+          onAutoRejoinHandled={() => setAutoRejoinRoomCode(null)}
+          onAfkKick={(reason) => showTimedToast(reason, 4800)}
+          onEnterCoopLobby={(sess) => {
+            setLeaderboardOpen(false);
+            enterCoopLobby(sess);
+          }}
+          onLaunchCoopRun={(coopConfig, arenaId, word) => {
+            startRun(word, selectedWeapon, regimeOverride, {
+              coop: coopConfig,
+              arenaId,
+              word,
+            });
+          }}
+        />
       )}
 
       {status === 'COOP_LOBBY' && coopLobbySession && (
-        <Suspense fallback={null}>
-          <CoopLobbyOverlay
-            session={coopLobbySession}
-            remoteMembers={coopLobbyRemotes.map((rp) => ({
-              slot: rp.slot,
-              pseudo: rp.pseudo,
-              accountLevel: rp.accountLevel ?? rp.level ?? 1,
-              isHost: Boolean(rp.isHost || rp.slot === 1),
-              isReady: Boolean(rp.lobbyReady),
-              connected: rp.connected,
-              colorId: rp.tesseractColorId,
-              materialId: rp.tesseractMaterialId ?? 'matte_clay',
-              energyColorId: rp.energyColorId,
-              enchantEnabled: rp.enchantEnabled,
-              enchantColorId: rp.enchantColorId,
-              renderX: rp.renderX,
-              renderZ: rp.renderZ,
-              renderHeading: rp.renderHeading,
-            }))}
-            projectedLabels={coopLobbyProjectedLabels}
-            twStatus={coopLobbyTwStatus}
-            isLocalReady={coopLobbyReady}
-            isHost={Boolean(effectiveCloudUser && coopLobbySession.room.hostUid === effectiveCloudUser.uid)}
-            accountLevel={progression.level}
-            localPseudo={effectiveCloudUser?.displayName || `Voyageur-${coopLobbySession.mySlot}`}
-            localColorId={progression.selectedTesseractColor}
-            localEnergyColorId={progression.selectedEnergyColor}
-            activeEmotes={coopLobbyActiveEmotes}
-            onToggleReady={handleToggleCoopLobbyReady}
-            onLeaveRoom={handleLeaveCoopLobby}
-            onUpdateArena={handleHostUpdateArena}
-            onRandomizeSeed={handleHostRandomizeSeed}
-            onLaunchMatch={handleHostLaunchMatch}
-            onTriggerEmote={handleTriggerLobbyEmote}
-            launchCountdown={coopLaunchCountdown}
-            onTouchSteer={(dx, dy, active) => {
-              coopLobbyJoystickRef.current = { dx, dy, active };
-            }}
-          />
-        </Suspense>
+        <CoopLobbyOverlay
+          session={coopLobbySession}
+          remoteMembers={coopLobbyRemotes.map((rp) => ({
+            slot: rp.slot,
+            pseudo: rp.pseudo,
+            accountLevel: rp.accountLevel ?? rp.level ?? 1,
+            isHost: Boolean(rp.isHost || rp.slot === 1),
+            isReady: Boolean(rp.lobbyReady),
+            connected: rp.connected,
+            colorId: rp.tesseractColorId,
+            materialId: rp.tesseractMaterialId ?? 'matte_clay',
+            energyColorId: rp.energyColorId,
+            enchantEnabled: rp.enchantEnabled,
+            enchantColorId: rp.enchantColorId,
+            renderX: rp.renderX,
+            renderZ: rp.renderZ,
+            renderHeading: rp.renderHeading,
+          }))}
+          projectedLabels={coopLobbyProjectedLabels}
+          twStatus={coopLobbyTwStatus}
+          isLocalReady={coopLobbyReady}
+          isHost={Boolean(effectiveCloudUser && coopLobbySession.room.hostUid === effectiveCloudUser.uid)}
+          accountLevel={progression.level}
+          localPseudo={effectiveCloudUser?.displayName || `Voyageur-${coopLobbySession.mySlot}`}
+          localColorId={progression.selectedTesseractColor}
+          localEnergyColorId={progression.selectedEnergyColor}
+          activeEmotes={coopLobbyActiveEmotes}
+          onToggleReady={handleToggleCoopLobbyReady}
+          onLeaveRoom={handleLeaveCoopLobby}
+          onUpdateArena={handleHostUpdateArena}
+          onRandomizeSeed={handleHostRandomizeSeed}
+          onLaunchMatch={handleHostLaunchMatch}
+          onTriggerEmote={handleTriggerLobbyEmote}
+          launchCountdown={coopLaunchCountdown}
+          onTouchSteer={(dx, dy, active) => {
+            coopLobbyJoystickRef.current = { dx, dy, active };
+          }}
+        />
       )}
 
       {debugPanelMounted && (
-        <Suspense fallback={null}>
-          <DebugPanelModal
+        <DebugPanelModal
             open={debugPanelOpen}
             onClose={() => setDebugPanelOpen(false)}
             inRun={Boolean(engineRef.current) && (status === 'PLAYING' || status === 'PAUSED' || status === 'LEVEL_UP')}
@@ -7979,7 +7904,6 @@ export function GameView() {
               setHud(eng.getHudSnapshot());
             }}
           />
-        </Suspense>
       )}
       <PolygonSpendVfx />
     </div>

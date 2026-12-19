@@ -14,7 +14,7 @@ import type {
   TesseractMaterialId,
   WeaponId,
 } from './types';
-import { MAP_STYLES, getMapStyleCost } from './mapStyles';
+import { MAP_STYLES, getMapStyleCost, getMapStyleUnlockLevel } from './mapStyles';
 
 const PROGRESSION_STORAGE_KEY = 'magic_geometry_progression_v3';
 const LEGACY_PROGRESSION_STORAGE_KEY_V2 = 'magic_geometry_progression_v2';
@@ -977,7 +977,7 @@ export function getCosmeticPolygonCost(category: CosmeticCategory, id: string): 
 }
 
 export function getCosmeticUnlockLevel(category: CosmeticCategory, id: string): number {
-  if (category === 'style') return 1;
+  if (category === 'style') return getMapStyleUnlockLevel(id);
   if (category === 'color') return TESSERACT_COLORS.find((c) => c.id === id)?.unlockLevel ?? 1;
   if (category === 'material') return TESSERACT_MATERIALS.find((m) => m.id === id)?.unlockLevel ?? 1;
   if (category === 'energy') return ENERGY_COLORS.find((e) => e.id === id)?.unlockLevel ?? 1;

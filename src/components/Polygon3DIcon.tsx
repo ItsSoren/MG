@@ -288,25 +288,24 @@ class SharedPolygon3DEngine {
     }
   }
 
+  private lastAnimDrawMs = 0;
+
   private tick = (now: number) => {
     this.rafId = null;
     if (!this.hasAnimatedConsumers()) return;
 
-    const t = (now - this.startTime) * 0.001;
-    const rotY = t * 1.45;
-    const rotX = 0.36 + Math.sin(t * 0.95) * 0.24;
-    const rotZ = Math.cos(t * 0.65) * 0.16;
+    if (now - this.lastAnimDrawMs >= 32) {
+      this.lastAnimDrawMs = now;
+      const t = (now - this.startTime) * 0.001;
+      const rotY = t * 1.45;
+      const rotX = 0.36 + Math.sin(t * 0.95) * 0.24;
+      const rotZ = Math.cos(t * 0.65) * 0.16;
 
-    const src = this.renderAtPose(rotX, rotY, rotZ);
-
-    for (const c of this.consumers) {
-      if (!c.animate) continue;
-      const { canvas, ctx } = c;
-      if (canvas.width <= 0 || canvas.height <= 0) continue;
-      if (src) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
-      } else {
+      // Avoid synchronous WebGL->2D GPU readback stalls during active 3D gameplay
+      for (const c of this.consumers) {
+        if (!c.animate) continue;
+        const { canvas, ctx } = c;
+        if (canvas.width <= 0 || canvas.height <= 0) continue;
         drawFallbackTetrahedron(ctx, canvas.width, canvas.height, rotX, rotY, rotZ);
       }
     }

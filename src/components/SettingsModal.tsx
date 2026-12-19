@@ -39,6 +39,7 @@ interface SettingsModalProps {
   onSignOutGoogle?: () => void;
   onSyncCloudNow?: () => void;
   onOpenLeaderboard?: () => void;
+  onOpenDebug?: () => void;
 }
 
 export function SettingsModal({
@@ -64,6 +65,7 @@ export function SettingsModal({
   onSignOutGoogle,
   onSyncCloudNow,
   onOpenLeaderboard,
+  onOpenDebug,
 }: SettingsModalProps) {
   const { t, lang, setLang } = useTranslation();
   const [masterVol, setMasterVol] = useState<number>(() => {
@@ -756,6 +758,42 @@ export function SettingsModal({
               </AnimatePresence>
             </div>
           </section>
+
+          {/* Debug & Performance Sandbox Panel */}
+          {onOpenDebug && (
+            <section className="pt-4 border-t-2 border-[#0E0E10]/15 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#0E0E10]">
+                  {lang === 'fr' ? 'Debug & Performances' : 'Debug & Performance'}
+                </label>
+                <span className="text-[10px] font-mono font-bold text-[#71717A] uppercase">
+                  Ctrl+Alt+S
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  gameAudio.playUiSelect();
+                  onOpenDebug();
+                }}
+                className="w-full min-h-[46px] py-2.5 px-4 border-2 border-[#0E0E10] bg-[#FEF9C3] hover:bg-[#FEF08A] text-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer text-left flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="font-mono text-xs font-extrabold uppercase tracking-tight">
+                    {lang === 'fr' ? 'Ouvrir le panneau Debug' : 'Open Debug Panel'}
+                  </div>
+                  <div className="text-[10px] font-mono text-[#713F12] mt-0.5 leading-snug">
+                    {lang === 'fr'
+                      ? 'FPS temps réel, partie custom, outils sandbox (F5 pour reconnecter)'
+                      : 'Live FPS, custom runs & sandbox tools (reload to reconnect)'}
+                  </div>
+                </div>
+                <span className="px-2 py-1 border border-[#0E0E10] bg-[#0E0E10] text-[#FEF08A] font-mono text-[10px] font-black uppercase shrink-0">
+                  DEBUG
+                </span>
+              </button>
+            </section>
+          )}
 
           {/* Danger Zone: Reset Data */}
           <section className="pt-4 border-t-2 border-[#0E0E10]/15 space-y-2.5">
