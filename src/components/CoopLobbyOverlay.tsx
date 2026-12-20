@@ -47,6 +47,7 @@ const ARENA_ORDER: SpawnArenaId[] = [
   'abyss',
   'colossal_island',
   'columns_zone',
+  'hourglass_sanctum',
 ];
 
 export interface CoopLobbySessionData {

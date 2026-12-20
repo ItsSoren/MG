@@ -114,6 +114,11 @@ const _quatSpin = new THREE.Quaternion();
 const _euler = new THREE.Euler();
 const _scale = new THREE.Vector3();
 const _color = new THREE.Color();
+const _energyPrimaryTmp = new THREE.Color();
+const _energySecondaryTmp = new THREE.Color();
+const _energyGlowTmp = new THREE.Color();
+const _energyTintTmp = new THREE.Color();
+const _energyNeutralLight = new THREE.Color(0xbfdbfe);
 const _up = new THREE.Vector3(0, 1, 0);
 const _forward = new THREE.Vector3(0, 0, 1);
 const _dir = new THREE.Vector3();
@@ -173,14 +178,24 @@ const SHARD_CRIMSON = new THREE.Color(0xff1e38);
 
 // Pure jet-black unlit faceless liquid drops + colored mini-tesseract powerup tints
 const LIQUID_BLACK = new THREE.Color(0x070709);
-const RELIC_WHITE = new THREE.Color(0xffffff);
+const RELIC_WHITE = new THREE.Color(0xf8fafc);
+const RELIC_WHITE_CORE = new THREE.Color(0x0e0e10);
 const RELIC_RED = new THREE.Color(0xef4444);
+const RELIC_RED_CORE = new THREE.Color(0xfecaca);
 const RELIC_GREEN = new THREE.Color(0x22c55e);
+const RELIC_GREEN_CORE = new THREE.Color(0xdcfce7);
 const RELIC_YELLOW = new THREE.Color(0xfacc15);
+const RELIC_YELLOW_CORE = new THREE.Color(0xfef9c3);
 const RELIC_CYAN = new THREE.Color(0x06b6d4);
+const RELIC_CYAN_CORE = new THREE.Color(0xcffafe);
 const RELIC_VIOLET = new THREE.Color(0xa855f7);
-const RELIC_SINGULARITY = new THREE.Color(0x4f46e5);
-const RELIC_AEGIS = new THREE.Color(0x67e8f9);
+const RELIC_VIOLET_CORE = new THREE.Color(0xf3e8ff);
+const RELIC_SINGULARITY = new THREE.Color(0x111114);
+const RELIC_SINGULARITY_CORE = new THREE.Color(0xec4899);
+const RELIC_AEGIS = new THREE.Color(0x2563eb);
+const RELIC_AEGIS_CORE = new THREE.Color(0xffffff);
+const RELIC_COLOSSUS = new THREE.Color(0xf97316);
+const RELIC_COLOSSUS_CORE = new THREE.Color(0xffedd5);
 
 const MAX_ENEMY_PER_TYPE = 140;
 const MAX_LANCES = 72;
@@ -234,12 +249,25 @@ const STANDARD_ENEMY_KINDS: readonly StandardEnemyKind[] = [
   'chrono_sentinel',
   'cube_scout',
   'cube_artillery',
+  'cube_fort',
   'tetra_archer',
+  'tetra_laser',
   'torus_disc',
   'torus_sentinel',
+  'torus_healer',
   'octa_prism',
+  'octa_summoner',
+  'octa_shielder',
   'pylon_spark',
   'pylon_warden',
+  'pylon_tesla',
+  'pylon_amplifier',
+  'chrono_warden',
+  'chrono_sniper',
+  'chrono_lancer',
+  'chrono_phantom',
+  'chrono_dialist',
+  'chrono_echo',
 ];
 
 const SHARD_SHAPES: readonly ShardShape[] = ['cube', 'wedge', 'slab', 'prism'];
@@ -324,6 +352,11 @@ function createResilientWebGLRenderer(
         },
       ]
     : [
+        {
+          antialias: wantAntialias,
+          powerPreference: 'high-performance',
+          stencil: true,
+        },
         {
           antialias: wantAntialias,
           powerPreference: 'default',
@@ -898,23 +931,357 @@ function createPylonWardenGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Crisp 3D glowing arrow projectile pointing along +Z (fired by tetra_archer).
+ * Sleek elongated 4-sided crystal pyramid arrow pointing along +Z (fired by tetra_archer).
  */
 function createEnemyArrowGeometry(): THREE.BufferGeometry {
-  const head = new THREE.ConeGeometry(0.28, 0.72, 4);
-  head.rotateY(Math.PI / 4);
-  head.rotateX(Math.PI / 2);
-  head.translate(0, 0, 0.44);
+  const body = new THREE.ConeGeometry(0.24, 1.48, 4);
+  body.rotateY(Math.PI / 4);
+  body.rotateX(Math.PI / 2);
+  body.translate(0, 0, 0.14);
 
-  const shaft = new THREE.BoxGeometry(0.11, 0.11, 0.86);
-  shaft.translate(0, 0, -0.22);
+  const tail = new THREE.ConeGeometry(0.24, 0.42, 4);
+  tail.rotateY(Math.PI / 4);
+  tail.rotateX(-Math.PI / 2);
+  tail.translate(0, 0, -0.81);
 
-  const fletch = new THREE.ConeGeometry(0.22, 0.34, 4);
-  fletch.rotateY(Math.PI / 4);
-  fletch.rotateX(Math.PI / 2);
-  fletch.translate(0, 0, -0.58);
+  return mergeFlatGeometries([body, tail]);
+}
 
-  return mergeFlatGeometries([head, shaft, fletch]);
+/**
+ * Fortified cube with a single recessed front hangar hole (+X) from which mini-cubes deploy (cube_fort).
+ */
+function createCubeFortGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const wallT = 0.24;
+  // Solid back wall (-X)
+  const back = new THREE.BoxGeometry(wallT, 1.38, 1.38);
+  back.translate(-0.57, 0, 0);
+  parts.push(back);
+  // Solid left & right flank walls (±Z)
+  for (const sz of [-1, 1]) {
+    const flank = new THREE.BoxGeometry(1.38, 1.38, wallT);
+    flank.translate(0, 0, sz * 0.57);
+    parts.push(flank);
+  }
+  // Solid floor & fortified roof (±Y)
+  for (const sy of [-1, 1]) {
+    const slab = new THREE.BoxGeometry(1.38, wallT, 1.38);
+    slab.translate(0, sy * 0.57, 0);
+    parts.push(slab);
+  }
+  // Front (+X) aperture frame leaving one centered square production opening
+  const topLip = new THREE.BoxGeometry(0.26, 0.30, 1.38);
+  topLip.translate(0.58, 0.54, 0);
+  parts.push(topLip);
+  const botLip = new THREE.BoxGeometry(0.26, 0.30, 1.38);
+  botLip.translate(0.58, -0.54, 0);
+  parts.push(botLip);
+  for (const sz of [-1, 1]) {
+    const jamb = new THREE.BoxGeometry(0.26, 0.80, 0.32);
+    jamb.translate(0.58, 0, sz * 0.53);
+    parts.push(jamb);
+  }
+  // 4 corner fortress bastions & roof battlements
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const pillar = new THREE.BoxGeometry(0.28, 1.54, 0.28);
+      pillar.translate(sx * 0.62, 0.04, sz * 0.62);
+      parts.push(pillar);
+    }
+  }
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Two stacked tetrahedra/pyramids separated by a central gap for the suspended electric orb (tetra_laser).
+ */
+function createTetraLaserGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  // Lower upright pyramid
+  const lower = new THREE.ConeGeometry(0.76, 0.86, 3);
+  lower.translate(0, -0.56, 0);
+  parts.push(lower);
+  // Upper stacked pyramid floating above the electric orb gap
+  const upper = new THREE.ConeGeometry(0.68, 0.84, 3);
+  upper.rotateY(Math.PI);
+  upper.translate(0, 0.60, 0);
+  parts.push(upper);
+  // Subtle lower plinth trim ring
+  const trim = new THREE.CylinderGeometry(0.72, 0.82, 0.12, 3);
+  trim.translate(0, -0.96, 0);
+  parts.push(trim);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Three nested concentric interlocking rings (torus_healer).
+ */
+function createTorusHealerGeometry(): THREE.BufferGeometry {
+  const outer = new THREE.TorusGeometry(0.92, 0.12, 8, 22);
+  outer.rotateX(Math.PI * 0.42);
+
+  const middle = new THREE.TorusGeometry(0.64, 0.11, 8, 20);
+  middle.rotateY(Math.PI * 0.36);
+  middle.rotateX(-Math.PI * 0.24);
+
+  const inner = new THREE.TorusGeometry(0.38, 0.095, 7, 16);
+  inner.rotateZ(Math.PI * 0.28);
+  inner.rotateY(-Math.PI * 0.44);
+
+  return mergeFlatGeometries([outer, middle, inner]);
+}
+
+/**
+ * Faceted octahedron flanked by 4 floating diamond summoner shards (octa_summoner).
+ */
+function createOctaSummonerGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const core = new THREE.OctahedronGeometry(0.78, 0);
+  core.scale(0.92, 1.24, 0.92);
+  parts.push(core);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+    const shard = new THREE.OctahedronGeometry(0.24, 0);
+    shard.scale(0.85, 1.35, 0.85);
+    shard.translate(Math.cos(a) * 0.96, 0.06 * (i % 2 === 0 ? 1 : -1), Math.sin(a) * 0.96);
+    parts.push(shard);
+  }
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Reinforced diamond-belted bastion octahedron (octa_shielder).
+ */
+function createOctaShielderGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const core = new THREE.OctahedronGeometry(0.88, 0);
+  core.scale(1.02, 1.15, 1.02);
+  parts.push(core);
+  const belt = new THREE.CylinderGeometry(1.06, 1.06, 0.22, 8);
+  belt.rotateY(Math.PI / 8);
+  parts.push(belt);
+  const crown = new THREE.OctahedronGeometry(0.34, 0);
+  crown.translate(0, 1.14, 0);
+  parts.push(crown);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Stepped monolith spire crowned with dual Tesla induction coils and lightning finial (pylon_tesla).
+ */
+function createPylonTeslaGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const base = new THREE.CylinderGeometry(0.56, 0.72, 0.42, 4);
+  base.rotateY(Math.PI / 4);
+  base.translate(0, -0.78, 0);
+  parts.push(base);
+
+  const shaft = new THREE.CylinderGeometry(0.30, 0.48, 1.48, 4);
+  shaft.rotateY(Math.PI / 4);
+  shaft.translate(0, 0.08, 0);
+  parts.push(shaft);
+
+  const coilLow = new THREE.TorusGeometry(0.62, 0.085, 6, 8);
+  coilLow.rotateX(Math.PI / 2);
+  coilLow.translate(0, 0.34, 0);
+  parts.push(coilLow);
+
+  const coilHigh = new THREE.TorusGeometry(0.48, 0.08, 6, 8);
+  coilHigh.rotateX(Math.PI / 2);
+  coilHigh.translate(0, 0.68, 0);
+  parts.push(coilHigh);
+
+  const tip = new THREE.OctahedronGeometry(0.26, 0);
+  tip.scale(0.85, 1.55, 0.85);
+  tip.translate(0, 1.12, 0);
+  parts.push(tip);
+
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Ornate architectural stepped obelisk with fluted ribs and floating harmonic crown blocks (pylon_amplifier).
+ */
+function createPylonAmplifierGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  // Tiered stepped plinth
+  const plinthA = new THREE.BoxGeometry(1.36, 0.28, 1.36);
+  plinthA.translate(0, -0.92, 0);
+  parts.push(plinthA);
+  const plinthB = new THREE.BoxGeometry(1.06, 0.24, 1.06);
+  plinthB.translate(0, -0.66, 0);
+  parts.push(plinthB);
+  // Central architectural core obelisk
+  const core = new THREE.CylinderGeometry(0.42, 0.56, 1.65, 4);
+  core.rotateY(Math.PI / 4);
+  core.translate(0, 0.22, 0);
+  parts.push(core);
+  // 4 fluted exterior vertical buttress ribs
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const rib = new THREE.BoxGeometry(0.22, 1.52, 0.22);
+    rib.translate(Math.cos(a) * 0.54, 0.12, Math.sin(a) * 0.54);
+    parts.push(rib);
+  }
+  // Dual recessed harmonic collar rings
+  for (const cy of [-0.08, 0.58]) {
+    const collar = new THREE.BoxGeometry(1.12, 0.14, 1.12);
+    collar.rotateY(Math.PI / 4);
+    collar.translate(0, cy, 0);
+    parts.push(collar);
+  }
+  // Sculpted crystalline crown apex
+  const apex = new THREE.OctahedronGeometry(0.36, 0);
+  apex.scale(0.9, 1.55, 0.9);
+  apex.translate(0, 1.32, 0);
+  parts.push(apex);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Hourglass Sanctum: Classic gilded twin-cone hourglass framed by 4 bronze pillars (chrono_warden).
+ */
+function createHourglassWardenGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const topCap = new THREE.CylinderGeometry(0.86, 0.86, 0.16, 8);
+  topCap.translate(0, 1.06, 0);
+  parts.push(topCap);
+  const botCap = new THREE.CylinderGeometry(0.86, 0.86, 0.16, 8);
+  botCap.translate(0, -1.06, 0);
+  parts.push(botCap);
+  const upperBulb = new THREE.CylinderGeometry(0.68, 0.1, 0.94, 6);
+  upperBulb.translate(0, 0.49, 0);
+  parts.push(upperBulb);
+  const lowerBulb = new THREE.CylinderGeometry(0.1, 0.68, 0.94, 6);
+  lowerBulb.translate(0, -0.49, 0);
+  parts.push(lowerBulb);
+  const waist = new THREE.TorusGeometry(0.24, 0.07, 4, 8);
+  waist.rotateX(Math.PI / 2);
+  parts.push(waist);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const col = new THREE.CylinderGeometry(0.075, 0.075, 2.02, 5);
+    col.translate(Math.cos(a) * 0.72, 0, Math.sin(a) * 0.72);
+    parts.push(col);
+  }
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Hourglass Sanctum: Elongated stasis-sniper hourglass needle with dual sighting rings (chrono_sniper).
+ */
+function createHourglassSniperGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const upper = new THREE.CylinderGeometry(0.46, 0.08, 1.15, 6);
+  upper.translate(0, 0.58, 0);
+  parts.push(upper);
+  const lower = new THREE.CylinderGeometry(0.08, 0.46, 1.15, 6);
+  lower.translate(0, -0.58, 0);
+  parts.push(lower);
+  const spire = new THREE.ConeGeometry(0.24, 0.72, 4);
+  spire.translate(0, 1.48, 0);
+  parts.push(spire);
+  const ringA = new THREE.TorusGeometry(0.72, 0.065, 4, 12);
+  ringA.rotateX(Math.PI / 2);
+  ringA.translate(0, 0.25, 0);
+  parts.push(ringA);
+  const ringB = new THREE.TorusGeometry(0.56, 0.055, 4, 12);
+  ringB.rotateX(Math.PI / 2);
+  ringB.translate(0, -0.25, 0);
+  parts.push(ringB);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Hourglass Sanctum: Swept chronometer blade-frame hourglass built for 20m/s dashes (chrono_lancer).
+ */
+function createHourglassLancerGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const upper = new THREE.CylinderGeometry(0.56, 0.1, 0.88, 4);
+  upper.rotateY(Math.PI / 4);
+  upper.translate(0, 0.46, 0);
+  parts.push(upper);
+  const lower = new THREE.CylinderGeometry(0.1, 0.56, 0.88, 4);
+  lower.rotateY(Math.PI / 4);
+  lower.translate(0, -0.46, 0);
+  parts.push(lower);
+  for (const s of [-1, 1]) {
+    const fin = new THREE.OctahedronGeometry(0.36, 0);
+    fin.scale(0.35, 2.35, 0.95);
+    fin.translate(s * 0.68, 0.08, 0);
+    parts.push(fin);
+  }
+  const crest = new THREE.OctahedronGeometry(0.32, 0);
+  crest.scale(0.8, 1.4, 0.8);
+  crest.translate(0, 1.24, 0);
+  parts.push(crest);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Hourglass Sanctum: Phase-split twin hourglass suspended inside oblique gimbal halo (chrono_phantom).
+ */
+function createHourglassPhantomGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const upper = new THREE.ConeGeometry(0.58, 0.92, 5);
+  upper.rotateX(Math.PI);
+  upper.translate(0, 0.64, 0);
+  parts.push(upper);
+  const lower = new THREE.ConeGeometry(0.58, 0.92, 5);
+  lower.translate(0, -0.64, 0);
+  parts.push(lower);
+  const core = new THREE.OctahedronGeometry(0.24, 0);
+  parts.push(core);
+  const halo = new THREE.TorusGeometry(0.86, 0.08, 4, 12);
+  halo.rotateX(0.75);
+  halo.rotateZ(0.45);
+  parts.push(halo);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Hourglass Sanctum: Equatorial sundial hourglass with 4 cardinal compass spikes (chrono_dialist).
+ */
+function createHourglassDialistGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const upper = new THREE.CylinderGeometry(0.62, 0.12, 0.88, 8);
+  upper.translate(0, 0.48, 0);
+  parts.push(upper);
+  const lower = new THREE.CylinderGeometry(0.12, 0.62, 0.88, 8);
+  lower.translate(0, -0.48, 0);
+  parts.push(lower);
+  const dialRing = new THREE.TorusGeometry(0.95, 0.1, 4, 12);
+  dialRing.rotateX(Math.PI / 2);
+  parts.push(dialRing);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const spike = new THREE.ConeGeometry(0.16, 0.55, 4);
+    spike.rotateZ(-Math.PI / 2);
+    spike.rotateY(a);
+    spike.translate(Math.cos(a) * 1.12, 0, Math.sin(a) * 1.12);
+    parts.push(spike);
+  }
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Hourglass Sanctum: Double-chamber astrolabe hourglass with twin orthogonal rings (chrono_echo).
+ */
+function createHourglassEchoGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const upper = new THREE.CylinderGeometry(0.54, 0.09, 0.92, 6);
+  upper.translate(0, 0.5, 0);
+  parts.push(upper);
+  const lower = new THREE.CylinderGeometry(0.09, 0.54, 0.92, 6);
+  lower.translate(0, -0.5, 0);
+  parts.push(lower);
+  const gimbalA = new THREE.TorusGeometry(0.88, 0.075, 4, 14);
+  gimbalA.rotateY(Math.PI / 4);
+  parts.push(gimbalA);
+  const gimbalB = new THREE.TorusGeometry(0.76, 0.065, 4, 14);
+  gimbalB.rotateX(Math.PI / 2);
+  parts.push(gimbalB);
+  return mergeFlatGeometries(parts);
 }
 
 /**
@@ -1951,6 +2318,8 @@ function createSlabFloorTexture(
   const base = new THREE.Color(biome.floorHex);
   if (arenaId === 'abyss') {
     base.setHex(0x262d42);
+  } else if (arenaId === 'hourglass_sanctum') {
+    base.setHex(0x202536);
   } else if (arenaId === 'fog_desert') {
     base.setHex(0xe5dac2);
   } else if (arenaId === 'colossal_island') {
@@ -1960,12 +2329,15 @@ function createSlabFloorTexture(
   } else {
     base.setHex(0xe4e5e8);
   }
-  const darker = base.clone().multiplyScalar(arenaId === 'abyss' ? 0.85 : 0.935);
-  const deepSeam = base.clone().multiplyScalar(arenaId === 'abyss' ? 0.64 : 0.84);
-  const lighter = base.clone().lerp(new THREE.Color(0xffffff), arenaId === 'abyss' ? 0.18 : 0.22);
+  const isDarkArena = arenaId === 'abyss' || arenaId === 'hourglass_sanctum';
+  const darker = base.clone().multiplyScalar(isDarkArena ? 0.84 : 0.935);
+  const deepSeam = base.clone().multiplyScalar(isDarkArena ? 0.62 : 0.84);
+  const lighter = base.clone().lerp(new THREE.Color(0xffffff), isDarkArena ? 0.16 : 0.22);
   const line = new THREE.Color(biome.gridHex);
   if (arenaId === 'abyss') {
     line.setHex(0x6172a3);
+  } else if (arenaId === 'hourglass_sanctum') {
+    line.setHex(0xd4af37);
   } else if (arenaId === 'fog_desert') {
     line.setHex(0xb0986d);
   } else if (arenaId === 'colossal_island') {
@@ -2045,6 +2417,38 @@ function createSlabFloorTexture(
         ctx.stroke();
       }
     }
+  } else if (arenaId === 'hourglass_sanctum') {
+    // Les Sabliers: Gilded astronomical astrolabe & 12-hour geometric sundial engravings + temporal-blue cardinal ticks
+    const cx = size * 0.5;
+    const cy = size * 0.5;
+    ctx.strokeStyle = 'rgba(212, 175, 55, 0.56)';
+    ctx.lineWidth = 3.0;
+    for (const r of [92, 196, 324, 448]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // 12 radial sundial hour spokes & crisp gilded tick marks
+    for (let h = 0; h < 12; h++) {
+      const a = (h / 12) * Math.PI * 2;
+      const isCardinal = h % 3 === 0;
+      ctx.strokeStyle = isCardinal ? 'rgba(56, 189, 248, 0.52)' : 'rgba(212, 175, 55, 0.42)';
+      ctx.lineWidth = isCardinal ? 3.2 : 2.0;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 92, cy + Math.sin(a) * 92);
+      ctx.lineTo(cx + Math.cos(a) * 448, cy + Math.sin(a) * 448);
+      ctx.stroke();
+    }
+    // Central hourglass sigil inlaid in the astrolabe hub
+    ctx.strokeStyle = 'rgba(245, 208, 108, 0.65)';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(cx - 56, cy - 68);
+    ctx.lineTo(cx + 56, cy - 68);
+    ctx.lineTo(cx - 56, cy + 68);
+    ctx.lineTo(cx + 56, cy + 68);
+    ctx.closePath();
+    ctx.stroke();
   } else if (arenaId === 'abyss') {
     // Concentric Torus ring engravings per quadrant + central medallion
     ctx.lineWidth = 2.8;
@@ -4141,7 +4545,25 @@ function createBossSlamTelegraphMaterial(): THREE.ShaderMaterial {
           * smoothstep(0.08, 0.18, segment);
         float hatchCoord = fract((p.x + p.y) * 14.0);
         float hatch = (1.0 - smoothstep(0.02, 0.10, abs(hatchCoord - 0.5))) * smoothstep(0.83, 0.97, r);
-        float urgency = smoothstep(0.67, 1.0, prog);
+        float urgency = smoothstep(0.55, 1.0, prog);
+        if (mode >= 4.0) {
+          // High-visibility Cube Realm mortar impact zone: bold crimson outer border, soft warning fill, crisp closing inner ring!
+          float boldBorder = 1.0 - smoothstep(0.028, 0.056, abs(r - 0.955));
+          float darkRim = 1.0 - smoothstep(0.012, 0.026, abs(r - 0.985));
+          float pulse = 0.78 + 0.22 * sin(uTime * 11.0 + prog * 6.0);
+          float closeRing = 1.0 - smoothstep(0.022, 0.048, abs(r - mix(0.12, 0.94, prog)));
+          float innerFill = smoothstep(0.96, 0.85, r) * (0.14 + 0.16 * prog) * pulse;
+          vec3 crimson = mix(vec3(0.92, 0.16, 0.20), vec3(1.0, 0.10, 0.14), urgency);
+          vec3 colM = mix(crimson, vec3(0.08, 0.05, 0.06), darkRim * 0.75);
+          colM = mix(colM, vec3(1.0, 0.86, 0.84), closeRing * 0.45);
+          float alphaM = fade * clamp(innerFill + boldBorder * 0.78 + darkRim * 0.55 + closeRing * 0.72 + ticks * 0.42, 0.0, 0.84);
+          if (alphaM < 0.005) discard;
+          gl_FragColor = vec4(colM, alphaM);
+          #include <fog_fragment>
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          return;
+        }
         vec3 rust = mix(vec3(0.44, 0.14, 0.16), vec3(0.78, 0.22, 0.22), urgency);
         if (mode >= 3.0) rust = vec3(0.66, 0.32, 0.13);
         vec3 col = mix(rust, vec3(0.14, 0.08, 0.09), max(border, inside) * 0.64);
@@ -4582,6 +5004,26 @@ function createEnemyTelegraphMaterial(): THREE.ShaderMaterial {
         float railTicks = smoothstep(0.38, 0.54, fract(vUv.y * 14.0 - uTime * 4.5));
         float rails = railLine * mix(0.56, 0.96, railTicks);
 
+        // Tetra Archer 2s pale-to-intense-crimson dashed laser sightline (patternCode ~ 0.15)
+        float isArrowAim = step(0.10, patternCode) * step(patternCode, 0.22);
+        if (isArrowAim > 0.5) {
+          float aimDash = smoothstep(0.24, 0.38, fract(vUv.y * 30.0 - uTime * mix(5.0, 12.0, charge)));
+          float coreLine = smoothstep(0.32, 0.06, across) * aimDash;
+          float outerGlow = smoothstep(0.62, 0.18, across) * aimDash * 0.45;
+          vec3 paleStart = vec3(1.0, 0.88, 0.82);
+          vec3 midRose = vec3(1.0, 0.38, 0.34);
+          vec3 deepCrimson = vec3(1.0, 0.06, 0.14);
+          vec3 aimCol = charge < 0.5
+            ? mix(paleStart, midRose, charge * 2.0)
+            : mix(midRose, deepCrimson, (charge - 0.5) * 2.0);
+          float aimAlpha = fade * (coreLine * 0.96 + outerGlow) * ends * mix(0.48, 0.94, charge);
+          if (aimAlpha < 0.01) discard;
+          gl_FragColor = vec4(aimCol, aimAlpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          return;
+        }
+
         // Urgency strobe only in final locked lock-on window
         float locked = smoothstep(0.66, 0.78, charge);
         float blink = mix(0.78, 1.0, locked);
@@ -4684,16 +5126,340 @@ function createLightningShaderMaterial(): THREE.ShaderMaterial {
         float tipFade = mix(smoothstep(0.0, 0.14, vUv.y), pow(smoothstep(0.0, 0.42, vUv.y), 1.15), isSpasm);
         float ends = startFade * tipFade;
 
-        // Dark cobalt/indigo outer contrast corona in Prism Classic so lightning pops crisply on light concrete!
-        float isEchoArc = 1.0 - step(0.65, vColor.b);
+        // Dark cobalt/indigo outer contrast corona in Prism Classic, or vivid crimson for Pylône Tesla hostile whips (vColor.b < 0.2)
+        float isHostileArc = 1.0 - step(0.2, vColor.b);
+        float isEchoArc = (1.0 - step(0.65, vColor.b)) * (1.0 - isHostileArc);
         vec3 echoOuter = vec3(0.10, 0.32, 0.62);
         vec3 echoMid = vec3(0.45, 0.88, 1.0);
         vec3 outerDark = mix(mix(vec3(0.09, 0.14, 0.36), uEnergyColor * 0.35, uHasTint), echoOuter, isEchoArc);
         vec3 midArc = mix(mix(vec3(0.32, 0.68, 1.0), uEnergyColor * 1.15, uHasTint), echoMid, isEchoArc);
+        outerDark = mix(outerDark, vec3(0.45, 0.04, 0.08), isHostileArc);
+        midArc = mix(midArc, vec3(1.0, 0.22, 0.28), isHostileArc);
         vec3 col = mix(outerDark, midArc, clamp(corona * 1.15, 0.0, 1.0));
         col = mix(col, vec3(1.0, 0.99, 1.0), clamp(core * 1.35, 0.0, 1.0));
         float alpha = clamp((core + corona + contrastHalo) * ends, 0.0, 1.0) * mix(1.0, 0.72, isEchoArc);
 
+        gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
+/**
+ * Arena 4 Elite — Octaèdre Champ de Force: low-poly diamond-faceted translucent/softly glowing polyhedral barrier.
+ * Instance color encodes: r = hpRatio [0..1], g = flash [0..1], b = regrowWeakness [0..1].
+ */
+function createForcefieldDomeMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      { uTime: { value: 0 } },
+    ]),
+    fog: true,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      #include <fog_pars_vertex>
+      varying vec3 vViewPos;
+      varying vec3 vWorldPos;
+      varying vec3 vColor;
+      varying vec3 vBary;
+      void main() {
+        #ifdef USE_INSTANCING_COLOR
+          vColor = instanceColor;
+        #else
+          vColor = vec3(1.0, 0.0, 0.0);
+        #endif
+        int vid = gl_VertexID % 3;
+        vBary = vid == 0 ? vec3(1.0, 0.0, 0.0) : (vid == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+        #ifdef USE_INSTANCING
+          vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        #endif
+        vWorldPos = wp.xyz;
+        vViewPos = -mvPos.xyz;
+        gl_Position = projectionMatrix * mvPos;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      varying vec3 vViewPos;
+      varying vec3 vWorldPos;
+      varying vec3 vColor;
+      varying vec3 vBary;
+      uniform float uTime;
+
+      void main() {
+        vec3 n = normalize(cross(dFdx(vViewPos), dFdy(vViewPos)));
+        vec3 v = normalize(vViewPos);
+        float fresnel = pow(1.0 - abs(dot(n, v)), 1.9);
+        float minBary = min(vBary.x, min(vBary.y, vBary.z));
+        float fw = max(0.004, fwidth(minBary));
+        float facetEdge = 1.0 - smoothstep(0.014, 0.014 + fw * 2.1, minBary);
+        float hpRatio = clamp(vColor.r, 0.0, 1.0);
+        float hitFlash = clamp(vColor.g, 0.0, 1.0);
+        float regrow = clamp(vColor.b, 0.0, 1.0);
+        float shimmer = 0.88 + 0.12 * sin(uTime * 3.4 + vWorldPos.y * 2.8);
+
+        vec3 healthyCyan = vec3(0.32, 0.78, 0.98);
+        vec3 damagedTeal = vec3(0.56, 0.88, 0.96);
+        vec3 baseCol = mix(damagedTeal, healthyCyan, hpRatio);
+        vec3 col = mix(baseCol, vec3(0.95, 0.99, 1.0), clamp(facetEdge * 0.72 + fresnel * 0.45 + hitFlash * 0.85, 0.0, 1.0));
+        float baseAlpha = mix(0.24, 0.11, regrow) + fresnel * 0.28 + facetEdge * 0.46 + hitFlash * 0.26;
+        float alpha = clamp(baseAlpha * shimmer, 0.0, 0.76);
+        gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
+/**
+ * Arena 3 Elite — Tore Soigneur: Aurora Borealis luminous multi-hue healing curtain wave (10 m radius).
+ * Instance color encodes: r = prog [0..1].
+ */
+function createAuroraPulseMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      { uTime: { value: 0 } },
+    ]),
+    fog: true,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      varying vec3 vColor;
+      void main() {
+        vUv = uv;
+        #ifdef USE_INSTANCING_COLOR
+          vColor = instanceColor;
+        #else
+          vColor = vec3(0.5);
+        #endif
+        #ifdef USE_INSTANCING
+          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        #endif
+        gl_Position = projectionMatrix * mvPos;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      varying vec2 vUv;
+      varying vec3 vColor;
+      uniform float uTime;
+
+      void main() {
+        float prog = clamp(vColor.r, 0.0, 1.0);
+        float fade = sin(prog * 3.14159265) * (1.0 - smoothstep(0.72, 1.0, prog));
+        float angle = vUv.x * 6.2831853;
+        float ribbon = 0.5 + 0.5 * sin(angle * 7.0 + uTime * 3.6 + vUv.y * 4.5);
+        float ribbon2 = 0.5 + 0.5 * sin(angle * 13.0 - uTime * 2.4 + vUv.y * 2.2);
+        float verticalMask = smoothstep(0.0, 0.18, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
+        vec3 emerald = vec3(0.16, 0.94, 0.68);
+        vec3 cyan = vec3(0.24, 0.84, 0.98);
+        vec3 violet = vec3(0.68, 0.44, 0.98);
+        vec3 col = mix(emerald, cyan, ribbon);
+        col = mix(col, violet, ribbon2 * vUv.y * 0.85);
+        float alpha = fade * verticalMask * (0.34 + 0.48 * ribbon * ribbon2);
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
+/**
+ * Arena 5 Elite — Pylône Tesla: stylized Magic Geometry 5m octagonal-diamond electric perimeter (NOT a plain flat circle!).
+ * Instance color encodes: r = zapping [0..1], g = seed [0..1].
+ */
+function createTeslaZoneMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      { uTime: { value: 0 } },
+    ]),
+    fog: true,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      varying vec3 vColor;
+      void main() {
+        vUv = uv;
+        #ifdef USE_INSTANCING_COLOR
+          vColor = instanceColor;
+        #else
+          vColor = vec3(0.0);
+        #endif
+        #ifdef USE_INSTANCING
+          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        #endif
+        gl_Position = projectionMatrix * mvPos;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      varying vec2 vUv;
+      varying vec3 vColor;
+      uniform float uTime;
+
+      float octDist(vec2 p) {
+        vec2 a = abs(p);
+        return max(max(a.x, a.y), (a.x + a.y) * 0.70710678);
+      }
+
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > 1.02) discard;
+        float zapping = clamp(vColor.r, 0.0, 1.0);
+        float seed = vColor.g * 6.2831;
+        float ang = atan(p.y, p.x);
+
+        // Slowly rotating octagonal geometric perimeter + counter-rotating inner diamond lattice
+        float rot1 = uTime * mix(0.45, 1.25, zapping) + seed;
+        float c1 = cos(rot1), s1 = sin(rot1);
+        vec2 p1 = vec2(p.x * c1 - p.y * s1, p.x * s1 + p.y * c1);
+        float od = octDist(p1);
+        // Electric jitter along the octagonal edge
+        float crackle = sin(ang * 16.0 + uTime * 22.0 + seed) * 0.014 * mix(0.6, 1.4, zapping);
+        float outerEdge = 1.0 - smoothstep(0.014, 0.036, abs(od - (0.91 + crackle)));
+
+        // 8 crisp architectural corner chevrons
+        float seg = abs(fract(ang * 1.2732395 + rot1 * 0.159155 + 0.5) - 0.5);
+        float chevrons = (1.0 - smoothstep(0.03, 0.08, seg)) * smoothstep(0.72, 0.78, od) * (1.0 - smoothstep(0.92, 0.96, od));
+
+        // Inner dashed diamond ring
+        float rot2 = -uTime * 0.35 + seed;
+        float c2 = cos(rot2), s2 = sin(rot2);
+        vec2 p2 = vec2(p.x * c2 - p.y * s2, p.x * s2 + p.y * c2);
+        float dInner = octDist(p2);
+        float innerDash = smoothstep(0.25, 0.45, fract(ang * 2.546479 + uTime * 1.8));
+        float innerEdge = (1.0 - smoothstep(0.01, 0.025, abs(dInner - 0.68))) * innerDash * 0.52;
+
+        float interiorWash = (1.0 - smoothstep(0.1, 0.92, od)) * mix(0.045, 0.13, zapping);
+        vec3 idleCol = vec3(0.96, 0.24, 0.34);
+        vec3 zapCol = vec3(1.0, 0.12, 0.22);
+        vec3 col = mix(idleCol, zapCol, zapping);
+        col = mix(col, vec3(1.0, 0.94, 0.92), clamp(outerEdge * 0.55 + chevrons * 0.4, 0.0, 1.0));
+        float alpha = clamp(interiorWash + outerEdge * mix(0.72, 0.95, zapping) + chevrons * 0.68 + innerEdge, 0.0, 0.88);
+        if (alpha < 0.005) discard;
+        gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
+function createChronoDialMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      { uTime: { value: 0 } },
+    ]),
+    fog: true,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      varying vec3 vColor;
+      void main() {
+        vUv = uv;
+        #ifdef USE_INSTANCING_COLOR
+          vColor = instanceColor;
+        #else
+          vColor = vec3(1.0);
+        #endif
+        #ifdef USE_INSTANCING
+          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        #endif
+        gl_Position = projectionMatrix * mvPos;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      varying vec2 vUv;
+      varying vec3 vColor;
+      uniform float uTime;
+
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+
+        float lifeRatio = clamp(vColor.r, 0.0, 1.0);
+        float seed = vColor.g * 6.2831;
+        float ang = atan(p.y, p.x);
+
+        // Outer & inner gilded astronomical clock rings
+        float outerRing = 1.0 - smoothstep(0.015, 0.042, abs(r - 0.94));
+        float midRing = 1.0 - smoothstep(0.012, 0.032, abs(r - 0.68));
+        float hubRing = 1.0 - smoothstep(0.015, 0.04, abs(r - 0.14));
+
+        // 12 crisp radial clock-hour numerals/ticks rotating gently
+        float rotAng = ang - uTime * 0.22 + seed;
+        float sector = abs(fract(rotAng / (6.2831853 / 12.0) + 0.5) - 0.5) * 2.0;
+        float tickLine = (1.0 - smoothstep(0.04, 0.12, sector)) * step(0.72, r) * step(r, 0.93);
+
+        // Sweeping minute & hour geometric hands
+        float minAng = -uTime * 1.45 + seed;
+        float hrAng = -uTime * 0.36 + seed;
+        vec2 minDir = vec2(cos(minAng), sin(minAng));
+        vec2 hrDir = vec2(cos(hrAng), sin(hrAng));
+        float minDist = abs(p.x * (-minDir.y) + p.y * minDir.x);
+        float minHand = (1.0 - smoothstep(0.012, 0.028, minDist)) * step(0.0, dot(p, minDir)) * step(r, 0.84);
+        float hrDist = abs(p.x * (-hrDir.y) + p.y * hrDir.x);
+        float hrHand = (1.0 - smoothstep(0.018, 0.036, hrDist)) * step(0.0, dot(p, hrDir)) * step(r, 0.54);
+
+        // Subtle temporal dilation field fill
+        float pulse = 0.5 + 0.5 * sin(uTime * 3.5 - r * 8.0 + seed);
+        float fill = (0.14 + 0.08 * pulse) * (1.0 - smoothstep(0.88, 1.0, r));
+
+        vec3 goldCol = vec3(0.92, 0.76, 0.30);
+        vec3 chronoBlue = vec3(0.22, 0.74, 0.97);
+        float lineMask = clamp(outerRing + midRing * 0.75 + hubRing + tickLine * 0.9 + minHand + hrHand, 0.0, 1.0);
+        vec3 col = mix(chronoBlue * 0.85, goldCol, clamp(outerRing + tickLine + hrHand * 0.8, 0.0, 1.0));
+        col = mix(col, vec3(0.95, 0.98, 1.0), minHand * 0.65);
+
+        float fadeEdge = smoothstep(0.0, 0.15, lifeRatio) * smoothstep(0.0, 0.08, 1.0 - lifeRatio + 0.08);
+        float alpha = clamp(fill + lineMask * 0.78, 0.0, 0.92) * fadeEdge;
         gl_FragColor = vec4(col, alpha);
         #include <fog_fragment>
         #include <tonemapping_fragment>
@@ -5429,20 +6195,25 @@ function createPostDistortionMaterial(): THREE.ShaderMaterial {
         float wave = sin(dist * 26.0 - uTime * 17.0) * uPulse * 0.004 * smoothstep(0.18, 0.65, dist);
         vec2 baseUv = clamp(vUv + dir * wave, 0.001, 0.999);
 
-        float ca = uPulse * 0.0015 * smoothstep(0.24, 0.78, dist);
-        vec2 sandeCa = vec2(0.0);
-        if (uSandevistan > 0.005) {
-          float jitter = sin(vUv.y * 44.0 + uTime * 32.0) * 0.0018;
-          sandeCa = (dir * (0.002 + 0.0082 * smoothstep(0.08, 0.82, dist)) + vec2(jitter, 0.0)) * uSandevistan;
-        }
-        vec2 totalCa = dir * ca + sandeCa;
-        vec2 rUv = clamp(baseUv + totalCa, 0.001, 0.999);
-        vec2 bUv = clamp(baseUv - totalCa, 0.001, 0.999);
+        vec3 col;
+        if (uPulse < 0.001 && uSandevistan < 0.005) {
+          col = texture2D(tDiffuse, baseUv).rgb;
+        } else {
+          float ca = uPulse * 0.0015 * smoothstep(0.24, 0.78, dist);
+          vec2 sandeCa = vec2(0.0);
+          if (uSandevistan > 0.005) {
+            float jitter = sin(vUv.y * 44.0 + uTime * 32.0) * 0.0018;
+            sandeCa = (dir * (0.002 + 0.0082 * smoothstep(0.08, 0.82, dist)) + vec2(jitter, 0.0)) * uSandevistan;
+          }
+          vec2 totalCa = dir * ca + sandeCa;
+          vec2 rUv = clamp(baseUv + totalCa, 0.001, 0.999);
+          vec2 bUv = clamp(baseUv - totalCa, 0.001, 0.999);
 
-        float r = texture2D(tDiffuse, rUv).r;
-        float g = texture2D(tDiffuse, baseUv).g;
-        float b = texture2D(tDiffuse, bUv).b;
-        vec3 col = vec3(r, g, b);
+          float r = texture2D(tDiffuse, rUv).r;
+          float g = texture2D(tDiffuse, baseUv).g;
+          float b = texture2D(tDiffuse, bUv).b;
+          col = vec3(r, g, b);
+        }
 
         // Streamlined 4-tap optical lens flare streaks & horizontal anamorphic glare (2.5x faster than 10-tap)
         if (uAstigmatism > 0.001) {
@@ -5585,6 +6356,12 @@ export class MonolithSceneRenderer {
     enchantColorId?: EnchantmentColorId;
     enchantEnabled?: boolean;
   } | null = null;
+  private lastEnergyColorKey = '';
+  private cachedViewportW = 1280;
+  private cachedViewportH = 720;
+  private isStandaloneIOS = false;
+  private lastSmoothingWallMs = 0;
+  private benchmarkingFpsSuppress = false;
   private sharedStrutGeo!: THREE.BoxGeometry;
   private sharedJointGeo!: THREE.BoxGeometry;
   private sharedPlayerShadowGeo!: THREE.PlaneGeometry;
@@ -5690,10 +6467,12 @@ export class MonolithSceneRenderer {
   private playerPylonMat!: THREE.MeshToonMaterial;
   private playerPylonOrbMat!: THREE.MeshBasicMaterial;
 
-  // Borderless Colored Mini-Tesseract Powerups (White=Nova, Red=Magnet, Green=Heal, Yellow=Cadence)
+  // Architectural 4D Colored Mini-Tesseract Powerups (9 distinct bonus Tesseracts)
   private relicEdgeInst!: THREE.InstancedMesh;
   private relicCoreInst!: THREE.InstancedMesh;
+  private relicHaloInst!: THREE.InstancedMesh;
   private relicColoredMat!: THREE.MeshBasicMaterial;
+  private relicHaloMat!: THREE.MeshBasicMaterial;
   private relicProjected4D: THREE.Vector3[] = Array.from(
     { length: 16 },
     () => new THREE.Vector3()
@@ -5800,8 +6579,28 @@ export class MonolithSceneRenderer {
   private enemyProjTrailPool!: THREE.InstancedMesh;
   private enemyChargeMotePool!: THREE.InstancedMesh;
   private modifierAuraRingPool!: THREE.InstancedMesh;
-  private aegisDomeMesh!: THREE.Mesh;
+  private aegisDomeMesh!: THREE.Group;
   private aegisDomeMat!: THREE.MeshBasicMaterial;
+  private aegisOuterCage!: THREE.LineSegments;
+  private aegisInnerCage!: THREE.LineSegments;
+  private aegisFloorFrame!: THREE.LineSegments;
+  private aegisOuterCageMat!: THREE.LineBasicMaterial;
+  private aegisInnerCageMat!: THREE.LineBasicMaterial;
+  private aegisFloorMat!: THREE.LineBasicMaterial;
+  private colossusFrameGroup!: THREE.Group;
+  private colossusOuterRing!: THREE.LineSegments;
+  private colossusInnerRing!: THREE.LineSegments;
+  private colossusOuterMat!: THREE.LineBasicMaterial;
+  private colossusInnerMat!: THREE.LineBasicMaterial;
+  private singularityMonoliths: Array<{
+    group: THREE.Group;
+    core: THREE.Mesh;
+    cageA: THREE.LineSegments;
+    cageB: THREE.LineSegments;
+    floorOuter: THREE.LineSegments;
+    floorInner: THREE.LineSegments;
+    floorInnerMat: THREE.LineBasicMaterial;
+  }> = [];
   private orbitPool!: OutlinedInstancedPool;
   private familiarPool!: OutlinedInstancedPool;
   private familiarBoltPool!: OutlinedInstancedPool;
@@ -5945,6 +6744,17 @@ export class MonolithSceneRenderer {
   private telegraphPool!: THREE.InstancedMesh;
   private slamTelegraphPool!: THREE.InstancedMesh;
   private slamTelegraphMat!: THREE.ShaderMaterial;
+  private forcefieldDomePool!: THREE.InstancedMesh;
+  private forcefieldDomeMat!: THREE.ShaderMaterial;
+  private auroraPulsePool!: THREE.InstancedMesh;
+  private auroraPulseMat!: THREE.ShaderMaterial;
+  private teslaZonePool!: THREE.InstancedMesh;
+  private teslaZoneMat!: THREE.ShaderMaterial;
+  private chronoDialPool!: THREE.InstancedMesh;
+  private chronoDialMat!: THREE.ShaderMaterial;
+  private temporalEchoPool!: THREE.InstancedMesh;
+  private temporalChargePipPool!: THREE.InstancedMesh;
+  private eliteElectricOrbPool!: THREE.InstancedMesh;
   private mortarTelegraphPool!: THREE.InstancedMesh;
   private mortarTelegraphMat!: THREE.MeshBasicMaterial;
   private readonly _invulnBosses: { x: number; y: number; z: number; r: number }[] = Array.from(
@@ -6108,12 +6918,25 @@ export class MonolithSceneRenderer {
     chrono_sentinel: 0,
     cube_scout: 0,
     cube_artillery: 0,
+    cube_fort: 0,
     tetra_archer: 0,
+    tetra_laser: 0,
     torus_disc: 0,
     torus_sentinel: 0,
+    torus_healer: 0,
     octa_prism: 0,
+    octa_summoner: 0,
+    octa_shielder: 0,
     pylon_spark: 0,
     pylon_warden: 0,
+    pylon_tesla: 0,
+    pylon_amplifier: 0,
+    chrono_warden: 0,
+    chrono_sniper: 0,
+    chrono_lancer: 0,
+    chrono_phantom: 0,
+    chrono_dialist: 0,
+    chrono_echo: 0,
   };
   private _shardCounts: Record<ShardShape, number> = { cube: 0, wedge: 0, slab: 0, prism: 0 };
   private _shardOutlineCounts: Record<ShardShape, number> = { cube: 0, wedge: 0, slab: 0, prism: 0 };
@@ -6200,9 +7023,22 @@ export class MonolithSceneRenderer {
     this.overlayCanvas.style.height = '100%';
     this.overlayCanvas.style.pointerEvents = 'none';
     this.overlayCanvas.style.zIndex = '2';
+    this.overlayCanvas.style.display = 'none';
     container.appendChild(this.overlayCanvas);
     this.overlayCtx = this.overlayCanvas.getContext('2d');
-    const initialSize = this.getEffectiveViewportSize();
+    if (typeof window !== 'undefined') {
+      const nav = window.navigator as Navigator & { standalone?: boolean };
+      const isIOS =
+        /iphone|ipad|ipod/i.test(nav.userAgent || '') ||
+        (nav.platform === 'MacIntel' && (nav.maxTouchPoints || 0) > 1);
+      const isStandalone =
+        nav.standalone === true ||
+        (typeof window.matchMedia === 'function' &&
+          (window.matchMedia('(display-mode: standalone)').matches ||
+            window.matchMedia('(display-mode: fullscreen)').matches));
+      this.isStandaloneIOS = isIOS && isStandalone;
+    }
+    const initialSize = this.refreshViewportSizeCache();
     const overlayDpr = this.computeOverlayDpr(dpr);
     this.overlayCanvas.width = Math.max(1, Math.floor(initialSize.w * overlayDpr));
     this.overlayCanvas.height = Math.max(1, Math.floor(initialSize.h * overlayDpr));
@@ -6923,6 +7759,7 @@ export class MonolithSceneRenderer {
 
     const samples: number[] = [];
     const TOTAL_PASSES = 14;
+    this.benchmarkingFpsSuppress = true;
 
     // 2 warmup passes to flush pipeline state
     for (let w = 0; w < 2; w++) {
@@ -6946,7 +7783,11 @@ export class MonolithSceneRenderer {
       }
     }
 
-    // Restore original state
+    // Restore original state & reset FPS sample window so benchmark passes don't skew live FPS
+    this.benchmarkingFpsSuppress = false;
+    this.fpsSampleTime = 0;
+    this.frameCount = 0;
+    this.lastPresentMs = 0;
     this.fogOverlayMesh.visible = prevFogVis;
     this.floorHoleUniforms.uFloorDetail.value = prevFloorDetail;
     if (this.flareShaderMat) this.flareShaderMat.uniforms.uUseBaked.value = prevBakedFlare;
@@ -7117,6 +7958,20 @@ export class MonolithSceneRenderer {
     const hourglassGeo = pylonWardenGeo.clone();
     hourglassGeo.scale(0.84, 0.82, 0.84);
 
+    const cubeFortGeo = createCubeFortGeometry();
+    const tetraLaserGeo = createTetraLaserGeometry();
+    const torusHealerGeo = createTorusHealerGeometry();
+    const octaSummonerGeo = createOctaSummonerGeometry();
+    const octaShielderGeo = createOctaShielderGeometry();
+    const pylonTeslaGeo = createPylonTeslaGeometry();
+    const pylonAmplifierGeo = createPylonAmplifierGeometry();
+    const chronoWardenGeo = createHourglassWardenGeometry();
+    const chronoSniperGeo = createHourglassSniperGeometry();
+    const chronoLancerGeo = createHourglassLancerGeometry();
+    const chronoPhantomGeo = createHourglassPhantomGeometry();
+    const chronoDialistGeo = createHourglassDialistGeometry();
+    const chronoEchoGeo = createHourglassEchoGeometry();
+
     this.enemyPools = {
       tetra_dart: this.createOutlinedPool(tetraGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.195, true),
       octa_drone: this.createOutlinedPool(octaGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.19, true),
@@ -7130,12 +7985,25 @@ export class MonolithSceneRenderer {
       chrono_sentinel: this.createOutlinedPool(hourglassGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
       cube_scout: this.createOutlinedPool(cubeScoutGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.185, true),
       cube_artillery: this.createOutlinedPool(hollowCubeGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      cube_fort: this.createOutlinedPool(cubeFortGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.155, true),
       tetra_archer: this.createOutlinedPool(hollowTriGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      tetra_laser: this.createOutlinedPool(tetraLaserGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       torus_disc: this.createOutlinedPool(torusDiscGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.17, true),
       torus_sentinel: this.createOutlinedPool(gyroTorusGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.155, true),
+      torus_healer: this.createOutlinedPool(torusHealerGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.15, true),
       octa_prism: this.createOutlinedPool(octaPrismGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
+      octa_summoner: this.createOutlinedPool(octaSummonerGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      octa_shielder: this.createOutlinedPool(octaShielderGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       pylon_spark: this.createOutlinedPool(pylonSparkGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.185, true),
       pylon_warden: this.createOutlinedPool(pylonWardenGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
+      pylon_tesla: this.createOutlinedPool(pylonTeslaGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      pylon_amplifier: this.createOutlinedPool(pylonAmplifierGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.16, true),
+      chrono_warden: this.createOutlinedPool(chronoWardenGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      chrono_sniper: this.createOutlinedPool(chronoSniperGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      chrono_lancer: this.createOutlinedPool(chronoLancerGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      chrono_phantom: this.createOutlinedPool(chronoPhantomGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      chrono_dialist: this.createOutlinedPool(chronoDialistGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      chrono_echo: this.createOutlinedPool(chronoEchoGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
     };
 
     const attachAttr = (
@@ -7160,12 +8028,25 @@ export class MonolithSceneRenderer {
       chrono_sentinel: attachAttr(this.enemyPools.chrono_sentinel, 'aFracture'),
       cube_scout: attachAttr(this.enemyPools.cube_scout, 'aFracture'),
       cube_artillery: attachAttr(this.enemyPools.cube_artillery, 'aFracture'),
+      cube_fort: attachAttr(this.enemyPools.cube_fort, 'aFracture'),
       tetra_archer: attachAttr(this.enemyPools.tetra_archer, 'aFracture'),
+      tetra_laser: attachAttr(this.enemyPools.tetra_laser, 'aFracture'),
       torus_disc: attachAttr(this.enemyPools.torus_disc, 'aFracture'),
       torus_sentinel: attachAttr(this.enemyPools.torus_sentinel, 'aFracture'),
+      torus_healer: attachAttr(this.enemyPools.torus_healer, 'aFracture'),
       octa_prism: attachAttr(this.enemyPools.octa_prism, 'aFracture'),
+      octa_summoner: attachAttr(this.enemyPools.octa_summoner, 'aFracture'),
+      octa_shielder: attachAttr(this.enemyPools.octa_shielder, 'aFracture'),
       pylon_spark: attachAttr(this.enemyPools.pylon_spark, 'aFracture'),
       pylon_warden: attachAttr(this.enemyPools.pylon_warden, 'aFracture'),
+      pylon_tesla: attachAttr(this.enemyPools.pylon_tesla, 'aFracture'),
+      pylon_amplifier: attachAttr(this.enemyPools.pylon_amplifier, 'aFracture'),
+      chrono_warden: attachAttr(this.enemyPools.chrono_warden, 'aFracture'),
+      chrono_sniper: attachAttr(this.enemyPools.chrono_sniper, 'aFracture'),
+      chrono_lancer: attachAttr(this.enemyPools.chrono_lancer, 'aFracture'),
+      chrono_phantom: attachAttr(this.enemyPools.chrono_phantom, 'aFracture'),
+      chrono_dialist: attachAttr(this.enemyPools.chrono_dialist, 'aFracture'),
+      chrono_echo: attachAttr(this.enemyPools.chrono_echo, 'aFracture'),
     };
     this.enemyGlitchAttrs = {
       tetra_dart: attachAttr(this.enemyPools.tetra_dart, 'aGlitch'),
@@ -7180,12 +8061,25 @@ export class MonolithSceneRenderer {
       chrono_sentinel: attachAttr(this.enemyPools.chrono_sentinel, 'aGlitch'),
       cube_scout: attachAttr(this.enemyPools.cube_scout, 'aGlitch'),
       cube_artillery: attachAttr(this.enemyPools.cube_artillery, 'aGlitch'),
+      cube_fort: attachAttr(this.enemyPools.cube_fort, 'aGlitch'),
       tetra_archer: attachAttr(this.enemyPools.tetra_archer, 'aGlitch'),
+      tetra_laser: attachAttr(this.enemyPools.tetra_laser, 'aGlitch'),
       torus_disc: attachAttr(this.enemyPools.torus_disc, 'aGlitch'),
       torus_sentinel: attachAttr(this.enemyPools.torus_sentinel, 'aGlitch'),
+      torus_healer: attachAttr(this.enemyPools.torus_healer, 'aGlitch'),
       octa_prism: attachAttr(this.enemyPools.octa_prism, 'aGlitch'),
+      octa_summoner: attachAttr(this.enemyPools.octa_summoner, 'aGlitch'),
+      octa_shielder: attachAttr(this.enemyPools.octa_shielder, 'aGlitch'),
       pylon_spark: attachAttr(this.enemyPools.pylon_spark, 'aGlitch'),
       pylon_warden: attachAttr(this.enemyPools.pylon_warden, 'aGlitch'),
+      pylon_tesla: attachAttr(this.enemyPools.pylon_tesla, 'aGlitch'),
+      pylon_amplifier: attachAttr(this.enemyPools.pylon_amplifier, 'aGlitch'),
+      chrono_warden: attachAttr(this.enemyPools.chrono_warden, 'aGlitch'),
+      chrono_sniper: attachAttr(this.enemyPools.chrono_sniper, 'aGlitch'),
+      chrono_lancer: attachAttr(this.enemyPools.chrono_lancer, 'aGlitch'),
+      chrono_phantom: attachAttr(this.enemyPools.chrono_phantom, 'aGlitch'),
+      chrono_dialist: attachAttr(this.enemyPools.chrono_dialist, 'aGlitch'),
+      chrono_echo: attachAttr(this.enemyPools.chrono_echo, 'aGlitch'),
     };
 
     this.liquidMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -7340,10 +8234,20 @@ export class MonolithSceneRenderer {
       depthWrite: false,
     });
 
-    // Borderless Colored Mini-Tesseract Powerup Pools
+    // Architectural 4D Colored Mini-Tesseract Powerup Pools
     this.relicColoredMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.relicHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
     const relicCoreGeo = new THREE.OctahedronGeometry(0.24, 0);
-    this.disposableGeos.push(relicCoreGeo);
+    const relicHaloGeo = new THREE.RingGeometry(0.76, 0.9, 4);
+    relicHaloGeo.rotateX(-Math.PI / 2);
+    this.disposableGeos.push(relicCoreGeo, relicHaloGeo);
+    this.disposableMats.push(this.relicColoredMat, this.relicHaloMat);
 
     this.relicEdgeInst = new THREE.InstancedMesh(
       this.sharedStrutGeo,
@@ -7362,7 +8266,17 @@ export class MonolithSceneRenderer {
     this.relicCoreInst.count = 0;
     this.relicCoreInst.frustumCulled = false;
     this.relicCoreInst.setColorAt(0, RELIC_WHITE);
-    this.scene.add(this.relicEdgeInst, this.relicCoreInst);
+
+    this.relicHaloInst = new THREE.InstancedMesh(
+      relicHaloGeo,
+      this.relicHaloMat,
+      MAX_RELICS
+    );
+    this.relicHaloInst.count = 0;
+    this.relicHaloInst.frustumCulled = false;
+    this.relicHaloInst.renderOrder = 3;
+    this.relicHaloInst.setColorAt(0, RELIC_WHITE);
+    this.scene.add(this.relicEdgeInst, this.relicCoreInst, this.relicHaloInst);
 
     const lanceGeo = createHexGemLanceGeometry();
     this.lancePool = this.createOutlinedPool(
@@ -7599,11 +8513,19 @@ export class MonolithSceneRenderer {
     this.enemyOrbPool.setColorAt(0, new THREE.Color(0x38bdf8));
     this.disposableMats.push(enemyLightCubeMat);
 
-    const enemyLobMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
-    const enemyLobGeo = createChamferedCubeGeometry(0.78);
-    this.enemyLobPool = this.createOutlinedPool(enemyLobGeo, enemyLobMat, MAX_ENEMY_LOBS, 0.09, false);
+    // Solid glossy/chrome mortar cube with crisp thin dark outline and subtle red hostile glow!
+    const enemyLobMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      metalness: 0.9,
+      roughness: 0.14,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.36,
+      fog: false,
+    });
+    const enemyLobGeo = createChamferedCubeGeometry(0.76);
+    this.enemyLobPool = this.createOutlinedPool(enemyLobGeo, enemyLobMat, MAX_ENEMY_LOBS, 0.055, false);
     this.enemyLobPool.main.renderOrder = 16;
-    this.enemyLobPool.main.setColorAt(0, new THREE.Color(0xff8a24));
+    this.enemyLobPool.main.setColorAt(0, new THREE.Color(0xf8fafc));
     this.disposableMats.push(enemyLobMat);
 
     const enemyArrowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
@@ -7650,31 +8572,184 @@ export class MonolithSceneRenderer {
     this.modifierAuraRingPool.setColorAt(0, new THREE.Color(0xf59e0b));
     this.disposableMats.push(auraRingMat);
 
-    // Temporary Cyan/Silver Aegis Barrier dome around player (Tesseract Égide)
-    const aegisDomeGeo = new THREE.IcosahedronGeometry(2.15, 1);
+    // 4D Architectural Bastion Barrier around player (Tesseract Égide — Cobalt + White + Ink)
+    const aegisCrystalGeo = new THREE.OctahedronGeometry(1.98, 0);
+    const aegisOuterBoxGeo = new THREE.BoxGeometry(2.96, 2.96, 2.96);
+    const aegisOuterEdgeGeo = new THREE.EdgesGeometry(aegisOuterBoxGeo);
+    aegisOuterBoxGeo.dispose();
+    const aegisInnerBoxGeo = new THREE.BoxGeometry(2.08, 2.08, 2.08);
+    const aegisInnerEdgeGeo = new THREE.EdgesGeometry(aegisInnerBoxGeo);
+    aegisInnerBoxGeo.dispose();
+    const aegisFloorBoxGeo = new THREE.BoxGeometry(4.18, 0.02, 4.18);
+    const aegisFloorEdgeGeo = new THREE.EdgesGeometry(aegisFloorBoxGeo);
+    aegisFloorBoxGeo.dispose();
+
     this.aegisDomeMat = new THREE.MeshBasicMaterial({
-      color: 0x67e8f9,
+      color: 0x2563eb,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.14,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const aegisWireMat = new THREE.MeshBasicMaterial({
-      color: 0xe2e8f0,
-      wireframe: true,
+    this.aegisOuterCageMat = new THREE.LineBasicMaterial({
+      color: 0x0e0e10,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    });
+    this.aegisInnerCageMat = new THREE.LineBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+    });
+    this.aegisFloorMat = new THREE.LineBasicMaterial({
+      color: 0x2563eb,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+
+    this.aegisDomeMesh = new THREE.Group();
+    const aegisCrystalMesh = new THREE.Mesh(aegisCrystalGeo, this.aegisDomeMat);
+    aegisCrystalMesh.renderOrder = 8;
+    this.aegisOuterCage = new THREE.LineSegments(aegisOuterEdgeGeo, this.aegisOuterCageMat);
+    this.aegisOuterCage.renderOrder = 9;
+    this.aegisInnerCage = new THREE.LineSegments(aegisInnerEdgeGeo, this.aegisInnerCageMat);
+    this.aegisInnerCage.renderOrder = 10;
+    this.aegisFloorFrame = new THREE.LineSegments(aegisFloorEdgeGeo, this.aegisFloorMat);
+    this.aegisFloorFrame.position.y = -0.96;
+    this.aegisFloorFrame.renderOrder = 6;
+    this.aegisDomeMesh.add(aegisCrystalMesh, this.aegisOuterCage, this.aegisInnerCage, this.aegisFloorFrame);
+    this.aegisDomeMesh.visible = false;
+    this.scene.add(this.aegisDomeMesh);
+    this.disposableGeos.push(aegisCrystalGeo, aegisOuterEdgeGeo, aegisInnerEdgeGeo, aegisFloorEdgeGeo);
+    this.disposableMats.push(
+      this.aegisDomeMat,
+      this.aegisOuterCageMat,
+      this.aegisInnerCageMat,
+      this.aegisFloorMat
+    );
+
+    // 4D Architectural Colossus Scale Frame around player (Tesseract Colosse — Orange +50% Weapon Size)
+    const colossusBracketPts: number[] = [];
+    const cb = 1.95;
+    const cl = 0.62;
+    const pushSeg = (x0: number, z0: number, x1: number, z1: number) => {
+      colossusBracketPts.push(x0, 0, z0, x1, 0, z1);
+    };
+    pushSeg(-cb, -cb, -cb + cl, -cb);
+    pushSeg(-cb, -cb, -cb, -cb + cl);
+    pushSeg(cb, -cb, cb - cl, -cb);
+    pushSeg(cb, -cb, cb, -cb + cl);
+    pushSeg(cb, cb, cb - cl, cb);
+    pushSeg(cb, cb, cb, cb - cl);
+    pushSeg(-cb, cb, -cb + cl, cb);
+    pushSeg(-cb, cb, -cb, cb - cl);
+    const colossusOuterGeo = new THREE.BufferGeometry();
+    colossusOuterGeo.setAttribute('position', new THREE.Float32BufferAttribute(colossusBracketPts, 3));
+    const colossusInnerBoxGeo = new THREE.BoxGeometry(2.55, 0.02, 2.55);
+    const colossusInnerGeo = new THREE.EdgesGeometry(colossusInnerBoxGeo);
+    colossusInnerBoxGeo.dispose();
+    this.colossusOuterMat = new THREE.LineBasicMaterial({
+      color: 0xf97316,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    });
+    this.colossusInnerMat = new THREE.LineBasicMaterial({
+      color: 0x0e0e10,
       transparent: true,
       opacity: 0.72,
       depthWrite: false,
     });
-    this.aegisDomeMesh = new THREE.Mesh(aegisDomeGeo, this.aegisDomeMat);
-    const aegisWireChild = new THREE.Mesh(aegisDomeGeo, aegisWireMat);
-    aegisWireChild.scale.setScalar(1.015);
-    this.aegisDomeMesh.add(aegisWireChild);
-    this.aegisDomeMesh.visible = false;
-    this.aegisDomeMesh.renderOrder = 8;
-    this.scene.add(this.aegisDomeMesh);
-    this.disposableGeos.push(aegisDomeGeo);
-    this.disposableMats.push(this.aegisDomeMat, aegisWireMat);
+    this.colossusFrameGroup = new THREE.Group();
+    this.colossusOuterRing = new THREE.LineSegments(colossusOuterGeo, this.colossusOuterMat);
+    this.colossusOuterRing.renderOrder = 6;
+    this.colossusInnerRing = new THREE.LineSegments(colossusInnerGeo, this.colossusInnerMat);
+    this.colossusInnerRing.renderOrder = 5;
+    this.colossusFrameGroup.add(this.colossusOuterRing, this.colossusInnerRing);
+    this.colossusFrameGroup.visible = false;
+    this.scene.add(this.colossusFrameGroup);
+    this.disposableGeos.push(colossusOuterGeo, colossusInnerGeo);
+    this.disposableMats.push(this.colossusOuterMat, this.colossusInnerMat);
+
+    // 4D Architectural Singularity Collapse Monoliths (Pooled Obsidian + Magenta for relic_singularity)
+    const singCoreGeo = new THREE.BoxGeometry(1.12, 1.12, 1.12);
+    const singCoreEdgeGeo = new THREE.EdgesGeometry(singCoreGeo);
+    const singCageAGeoSrc = new THREE.BoxGeometry(2.1, 2.1, 2.1);
+    const singCageAGeo = new THREE.EdgesGeometry(singCageAGeoSrc);
+    singCageAGeoSrc.dispose();
+    const singCageBGeoSrc = new THREE.BoxGeometry(1.56, 1.56, 1.56);
+    const singCageBGeo = new THREE.EdgesGeometry(singCageBGeoSrc);
+    singCageBGeoSrc.dispose();
+    const singFloorGeoSrc = new THREE.BoxGeometry(2.0, 0.02, 2.0);
+    const singFloorGeo = new THREE.EdgesGeometry(singFloorGeoSrc);
+    singFloorGeoSrc.dispose();
+
+    const singCoreMat = new THREE.MeshBasicMaterial({ color: 0x111114 });
+    const singCoreEdgeMat = new THREE.LineBasicMaterial({
+      color: 0xec4899,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+    });
+    const singCageAMat = new THREE.LineBasicMaterial({
+      color: 0x111114,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    });
+    const singCageBMat = new THREE.LineBasicMaterial({
+      color: 0xec4899,
+      transparent: true,
+      opacity: 0.84,
+      depthWrite: false,
+    });
+    const singFloorOuterMat = new THREE.LineBasicMaterial({
+      color: 0x111114,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false,
+    });
+    this.disposableGeos.push(singCoreGeo, singCoreEdgeGeo, singCageAGeo, singCageBGeo, singFloorGeo);
+    this.disposableMats.push(singCoreMat, singCoreEdgeMat, singCageAMat, singCageBMat, singFloorOuterMat);
+
+    for (let s = 0; s < 4; s++) {
+      const group = new THREE.Group();
+      const core = new THREE.Mesh(singCoreGeo, singCoreMat);
+      core.renderOrder = 7;
+      const coreEdges = new THREE.LineSegments(singCoreEdgeGeo, singCoreEdgeMat);
+      coreEdges.scale.setScalar(1.015);
+      core.add(coreEdges);
+      const cageA = new THREE.LineSegments(singCageAGeo, singCageAMat);
+      cageA.renderOrder = 8;
+      const cageB = new THREE.LineSegments(singCageBGeo, singCageBMat);
+      cageB.renderOrder = 9;
+      const floorOuter = new THREE.LineSegments(singFloorGeo, singFloorOuterMat);
+      floorOuter.renderOrder = 4;
+      const floorInnerMat = new THREE.LineBasicMaterial({
+        color: 0xec4899,
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+      });
+      this.disposableMats.push(floorInnerMat);
+      const floorInner = new THREE.LineSegments(singFloorGeo, floorInnerMat);
+      floorInner.renderOrder = 5;
+      group.add(core, cageA, cageB, floorOuter, floorInner);
+      group.visible = false;
+      this.scene.add(group);
+      this.singularityMonoliths.push({
+        group,
+        core,
+        cageA,
+        cageB,
+        floorOuter,
+        floorInner,
+        floorInnerMat,
+      });
+    }
 
     // Thinned Orbit satellite outline (was 0.055 -> 0.024)
     const orbitGeo = createOrbitSatelliteGeometry();
@@ -7763,6 +8838,74 @@ export class MonolithSceneRenderer {
     this.slamTelegraphPool = this.createSimplePool(bossSlamPlaneGeo, this.slamTelegraphMat, 64);
     this.slamTelegraphPool.setColorAt(0, new THREE.Color(0xffffff));
     this.slamTelegraphPool.renderOrder = 4;
+
+    // Octahedron Forcefield diamond-faceted dome (single instanced draw call for all active domes)
+    this.forcefieldDomeMat = createForcefieldDomeMaterial();
+    const forcefieldDomeGeo = new THREE.IcosahedronGeometry(1.0, 1).toNonIndexed();
+    this.forcefieldDomePool = this.createSimplePool(forcefieldDomeGeo, this.forcefieldDomeMat, 16);
+    this.forcefieldDomePool.renderOrder = 11;
+    this.forcefieldDomePool.setColorAt(0, new THREE.Color(1, 0, 0));
+
+    // Torus Healer Aurora Borealis translucent healing wave curtain
+    this.auroraPulseMat = createAuroraPulseMaterial();
+    const auroraCylGeo = new THREE.CylinderGeometry(1.0, 0.94, 3.2, 32, 1, true);
+    auroraCylGeo.translate(0, 1.6, 0);
+    this.auroraPulsePool = this.createSimplePool(auroraCylGeo, this.auroraPulseMat, 16);
+    this.auroraPulsePool.renderOrder = 12;
+    this.auroraPulsePool.setColorAt(0, new THREE.Color(0.5, 0.5, 0.5));
+
+    // Pylône Tesla 5m stylized octagonal-diamond geometric electric perimeter
+    this.teslaZoneMat = createTeslaZoneMaterial();
+    const teslaPlaneGeo = new THREE.PlaneGeometry(2, 2);
+    teslaPlaneGeo.rotateX(-Math.PI / 2);
+    this.teslaZonePool = this.createSimplePool(teslaPlaneGeo, this.teslaZoneMat, 24);
+    this.teslaZonePool.renderOrder = 5;
+    this.teslaZonePool.setColorAt(0, new THREE.Color(0, 0, 0));
+
+    // Hourglass Sanctum: Rotating 12-hour geometric clock dial for Bulle de Dilatation
+    this.chronoDialMat = createChronoDialMaterial();
+    const chronoDialGeo = new THREE.PlaneGeometry(2, 2);
+    chronoDialGeo.rotateX(-Math.PI / 2);
+    this.chronoDialPool = this.createSimplePool(chronoDialGeo, this.chronoDialMat, 24);
+    this.chronoDialPool.renderOrder = 6;
+    this.chronoDialPool.setColorAt(0, new THREE.Color(1, 0, 0));
+
+    // Hourglass Sanctum: Translucent spectral hologram silhouette for Écho du Passé (2.0s delayed replay)
+    const temporalEchoGeo = createHourglassWardenGeometry();
+    const temporalEchoMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.temporalEchoPool = this.createSimplePool(temporalEchoGeo, temporalEchoMat, 16);
+    this.temporalEchoPool.renderOrder = 13;
+    this.temporalEchoPool.setColorAt(0, new THREE.Color(0x38bdf8));
+
+    // Hourglass Sanctum: 1-5 orbiting crystalline charge indicators & power-code gems above Time Guardians
+    const chargePipGeo = new THREE.OctahedronGeometry(0.18, 0);
+    chargePipGeo.scale(0.85, 1.45, 0.85);
+    const chargePipMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    this.temporalChargePipPool = this.createSimplePool(chargePipGeo, chargePipMat, 64);
+    this.temporalChargePipPool.renderOrder = 15;
+    this.temporalChargePipPool.setColorAt(0, new THREE.Color(0xfbbf24));
+
+    // Tétraèdre Laser suspended electric core sphere
+    const electricOrbGeo = new THREE.IcosahedronGeometry(0.28, 1);
+    const electricOrbMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    this.eliteElectricOrbPool = this.createSimplePool(electricOrbGeo, electricOrbMat, 32);
+    this.eliteElectricOrbPool.renderOrder = 14;
+    this.eliteElectricOrbPool.setColorAt(0, new THREE.Color(0xef4444));
+    this.disposableMats.push(
+      this.forcefieldDomeMat,
+      this.auroraPulseMat,
+      this.teslaZoneMat,
+      this.chronoDialMat,
+      temporalEchoMat,
+      chargePipMat,
+      electricOrbMat
+    );
 
     const slamGeo = new THREE.RingGeometry(0.86, 1.0, 40);
     slamGeo.rotateX(-Math.PI / 2);
@@ -9365,6 +10508,7 @@ export class MonolithSceneRenderer {
       this.cloneJointInst,
       this.relicEdgeInst,
       this.relicCoreInst,
+      this.relicHaloInst,
       this.coopAllyEdgeInst,
       this.coopAllyInnerInst,
       this.coopAllyShieldInst,
@@ -9424,6 +10568,7 @@ export class MonolithSceneRenderer {
     if (this.overlayDirty && this.overlayCtx) {
       this.overlayCtx.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
       this.overlayDirty = false;
+      this.overlayCanvas.style.display = 'none';
     }
   }
 
@@ -9984,6 +11129,9 @@ export class MonolithSceneRenderer {
       boss_caryatid: { dark: 0x3b3936, darkMetal: 0.18, darkRough: 0.76, light: 0xeae4d6, lightMetal: 0.25, lightRough: 0.54, accent: 0x34d399, sigilSegs: 6 },
       boss_keystone: { dark: 0x272a32, darkMetal: 0.78, darkRough: 0.38, light: 0xc8c2b4, lightMetal: 0.32, lightRough: 0.62, accent: 0xf97316, emissive: 0x3d1904, sigilSegs: 4 },
       boss_architrave: { dark: 0x363038, darkMetal: 0.32, darkRough: 0.68, light: 0xd8cfc4, lightMetal: 0.42, lightRough: 0.48, accent: 0xa78bfa, sigilSegs: 4 },
+      // 6. Les Sabliers — Gilded Bronze, Deep Celestial Slate & Temporal Blue
+      boss_chronos_sovereign: { dark: 0x1e2538, darkMetal: 0.86, darkRough: 0.24, light: 0xd4af37, lightMetal: 0.94, lightRough: 0.18, accent: 0x38bdf8, emissive: 0x3b2a06, sigilSegs: 12 },
+      boss_paradox_astrolabe: { dark: 0x192030, darkMetal: 0.82, darkRough: 0.22, light: 0xe6be5a, lightMetal: 0.92, lightRough: 0.18, accent: 0x2dd4bf, emissive: 0x0c344a, sigilSegs: 12 },
     };
     const pal = BOSS_PALETTES[kind] ?? BOSS_PALETTES.boss_sovereign;
 
@@ -10409,6 +11557,67 @@ export class MonolithSceneRenderer {
         break;
       }
 
+      // ==================== FACTION 6: LES SABLIERS (TIME GUARDIANS) ====================
+      case 'boss_chronos_sovereign': {
+        // Colossal gilded bronze hourglass with radiant temporal-blue core crystal + dual counter-rotating clockwork rings + 8 sand-prism pillars
+        const topCap = this.createOutlinedMesh(new THREE.CylinderGeometry(2.35, 2.35, 0.36, 12), lightMat, 0.22);
+        topCap.position.y = 5.55;
+        const botCap = this.createOutlinedMesh(new THREE.CylinderGeometry(2.35, 2.35, 0.36, 12), lightMat, 0.22);
+        botCap.position.y = 0.75;
+        const upperCone = this.createOutlinedMesh(new THREE.CylinderGeometry(1.92, 0.28, 2.25, 8), darkMat, 0.2);
+        upperCone.position.y = 4.28;
+        const lowerCone = this.createOutlinedMesh(new THREE.CylinderGeometry(0.28, 1.92, 2.25, 8), darkMat, 0.2);
+        lowerCone.position.y = 2.02;
+        group.add(topCap, botCap, upperCone, lowerCone);
+        primary = this.createOutlinedMesh(new THREE.OctahedronGeometry(0.88, 0), accentMat, 0.14, false);
+        primary.position.y = 3.15;
+        group.add(primary);
+        ringA = this.createOutlinedMesh(new THREE.TorusGeometry(3.05, 0.16, 6, 24), lightMat, 0.14, false);
+        ringA.position.y = 3.15;
+        group.add(ringA);
+        ringB = this.createOutlinedMesh(new THREE.TorusGeometry(3.85, 0.12, 6, 24), accentMat, 0.12, false);
+        ringB.position.y = 3.15;
+        group.add(ringB);
+        const prismGeo = new THREE.OctahedronGeometry(0.42, 0);
+        prismGeo.scale(0.6, 1.9, 0.6);
+        for (let i = 0; i < 8; i++) {
+          const p = this.createOutlinedMesh(prismGeo, i % 2 === 0 ? lightMat : accentMat, 0.12);
+          orbiters.push(p);
+          group.add(p);
+        }
+        sigil = addSigil(3.4, 4.1, 12);
+        shadowSize = 6.9;
+        baseY = 0.42;
+        break;
+      }
+
+      case 'boss_paradox_astrolabe': {
+        // Triple-gimbal celestial astrolabe framing a twin-chamber temporal hourglass + 6 orbiting sundial needles
+        primary = this.createOutlinedMesh(createHourglassEchoGeometry(), accentMat, 0.18, false);
+        primary.scale.setScalar(1.38);
+        primary.position.y = 3.05;
+        group.add(primary);
+        ringA = this.createOutlinedMesh(new THREE.TorusGeometry(2.65, 0.16, 6, 28), lightMat, 0.14, false);
+        ringA.position.y = 3.05;
+        group.add(ringA);
+        ringB = this.createOutlinedMesh(new THREE.TorusGeometry(3.35, 0.14, 6, 28), darkMat, 0.14, false);
+        ringB.position.y = 3.05;
+        group.add(ringB);
+        ringC = this.createOutlinedMesh(new THREE.TorusGeometry(4.05, 0.11, 6, 28), accentMat, 0.12, false);
+        ringC.position.y = 3.05;
+        group.add(ringC);
+        const needleGeo = new THREE.ConeGeometry(0.32, 1.45, 4);
+        for (let i = 0; i < 6; i++) {
+          const n = this.createOutlinedMesh(needleGeo, i % 2 === 0 ? lightMat : accentMat, 0.12);
+          orbiters.push(n);
+          group.add(n);
+        }
+        sigil = addSigil(3.3, 4.0, 12);
+        shadowSize = 6.6;
+        baseY = 0.45;
+        break;
+      }
+
       // ==================== FACTION 5: PYLONS SANCTUARY ====================
       case 'boss_caryatid': {
         // Quad-Pylon Sanctuary: stepped pylon capstone + 4 stately tall obelisk pylons around glowing pillar core
@@ -10662,6 +11871,30 @@ export class MonolithSceneRenderer {
           const ang = tt * 2.1 + (i / 6) * Math.PI * 2;
           rig.orbiters[i].position.set(Math.cos(ang) * 3.25, 2.85 + Math.sin(tt * 3.5 + i) * 0.55, Math.sin(ang) * 3.25);
           rig.orbiters[i].rotation.set(tt * 2.0, -ang, 0);
+        }
+        break;
+
+      case 'boss_chronos_sovereign':
+        rig.primary.rotation.set(0, tt * 2.2, tt * 0.6);
+        if (rig.ringA) rig.ringA.rotation.set(Math.PI * 0.5 + Math.sin(tt * 0.9) * 0.22, tt * 0.75, 0);
+        if (rig.ringB) rig.ringB.rotation.set(0.35, -tt * 1.15, Math.PI * 0.5);
+        for (let i = 0; i < rig.orbiters.length; i++) {
+          const ang = tt * 0.95 + (i / 8) * Math.PI * 2;
+          const rad = 3.35 + Math.sin(tt * 2.0 + i) * 0.28;
+          rig.orbiters[i].position.set(Math.cos(ang) * rad, 3.15 + Math.sin(tt * 2.6 + i * 0.8) * 0.55, Math.sin(ang) * rad);
+          rig.orbiters[i].rotation.set(0, -ang, 0);
+        }
+        break;
+
+      case 'boss_paradox_astrolabe':
+        rig.primary.rotation.set(0, -tt * 1.9, 0);
+        if (rig.ringA) rig.ringA.rotation.set(tt * 1.15, tt * 0.75, 0.35);
+        if (rig.ringB) rig.ringB.rotation.set(-tt * 0.85, tt * 1.35, -0.55);
+        if (rig.ringC) rig.ringC.rotation.set(0.65, -tt * 1.1, tt * 0.95);
+        for (let i = 0; i < rig.orbiters.length; i++) {
+          const ang = -tt * 1.45 + (i / 6) * Math.PI * 2;
+          rig.orbiters[i].position.set(Math.cos(ang) * 3.5, 3.05 + Math.cos(tt * 3.0 + i) * 0.45, Math.sin(ang) * 3.5);
+          rig.orbiters[i].rotation.set(0, -ang, Math.PI * 0.5);
         }
         break;
 
@@ -11055,6 +12288,9 @@ export class MonolithSceneRenderer {
     enchantColorId?: EnchantmentColorId,
     enchantEnabled?: boolean
   ): void {
+    const cacheKey = `${energyColorId}|${tesseractColorId ?? ''}|${enchantColorId ?? ''}|${enchantEnabled ? 1 : 0}|${this.bootStage >= 3 ? 3 : 0}`;
+    if (cacheKey === this.lastEnergyColorKey) return;
+    this.lastEnergyColorKey = cacheKey;
     this.lastEnergyColorArgs = {
       energyColorId,
       tesseractColorId,
@@ -11066,13 +12302,13 @@ export class MonolithSceneRenderer {
     const tessDef = tesseractColorId ? getTesseractColorDef(tesseractColorId) : undefined;
     const enchDef = (enchantEnabled && enchantColorId) ? getEnchantmentColorDef(enchantColorId) : undefined;
 
-    // Harmonic multi-tone palette: primary energy + secondary blend with skin + glow from enchant/palette
-    const primaryCol = new THREE.Color(def.palette.primaryHex);
-    const secondaryCol = new THREE.Color(def.palette.secondaryHex);
+    // Harmonic multi-tone palette (zero per-frame heap allocations)
+    const primaryCol = _energyPrimaryTmp.setHex(def.palette.primaryHex);
+    const secondaryCol = _energySecondaryTmp.setHex(def.palette.secondaryHex);
     if (tessDef) {
-      secondaryCol.lerp(new THREE.Color(tessDef.hex), 0.22);
+      secondaryCol.lerp(_energyTintTmp.setHex(tessDef.hex), 0.22);
     }
-    const glowCol = enchDef ? new THREE.Color(enchDef.hex) : new THREE.Color(def.palette.glowHex);
+    const glowCol = _energyGlowTmp.setHex(enchDef ? enchDef.hex : def.palette.glowHex);
 
     _color.copy(primaryCol);
     this.trailGroundMat.uniforms.uEnergyColor.value.copy(_color);
@@ -11081,13 +12317,13 @@ export class MonolithSceneRenderer {
     weaponChromaticUniforms.uHasTint.value = hasTint;
     if (this.tesseractEnergyLight) {
       this.tesseractEnergyLight.color.copy(
-        hasTint > 0.5 ? primaryCol : new THREE.Color(0xbfdbfe)
+        hasTint > 0.5 ? primaryCol : _energyNeutralLight
       );
       this.tesseractEnergyLight.intensity = hasTint > 0.5 ? 0.72 : 0.52;
     }
     if (this.tesseractLightHaloMat) {
       this.tesseractLightHaloMat.uniforms.uColor.value.copy(
-        hasTint > 0.5 ? primaryCol : new THREE.Color(0xbfdbfe)
+        hasTint > 0.5 ? primaryCol : _energyNeutralLight
       );
       this.tesseractLightHaloMat.uniforms.uHasTint.value = hasTint;
       this.tesseractLightHaloMat.uniforms.uStrength.value = hasTint > 0.5 ? 0.14 : 0.09;
@@ -11347,6 +12583,33 @@ export class MonolithSceneRenderer {
       this.baseHemiGroundHex = 0x474a54;
       this.baseHemiIntensity = 0.84;
       this.baseKeyIntensity = 1.52;
+    } else if (arenaId === 'hourglass_sanctum') {
+      abyssLightUniforms.uAbyssMode.value = 0.0;
+      // Les Sabliers: Twilight astronomical astrolabe sanctum — burnished gold, bronze & luminous temporal blue
+      this.targetFogNear = 70;
+      this.targetFogFar = 162;
+      this.targetFogDensity = 0.12;
+      this.setSceneFogAndBg(0x161b2a, this.targetFogNear, this.targetFogFar);
+      this.hemiLight.color.setHex(0xfde68a);
+      this.hemiLight.groundColor.setHex(0x1e293b);
+      this.hemiLight.intensity = 0.92;
+      this.keyLight.intensity = 1.62;
+      this.abyssLight.intensity = 0;
+      this.floorMesh.visible = true;
+      this.floorHoleUniforms.uHolesEnabled.value = 0;
+      this.fogOverlayMesh.visible = true;
+      this.fogOverlayMat.uniforms.uFogColor.value.setHex(0x1d2438);
+      this.fogOverlayMat.uniforms.uNoiseScale.value = 0.062;
+      this.fogOverlayMat.uniforms.uWindSpeed.value = 1.25;
+      this.fogOverlayMat.uniforms.uDetail.value = 0.45;
+      this.fogOverlayMat.uniforms.uMinAlpha.value = 0.0;
+      this.fogOverlayMat.uniforms.uMaxAlpha.value = 0.46;
+      this.baseFogBgHex = 0x161b2a;
+      this.baseFogOverlayHex = 0x1d2438;
+      this.baseHemiHex = 0xfde68a;
+      this.baseHemiGroundHex = 0x1e293b;
+      this.baseHemiIntensity = 0.92;
+      this.baseKeyIntensity = 1.62;
     } else {
       abyssLightUniforms.uAbyssMode.value = 0.0;
       this.targetFogNear = 78;
@@ -13871,7 +15134,7 @@ export class MonolithSceneRenderer {
   }
 
   private computeOverlayDpr(dpr: number): number {
-    return Math.max(1.0, dpr);
+    return Math.max(1.0, Math.min(2.0, dpr));
   }
 
   private computePostDpr(dpr: number): number {
@@ -13882,20 +15145,22 @@ export class MonolithSceneRenderer {
     return this.qualityPreset;
   }
 
-  public setGraphicsQuality(preset: GraphicsQualityPreset): void {
+  public setGraphicsQuality(preset: GraphicsQualityPreset, immediate = true): void {
     const cfg = GRAPHICS_QUALITY_CONFIGS[preset];
     this.qualityPreset = preset;
     this.qualityConfig = cfg;
     this.targetDpr = this.computeEffectiveDpr();
 
     // Only enable shadowMap lazily if user manually upgrades from a no-shadow boot preset;
-    // never toggle shadowMap.enabled off mid-session (avoids jarring multi-frame shader recompilation flash).
+    // never toggle shadowMap.enabled off mid-session (avoids jarring multi-frame shader recompilation flash),
+    // instead immediately zero shadow intensity and pause shadow map rendering when shadows are off.
     const shadowsOn = !this.safeMode && !this.isSoftwareGl && cfg.shadowsEnabled;
     if (shadowsOn && !this.renderer.shadowMap.enabled) {
       this.renderer.shadowMap.enabled = true;
       this.keyLight.castShadow = true;
-      this.keyLight.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize);
-      this.renderer.shadowMap.autoUpdate = true;
+      const shadowSize = this.isMobileDevice ? Math.min(512, cfg.shadowMapSize) : cfg.shadowMapSize;
+      this.keyLight.shadow.mapSize.set(shadowSize, shadowSize);
+      this.renderer.shadowMap.autoUpdate = false;
       this.renderer.shadowMap.needsUpdate = true;
     }
 
@@ -13918,8 +15183,22 @@ export class MonolithSceneRenderer {
     this.floorHoleUniforms.uFloorDetail.value = !cfg.simpleFloorShader ? 1 : 0;
     this.plinthCacheDirty = true;
     this.mapStyleDecorLastCellKey = '';
-    // Note: DPR, shadows, fog, astigmatism, and outlines transition smoothly inside advanceQualitySmoothing()
-    // right before rendering on the next animation frame — zero blank-canvas flash!
+
+    if (immediate) {
+      this.smoothDpr = this.targetDpr;
+      this.dprStepCooldown = 0;
+      this.applyCanvasDprForCurrentFrame(this.smoothDpr);
+      this.smoothShadowFactor = shadowsOn ? 1 : 0;
+      if (this.renderer.shadowMap.enabled) {
+        this.keyLight.shadow.intensity = this.smoothShadowFactor;
+        this.renderer.shadowMap.autoUpdate = false;
+        this.renderer.shadowMap.needsUpdate = shadowsOn;
+      }
+      this.smoothFogQualityFactor = cfg.fogOverlayAllArenas || this.currentArenaId === 'fog_desert' ? 1 : 0;
+      this.smoothAstigmatismFactor = cfg.postProcessing && cfg.astigmatism ? 1 : 0;
+      this.smoothEnemyOutlineFactor = cfg.enemyOutlines ? 1 : 0;
+      this.smoothShardOutlineFactor = cfg.shardOutlines ? 1 : 0;
+    }
   }
 
   private applyCanvasDprForCurrentFrame(dpr: number): void {
@@ -13938,6 +15217,7 @@ export class MonolithSceneRenderer {
         this.overlayCanvas.width = nextOw;
         this.overlayCanvas.height = nextOh;
         this.overlayDirty = false;
+        this.overlayCanvas.style.display = 'none';
       }
       if (this.rtScene && this.postMat) {
         const postDpr = this.computePostDpr(dpr);
@@ -13952,29 +15232,35 @@ export class MonolithSceneRenderer {
   }
 
   private advanceQualitySmoothing(dt: number, arenaId: SpawnArenaId): void {
-    const safeDt = dt > 0 ? Math.min(0.05, dt) : 0;
+    const nowWall = typeof performance !== 'undefined' ? performance.now() : 0;
+    let wallDt = dt;
+    if (wallDt <= 0 && nowWall > 0) {
+      wallDt = this.lastSmoothingWallMs > 0 ? (nowWall - this.lastSmoothingWallMs) * 0.001 : 0.016;
+    }
+    if (nowWall > 0) this.lastSmoothingWallMs = nowWall;
+    const safeDt = wallDt > 0 ? Math.min(0.05, wallDt) : 0;
     this.targetDpr = this.computeEffectiveDpr();
 
-    // Gently step pixel ratio in small imperceptible increments BEFORE drawing the frame
+    // Gently step pixel ratio in small imperceptible increments during auto dynamic scaling
     if (Math.abs(this.smoothDpr - this.targetDpr) > 0.005) {
       this.dprStepCooldown -= safeDt;
       if (this.dprStepCooldown <= 0) {
         const diff = this.targetDpr - this.smoothDpr;
-        if (Math.abs(diff) <= 0.055) {
+        if (Math.abs(diff) <= 0.12) {
           this.smoothDpr = this.targetDpr;
         } else {
-          this.smoothDpr += Math.sign(diff) * 0.055;
+          this.smoothDpr += Math.sign(diff) * 0.12;
         }
-        this.dprStepCooldown = 0.22;
+        this.dprStepCooldown = 0.14;
         this.applyCanvasDprForCurrentFrame(this.smoothDpr);
       }
     }
 
     const cfg = this.qualityConfig;
-    const dampSlow = safeDt > 0 ? 1 - Math.exp(-safeDt * 3.2) : 0;
-    const dampMed = safeDt > 0 ? 1 - Math.exp(-safeDt * 4.2) : 0;
+    const dampSlow = safeDt > 0 ? 1 - Math.exp(-safeDt * 4.5) : 0;
+    const dampMed = safeDt > 0 ? 1 - Math.exp(-safeDt * 5.5) : 0;
 
-    // 1. Smooth shadow fade (pauses shadowMap.autoUpdate at 0 -> zero GPU shadow pass cost, zero shader recompile!)
+    // 1. Smooth shadow fade (pauses shadowMap updates at 0 -> zero GPU shadow pass cost, zero shader recompile!)
     const targetShadow = !this.isSoftwareGl && cfg.shadowsEnabled ? 1 : 0;
     if (safeDt > 0) {
       this.smoothShadowFactor += (targetShadow - this.smoothShadowFactor) * dampSlow;
@@ -13994,12 +15280,14 @@ export class MonolithSceneRenderer {
         );
         // Lossless optimization: skip redundant shadow map renders when the camera barely moved
         const shouldRefreshNow =
-          dCam > 0.08 || this.shadowSkipCounter % 6 === 0;
+          dCam > 0.14 || this.shadowSkipCounter % 6 === 0;
         if (shouldRefreshNow) {
           this.renderer.shadowMap.needsUpdate = true;
           this.lastShadowCamX = this.camFocusX;
           this.lastShadowCamZ = this.camFocusZ;
         }
+      } else {
+        this.renderer.shadowMap.needsUpdate = false;
       }
     }
 
@@ -14012,7 +15300,10 @@ export class MonolithSceneRenderer {
       }
     }
     this.fogOverlayMat.uniforms.uLowQuality.value = cfg.fogLowOctave ? 1.0 : 0.0;
-    this.fogOverlayMesh.visible = this.smoothFogQualityFactor > 0.015;
+    this.fogOverlayMesh.visible =
+      this.smoothFogQualityFactor > 0.015 &&
+      (this.fogOverlayMat.uniforms.uFogReveal.value > 0.002 ||
+        this.fogOverlayMat.uniforms.uDensity.value > 0.002);
 
     // 3. Smooth astigmatism post-effect fade (consistent across desktop and mobile High)
     const targetAstig = cfg.postProcessing && cfg.astigmatism ? 1 : 0;
@@ -14038,7 +15329,7 @@ export class MonolithSceneRenderer {
     }
   }
 
-  private getEffectiveViewportSize(): { w: number; h: number } {
+  private refreshViewportSizeCache(): { w: number; h: number } {
     const docEl = typeof document !== 'undefined' ? document.documentElement : null;
     const vp = typeof window !== 'undefined' ? window.visualViewport : null;
     const w = Math.max(
@@ -14054,33 +15345,32 @@ export class MonolithSceneRenderer {
       typeof window !== 'undefined' ? window.innerHeight : 0,
       vp ? Math.round(vp.height) : 0
     );
-    if (typeof window !== 'undefined' && window.screen) {
-      const nav = window.navigator as Navigator & { standalone?: boolean };
-      const isStandalone =
-        nav.standalone === true ||
-        (typeof window.matchMedia === 'function' &&
-          (window.matchMedia('(display-mode: standalone)').matches ||
-            window.matchMedia('(display-mode: fullscreen)').matches));
-      const isIOS =
-        /iphone|ipad|ipod/i.test(nav.userAgent || '') ||
-        (nav.platform === 'MacIntel' && (nav.maxTouchPoints || 0) > 1);
-      if (isStandalone && isIOS) {
-        const isLandscape = window.innerWidth > window.innerHeight;
-        const sw = window.screen.width || 0;
-        const sh = window.screen.height || 0;
-        const expectedW = isLandscape ? Math.max(sw, sh) : Math.min(sw, sh);
-        const expectedH = isLandscape ? Math.min(sw, sh) : Math.max(sw, sh);
-        if (Math.abs(expectedW - window.innerWidth) <= 6 && expectedH > h && expectedH - h <= 120) {
-          h = expectedH;
-        }
+    if (this.isStandaloneIOS && typeof window !== 'undefined' && window.screen) {
+      const isLandscape = window.innerWidth > window.innerHeight;
+      const sw = window.screen.width || 0;
+      const sh = window.screen.height || 0;
+      const expectedW = isLandscape ? Math.max(sw, sh) : Math.min(sw, sh);
+      const expectedH = isLandscape ? Math.min(sw, sh) : Math.max(sw, sh);
+      if (Math.abs(expectedW - window.innerWidth) <= 6 && expectedH > h && expectedH - h <= 120) {
+        h = expectedH;
       }
     }
+    this.cachedViewportW = w;
+    this.cachedViewportH = h;
     return { w, h };
+  }
+
+  private getEffectiveViewportSize(): { w: number; h: number } {
+    return { w: this.cachedViewportW, h: this.cachedViewportH };
+  }
+
+  public getCachedViewportSize(): { w: number; h: number } {
+    return { w: this.cachedViewportW, h: this.cachedViewportH };
   }
 
   resize(): void {
     if (this.isContextUnavailable()) return;
-    const { w, h } = this.getEffectiveViewportSize();
+    const { w, h } = this.refreshViewportSizeCache();
     this.targetDpr = this.computeEffectiveDpr();
     const dpr = this.smoothDpr;
     if (Math.abs(this.renderer.getPixelRatio() - dpr) > 0.002) {
@@ -14288,6 +15578,26 @@ export class MonolithSceneRenderer {
       this.hemiLight.groundColor.setHex(this.baseHemiGroundHex);
       this.hemiLight.intensity = this.baseHemiIntensity * (1 + 0.08 * eased);
       this.keyLight.intensity = this.baseKeyIntensity * (1 - 0.14 * eased);
+    } else if (kind === 'chrono_drift') {
+      // Gilded twilight gold-blue temporal drift
+      this._atmoColorA.setHex(this.baseFogBgHex);
+      this._atmoColorB.setHex(0x28304a);
+      this._atmoColorA.lerp(this._atmoColorB, eased * 0.56);
+      if (this.scene.background instanceof THREE.Color) {
+        this.scene.background.copy(this._atmoColorA);
+      }
+      if (this.scene.fog instanceof THREE.Fog) {
+        this.scene.fog.color.copy(this._atmoColorA);
+        this.scene.fog.near = this.targetFogNear + (46 - this.targetFogNear) * eased;
+        this.scene.fog.far = this.targetFogFar + (128 - this.targetFogFar) * eased;
+      }
+      this.fogOverlayMat.uniforms.uFogColor.value.copy(this._atmoColorA);
+      this._atmoColorA.setHex(this.baseHemiHex);
+      this._atmoColorB.setHex(0xfde68a);
+      this.hemiLight.color.copy(this._atmoColorA).lerp(this._atmoColorB, eased * 0.58);
+      this.hemiLight.groundColor.setHex(this.baseHemiGroundHex);
+      this.hemiLight.intensity = this.baseHemiIntensity * (1 + 0.12 * eased);
+      this.keyLight.intensity = this.baseKeyIntensity * (1 + 0.1 * eased);
     } else if (kind === 'katnys') {
       // Ultra-rare 1% KATNYS troll love event: everything lovely sakura-pink with hearts everywhere!
       this._atmoColorA.setHex(this.baseFogBgHex);
@@ -14506,8 +15816,8 @@ export class MonolithSceneRenderer {
   }
 
   private updateFrustum(halfH: number): void {
-    const w = Math.max(1, this.container.clientWidth);
-    const h = Math.max(1, this.container.clientHeight);
+    const w = this.cachedViewportW;
+    const h = this.cachedViewportH;
     if (
       Math.abs(halfH - this.lastFrustumHalfH) < 0.0005 &&
       w === this.lastFrustumW &&
@@ -14637,12 +15947,15 @@ export class MonolithSceneRenderer {
     } else {
       this.renderer.render(this.scene, this.camera);
       if (whiteFlash > 0.01 && this.overlayCtx) {
+        if (this.overlayCanvas.style.display !== 'block') {
+          this.overlayCanvas.style.display = 'block';
+        }
         this.overlayCtx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, whiteFlash).toFixed(3)})`;
         this.overlayCtx.fillRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
         this.overlayDirty = true;
       }
     }
-    if (now > 0) {
+    if (now > 0 && !this.benchmarkingFpsSuppress) {
       if (this.lastPresentMs > 0) {
         const frameDelta = now - this.lastPresentMs;
         if (frameDelta > 0.5 && frameDelta < 250) {
@@ -14674,6 +15987,12 @@ export class MonolithSceneRenderer {
     geometries: number;
     textures: number;
     qualityPreset: GraphicsQualityPreset;
+    canvasWidth: number;
+    canvasHeight: number;
+    shadowsActive: boolean;
+    postFxActive: boolean;
+    isSoftwareGl: boolean;
+    gpuRenderer: string;
   } {
     return {
       fps: Math.round(this.measuredFps || 60),
@@ -14685,6 +16004,12 @@ export class MonolithSceneRenderer {
       geometries: this.renderer.info.memory.geometries || 0,
       textures: this.renderer.info.memory.textures || 0,
       qualityPreset: this.qualityPreset,
+      canvasWidth: this.renderer.domElement.width || 0,
+      canvasHeight: this.renderer.domElement.height || 0,
+      shadowsActive: Boolean(this.renderer.shadowMap.enabled && this.smoothShadowFactor > 0.015),
+      postFxActive: Boolean(this.rtScene && this.qualityConfig.postProcessing),
+      isSoftwareGl: this.isSoftwareGl,
+      gpuRenderer: this.gpuRendererString || 'unknown',
     };
   }
 
@@ -14774,6 +16099,13 @@ export class MonolithSceneRenderer {
       this.arcPool.count = 0;
       this.telegraphPool.count = 0;
       this.slamTelegraphPool.count = 0;
+      this.forcefieldDomePool.count = 0;
+      this.auroraPulsePool.count = 0;
+      this.teslaZonePool.count = 0;
+      this.chronoDialPool.count = 0;
+      this.temporalEchoPool.count = 0;
+      this.temporalChargePipPool.count = 0;
+      this.eliteElectricOrbPool.count = 0;
       this.mortarTelegraphPool.count = 0;
       this.ringPool.count = 0;
       this.sphereWavePool.count = 0;
@@ -14784,11 +16116,16 @@ export class MonolithSceneRenderer {
       this.enemyChargeMotePool.count = 0;
       this.modifierAuraRingPool.count = 0;
       this.aegisDomeMesh.visible = false;
+      this.colossusFrameGroup.visible = false;
+      for (let sm = 0; sm < this.singularityMonoliths.length; sm++) {
+        this.singularityMonoliths[sm].group.visible = false;
+      }
       this.syncPoolCounts(this.enemyLobPool, 0);
       this.syncPoolCounts(this.enemyArrowPool, 0);
       this.deathSpikePool.count = 0;
       this.relicEdgeInst.count = 0;
       this.relicCoreInst.count = 0;
+      this.relicHaloInst.count = 0;
       this.syncPoolCounts(this.lancePool, 0);
       this.syncPoolCounts(this.cubePool, 0);
       this.syncPoolCounts(this.scythePool, 0);
@@ -15895,6 +17232,7 @@ export class MonolithSceneRenderer {
       abyss: 0x6366f1,
       colossal_island: 0x059669,
       columns_zone: 0xe11d48,
+      hourglass_sanctum: 0xd4af37,
     };
     const arenaAccentHex = accentByArena[effectiveArena] ?? 0x38bdf8;
 
@@ -16566,7 +17904,10 @@ export class MonolithSceneRenderer {
 
     this.advanceQualitySmoothing(dt, arenaId);
     this.floorMesh.visible = true;
-    this.fogOverlayMesh.visible = this.smoothFogQualityFactor > 0.015;
+    this.fogOverlayMesh.visible =
+      this.smoothFogQualityFactor > 0.015 &&
+      (this.fogOverlayMat.uniforms.uFogReveal.value > 0.002 ||
+        this.fogOverlayMat.uniforms.uDensity.value > 0.002);
     this.floorMesh.position.set(0, 0, 0);
     this.floorTex.offset.set(0, 0);
     this.floorHoleUniforms.uHolesEnabled.value = arenaId === 'colossal_island' ? 1 : 0;
@@ -16707,12 +18048,25 @@ export class MonolithSceneRenderer {
       chrono_sentinel: 0,
       cube_scout: 0,
       cube_artillery: 0,
+      cube_fort: 0,
       tetra_archer: 0,
+      tetra_laser: 0,
       torus_disc: 0,
       torus_sentinel: 0,
+      torus_healer: 0,
       octa_prism: 0,
+      octa_summoner: 0,
+      octa_shielder: 0,
       pylon_spark: 0,
       pylon_warden: 0,
+      pylon_tesla: 0,
+      pylon_amplifier: 0,
+      chrono_warden: 0,
+      chrono_sniper: 0,
+      chrono_lancer: 0,
+      chrono_phantom: 0,
+      chrono_dialist: 0,
+      chrono_echo: 0,
     };
     const shardCounts: Record<ShardShape, number> = { cube: 0, wedge: 0, slab: 0, prism: 0 };
 
@@ -17854,7 +19208,10 @@ export class MonolithSceneRenderer {
     }
     this.advanceQualitySmoothing(dt, engine.config.arenaId);
     this.floorMesh.visible = true;
-    this.fogOverlayMesh.visible = this.smoothFogQualityFactor > 0.015;
+    this.fogOverlayMesh.visible =
+      this.smoothFogQualityFactor > 0.015 &&
+      (this.fogOverlayMat.uniforms.uFogReveal.value > 0.002 ||
+        this.fogOverlayMat.uniforms.uDensity.value > 0.002);
     this.introHyperEdgeInst.count = 0;
     this.introShockSphereMesh.visible = false;
     this.introShockOuterMesh.visible = false;
@@ -17912,6 +19269,10 @@ export class MonolithSceneRenderer {
     this.arcShaderMat.uniforms.uTime.value = vfxTime;
     this.telegraphShaderMat.uniforms.uTime.value = vfxTime;
     this.slamTelegraphMat.uniforms.uTime.value = vfxTime;
+    this.forcefieldDomeMat.uniforms.uTime.value = vfxTime;
+    this.auroraPulseMat.uniforms.uTime.value = vfxTime;
+    this.teslaZoneMat.uniforms.uTime.value = vfxTime;
+    this.chronoDialMat.uniforms.uTime.value = vfxTime;
     this.flareShaderMat.uniforms.uTime.value = vfxTime;
     this.guillotineFrameMat.uniforms.uTime.value = vfxTime;
     this.resonanceHaloMat.uniforms.uTime.value = vfxTime;
@@ -18236,8 +19597,16 @@ export class MonolithSceneRenderer {
         const mx = (bm.x1 + bm.x2) * 0.5;
         const mz = (bm.z1 + bm.z2) * 0.5;
         if (!this.isWorldVisible(mx, mz, 14, 4)) continue;
-        const isEnemy = bm.kind === 'enemy_laser';
-        _abyssColTmp.setHex(isEnemy ? 0xff2b55 : bm.visualColorHex ?? pPal.glowHex).lerp(_introWhiteCol, 0.08);
+        const isEnemy = bm.kind === 'enemy_laser' || bm.kind === 'chrono_stasis_beam';
+        _abyssColTmp
+          .setHex(
+            bm.kind === 'chrono_stasis_beam'
+              ? 0x38bdf8
+              : isEnemy
+                ? 0xff2b55
+                : bm.visualColorHex ?? pPal.glowHex
+          )
+          .lerp(_introWhiteCol, 0.08);
         const fade = Math.max(0.25, bm.life / Math.max(0.05, bm.maxLife));
         lights[lIdx].set(mx, mz, isEnemy ? 7.2 : 5.8, (isEnemy ? 0.55 : 0.45) * fade);
         lCols[lIdx].set(_abyssColTmp.r, _abyssColTmp.g, _abyssColTmp.b);
@@ -18372,24 +19741,58 @@ export class MonolithSceneRenderer {
     // Deactivate 2D floor hex ring in favor of the 3D Aegis outer hypercube shell
     this.shieldRingMesh.visible = false;
     if (engine.aegisRelicTimer > 0) {
-      const aegisFade = engine.aegisRelicTimer < 1.0 ? 0.55 + 0.45 * Math.sin(vfxTime * 28) : 1.0;
+      const aegisFade = engine.aegisRelicTimer < 1.0 ? 0.48 + 0.52 * Math.sin(vfxTime * 28) : 1.0;
       this.aegisDomeMesh.visible = true;
-      this.aegisDomeMesh.position.set(engine.playerX, 1.05 * engine.playerScale, engine.playerZ);
-      this.aegisDomeMesh.rotation.set(vfxTime * 0.55, vfxTime * 1.15, vfxTime * 0.35);
-      const domeScale = engine.playerScale * (1.0 + Math.sin(vfxTime * 6.5) * 0.04);
+      this.aegisDomeMesh.position.set(engine.playerX, 1.04 * engine.playerScale, engine.playerZ);
+      this.aegisDomeMesh.rotation.set(0, 0, 0);
+      const domeScale = engine.playerScale * (1.0 + Math.sin(vfxTime * 5.6) * 0.03);
       this.aegisDomeMesh.scale.setScalar(domeScale);
-      this.aegisDomeMat.color.setHex(0x38bdf8);
-      this.aegisDomeMat.opacity = 0.22 * aegisFade;
+      this.aegisOuterCage.rotation.set(vfxTime * 0.42, vfxTime * 0.85, vfxTime * 0.24);
+      this.aegisInnerCage.rotation.set(-vfxTime * 0.65, -vfxTime * 1.15, vfxTime * 0.52);
+      this.aegisFloorFrame.rotation.set(0, vfxTime * 0.45, 0);
+      this.aegisDomeMat.color.setHex(0x2563eb);
+      this.aegisDomeMat.opacity = 0.14 * aegisFade;
+      this.aegisOuterCageMat.color.setHex(0x0e0e10);
+      this.aegisOuterCageMat.opacity = 0.88 * aegisFade;
+      this.aegisInnerCageMat.color.setHex(0xffffff);
+      this.aegisInnerCageMat.opacity = 0.94 * aegisFade;
+      this.aegisFloorMat.color.setHex(0x2563eb);
+      this.aegisFloorMat.opacity = 0.84 * aegisFade;
     } else if (engine.coopLevelUpShield) {
       this.aegisDomeMesh.visible = true;
-      this.aegisDomeMesh.position.set(engine.playerX, 1.12 * engine.playerScale, engine.playerZ);
-      this.aegisDomeMesh.rotation.set(vfxTime * 0.35, vfxTime * 0.85, vfxTime * 0.25);
-      const domeScale = engine.playerScale * (1.08 + Math.sin(vfxTime * 5.2) * 0.05);
+      this.aegisDomeMesh.position.set(engine.playerX, 1.08 * engine.playerScale, engine.playerZ);
+      this.aegisDomeMesh.rotation.set(0, 0, 0);
+      const domeScale = engine.playerScale * (1.06 + Math.sin(vfxTime * 5.0) * 0.04);
       this.aegisDomeMesh.scale.setScalar(domeScale);
+      this.aegisOuterCage.rotation.set(vfxTime * 0.3, vfxTime * 0.72, vfxTime * 0.2);
+      this.aegisInnerCage.rotation.set(-vfxTime * 0.5, -vfxTime * 0.9, vfxTime * 0.35);
+      this.aegisFloorFrame.rotation.set(0, -vfxTime * 0.35, 0);
       this.aegisDomeMat.color.setHex(0xf59e0b);
-      this.aegisDomeMat.opacity = 0.24 + 0.06 * Math.sin(vfxTime * 6.0);
+      this.aegisDomeMat.opacity = 0.16 + 0.05 * Math.sin(vfxTime * 6.0);
+      this.aegisOuterCageMat.color.setHex(0x0e0e10);
+      this.aegisOuterCageMat.opacity = 0.86;
+      this.aegisInnerCageMat.color.setHex(0xfef3c7);
+      this.aegisInnerCageMat.opacity = 0.92;
+      this.aegisFloorMat.color.setHex(0xf59e0b);
+      this.aegisFloorMat.opacity = 0.86;
     } else {
       this.aegisDomeMesh.visible = false;
+    }
+
+    if (engine.colossusTimer > 0) {
+      const colFade = engine.colossusTimer < 1.2 ? 0.45 + 0.55 * Math.sin(vfxTime * 26) : 1.0;
+      const expandPulse = 1.0 + 0.12 * Math.sin(vfxTime * 4.2);
+      this.colossusFrameGroup.visible = true;
+      this.colossusFrameGroup.position.set(engine.playerX, 0.08, engine.playerZ);
+      this.colossusFrameGroup.scale.setScalar(engine.playerScale);
+      this.colossusOuterRing.rotation.y = vfxTime * 0.65;
+      this.colossusOuterRing.scale.setScalar(expandPulse);
+      this.colossusInnerRing.rotation.y = -vfxTime * 0.48 + Math.PI * 0.25;
+      this.colossusInnerRing.scale.setScalar(0.95 + 0.07 * Math.cos(vfxTime * 4.2));
+      this.colossusOuterMat.opacity = 0.92 * colFade;
+      this.colossusInnerMat.opacity = 0.72 * colFade;
+    } else {
+      this.colossusFrameGroup.visible = false;
     }
     let auraRingIdx = 0;
 
@@ -18491,7 +19894,8 @@ export class MonolithSceneRenderer {
 
       const cSpec = e.chimeraSpec;
       const giantAuraScale = e.auraGiantStrength && e.auraGiantStrength > 0 ? 1.22 : 1.0;
-      const s = e.radius * 1.25 * spawnScale * giantAuraScale;
+      const ampScale = e.ampStacks && e.ampStacks > 0 ? 1 + Math.min(10, e.ampStacks) * 0.055 : 1.0;
+      const s = e.radius * 1.25 * spawnScale * giantAuraScale * ampScale;
 
       // Ground aura indicator for Mini-Boss (bright gold), Giant (orange) and Phasic/Esquive (violet) carriers
       if (
@@ -18524,13 +19928,27 @@ export class MonolithSceneRenderer {
 
       const yMult = cSpec ? cSpec.sy : 1;
       const yBob =
-        (stdKind === 'obelisk_colossus' || stdKind === 'pylon_warden'
+        (stdKind === 'obelisk_colossus' ||
+        stdKind === 'pylon_warden' ||
+        stdKind === 'pylon_tesla' ||
+        stdKind === 'pylon_amplifier'
           ? 1.62 * s + Math.sin(engine.elapsedSec * 1.8 + e.id) * 0.08
-          : stdKind === 'prism_turret' || stdKind === 'chrono_sentinel' || stdKind === 'octa_prism'
+          : stdKind === 'chrono_warden' ||
+              stdKind === 'chrono_sniper' ||
+              stdKind === 'chrono_lancer' ||
+              stdKind === 'chrono_phantom' ||
+              stdKind === 'chrono_dialist' ||
+              stdKind === 'chrono_echo'
+            ? 1.38 * s + Math.sin(engine.elapsedSec * 2.5 + e.id) * 0.14
+            : stdKind === 'prism_turret' ||
+              stdKind === 'chrono_sentinel' ||
+              stdKind === 'octa_prism' ||
+              stdKind === 'octa_summoner' ||
+              stdKind === 'octa_shielder'
             ? 1.18 * s + Math.sin(engine.elapsedSec * 2.2 + e.id) * 0.08
-            : stdKind === 'torus_weaver' || stdKind === 'torus_sentinel'
+            : stdKind === 'torus_weaver' || stdKind === 'torus_sentinel' || stdKind === 'torus_healer'
               ? 1.22 * s + Math.sin(engine.elapsedSec * 3.4 + e.id) * 0.14
-              : stdKind === 'tetra_archer'
+              : stdKind === 'tetra_archer' || stdKind === 'tetra_laser'
                 ? 1.16 * s + Math.sin(engine.elapsedSec * 2.6 + e.id) * 0.09
                 : stdKind === 'torus_disc'
                   ? 0.65 * s + Math.sin(engine.elapsedSec * 4.2 + e.id) * 0.06
@@ -18538,16 +19956,39 @@ export class MonolithSceneRenderer {
         (cSpec ? 0.55 + 0.45 * yMult : 1);
 
       _pos.set(e.x, yBob, e.z);
-      if (
+      if (stdKind === 'cube_fort') {
+        const fortYaw = e.fortProducing
+          ? (e.fortLockedYaw ?? e.rotY)
+          : Math.atan2(engine.playerZ - e.z, engine.playerX - e.x);
+        _euler.set(0, -fortYaw, 0);
+      } else if (
         stdKind === 'obelisk_colossus' ||
         stdKind === 'pylon_warden' ||
+        stdKind === 'pylon_tesla' ||
+        stdKind === 'pylon_amplifier' ||
+        stdKind === 'chrono_warden' ||
+        stdKind === 'chrono_sniper' ||
+        stdKind === 'chrono_lancer' ||
+        stdKind === 'chrono_phantom' ||
+        stdKind === 'chrono_dialist' ||
+        stdKind === 'chrono_echo' ||
         stdKind === 'prism_turret' ||
         stdKind === 'chrono_sentinel' ||
         stdKind === 'octa_prism' ||
+        stdKind === 'octa_summoner' ||
+        stdKind === 'octa_shielder' ||
         stdKind === 'cube_artillery' ||
-        stdKind === 'tetra_archer'
+        stdKind === 'tetra_archer' ||
+        stdKind === 'tetra_laser'
       ) {
         _euler.set(0, e.rotY, 0);
+      } else if (stdKind === 'torus_healer') {
+        const healSpin = 1.0 + (e.healerSpinBoost ?? 0) * 4.5;
+        _euler.set(
+          e.rotX * 0.8 * healSpin,
+          engine.elapsedSec * (1.4 + (e.healerSpinBoost ?? 0) * 6.8) + e.id,
+          e.rotZ * 0.6 * healSpin
+        );
       } else if (stdKind === 'torus_weaver' || stdKind === 'torus_sentinel') {
         _euler.set(e.rotX * 1.6, e.rotY * 1.3, e.rotZ * 0.9);
       } else if (stdKind === 'torus_disc') {
@@ -18583,7 +20024,7 @@ export class MonolithSceneRenderer {
       this.enemyFractureAttrs[stdKind].setX(idx, fractureRatio);
       this.enemyGlitchAttrs[stdKind].setX(
         idx,
-        e.modifier === 'glitch' || cSpec?.isOverflowAnomaly ? 1 : 0
+        e.modifier === 'glitch' || cSpec?.isOverflowAnomaly || (e.temporalGlitchTimer ?? 0) > 0 ? 1 : 0
       );
 
       if (e.flashTimer > 0) {
@@ -18616,6 +20057,32 @@ export class MonolithSceneRenderer {
         _color.setHex(0x8b5cf6);
       } else if (e.waveTintHex !== undefined) {
         _color.setHex(e.waveTintHex);
+      } else if (stdKind === 'chrono_warden') {
+        _color.setHex(0xd4af37);
+      } else if (stdKind === 'chrono_sniper') {
+        _color.setHex(0x38bdf8);
+      } else if (stdKind === 'chrono_lancer') {
+        _color.setHex(0xf59e0b);
+      } else if (stdKind === 'chrono_phantom') {
+        _color.setHex(0x60a5fa);
+      } else if (stdKind === 'chrono_dialist') {
+        _color.setHex(0xc084fc);
+      } else if (stdKind === 'chrono_echo') {
+        _color.setHex(0x2dd4bf);
+      } else if (stdKind === 'torus_healer') {
+        _color.setHex(0x34d399);
+      } else if (stdKind === 'octa_shielder') {
+        _color.setHex(0x38bdf8);
+      } else if (stdKind === 'octa_summoner') {
+        _color.setHex(0x10b981);
+      } else if (stdKind === 'pylon_tesla') {
+        _color.setHex(0xe11d48);
+      } else if (stdKind === 'pylon_amplifier') {
+        _color.setHex(0xf59e0b);
+      } else if (stdKind === 'tetra_laser') {
+        _color.setHex(0xd97706);
+      } else if (stdKind === 'cube_fort') {
+        _color.setHex(0x475569);
       } else if (e.isElite) {
         _color.copy(TOON_ELITE);
       } else if (stdKind === 'torus_weaver' || stdKind === 'torus_sentinel' || stdKind === 'torus_disc') {
@@ -18640,6 +20107,12 @@ export class MonolithSceneRenderer {
         } else if (e.auraPhaseStrength && e.auraPhaseStrength > 0) {
           _color.lerp(this._atmoColorA.setHex(0x8b5cf6), 0.32);
         }
+      }
+      // Pylône Avancé (pylon_amplifier) stackable visual overcharge evolution!
+      if (e.flashTimer <= 0 && e.ampStacks && e.ampStacks > 0) {
+        const ampT = Math.min(0.68, e.ampStacks * 0.13);
+        const pulseA = 0.85 + 0.15 * Math.sin(engine.elapsedSec * 7.5 + e.id);
+        _color.lerp(this._atmoColorA.setHex(e.ampStacks >= 5 ? 0xf43f5e : 0xf59e0b), ampT * pulseA);
       }
       if (e.flashTimer <= 0 && e.modifier !== 'aegis' && this.currentMapStyleId !== 'default') {
         const ms = getMapStyleDef(this.currentMapStyleId);
@@ -19348,7 +20821,6 @@ export class MonolithSceneRenderer {
         }
       } else if (p.kind === 'enemy_lob' && enemyLobIdx < MAX_ENEMY_LOBS) {
         const lVis = this.isWorldVisible(p.x, p.z, 2.2, p.y + 3.0, Math.max(0, p.y - 2.0));
-        const projHex = p.visualColorHex ?? 0xff8a24;
         if (lVis) {
           _pos.set(p.x, p.y, p.z);
           _euler.set(p.spin * 0.7, p.spin * 1.1, p.spin * 0.5);
@@ -19357,22 +20829,34 @@ export class MonolithSceneRenderer {
           _scale.setScalar(lobS);
           _mat4.compose(_pos, _quat, _scale);
           this.enemyLobPool.main.setMatrixAt(enemyLobIdx, _mat4);
-          _color.setHex(projHex);
+          // Glossy chrome cube body (red emissive glow baked into enemyLobMat + soft red flare halo!)
+          _color.setHex(0xf8fafc);
           this.enemyLobPool.main.setColorAt(enemyLobIdx, _color);
           this.enemyLobPool.outline.setMatrixAt(enemyLobIdx, _mat4);
           enemyLobIdx++;
+
+          if (flareIdx < MAX_FLARES) {
+            _pos.set(p.x, p.y, p.z);
+            _quat.identity();
+            _scale.setScalar(lobS * 1.72);
+            _mat4.compose(_pos, _quat, _scale);
+            this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
+            _color.setRGB(1.0, 0.14, 0.18);
+            this.beamFlarePool.setColorAt(flareIdx++, _color);
+          }
 
           const lSpd = Math.hypot(p.vx, p.vy, p.vz);
           if (lSpd > 0.4) {
             const ndx = p.vx / lSpd;
             const ndy = p.vy / lSpd;
             const ndz = p.vz / lSpd;
+            _color.setHex(0xef4444);
             for (let ts = 1; ts <= 2 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS; ts++) {
               const back = ts * lobS * 0.72;
               const fade = 1 - ts * 0.3;
               _pos.set(p.x - ndx * back, Math.max(0.15, p.y - ndy * back), p.z - ndz * back);
               _quat.identity();
-              _scale.setScalar(lobS * 0.72 * fade);
+              _scale.setScalar(lobS * 0.62 * fade);
               _mat4.compose(_pos, _quat, _scale);
               this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
               this.enemyProjTrailPool.setColorAt(enemyProjTrailIdx++, _color);
@@ -19633,6 +21117,10 @@ export class MonolithSceneRenderer {
       this.sealedPolySlots[s].fillMesh.visible = false;
       this.sealedPolySlots[s].edgeMesh.visible = false;
     }
+    let singMonolithIdx = 0;
+    for (let sm = 0; sm < this.singularityMonoliths.length; sm++) {
+      this.singularityMonoliths[sm].group.visible = false;
+    }
 
     for (let i = 0; i < engine.zones.length; i++) {
       const z = engine.zones[i];
@@ -19821,11 +21309,39 @@ export class MonolithSceneRenderer {
         this.pendulumBreachSlashPool.setMatrixAt(pendulumBreachIdx, _mat4);
         this.pendulumBreachSlashPool.setColorAt(pendulumBreachIdx, _color);
         pendulumBreachIdx++;
+      } else if (z.kind === 'relic_singularity' && singMonolithIdx < this.singularityMonoliths.length) {
+        if (!this.isWorldVisible(z.x, z.z, z.radius + 2.0, 4.5)) continue;
+        const slot = this.singularityMonoliths[singMonolithIdx++];
+        const sAge = Math.max(0, z.maxLife - z.life);
+        const sEmerge = sAge < 0.28 ? easeOutBack(sAge / 0.28) : 1.0;
+        const sFade = z.life < 0.45 ? Math.max(0.05, z.life / 0.45) : 1.0;
+        const sScale = Math.max(0.15, sEmerge * sFade);
+        const coreY = 1.65 + Math.sin(engine.elapsedSec * 3.8 + z.id) * 0.16;
+        slot.group.visible = true;
+        slot.group.position.set(z.x, 0, z.z);
+        slot.core.position.set(0, coreY, 0);
+        slot.core.rotation.set(engine.elapsedSec * 1.15, engine.elapsedSec * 1.75 + z.id, engine.elapsedSec * 0.65);
+        slot.core.scale.setScalar(sScale);
+        slot.cageA.position.set(0, coreY, 0);
+        slot.cageA.rotation.set(-engine.elapsedSec * 0.72, engine.elapsedSec * 1.25 + z.id, engine.elapsedSec * 0.4);
+        slot.cageA.scale.setScalar(sScale * (1.0 + Math.sin(engine.elapsedSec * 5.2 + z.id) * 0.06));
+        slot.cageB.position.set(0, coreY, 0);
+        slot.cageB.rotation.set(engine.elapsedSec * 1.35, -engine.elapsedSec * 1.55 - z.id, -engine.elapsedSec * 0.8);
+        slot.cageB.scale.setScalar(sScale);
+        const outerHalf = z.radius * 0.72 * sScale;
+        slot.floorOuter.position.set(0, 0.06, 0);
+        slot.floorOuter.rotation.set(0, engine.elapsedSec * 0.42 + z.id, 0);
+        slot.floorOuter.scale.set(outerHalf, 1, outerHalf);
+        const pullCycle = (engine.elapsedSec * 1.15 + z.id * 0.37) % 1;
+        const innerHalf = Math.max(0.25, outerHalf * (1.0 - pullCycle * 0.85));
+        slot.floorInner.position.set(0, 0.075, 0);
+        slot.floorInner.rotation.set(0, -engine.elapsedSec * 0.78 + Math.PI * 0.25, 0);
+        slot.floorInner.scale.set(innerHalf, 1, innerHalf);
+        slot.floorInnerMat.opacity = Math.sin(pullCycle * Math.PI) * 0.9 * sFade;
       } else if (
         (z.kind === 'vortex_rift' ||
           z.kind === 'wormhole_in' ||
-          z.kind === 'wormhole_out' ||
-          z.kind === 'relic_singularity') &&
+          z.kind === 'wormhole_out') &&
         vortexIdx < MAX_VORTEX
       ) {
         if (!this.isWorldVisible(z.x, z.z, z.radius * 1.5 + 1.0, 4.0)) continue;
@@ -20419,23 +21935,229 @@ export class MonolithSceneRenderer {
         this.barrierPool.main.setMatrixAt(barrierIdx, _mat4);
         this.barrierPool.outline.setMatrixAt(barrierIdx, _mat4);
         barrierIdx++;
+      } else if (z.kind === 'healer_aurora_pulse') {
+        // Rendered below in auroraPulsePool
       }
     }
-    // Red warning impact rings for enemy_lob parabolic artillery shells!
+    // 1. Early ground impact warning rings during pre-launch lobChargeTimer (visible BEFORE the mortar even fires!)
+    for (let ei = 0; ei < engine.enemies.length && slamTeleIdx < 64; ei++) {
+      const e = engine.enemies[ei];
+      if (!e.lobChargeTimer || e.lobChargeTimer <= 0 || e.lobWarnX === undefined || e.lobWarnZ === undefined) {
+        continue;
+      }
+      const aoeR = e.lobWarnRadius ?? 2.25;
+      if (!this.isWorldVisible(e.lobWarnX, e.lobWarnZ, aoeR + 1.0, 0.8)) continue;
+      const chargeProg = 1 - Math.max(0, Math.min(1, e.lobChargeTimer / Math.max(0.1, e.lobChargeMax ?? 1.15)));
+      _pos.set(e.lobWarnX, 0.082 + (e.id % 4) * 0.004, e.lobWarnZ);
+      _quat.identity();
+      _scale.setScalar(aoeR);
+      _mat4.compose(_pos, _quat, _scale);
+      this.slamTelegraphPool.setMatrixAt(slamTeleIdx, _mat4);
+      // Mode 4.0 = high-visibility crimson mortar landing zone; fade = 2 * fract(4.48) = 0.96!
+      _color.setRGB(chargeProg * 0.32, 0.0, 4.48);
+      this.slamTelegraphPool.setColorAt(slamTeleIdx++, _color);
+    }
+    // 2. High-visibility crimson warning impact rings for active enemy_lob parabolic artillery shells!
     for (let pi = 0; pi < engine.projectiles.length && slamTeleIdx < 64; pi++) {
       const pr = engine.projectiles[pi];
       if (pr.kind !== 'enemy_lob' || pr.targetX === undefined || pr.targetZ === undefined) continue;
       const aoeR = pr.aoeRadius ?? 2.3;
       if (!this.isWorldVisible(pr.targetX, pr.targetZ, aoeR + 1.0, 0.8)) continue;
       const prog = Math.max(0, Math.min(1, 1 - pr.life / Math.max(0.05, pr.maxLife)));
-      _pos.set(pr.targetX, 0.08 + (pr.id % 4) * 0.004, pr.targetZ);
+      _pos.set(pr.targetX, 0.084 + (pr.id % 4) * 0.004, pr.targetZ);
       _quat.identity();
       _scale.setScalar(aoeR);
       _mat4.compose(_pos, _quat, _scale);
       this.slamTelegraphPool.setMatrixAt(slamTeleIdx, _mat4);
-      _color.setRGB(prog, 0.0, 1.0);
+      // Mode 4.0 + fade 0.98 (4.49) — fixes the old fract(1.0)=0 invisibility bug!
+      _color.setRGB(0.32 + prog * 0.68, 0.0, 4.49);
       this.slamTelegraphPool.setColorAt(slamTeleIdx++, _color);
     }
+
+    // 3. Tetra Archer 2s dashed laser aim beam (pale -> intense crimson) + Arena Elite signature VFX pools!
+    let forcefieldIdx = 0;
+    let teslaZoneIdx = 0;
+    let electricOrbIdx = 0;
+    for (let ei = 0; ei < engine.enemies.length; ei++) {
+      const e = engine.enemies[ei];
+      if (e.hp <= 0) continue;
+
+      if (
+        e.kind === 'tetra_archer' &&
+        e.orbChargeTimer &&
+        e.orbChargeTimer > 0 &&
+        teleIdx < MAX_BEAMS
+      ) {
+        const ax = e.aimTargetX ?? engine.playerX;
+        const az = e.aimTargetZ ?? engine.playerZ;
+        const ang = Math.atan2(az - e.z, ax - e.x);
+        const len = 34;
+        const muzzle = e.radius + 0.4;
+        const sx = e.x + Math.cos(ang) * muzzle;
+        const sz = e.z + Math.sin(ang) * muzzle;
+        const tx = sx + Math.cos(ang) * len;
+        const tz = sz + Math.sin(ang) * len;
+        const charge = 1 - Math.max(0, Math.min(1, e.orbChargeTimer / Math.max(0.1, e.orbChargeMax ?? 2.0)));
+        const emitY = e.radius * 1.25 * 1.16;
+        this.setBeamTransform(this.telegraphPool, teleIdx, sx, sz, tx, tz, 0.88, emitY, emitY);
+        // patternCode = 0.15 activates the pale -> intense crimson dashed arrow sightline shader!
+        _color.setRGB(charge, 0.15, 0.49);
+        this.telegraphPool.setColorAt(teleIdx++, _color);
+      } else if (e.kind === 'tetra_laser' && electricOrbIdx < 32) {
+        if (this.isWorldVisible(e.x, e.z, 2.5, 3.5)) {
+          const s = e.radius * 1.25 * Math.min(1, e.spawnAnim / 0.3);
+          const yBob = 1.16 * s + Math.sin(engine.elapsedSec * 2.6 + e.id) * 0.09;
+          const jitter = 0.88 + 0.24 * Math.sin(engine.elapsedSec * 24.0 + e.id * 3.1);
+          _pos.set(e.x, yBob, e.z);
+          _euler.set(engine.elapsedSec * 6.0, engine.elapsedSec * 8.5, 0);
+          _quat.setFromEuler(_euler);
+          _scale.setScalar(s * jitter);
+          _mat4.compose(_pos, _quat, _scale);
+          this.eliteElectricOrbPool.setMatrixAt(electricOrbIdx, _mat4);
+          _color.setHex(Math.sin(engine.elapsedSec * 28.0 + e.id) > 0 ? 0xfef2f2 : 0xef4444);
+          this.eliteElectricOrbPool.setColorAt(electricOrbIdx++, _color);
+        }
+      } else if (
+        e.kind === 'octa_shielder' &&
+        (e.forcefieldHp ?? 0) > 0 &&
+        (e.forcefieldBrokenTimer ?? 0) <= 0 &&
+        forcefieldIdx < 16
+      ) {
+        const effR = engine.getEffectiveForcefieldRadius(e);
+        if (this.isWorldVisible(e.x, e.z, effR + 1.2, effR + 2.0)) {
+          const hpRatio = Math.max(0, Math.min(1, (e.forcefieldHp ?? 0) / Math.max(1, e.forcefieldMaxHp ?? 1000)));
+          const flash = Math.max(0, Math.min(1, (e.forcefieldFlashTimer ?? 0) / 0.14));
+          const regrowWeak = (e.forcefieldRegrowTimer ?? 0) > 0 ? (e.forcefieldRegrowTimer ?? 0) / 10.0 : 0;
+          _pos.set(e.x, Math.max(0.85, effR * 0.36), e.z);
+          _euler.set(0, engine.elapsedSec * 0.42 + e.id, 0);
+          _quat.setFromEuler(_euler);
+          _scale.set(effR, effR * 0.72, effR);
+          _mat4.compose(_pos, _quat, _scale);
+          this.forcefieldDomePool.setMatrixAt(forcefieldIdx, _mat4);
+          _color.setRGB(hpRatio, flash, regrowWeak);
+          this.forcefieldDomePool.setColorAt(forcefieldIdx++, _color);
+        }
+      } else if (e.kind === 'pylon_tesla' && teslaZoneIdx < 24) {
+        if (this.isWorldVisible(e.x, e.z, 5.8, 1.0)) {
+          _pos.set(e.x, 0.072 + (e.id % 4) * 0.003, e.z);
+          _quat.identity();
+          _scale.setScalar(5.0);
+          _mat4.compose(_pos, _quat, _scale);
+          this.teslaZonePool.setMatrixAt(teslaZoneIdx, _mat4);
+          _color.setRGB(e.teslaZapping ? 1.0 : 0.0, ((e.id * 37) % 100) / 100, 0.0);
+          this.teslaZonePool.setColorAt(teslaZoneIdx++, _color);
+        }
+      }
+    }
+
+    // 4. Torus Healer Aurora Borealis translucent expanding heal waves (10 m radius)
+    let auroraIdx = 0;
+    for (let zi = 0; zi < engine.zones.length && auroraIdx < 16; zi++) {
+      const z = engine.zones[zi];
+      if (z.kind !== 'healer_aurora_pulse') continue;
+      if (!this.isWorldVisible(z.x, z.z, z.radius + 1.0, 4.0)) continue;
+      const prog = Math.max(0, Math.min(1, 1 - z.life / Math.max(0.05, z.maxLife)));
+      const curR = 1.2 + (z.radius - 1.2) * (1 - Math.pow(1 - prog, 2.2));
+      _pos.set(z.x, 0.05, z.z);
+      _euler.set(0, engine.elapsedSec * 0.8 + z.id, 0);
+      _quat.setFromEuler(_euler);
+      _scale.set(curR, 0.75 + prog * 0.55, curR);
+      _mat4.compose(_pos, _quat, _scale);
+      this.auroraPulsePool.setMatrixAt(auroraIdx, _mat4);
+      _color.setRGB(prog, 0.0, 0.0);
+      this.auroraPulsePool.setColorAt(auroraIdx++, _color);
+    }
+    this.syncInstancedMesh(this.forcefieldDomePool, forcefieldIdx, true);
+    this.syncInstancedMesh(this.auroraPulsePool, auroraIdx, true);
+    this.syncInstancedMesh(this.teslaZonePool, teslaZoneIdx, true);
+    this.syncInstancedMesh(this.eliteElectricOrbPool, electricOrbIdx, true);
+
+    // 5. Hourglass Sanctum: Chrono Dilation Clock Dials, Past Echo 2.0s Holograms & 1-5 Orbital Charge Crystals
+    let chronoDialIdx = 0;
+    for (let zi = 0; zi < engine.zones.length && chronoDialIdx < 24; zi++) {
+      const z = engine.zones[zi];
+      if (z.kind !== 'chrono_dilation') continue;
+      if (!this.isWorldVisible(z.x, z.z, z.radius + 1.0, 1.5)) continue;
+      const lifeRatio = Math.max(0, Math.min(1, z.life / Math.max(0.05, z.maxLife)));
+      _pos.set(z.x, 0.075 + (z.id % 5) * 0.003, z.z);
+      _quat.identity();
+      _scale.setScalar(z.radius);
+      _mat4.compose(_pos, _quat, _scale);
+      this.chronoDialPool.setMatrixAt(chronoDialIdx, _mat4);
+      _color.setRGB(lifeRatio, ((z.id * 29) % 100) / 100, 0.0);
+      this.chronoDialPool.setColorAt(chronoDialIdx++, _color);
+    }
+
+    let echoIdx = 0;
+    let chargePipIdx = 0;
+    for (let ei = 0; ei < engine.enemies.length; ei++) {
+      const e = engine.enemies[ei];
+      if (e.hp <= 0) continue;
+
+      // Past Echo 2.0s delayed translucent spectral silhouette
+      if (
+        e.echoActive &&
+        e.echoGhostX !== undefined &&
+        e.echoGhostZ !== undefined &&
+        echoIdx < 16 &&
+        this.isWorldVisible(e.echoGhostX, e.echoGhostZ, 3.0, 4.0)
+      ) {
+        const es = e.radius * (e.isBoss ? 0.85 : 1.15);
+        _pos.set(e.echoGhostX, 1.35 * es + Math.sin(engine.elapsedSec * 4.0 + e.id) * 0.14, e.echoGhostZ);
+        _euler.set(0, e.echoGhostRotY ?? e.rotY, 0);
+        _quat.setFromEuler(_euler);
+        _scale.setScalar(es);
+        _mat4.compose(_pos, _quat, _scale);
+        this.temporalEchoPool.setMatrixAt(echoIdx, _mat4);
+        _color.setHex(Math.sin(engine.elapsedSec * 9.0 + e.id) > 0 ? 0x38bdf8 : 0xfde68a);
+        this.temporalEchoPool.setColorAt(echoIdx++, _color);
+      }
+
+      // 1-5 orbiting crystalline charge pips (color-coded by remaining temporal power charges!)
+      if (e.temporalPowers && e.temporalPowers.length > 0 && chargePipIdx < 64) {
+        if (!this.isWorldVisible(e.x, e.z, 3.5, 5.0)) continue;
+        const primaryPower = e.temporalPowers[0];
+        const remainingCharges = Math.max(
+          e.rewindCharges ?? 0,
+          e.dashCharges ?? 0,
+          e.phaseDodgeCharges ?? 0,
+          e.dilationCharges ?? 0
+        );
+        const pipCount = Math.min(5, remainingCharges > 0 ? remainingCharges : e.temporalPowers.length);
+        const pipHex =
+          primaryPower === 'rewind'
+            ? 0xfbbf24
+            : primaryPower === 'temporal_dash'
+              ? 0xf97316
+              : primaryPower === 'phase_dodge'
+                ? 0x38bdf8
+                : primaryPower === 'dilation_bubble'
+                  ? 0xc084fc
+                  : primaryPower === 'past_echo'
+                    ? 0x2dd4bf
+                    : 0xfb7185;
+        const crownY = (e.isBoss ? 5.9 : e.radius * 2.55) + Math.sin(engine.elapsedSec * 3.0 + e.id) * 0.12;
+        const orbitR = e.isBoss ? 2.15 : e.radius * 1.12;
+        for (let cp = 0; cp < pipCount && chargePipIdx < 64; cp++) {
+          const pAng = engine.elapsedSec * 2.2 + e.id * 0.7 + (cp / Math.max(1, pipCount)) * Math.PI * 2;
+          _pos.set(
+            e.x + Math.cos(pAng) * orbitR,
+            crownY + Math.sin(engine.elapsedSec * 4.5 + cp) * 0.1,
+            e.z + Math.sin(pAng) * orbitR
+          );
+          _euler.set(0, pAng * 1.5, 0);
+          _quat.setFromEuler(_euler);
+          _scale.setScalar(e.isBoss ? 1.45 : 1.0);
+          _mat4.compose(_pos, _quat, _scale);
+          this.temporalChargePipPool.setMatrixAt(chargePipIdx, _mat4);
+          _color.setHex(cp < e.temporalPowers.length && cp > 0 ? 0xf8fafc : pipHex);
+          this.temporalChargePipPool.setColorAt(chargePipIdx++, _color);
+        }
+      }
+    }
+    this.syncInstancedMesh(this.chronoDialPool, chronoDialIdx, true);
+    this.syncInstancedMesh(this.temporalEchoPool, echoIdx, true);
+    this.syncInstancedMesh(this.temporalChargePipPool, chargePipIdx, true);
     // Friendly player-tinted impact target ring under falling Monolith (mortar) shells — distinct from enemy red slam rings!
     let mortarTeleIdx = 0;
     if (mortarDropCount > 0) {
@@ -20831,7 +22553,7 @@ export class MonolithSceneRenderer {
     for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < engine.beams.length; i++) {
       const b = engine.beams[i];
-      if ((b.kind === 'enemy_laser') !== (pass === 0)) continue;
+      if ((b.kind === 'enemy_laser' || b.kind === 'enemy_arc' || b.kind === 'chrono_stasis_beam') !== (pass === 0)) continue;
       const y1 = b.y1 ?? 0.72;
       const y2 = b.y2 ?? 0.72;
       const segHalf = Math.hypot(b.x2 - b.x1, b.z2 - b.z1) * 0.5 + b.width * 2.0 + 1.5;
@@ -20841,9 +22563,10 @@ export class MonolithSceneRenderer {
       const lifeRatio = Math.max(0.15, b.life / Math.max(0.01, b.maxLife));
       const w = b.width * (0.5 + 0.5 * lifeRatio);
 
-      if (b.kind === 'arc') {
+      if (b.kind === 'arc' || b.kind === 'enemy_arc') {
+        const isHostileArc = b.kind === 'enemy_arc';
         if (arcIdx < MAX_ARCS) {
-          const isSpasmArc = engine.deathPhase === 'spasm';
+          const isSpasmArc = !isHostileArc && engine.deathPhase === 'spasm';
           this.setBeamTransform(
             this.arcPool,
             arcIdx,
@@ -20855,15 +22578,23 @@ export class MonolithSceneRenderer {
             y1,
             y2
           );
-          _color.setRGB(((b.id * 17) % 100) / 100, isSpasmArc ? 0.35 : 1.0, b.isEcho ? 0.4 : 1.0);
+          _color.setRGB(
+            ((b.id * 17) % 100) / 100,
+            isSpasmArc ? 0.35 : 1.0,
+            isHostileArc ? 0.05 : b.isEcho ? 0.4 : 1.0
+          );
           this.arcPool.setColorAt(arcIdx++, _color);
           if (flareIdx < MAX_FLARES) {
             _pos.set(b.x2, y2 + 0.06, b.z2);
             _quat.identity();
-            _scale.setScalar((isSpasmArc ? 3.2 : 2.35) * lifeRatio);
+            _scale.setScalar((isSpasmArc ? 3.2 : isHostileArc ? 2.1 : 2.35) * lifeRatio);
             _mat4.compose(_pos, _quat, _scale);
             this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
-            _color.setRGB(b.isEcho ? 0.38 : 0.85, b.isEcho ? 0.88 : 0.93, 1.0);
+            if (isHostileArc) {
+              _color.setRGB(1.0, 0.18, 0.24);
+            } else {
+              _color.setRGB(b.isEcho ? 0.38 : 0.85, b.isEcho ? 0.88 : 0.93, 1.0);
+            }
             this.beamFlarePool.setColorAt(flareIdx++, _color);
           }
         }
@@ -20871,18 +22602,24 @@ export class MonolithSceneRenderer {
       }
 
       if (beamInnerIdx >= MAX_BEAMS) continue;
+      const isChronoStasisBeam = b.kind === 'chrono_stasis_beam';
       const isEnemyLaser = b.kind === 'enemy_laser';
+      const isThinTetraLaser = isEnemyLaser && b.width <= 0.28;
       const isPrismBeam = b.kind === 'prism_beam';
-      const renderedW = isEnemyLaser
-        ? w * 2.75
-        : b.kind === 'tether' ||
-            b.kind === 'orbit_link' ||
-            b.kind === 'vortex_link' ||
-            b.kind === 'resonance_link'
-          ? w * 1.55
-          : isPrismBeam
-            ? w * 1.85
-            : w * 2.0;
+      const renderedW = isChronoStasisBeam
+        ? w * 1.95
+        : isThinTetraLaser
+          ? w * 1.45
+          : isEnemyLaser
+            ? w * 2.75
+            : b.kind === 'tether' ||
+                b.kind === 'orbit_link' ||
+                b.kind === 'vortex_link' ||
+                b.kind === 'resonance_link'
+              ? w * 1.55
+              : isPrismBeam
+                ? w * 1.85
+                : w * 2.0;
       const segLen = Math.hypot(b.x2 - b.x1, y2 - y1, b.z2 - b.z1) || 1;
       const capFrac = Math.min(0.24, Math.max(0.04, (renderedW * 0.52) / segLen));
 
@@ -21052,9 +22789,9 @@ export class MonolithSceneRenderer {
           const cXY = Math.cos(t4 * 0.45);
           const sXY = Math.sin(t4 * 0.45);
           const d4 = 2.75;
-          const miniScale = 0.42;
+          const miniScale = c.relicType === 'colossus' ? 0.48 : 0.42;
           // Elevated collectible mini-Tesseract (center cleanly above y = 0.85 + clearance) so it never clips the floor
-          const floatY = 1.36 + Math.sin(engine.elapsedSec * 2.6 + c.phase) * 0.14;
+          const floatY = 1.38 + Math.sin(engine.elapsedSec * 2.6 + c.phase) * 0.14;
 
           for (let vIdx = 0; vIdx < 16; vIdx++) {
             const v = TESSERACT_VERTS_4D[vIdx];
@@ -21088,27 +22825,53 @@ export class MonolithSceneRenderer {
 
           const blinkHz = 5.0 + expUrgency * 9.0;
           const blinkWhite = isExpiring && Math.sin(engine.elapsedSec * blinkHz * Math.PI * 2) > 0.05;
-          _color.copy(
-            blinkWhite
+          const frameCol = blinkWhite
+            ? RELIC_WHITE
+            : c.relicType === 'nova'
               ? RELIC_WHITE
+              : c.relicType === 'magnet'
+                ? RELIC_RED
+                : c.relicType === 'heal'
+                  ? RELIC_GREEN
+                  : c.relicType === 'chronos'
+                    ? RELIC_CYAN
+                    : c.relicType === 'mirror_clone'
+                      ? RELIC_VIOLET
+                      : c.relicType === 'singularity'
+                        ? RELIC_SINGULARITY
+                        : c.relicType === 'aegis_shield'
+                          ? RELIC_AEGIS
+                          : c.relicType === 'colossus'
+                            ? RELIC_COLOSSUS
+                            : RELIC_YELLOW;
+          const coreCol = blinkWhite
+            ? RELIC_WHITE
+            : c.relicType === 'nova'
+              ? RELIC_WHITE_CORE
+              : c.relicType === 'magnet'
+                ? RELIC_RED_CORE
+                : c.relicType === 'heal'
+                  ? RELIC_GREEN_CORE
+                  : c.relicType === 'chronos'
+                    ? RELIC_CYAN_CORE
+                    : c.relicType === 'mirror_clone'
+                      ? RELIC_VIOLET_CORE
+                      : c.relicType === 'singularity'
+                        ? RELIC_SINGULARITY_CORE
+                        : c.relicType === 'aegis_shield'
+                          ? RELIC_AEGIS_CORE
+                          : c.relicType === 'colossus'
+                            ? RELIC_COLOSSUS_CORE
+                            : RELIC_YELLOW_CORE;
+          const haloCol = blinkWhite
+            ? RELIC_WHITE
+            : c.relicType === 'singularity'
+              ? RELIC_SINGULARITY_CORE
               : c.relicType === 'nova'
-                ? RELIC_WHITE
-                : c.relicType === 'magnet'
-                  ? RELIC_RED
-                  : c.relicType === 'heal'
-                    ? RELIC_GREEN
-                    : c.relicType === 'chronos'
-                      ? RELIC_CYAN
-                      : c.relicType === 'mirror_clone'
-                        ? RELIC_VIOLET
-                        : c.relicType === 'singularity'
-                          ? RELIC_SINGULARITY
-                          : c.relicType === 'aegis_shield'
-                            ? RELIC_AEGIS
-                            : RELIC_YELLOW
-          );
+                ? RELIC_WHITE_CORE
+                : frameCol;
 
-          const edgeThick = 0.068;
+          const edgeThick = c.relicType === 'colossus' ? 0.076 : 0.068;
           for (let eIdx = 0; eIdx < 32; eIdx++) {
             const [ia, ib] = TESSERACT_EDGES[eIdx];
             const va = this.relicProjected4D[ia];
@@ -21123,23 +22886,38 @@ export class MonolithSceneRenderer {
             _scale.set(edgeThick, len + edgeThick * 0.45, edgeThick);
             _mat4.compose(_pos, _quat, _scale);
             this.relicEdgeInst.setMatrixAt(relicEdgeIdx, _mat4);
-            this.relicEdgeInst.setColorAt(relicEdgeIdx, _color);
+            this.relicEdgeInst.setColorAt(relicEdgeIdx, frameCol);
             relicEdgeIdx++;
           }
 
           _pos.set(rx, floatY, rz);
           _euler.set(t4 * 0.9, t4 * 1.3, 0);
           _quat.setFromEuler(_euler);
-          _scale.setScalar(1.0 + Math.sin(engine.elapsedSec * 4.5 + c.phase) * 0.14);
+          const coreScale =
+            (c.relicType === 'colossus' ? 1.24 : 1.0) *
+            (1.0 + Math.sin(engine.elapsedSec * 4.5 + c.phase) * 0.14);
+          _scale.setScalar(coreScale);
           _mat4.compose(_pos, _quat, _scale);
           this.relicCoreInst.setMatrixAt(relicCount, _mat4);
-          this.relicCoreInst.setColorAt(relicCount, _color);
+          this.relicCoreInst.setColorAt(relicCount, coreCol);
+
+          const haloPulse =
+            (c.relicType === 'colossus' ? 1.48 : 1.28) +
+            Math.sin(engine.elapsedSec * 3.4 + c.phase) * 0.1;
+          _pos.set(rx, 0.055, rz);
+          _euler.set(0, engine.elapsedSec * 0.72 + c.phase, 0);
+          _quat.setFromEuler(_euler);
+          _scale.set(haloPulse, 1, haloPulse);
+          _mat4.compose(_pos, _quat, _scale);
+          this.relicHaloInst.setMatrixAt(relicCount, _mat4);
+          this.relicHaloInst.setColorAt(relicCount, haloCol);
           relicCount++;
 
           if (shadowIdx < MAX_SHADOWS) {
             _pos.set(rx, 0.02, rz);
             _quat.identity();
-            _scale.set(2.05, 1, 2.05);
+            const shS = c.relicType === 'colossus' ? 2.3 : 2.05;
+            _scale.set(shS, 1, shS);
             _mat4.compose(_pos, _quat, _scale);
             this.shadowPool.setMatrixAt(shadowIdx++, _mat4);
           }
@@ -21460,6 +23238,7 @@ export class MonolithSceneRenderer {
 
     this.syncInstancedMesh(this.relicEdgeInst, relicEdgeIdx, true);
     this.syncInstancedMesh(this.relicCoreInst, relicCount, true);
+    this.syncInstancedMesh(this.relicHaloInst, relicCount, true);
 
     this.syncInstancedMesh(this.shadowPool, shadowIdx);
 
@@ -21552,6 +23331,9 @@ export class MonolithSceneRenderer {
       const showOverflow = overflowIntensity > 0 && engine.deathPhase === 'none';
 
       if (hasCritBolts || showOverflow) {
+        if (this.overlayCanvas.style.display !== 'block') {
+          this.overlayCanvas.style.display = 'block';
+        }
         const ctx = this.overlayCtx;
         const cw = this.overlayCanvas.width;
         const ch = this.overlayCanvas.height;
@@ -21927,6 +23709,18 @@ export class MonolithSceneRenderer {
               this.spirePool.outline.setMatrixAt(spireIdx, _mat4);
             }
             spireIdx++;
+          } else if (arenaId === 'hourglass_sanctum' && torusIdx < MAX_PROPS) {
+            // Les Sabliers: Tilted hovering astrolabe brass rings & subtle temporal monument anchors
+            _pos.set(wx, 1.35 + (hash % 3) * 0.65, wz);
+            _euler.set(0.55, yaw, 0.32);
+            _quat.setFromEuler(_euler);
+            _scale.setScalar(sx * 1.15);
+            _mat4.compose(_pos, _quat, _scale);
+            this.torusPropPool.main.setMatrixAt(torusIdx, _mat4);
+            if (drawOutlines) {
+              this.torusPropPool.outline.setMatrixAt(torusIdx, _mat4);
+            }
+            torusIdx++;
           }
 
           if (propMode === 'full' && hash >= 8) {

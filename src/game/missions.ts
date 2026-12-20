@@ -2177,6 +2177,7 @@ function emptyArenaRecord(): Record<SpawnArenaId, number> {
     abyss: 0,
     colossal_island: 0,
     columns_zone: 0,
+    hourglass_sanctum: 0,
   };
 }
 
@@ -2259,6 +2260,7 @@ export function loadMissionStore(): MissionProgressStore {
       abyss: Math.max(0, Math.floor(Number(src?.abyss) || 0)),
       colossal_island: Math.max(0, Math.floor(Number(src?.colossal_island) || 0)),
       columns_zone: Math.max(0, Math.floor(Number(src?.columns_zone) || 0)),
+      hourglass_sanctum: Math.max(0, Math.floor(Number(src?.hourglass_sanctum) || 0)),
     });
     const cleanKinds: Partial<Record<EnemyKind, number>> = {};
     if (p.cumulativeKindKills && typeof p.cumulativeKindKills === 'object') {
@@ -2316,7 +2318,8 @@ export function loadMissionStore(): MissionProgressStore {
       arenaKills.fog_desert +
       arenaKills.abyss +
       arenaKills.colossal_island +
-      arenaKills.columns_zone;
+      arenaKills.columns_zone +
+      arenaKills.hourglass_sanctum;
     const totalCareerKills = Math.max(
       sumArenaKills,
       Math.max(0, Math.floor(Number(p.totalCareerKills) || 0))

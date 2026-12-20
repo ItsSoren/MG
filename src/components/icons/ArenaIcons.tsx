@@ -40,7 +40,9 @@ export function ArenaVectorIcon({ arenaId, size = 24, className = '' }: ArenaVec
                     ? '#6366F1'
                     : arenaId === 'colossal_island'
                       ? '#10B981'
-                      : '#F43F5E'
+                      : arenaId === 'hourglass_sanctum'
+                        ? '#D4AF37'
+                        : '#F43F5E'
             }
             stopOpacity="0.42"
           />
@@ -86,6 +88,15 @@ export function ArenaVectorIcon({ arenaId, size = 24, className = '' }: ArenaVec
         <linearGradient id={g('pylonSide')} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#64748B" />
           <stop offset="100%" stopColor="#334155" />
+        </linearGradient>
+        <linearGradient id={g('chronoGold')} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="50%" stopColor="#D4AF37" />
+          <stop offset="100%" stopColor="#92400E" />
+        </linearGradient>
+        <linearGradient id={g('chronoGlass')} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#BAE6FD" />
+          <stop offset="100%" stopColor="#0284C7" />
         </linearGradient>
       </defs>
 
@@ -213,6 +224,49 @@ export function ArenaVectorIcon({ arenaId, size = 24, className = '' }: ArenaVec
             <polygon points="34.5,23.2 39,21 39,38.8 34.5,41" fill="#9F1239" stroke={ink} strokeWidth="1.1" />
             <circle cx="32" cy="12" r="2.2" fill="#E11D48" stroke="#FFFFFF" strokeWidth="1" />
           </g>
+        </g>
+      )}
+
+      {/* 6. hourglass_sanctum — Les Sabliers (gilded astrolabe ring + monumental hourglass) */}
+      {arenaId === 'hourglass_sanctum' && (
+        <g>
+          <ellipse cx="32" cy="54" rx="22" ry="5.5" fill="#0E0E10" opacity="0.26" />
+          {/* Tilted brass astrolabe orbit */}
+          <ellipse
+            cx="32"
+            cy="32"
+            rx="24"
+            ry="10"
+            transform="rotate(-18 32 32)"
+            fill="none"
+            stroke="#D4AF37"
+            strokeWidth="2.4"
+          />
+          <ellipse
+            cx="32"
+            cy="32"
+            rx="19"
+            ry="7.2"
+            transform="rotate(20 32 32)"
+            fill="none"
+            stroke="#38BDF8"
+            strokeWidth="1.5"
+            strokeDasharray="4 3"
+          />
+          {/* Side brass rods */}
+          <rect x="17" y="13" width="3" height="38" fill={`url(#${g('chronoGold')})`} stroke={ink} strokeWidth="1.4" />
+          <rect x="44" y="13" width="3" height="38" fill={`url(#${g('chronoGold')})`} stroke={ink} strokeWidth="1.4" />
+          {/* Upper & lower crystal bulbs */}
+          <polygon points="20,14 44,14 32,32" fill="#1E293B" stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+          <polygon points="32,32 44,50 20,50" fill="#0F172A" stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+          {/* Luminous sand & temporal blue flow */}
+          <polygon points="24,18 40,18 32,29" fill="#FACC15" />
+          <polygon points="32,38 39,48 25,48" fill={`url(#${g('chronoGlass')})`} />
+          <line x1="32" y1="29" x2="32" y2="41" stroke="#FEF08A" strokeWidth="1.6" />
+          {/* Gilded caps */}
+          <rect x="14" y="9" width="36" height="5.5" rx="1" fill={`url(#${g('chronoGold')})`} stroke={ink} strokeWidth="1.8" />
+          <rect x="14" y="49.5" width="36" height="5.5" rx="1" fill={`url(#${g('chronoGold')})`} stroke={ink} strokeWidth="1.8" />
+          <circle cx="32" cy="32" r="2.6" fill="#FFFFFF" stroke={ink} strokeWidth="1.2" />
         </g>
       )}
     </svg>

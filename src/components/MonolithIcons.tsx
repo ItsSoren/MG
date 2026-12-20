@@ -255,6 +255,120 @@ export function EnemySculptIcon({
           <ellipse cx="16" cy="9" rx="8" ry="2.6" fill="none" stroke="#E11D48" strokeWidth="2.2" />
         </>
       )}
+      {kind === 'cube_fort' && (
+        <>
+          <rect x="4" y="5" width="24" height="22" fill={mid} stroke={ink} strokeWidth="2" />
+          <rect x="4" y="4" width="5" height="24" fill={light} stroke={ink} strokeWidth="1.8" />
+          <rect x="23" y="4" width="5" height="24" fill={dark} stroke={ink} strokeWidth="1.8" />
+          <rect x="11" y="12" width="10" height="10" fill="#18181B" stroke={ink} strokeWidth="1.8" />
+          <rect x="14" y="15" width="4" height="4" fill="#F97316" />
+        </>
+      )}
+      {kind === 'tetra_laser' && (
+        <>
+          <polygon points="16,2 25,13 7,13" fill={light} stroke={ink} strokeWidth="2" strokeLinejoin="miter" />
+          <polygon points="16,18 26,30 6,30" fill={dark} stroke={ink} strokeWidth="2" strokeLinejoin="miter" />
+          <circle cx="16" cy="15.5" r="3.2" fill="#EF4444" stroke={ink} strokeWidth="1.5" />
+          <circle cx="16" cy="15.5" r="1.1" fill="#FFFFFF" />
+        </>
+      )}
+      {kind === 'torus_healer' && (
+        <>
+          <circle cx="16" cy="16" r="12" fill="none" stroke={ink} strokeWidth="3.6" />
+          <circle cx="16" cy="16" r="12" fill="none" stroke="#34D399" strokeWidth="1.8" />
+          <ellipse cx="16" cy="16" rx="8.5" ry="4.5" transform="rotate(-35 16 16)" fill="none" stroke={ink} strokeWidth="3" />
+          <ellipse cx="16" cy="16" rx="8.5" ry="4.5" transform="rotate(-35 16 16)" fill="none" stroke="#6EE7B7" strokeWidth="1.4" />
+          <ellipse cx="16" cy="16" rx="5.2" ry="2.6" transform="rotate(35 16 16)" fill="none" stroke="#2DD4BF" strokeWidth="1.6" />
+          <circle cx="16" cy="16" r="2.1" fill="#A7F3D0" stroke={ink} strokeWidth="1.2" />
+        </>
+      )}
+      {kind === 'octa_summoner' && (
+        <>
+          <polygon points="16,3 23,16 16,29 9,16" fill={mid} stroke={ink} strokeWidth="2" />
+          <polygon points="16,3 9,16 16,16" fill={light} stroke={ink} strokeWidth="1.5" />
+          <polygon points="16,29 23,16 16,16" fill={dark} stroke={ink} strokeWidth="1.5" />
+          <polygon points="5,8 7.5,11 5,14 2.5,11" fill="#F43F5E" stroke={ink} strokeWidth="1.3" />
+          <polygon points="27,8 29.5,11 27,14 24.5,11" fill="#F43F5E" stroke={ink} strokeWidth="1.3" />
+          <polygon points="5,18 7.5,21 5,24 2.5,21" fill="#FB7185" stroke={ink} strokeWidth="1.3" />
+          <polygon points="27,18 29.5,21 27,24 24.5,21" fill="#FB7185" stroke={ink} strokeWidth="1.3" />
+        </>
+      )}
+      {kind === 'octa_shielder' && (
+        <>
+          <polygon points="16,2 28,9 28,23 16,30 4,23 4,9" fill="#38BDF8" fillOpacity="0.22" stroke="#0284C7" strokeWidth="1.8" />
+          <polygon points="16,6 22,16 16,26 10,16" fill={mid} stroke={ink} strokeWidth="2" />
+          <polygon points="16,6 10,16 16,16" fill={light} stroke={ink} strokeWidth="1.4" />
+          <rect x="8.5" y="14.5" width="15" height="3" fill="#38BDF8" stroke={ink} strokeWidth="1.4" />
+        </>
+      )}
+      {kind === 'pylon_tesla' && (
+        <>
+          <polygon points="13,10 19,10 21,29 11,29" fill={mid} stroke={ink} strokeWidth="2" />
+          <polygon points="16,10 19,10 21,29 16,29" fill={dark} stroke={ink} strokeWidth="1.5" />
+          <ellipse cx="16" cy="14" rx="9" ry="2.4" fill="none" stroke="#EF4444" strokeWidth="2" />
+          <ellipse cx="16" cy="9.5" rx="6.5" ry="2" fill="none" stroke="#F87171" strokeWidth="1.8" />
+          <polygon points="16,2 18.5,6.5 16,9 13.5,6.5" fill="#FCA5A5" stroke={ink} strokeWidth="1.4" />
+        </>
+      )}
+      {kind === 'pylon_amplifier' && (
+        <>
+          <rect x="7" y="25" width="18" height="4" fill={dark} stroke={ink} strokeWidth="1.8" />
+          <polygon points="11,8 21,8 23,25 9,25" fill={mid} stroke={ink} strokeWidth="2" />
+          <polygon points="16,8 21,8 23,25 16,25" fill={dark} stroke={ink} strokeWidth="1.5" />
+          <rect x="8" y="15" width="16" height="3" fill="#F59E0B" stroke={ink} strokeWidth="1.5" />
+          <polygon points="16,2 20,7.5 16,10 12,7.5" fill="#FBBF24" stroke={ink} strokeWidth="1.6" />
+        </>
+      )}
+      {kind === 'chrono_warden' && (
+        <>
+          <rect x="7" y="4" width="18" height="3.5" fill="#D4AF37" stroke={ink} strokeWidth="1.7" />
+          <rect x="7" y="24.5" width="18" height="3.5" fill="#D4AF37" stroke={ink} strokeWidth="1.7" />
+          <polygon points="9,7.5 23,7.5 16,16" fill="#FDE047" stroke={ink} strokeWidth="1.8" />
+          <polygon points="16,16 23,24.5 9,24.5" fill="#38BDF8" stroke={ink} strokeWidth="1.8" />
+          <circle cx="16" cy="16" r="2.3" fill="#FFFFFF" stroke={ink} strokeWidth="1.2" />
+        </>
+      )}
+      {kind === 'chrono_sniper' && (
+        <>
+          <polygon points="11,5 21,5 16,16" fill="#0284C7" stroke={ink} strokeWidth="1.8" />
+          <polygon points="16,16 21,27 11,27" fill="#1E293B" stroke={ink} strokeWidth="1.8" />
+          <circle cx="16" cy="16" r="6.5" fill="none" stroke="#38BDF8" strokeWidth="1.7" strokeDasharray="3 2" />
+          <circle cx="16" cy="16" r="2.5" fill="#E0F2FE" stroke={ink} strokeWidth="1.3" />
+        </>
+      )}
+      {kind === 'chrono_lancer' && (
+        <>
+          <polygon points="16,3 24,13 16,17 8,13" fill="#FACC15" stroke={ink} strokeWidth="1.8" />
+          <polygon points="16,15 24,19 16,29 8,19" fill="#B45309" stroke={ink} strokeWidth="1.8" />
+          <polygon points="4,13 10,16 4,19" fill="#FDE047" stroke={ink} strokeWidth="1.3" />
+          <polygon points="28,13 22,16 28,19" fill="#FDE047" stroke={ink} strokeWidth="1.3" />
+        </>
+      )}
+      {kind === 'chrono_phantom' && (
+        <>
+          <polygon points="12,5 24,5 18,16" fill="#A855F7" fillOpacity="0.45" stroke="#C084FC" strokeWidth="1.4" />
+          <polygon points="8,6 20,6 14,16" fill="#7C3AED" stroke={ink} strokeWidth="1.8" />
+          <polygon points="14,16 20,26 8,26" fill="#4C1D95" stroke={ink} strokeWidth="1.8" />
+          <circle cx="14" cy="16" r="2.4" fill="#E9D5FF" stroke={ink} strokeWidth="1.2" />
+        </>
+      )}
+      {kind === 'chrono_dialist' && (
+        <>
+          <circle cx="16" cy="16" r="11.5" fill="#1E293B" stroke="#D4AF37" strokeWidth="2.1" />
+          <circle cx="16" cy="16" r="7.5" fill="none" stroke="#38BDF8" strokeWidth="1.3" strokeDasharray="2.5 2" />
+          <line x1="16" y1="16" x2="16" y2="8.5" stroke="#FEF08A" strokeWidth="2" strokeLinecap="round" />
+          <line x1="16" y1="16" x2="22" y2="18.5" stroke="#38BDF8" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="16" cy="16" r="2.2" fill="#D4AF37" stroke={ink} strokeWidth="1.1" />
+        </>
+      )}
+      {kind === 'chrono_echo' && (
+        <>
+          <polygon points="13,5 25,5 19,16 25,27 13,27 19,16" fill="#38BDF8" fillOpacity="0.35" stroke="#38BDF8" strokeWidth="1.5" strokeDasharray="2 1.5" />
+          <polygon points="7,5 19,5 13,16" fill="#D4AF37" stroke={ink} strokeWidth="1.8" />
+          <polygon points="13,16 19,27 7,27" fill="#0E7490" stroke={ink} strokeWidth="1.8" />
+          <circle cx="13" cy="16" r="2.1" fill="#FFFFFF" stroke={ink} strokeWidth="1.1" />
+        </>
+      )}
       {kind === 'boss_architect' && (
         <>
           <rect x="4" y="13" width="24" height="5" fill={mid} stroke={ink} strokeWidth="2" />
@@ -377,6 +491,25 @@ export function EnemySculptIcon({
           <polygon points="16,7 24,16 16,25 8,16" fill={light} stroke={ink} strokeWidth="2" />
           <polygon points="16,7 24,16 16,25" fill={dark} stroke={ink} strokeWidth="1.8" />
           <polygon points="16,12 20,16 16,20 12,16" fill="#F59E0B" stroke={ink} strokeWidth="1.5" />
+        </>
+      )}
+      {kind === 'boss_chronos_sovereign' && (
+        <>
+          <ellipse cx="16" cy="16" rx="13" ry="6" transform="rotate(-18 16 16)" fill="none" stroke="#D4AF37" strokeWidth="1.9" />
+          <rect x="6" y="3" width="20" height="3.5" fill="#D4AF37" stroke={ink} strokeWidth="1.8" />
+          <rect x="6" y="25.5" width="20" height="3.5" fill="#D4AF37" stroke={ink} strokeWidth="1.8" />
+          <polygon points="8,6.5 24,6.5 16,16" fill="#FACC15" stroke={ink} strokeWidth="1.9" />
+          <polygon points="16,16 24,25.5 8,25.5" fill="#0284C7" stroke={ink} strokeWidth="1.9" />
+          <circle cx="16" cy="16" r="2.8" fill="#FFFFFF" stroke={ink} strokeWidth="1.4" />
+        </>
+      )}
+      {kind === 'boss_paradox_astrolabe' && (
+        <>
+          <circle cx="16" cy="16" r="12.5" fill="none" stroke="#D4AF37" strokeWidth="2.1" />
+          <ellipse cx="16" cy="16" rx="11.5" ry="5" transform="rotate(35 16 16)" fill="none" stroke="#38BDF8" strokeWidth="1.8" />
+          <ellipse cx="16" cy="16" rx="11.5" ry="5" transform="rotate(-35 16 16)" fill="none" stroke="#C084FC" strokeWidth="1.8" />
+          <polygon points="16,9 22,16 16,23 10,16" fill="#FACC15" stroke={ink} strokeWidth="1.8" />
+          <circle cx="16" cy="16" r="2.6" fill="#0E0E10" stroke="#FFFFFF" strokeWidth="1.2" />
         </>
       )}
     </svg>

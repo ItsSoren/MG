@@ -33,10 +33,60 @@ import {
 import { getCodexEnemyReward } from '../game/codex';
 import { getUnlockKey } from '../game/progression';
 import { useTranslation } from '../game/i18n';
-import type { CodexStore, EnemyKind } from '../game/types';
+import type { CodexStore, EnemyKind, RelicBonusType } from '../game/types';
 import { EnemySculptIcon, UiIcon, WeaponIcon } from './MonolithIcons';
 import { LOCKED_HATCH_STYLE, PolygonBadge } from './PolygonUi';
 import { HorizontalScrollArea, NotifyBadge, ScrollArea } from './ScrollArea';
+
+function RelicTesseractBadge({ type, colorHex }: { type: RelicBonusType; colorHex: string }) {
+  const isObsidian = type === 'singularity';
+  const isCobalt = type === 'aegis_shield';
+  const isColossus = type === 'colossus';
+  const isNova = type === 'nova';
+  const bg = isObsidian ? '#111114' : isNova ? '#F8FAFC' : colorHex;
+  const stroke = isObsidian ? '#EC4899' : isCobalt ? '#FFFFFF' : '#0E0E10';
+  const coreFill = isObsidian
+    ? '#EC4899'
+    : isCobalt
+      ? '#FFFFFF'
+      : isNova
+        ? '#0E0E10'
+        : isColossus
+          ? '#FFEDD5'
+          : '#FFFFFF';
+
+  return (
+    <span
+      className="w-10 h-10 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] flex items-center justify-center shrink-0"
+      style={{ backgroundColor: bg }}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 32 32" className="w-7 h-7" fill="none">
+        {isColossus && (
+          <path
+            d="M3 8V3H8M24 3H29V8M29 24V29H24M8 29H3V24"
+            stroke="#0E0E10"
+            strokeWidth="2.2"
+            strokeLinecap="square"
+          />
+        )}
+        <rect x="6.5" y="6.5" width="19" height="19" stroke={stroke} strokeWidth="2" />
+        <rect x="11.5" y="11.5" width="9" height="9" stroke={stroke} strokeWidth="1.6" fill={coreFill} fillOpacity={isObsidian || isCobalt || isNova ? 0.92 : 0.45} />
+        <path
+          d="M6.5 6.5L11.5 11.5M25.5 6.5L20.5 11.5M25.5 25.5L20.5 20.5M6.5 25.5L11.5 20.5"
+          stroke={stroke}
+          strokeWidth="1.5"
+        />
+        {isCobalt && (
+          <polygon points="16,9.5 22.5,16 16,22.5 9.5,16" stroke="#0E0E10" strokeWidth="1.4" fill="none" />
+        )}
+        {isObsidian && (
+          <polygon points="16,12.5 19.5,16 16,19.5 12.5,16" fill="#111114" />
+        )}
+      </svg>
+    </span>
+  );
+}
 
 interface CodexModalProps {
   codex: CodexStore;
@@ -53,21 +103,34 @@ const ENEMY_ORDER: EnemyKind[] = [
   'cube_scout',
   'cube_heavy',
   'cube_artillery',
+  'cube_fort',
   'tetra_dart',
   'spike_star',
   'tetra_archer',
+  'tetra_laser',
   'prism_turret',
   'torus_disc',
   'torus_weaver',
   'torus_sentinel',
+  'torus_healer',
   'octa_drone',
   'orb_caster',
   'dodeca_guard',
   'octa_prism',
+  'octa_summoner',
+  'octa_shielder',
   'pylon_spark',
   'obelisk_colossus',
   'chrono_sentinel',
   'pylon_warden',
+  'pylon_tesla',
+  'pylon_amplifier',
+  'chrono_warden',
+  'chrono_sniper',
+  'chrono_lancer',
+  'chrono_phantom',
+  'chrono_dialist',
+  'chrono_echo',
   ...BOSS_ORDER,
 ];
 
@@ -604,13 +667,7 @@ export function CodexModal({
                       key={power.type}
                       className="p-4 bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] flex items-start gap-3.5"
                     >
-                      <span
-                        className="w-10 h-10 border-2 border-[#0E0E10] flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: power.colorHex }}
-                        aria-hidden="true"
-                      >
-                        <span className="w-4 h-4 border-2 border-[#0E0E10] bg-[#FFFFFF]/40 block" />
-                      </span>
+                      <RelicTesseractBadge type={power.type} colorHex={power.colorHex} />
                       <div className="min-w-0 space-y-1">
                         <div className="text-sm font-extrabold text-[#0E0E10] leading-snug">
                           {locPower.label}

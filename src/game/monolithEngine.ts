@@ -97,6 +97,7 @@ import type {
   SpawnArenaId,
   StandardEnemyKind,
   SynergyInfo,
+  TemporalPowerId,
   TetherLinkVisual,
   UltimateVariantId,
   UpgradeChoice,
@@ -208,6 +209,21 @@ const SPECIAL_WAVES: Array<{
     speedMult: 1.0,
     hpMult: 1.24,
     kinds: ['pylon_spark', 'obelisk_colossus', 'chrono_sentinel', 'pylon_warden'],
+  },
+  {
+    arenaId: 'hourglass_sanctum',
+    label: 'Gardiens du Temps · Conclave',
+    tintHex: 0xd4af37,
+    speedMult: 1.06,
+    hpMult: 1.12,
+    kinds: [
+      'chrono_warden',
+      'chrono_sniper',
+      'chrono_lancer',
+      'chrono_phantom',
+      'chrono_dialist',
+      'chrono_echo',
+    ],
   },
 ];
 
@@ -395,6 +411,24 @@ export class MonolithEngine {
   chronosTimer = 0;
   cloneTimer = 0;
   aegisRelicTimer = 0;
+  colossusTimer = 0;
+  // Hourglass Sanctum: Chrono-Sniper stasis stacks (sourceEnemyId -> stacks) + 1.0s post-death dissipation + Dilation Bubble flag
+  private stasisStacksBySource = new Map<number, number>();
+  private dissipatingStasis: Array<{ stacks: number; remaining: number; duration: number }> = [];
+  public inChronoDilation = false;
+  public getChronoStasisStacks(): number {
+    let total = 0;
+    this.stasisStacksBySource.forEach((v) => {
+      total += v;
+    });
+    for (let i = 0; i < this.dissipatingStasis.length; i++) {
+      const d = this.dissipatingStasis[i];
+      if (d.remaining > 0 && d.duration > 0) {
+        total += d.stacks * (d.remaining / d.duration);
+      }
+    }
+    return total;
+  }
   private getArenaProjectileTintHex(): number {
     switch (this.config.arenaId) {
       case 'base':
@@ -407,6 +441,8 @@ export class MonolithEngine {
         return 0x34d399;
       case 'columns_zone':
         return 0xfb7185;
+      case 'hourglass_sanctum':
+        return 0xd4af37;
       default:
         return 0x38bdf8;
     }
@@ -593,6 +629,7 @@ export class MonolithEngine {
   private chainExclude = new Set<number>();
   private arcFirstExclude = new Set<number>();
   private enemyById = new Map<number, Enemy>();
+  private activeForcefields: Enemy[] = [];
   private arenaConstrainScratch: ArenaConstrainResult = {
     x: 0,
     z: 0,
@@ -1297,6 +1334,18 @@ export class MonolithEngine {
   }
 
   private spawnOpeningRing(): void {
+    // Hourglass Sanctum: 100% Elite pacing (3 Time Guardians on start, zero fodder hordes)
+    if (this.config.arenaId === 'hourglass_sanctum') {
+      const openers: EnemyKind[] = ['chrono_warden', 'chrono_sniper', 'chrono_lancer'];
+      for (let i = 0; i < openers.length; i++) {
+        const angle = (i / openers.length) * Math.PI * 2 + 0.4;
+        const dist = this.getOffscreenEdgeDist(angle) + 2.8 + this.worldRng() * 2.5;
+        const sx = this.playerX + Math.cos(angle) * dist;
+        const sz = this.playerZ + Math.sin(angle) * dist;
+        this.spawnEnemyAt(openers[i], sx, sz, true, false);
+      }
+      return;
+    }
     const dim = this.config.dimension;
     // Gentle guided first launch: 4 well-spaced faction fodder enemies drifting in cleanly
     const count = this.firstRunGuided
@@ -1413,15 +1462,47 @@ export class MonolithEngine {
           return 3.1 * sm;
         case 'boss_sovereign':
           return 3.25 * sm;
+        case 'boss_chronos_sovereign':
+          return 3.15 * sm;
+        case 'boss_paradox_astrolabe':
+          return 3.0 * sm;
         default:
           return 2.55 * sm;
       }
     }
     const s = e.radius * 1.25 * (e.chimeraSpec ? e.chimeraSpec.sy : 1);
-    if (e.kind === 'obelisk_colossus' || e.kind === 'pylon_warden') return 1.62 * s;
-    if (e.kind === 'prism_turret' || e.kind === 'chrono_sentinel' || e.kind === 'octa_prism') return 1.22 * s;
-    if (e.kind === 'torus_weaver' || e.kind === 'torus_sentinel') return 1.24 * s;
-    if (e.kind === 'cube_artillery' || e.kind === 'tetra_archer') return 1.15 * s;
+    if (
+      e.kind === 'chrono_warden' ||
+      e.kind === 'chrono_sniper' ||
+      e.kind === 'chrono_lancer' ||
+      e.kind === 'chrono_phantom' ||
+      e.kind === 'chrono_dialist' ||
+      e.kind === 'chrono_echo'
+    )
+      return 1.38 * s;
+    if (
+      e.kind === 'obelisk_colossus' ||
+      e.kind === 'pylon_warden' ||
+      e.kind === 'pylon_tesla' ||
+      e.kind === 'pylon_amplifier'
+    )
+      return 1.62 * s;
+    if (
+      e.kind === 'prism_turret' ||
+      e.kind === 'chrono_sentinel' ||
+      e.kind === 'octa_prism' ||
+      e.kind === 'octa_summoner' ||
+      e.kind === 'octa_shielder'
+    )
+      return 1.22 * s;
+    if (e.kind === 'torus_weaver' || e.kind === 'torus_sentinel' || e.kind === 'torus_healer') return 1.24 * s;
+    if (
+      e.kind === 'cube_artillery' ||
+      e.kind === 'cube_fort' ||
+      e.kind === 'tetra_archer' ||
+      e.kind === 'tetra_laser'
+    )
+      return 1.15 * s;
     return 1.04 * s;
   }
 
@@ -1619,13 +1700,20 @@ export class MonolithEngine {
         ? 1 + 0.18 * eventBlend
         : this.atmosphericEventKind === 'void_tides'
           ? 1 + 0.14 * eventBlend
-          : 1.0;
+          : this.atmosphericEventKind === 'chrono_drift'
+            ? 1 + 0.12 * eventBlend
+            : 1.0;
     const eventCritBonus =
       this.atmosphericEventKind === 'fog'
         ? 0.15 * eventBlend
         : this.atmosphericEventKind === 'void_tides'
           ? 0.18 * eventBlend
           : 0;
+
+    // Chrono-Sniper Stasis Debuff (-1% per hit on fire rate, speed, and stats; min 0.30x) & Dilation Bubble (-30% player speed)
+    const chronoStasisStacks = this.getChronoStasisStacks();
+    const chronoStasisMult = Math.max(0.3, 1 - chronoStasisStacks * 0.01);
+    const chronoDilationSpeedMult = this.inChronoDilation ? 0.7 : 1.0;
 
     const killTierBonus = this.config.killTierBonuses;
     const damagePenaltyMult =
@@ -1639,6 +1727,7 @@ export class MonolithEngine {
       tetherStatBonus *
       damagePenaltyMult *
       this.coopOverflowDmgMult *
+      chronoStasisMult *
       (1 +
         dmgRank * 0.19 +
         (hasOffenseSyn ? 0.34 : 0) +
@@ -1653,7 +1742,9 @@ export class MonolithEngine {
           ? 1 + 0.1 * eventBlend
           : this.atmosphericEventKind === 'abyss_surge'
             ? 1 + 0.22 * eventBlend
-            : 1.0;
+            : this.atmosphericEventKind === 'chrono_drift'
+              ? 1 + 0.2 * eventBlend
+              : 1.0;
     const frenzySpeedMult = this.frenzyTimer > 0 ? 1.15 : 1.0;
 
     const reloadBonus =
@@ -1670,17 +1761,21 @@ export class MonolithEngine {
       pylonReloadMult *
       stormReloadMult *
       tetherStatBonus *
-      this.coopOverflowReloadMult;
+      this.coopOverflowReloadMult *
+      chronoStasisMult;
 
     const areaBonus = areaRank * 0.085 + (hasAmplitudeSyn ? 0.16 : 0);
+    const colossusAreaMult = this.colossusTimer > 0 ? 1.5 : 1.0;
     const rawAreaMult =
       this.config.modifier.areaMult *
       this.merit.areaMult *
       arenaAreaPassive *
       eventAreaMult *
       (hasPrecisionSyn ? 0.85 : 1.0) *
-      (1 + areaBonus);
-    const areaMult = Math.min(3.0, rawAreaMult);
+      (1 + areaBonus) *
+      colossusAreaMult *
+      chronoStasisMult;
+    const areaMult = Math.min(this.colossusTimer > 0 ? 4.5 : 3.0, rawAreaMult);
 
     const shiftSpeedMult = this.shiftSeconds > 0 ? 2.0 : 1.0;
     const speedMult =
@@ -1699,6 +1794,8 @@ export class MonolithEngine {
       (1 + 0.15 * this.coopTetherStrength) *
       frenzySpeedMult *
       shiftSpeedMult *
+      chronoStasisMult *
+      chronoDilationSpeedMult *
       (1 + 0.05 * (this.passiveRanks.passive_spectral_void ?? 0));
 
     // -70% on all skill/passive/pylon regeneration bonuses (Green Tesseract Bonus remains exempt!)
@@ -3321,6 +3418,30 @@ export class MonolithEngine {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.frenzyTimer > 0) this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
     if (this.aegisRelicTimer > 0) this.aegisRelicTimer = Math.max(0, this.aegisRelicTimer - dt);
+    if (this.colossusTimer > 0) this.colossusTimer = Math.max(0, this.colossusTimer - dt);
+    if (this.dissipatingStasis.length > 0) {
+      let dsWrite = 0;
+      for (let di = 0; di < this.dissipatingStasis.length; di++) {
+        const ds = this.dissipatingStasis[di];
+        ds.remaining -= dt;
+        if (ds.remaining > 0) {
+          this.dissipatingStasis[dsWrite++] = ds;
+        }
+      }
+      this.dissipatingStasis.length = dsWrite;
+    }
+    let playerInDilation = false;
+    for (let zi = 0; zi < this.zones.length; zi++) {
+      const z = this.zones[zi];
+      if (z.kind !== 'chrono_dilation' || z.life <= 0) continue;
+      const ddx = this.playerX - z.x;
+      const ddz = this.playerZ - z.z;
+      if (ddx * ddx + ddz * ddz <= z.radius * z.radius) {
+        playerInDilation = true;
+        break;
+      }
+    }
+    this.inChronoDilation = playerInDilation;
     if (this.pendingQuakeAftershocks.length > 0) {
       let qaWrite = 0;
       for (let qi = 0; qi < this.pendingQuakeAftershocks.length; qi++) {
@@ -3547,9 +3668,10 @@ export class MonolithEngine {
     if (correcting) this.enemyCorrections.apply(this.enemies);
     const blend = correcting ? 1 - Math.exp(-15 * dt) : 0;
     const fastBlend = correcting ? 1 - Math.exp(-24 * dt) : 0;
-    // Spatial grid + O(1) enemyById rebuild
+    // Spatial grid + O(1) enemyById + active forcefields rebuild
     this.grid.clear();
     this.enemyById.clear();
+    this.activeForcefields.length = 0;
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (correcting && (e.netDx || e.netDz)) {
@@ -3561,6 +3683,14 @@ export class MonolithEngine {
       }
       this.grid.insert(e);
       this.enemyById.set(e.id, e);
+      if (
+        e.kind === 'octa_shielder' &&
+        e.hp > 0 &&
+        (e.forcefieldHp ?? 0) > 0 &&
+        (e.forcefieldBrokenTimer ?? 0) <= 0
+      ) {
+        this.activeForcefields.push(e);
+      }
     }
 
     this.updateAtmosphericEvents(dt, stats.damageMult);
@@ -3754,6 +3884,7 @@ export class MonolithEngine {
         columns_zone: 'pillar_resonance',
         abyss: 'abyss_surge',
         colossal_island: 'void_tides',
+        hourglass_sanctum: 'chrono_drift',
       };
       const sharedKinds: AtmosphericEventKind[] = ['fog', 'eclipse', 'prismatic_storm'];
       const exclusive = exclusiveByArena[this.config.arenaId];
@@ -4466,6 +4597,34 @@ export class MonolithEngine {
     for (let i = 0; i < this.enemies.length; i++) {
       if (this.enemies[i].isBoss && !this.enemies[i].isDecoy) activeRealBosses++;
     }
+
+    // 3c. Hourglass Sanctum 100% Elite Pacing Director (NO fodder hordes — strictly 3 to 5 active Time Guardians!)
+    if (this.config.arenaId === 'hourglass_sanctum') {
+      let activeGuardians = 0;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const en = this.enemies[i];
+        if (!en.isBoss && !en.isDecoy && en.hp > 0) activeGuardians++;
+      }
+      const targetGuardians =
+        activeRealBosses > 0 ? 3 : t < 60 ? 3 : t < 150 ? 4 : 5;
+      if (activeGuardians < targetGuardians) {
+        const refillRate = activeGuardians < 2 ? 1.4 : 0.72;
+        this.spawnAccumulator += refillRate * dt;
+        const roster = this.getFactionRoster('hourglass_sanctum').elites;
+        while (this.spawnAccumulator >= 1 && activeGuardians < targetGuardians) {
+          this.spawnAccumulator -= 1;
+          const pos = this.pickOffscreenPosition(4.5, 9.5);
+          const pickIdx = Math.floor(this.worldRng() * roster.length);
+          const kind = roster[pickIdx] ?? 'chrono_warden';
+          this.spawnEnemyAt(kind, pos.x, pos.z, true, false);
+          activeGuardians++;
+        }
+      } else {
+        this.spawnAccumulator = Math.min(this.spawnAccumulator, 0.5);
+      }
+      return;
+    }
+
     const bossApproachingOrActive = activeRealBosses > 0 || this.nextBossSec - this.elapsedSec <= 12;
     const bossSpawnThrottle = activeRealBosses > 0 ? 0.5 : 1.0;
 
@@ -4865,6 +5024,7 @@ export class MonolithEngine {
     midA: StandardEnemyKind;
     midB: StandardEnemyKind;
     elite: StandardEnemyKind;
+    elites: StandardEnemyKind[];
   } {
     switch (arenaId) {
       case 'base':
@@ -4873,6 +5033,7 @@ export class MonolithEngine {
           midA: 'cube_heavy',
           midB: 'cube_heavy',
           elite: 'cube_artillery',
+          elites: ['cube_artillery', 'cube_fort'],
         };
       case 'fog_desert':
         return {
@@ -4880,6 +5041,7 @@ export class MonolithEngine {
           midA: 'spike_star',
           midB: 'tetra_archer',
           elite: 'tetra_archer',
+          elites: ['tetra_archer', 'tetra_laser'],
         };
       case 'abyss':
         return {
@@ -4887,6 +5049,7 @@ export class MonolithEngine {
           midA: 'torus_weaver',
           midB: 'torus_weaver',
           elite: 'torus_sentinel',
+          elites: ['torus_sentinel', 'torus_healer'],
         };
       case 'colossal_island':
         return {
@@ -4894,6 +5057,7 @@ export class MonolithEngine {
           midA: 'prism_turret',
           midB: 'dodeca_guard',
           elite: 'octa_prism',
+          elites: ['octa_prism', 'octa_summoner', 'octa_shielder'],
         };
       case 'columns_zone':
         return {
@@ -4901,6 +5065,22 @@ export class MonolithEngine {
           midA: 'obelisk_colossus',
           midB: 'chrono_sentinel',
           elite: 'pylon_warden',
+          elites: ['pylon_warden', 'pylon_tesla', 'pylon_amplifier'],
+        };
+      case 'hourglass_sanctum':
+        return {
+          fodder: 'chrono_warden',
+          midA: 'chrono_lancer',
+          midB: 'chrono_sniper',
+          elite: 'chrono_phantom',
+          elites: [
+            'chrono_warden',
+            'chrono_sniper',
+            'chrono_lancer',
+            'chrono_phantom',
+            'chrono_dialist',
+            'chrono_echo',
+          ],
         };
       default:
         return {
@@ -4908,6 +5088,7 @@ export class MonolithEngine {
           midA: 'cube_heavy',
           midB: 'cube_heavy',
           elite: 'cube_artillery',
+          elites: ['cube_artillery', 'cube_fort'],
         };
     }
   }
@@ -4919,10 +5100,23 @@ export class MonolithEngine {
   private isFactionEliteKind(kind: EnemyKind): boolean {
     return (
       kind === 'cube_artillery' ||
+      kind === 'cube_fort' ||
       kind === 'tetra_archer' ||
+      kind === 'tetra_laser' ||
       kind === 'torus_sentinel' ||
+      kind === 'torus_healer' ||
       kind === 'octa_prism' ||
-      kind === 'pylon_warden'
+      kind === 'octa_summoner' ||
+      kind === 'octa_shielder' ||
+      kind === 'pylon_warden' ||
+      kind === 'pylon_tesla' ||
+      kind === 'pylon_amplifier' ||
+      kind === 'chrono_warden' ||
+      kind === 'chrono_sniper' ||
+      kind === 'chrono_lancer' ||
+      kind === 'chrono_phantom' ||
+      kind === 'chrono_dialist' ||
+      kind === 'chrono_echo'
     );
   }
 
@@ -4931,13 +5125,15 @@ export class MonolithEngine {
     if (t < 24) return [r.fodder];
     if (t < 52) return [r.fodder, r.midA];
     if (t < 92) return [r.fodder, r.midA, r.midB];
-    return [r.fodder, r.midA, r.midB, r.elite];
+    return [r.fodder, r.midA, r.midB, ...r.elites];
   }
 
   private pickPhaseShape(): EnemyKind {
     const t = this.elapsedSec;
     const r = this.worldRng();
     const roster = this.getFactionRoster(this.config.arenaId);
+    const pickElite = () =>
+      roster.elites[Math.floor(this.worldRng() * roster.elites.length)] ?? roster.elite;
     // 0:00 - 0:14: Pure faction fodder opener
     if (t < 14) {
       return roster.fodder;
@@ -4951,13 +5147,13 @@ export class MonolithEngine {
       if (r < 0.44) return roster.fodder;
       if (r < 0.72) return roster.midA;
       if (r < 0.90) return roster.midB;
-      return roster.elite;
+      return pickElite();
     }
     // 1:25+: Weighted faction roster (with rare late anomaly guests from activeSegmentKinds)
     if (r < 0.34) return roster.fodder;
     if (r < 0.60) return roster.midA;
     if (r < 0.80) return roster.midB;
-    return roster.elite;
+    return pickElite();
   }
 
   private pickEnemyKind(): EnemyKind {
@@ -4977,7 +5173,12 @@ export class MonolithEngine {
       e.modifier === 'nemesis' ||
       e.radius >= 2.0 ||
       e.kind === 'obelisk_colossus' ||
-      e.kind === 'pylon_warden'
+      e.kind === 'pylon_warden' ||
+      e.kind === 'cube_fort' ||
+      e.kind === 'pylon_amplifier' ||
+      e.kind === 'chrono_warden' ||
+      e.kind === 'chrono_dialist' ||
+      e.kind === 'chrono_echo'
     );
   }
 
@@ -5055,6 +5256,12 @@ export class MonolithEngine {
       escortAngleOffset?: number;
       escortRadius?: number;
       projectileScaleMult?: number;
+      radiusScaleMult?: number;
+      fortProducerId?: number;
+      fortStaging?: boolean;
+      fortStageAngle?: number;
+      forcedTemporalPowers?: TemporalPowerId[];
+      forcedTemporalCharges?: number;
     }
   ): Enemy {
     // Procedural Chimeras and Mirage decoys are 100% off-Codex!
@@ -5208,12 +5415,26 @@ export class MonolithEngine {
         damage = 15;
         xpValue = 16;
         break;
+      case 'cube_fort':
+        baseHp = 138;
+        radius = 1.26;
+        speed = 1.85;
+        damage = 16;
+        xpValue = 22;
+        break;
       case 'tetra_archer':
         baseHp = 38;
         radius = 0.9;
         speed = 3.25;
         damage = 13;
         xpValue = 14;
+        break;
+      case 'tetra_laser':
+        baseHp = 58;
+        radius = 0.98;
+        speed = 2.95;
+        damage = 16;
+        xpValue = 18;
         break;
       case 'torus_disc':
         baseHp = 13;
@@ -5229,12 +5450,33 @@ export class MonolithEngine {
         damage = 16;
         xpValue = 18;
         break;
+      case 'torus_healer':
+        baseHp = 78;
+        radius = 1.1;
+        speed = 2.9;
+        damage = 12;
+        xpValue = 20;
+        break;
       case 'octa_prism':
         baseHp = 60;
         radius = 1.02;
         speed = 3.05;
         damage = 15;
         xpValue = 17;
+        break;
+      case 'octa_summoner':
+        baseHp = 86;
+        radius = 1.08;
+        speed = 2.75;
+        damage = 12;
+        xpValue = 20;
+        break;
+      case 'octa_shielder':
+        baseHp = 74;
+        radius = 1.06;
+        speed = 2.55;
+        damage = 13;
+        xpValue = 24;
         break;
       case 'pylon_spark':
         baseHp = 16;
@@ -5249,6 +5491,63 @@ export class MonolithEngine {
         speed = 2.4;
         damage = 18;
         xpValue = 22;
+        break;
+      case 'pylon_tesla':
+        baseHp = 84;
+        radius = 1.04;
+        speed = 3.25;
+        damage = 14;
+        xpValue = 21;
+        break;
+      case 'pylon_amplifier':
+        baseHp = 114;
+        radius = 1.18;
+        speed = 1.85;
+        damage = 14;
+        xpValue = 24;
+        break;
+      // --- Arena 6: Les Sabliers (100% Elite Time Guardians) ---
+      case 'chrono_warden':
+        baseHp = 152;
+        radius = 1.18;
+        speed = 3.25;
+        damage = 17;
+        xpValue = 44;
+        break;
+      case 'chrono_sniper':
+        baseHp = 122;
+        radius = 1.08;
+        speed = 3.45;
+        damage = 15;
+        xpValue = 42;
+        break;
+      case 'chrono_lancer':
+        baseHp = 132;
+        radius = 1.12;
+        speed = 3.75;
+        damage = 18;
+        xpValue = 42;
+        break;
+      case 'chrono_phantom':
+        baseHp = 126;
+        radius = 1.08;
+        speed = 3.65;
+        damage = 17;
+        xpValue = 44;
+        break;
+      case 'chrono_dialist':
+        baseHp = 148;
+        radius = 1.2;
+        speed = 2.95;
+        damage = 16;
+        xpValue = 46;
+        break;
+      case 'chrono_echo':
+        baseHp = 144;
+        radius = 1.16;
+        speed = 3.35;
+        damage = 17;
+        xpValue = 48;
         break;
       // --- Arena 1: Euclidean Plane (rebalanced ~4x lower baseHp so 1:55 bosses sit ~3,500-5,500 HP) ---
       case 'boss_architect':
@@ -5375,6 +5674,23 @@ export class MonolithEngine {
         xpValue = 210;
         pushBossSpawnRing(15.5, 0.88);
         break;
+      // --- Arena 6: Les Sabliers Bosses ---
+      case 'boss_chronos_sovereign':
+        baseHp = 1920 * bossDefeatScale;
+        radius = 3.1;
+        speed = 3.15;
+        damage = 30;
+        xpValue = 225;
+        pushBossSpawnRing(15.5, 0.88);
+        break;
+      case 'boss_paradox_astrolabe':
+        baseHp = 1780 * bossDefeatScale;
+        radius = 2.95;
+        speed = 3.5;
+        damage = 29;
+        xpValue = 225;
+        pushBossSpawnRing(15.0, 0.85);
+        break;
     }
 
     if (opts?.chimeraSpec) {
@@ -5485,8 +5801,9 @@ export class MonolithEngine {
       kind === 'tetra_dart' && modifier !== 'big'
         ? 1 + minsCapped * 0.004
         : 1 + minsCapped * 0.03;
-    scaleMult *= timeSizeMult;
-    radius *= timeSizeMult;
+    const radScale = opts?.radiusScaleMult ?? 1;
+    scaleMult *= timeSizeMult * radScale;
+    radius *= timeSizeMult * radScale;
 
     const earlySpeedGrace = 0.78 + 0.22 * Math.min(1, t / 110);
     const midLateSpeedRamp =
@@ -5524,7 +5841,72 @@ export class MonolithEngine {
       kind === 'boss_null_hydra' ||
       kind === 'boss_bridgebreaker' ||
       kind === 'boss_maelstrom' ||
-      kind === 'boss_sovereign';
+      kind === 'boss_sovereign' ||
+      kind === 'boss_chronos_sovereign' ||
+      kind === 'boss_paradox_astrolabe';
+
+    // Modular Temporal Powers assignment (1 to 5 trigger charges + multi-power combos for Hourglass Guardians & Bosses)
+    const isHourglassGuardian =
+      kind === 'chrono_warden' ||
+      kind === 'chrono_sniper' ||
+      kind === 'chrono_lancer' ||
+      kind === 'chrono_phantom' ||
+      kind === 'chrono_dialist' ||
+      kind === 'chrono_echo';
+    const isHourglassBoss =
+      kind === 'boss_chronos_sovereign' || kind === 'boss_paradox_astrolabe';
+    let temporalPowers: TemporalPowerId[] | undefined;
+    let temporalMaxCharges: number | undefined;
+    if (opts?.forcedTemporalPowers && opts.forcedTemporalPowers.length > 0) {
+      temporalPowers = [...opts.forcedTemporalPowers];
+      temporalMaxCharges = Math.max(1, Math.min(5, opts.forcedTemporalCharges ?? 3));
+    } else if (isHourglassBoss) {
+      temporalPowers =
+        kind === 'boss_chronos_sovereign'
+          ? ['rewind', 'dilation_bubble', 'temporal_dash']
+          : ['past_echo', 'temporal_dash', 'phase_dodge'];
+      temporalMaxCharges = Math.max(1, Math.min(5, opts?.forcedTemporalCharges ?? 3));
+    } else if (isHourglassGuardian) {
+      const primaryPower: TemporalPowerId =
+        kind === 'chrono_warden'
+          ? 'rewind'
+          : kind === 'chrono_sniper'
+            ? 'chrono_sniper'
+            : kind === 'chrono_lancer'
+              ? 'temporal_dash'
+              : kind === 'chrono_phantom'
+                ? 'phase_dodge'
+                : kind === 'chrono_dialist'
+                  ? 'dilation_bubble'
+                  : 'past_echo';
+      temporalPowers = [primaryPower];
+      const allPowers: TemporalPowerId[] = [
+        'rewind',
+        'chrono_sniper',
+        'temporal_dash',
+        'phase_dodge',
+        'dilation_bubble',
+        'past_echo',
+      ];
+      // Multi-power elite combinations: 2nd power frequent from early-mid game, 3rd power in late waves
+      const comboRoll = this.worldRng();
+      const secondChance = t < 30 ? 0.35 : t < 90 ? 0.58 : 0.78;
+      if (comboRoll < secondChance) {
+        const candidates = allPowers.filter((p) => !temporalPowers!.includes(p));
+        const pick2 = candidates[Math.floor(this.worldRng() * candidates.length)];
+        if (pick2) temporalPowers.push(pick2);
+      }
+      if (t >= 110 && this.worldRng() < 0.36) {
+        const candidates = allPowers.filter((p) => !temporalPowers!.includes(p));
+        const pick3 = candidates[Math.floor(this.worldRng() * candidates.length)];
+        if (pick3) temporalPowers.push(pick3);
+      }
+      const rawCharges =
+        opts?.forcedTemporalCharges ??
+        (1 + Math.floor(t / 70) + Math.floor(this.worldRng() * 2) + (temporalPowers.length >= 2 ? 1 : 0));
+      temporalMaxCharges = Math.max(1, Math.min(5, rawCharges));
+    }
+    const hasTempPower = (p: TemporalPowerId) => Boolean(temporalPowers && temporalPowers.includes(p));
 
     const spawnedEnemy: Enemy = {
       id: this.nextId++,
@@ -5554,8 +5936,9 @@ export class MonolithEngine {
         kind === 'prism_turret' ||
         kind === 'octa_prism' ||
         kind === 'pylon_warden' ||
+        kind === 'tetra_laser' ||
         isBoss
-          ? 2.8 + this.worldRng() * 1.8
+          ? 2.6 + this.worldRng() * 1.6
           : undefined,
       orbCooldown:
         kind === 'orb_caster' ||
@@ -5564,13 +5947,38 @@ export class MonolithEngine {
         kind === 'chrono_sentinel' ||
         kind === 'tetra_archer' ||
         kind === 'octa_prism' ||
+        kind === 'chrono_echo' ||
         hasBossOrbs
           ? 2.0 + this.worldRng() * 1.4
           : undefined,
       lobCooldown:
-        kind === 'cube_artillery' || kind === 'pylon_warden'
-          ? 2.4 + this.worldRng() * 1.5
-          : undefined,
+        kind === 'cube_artillery'
+          ? 3.6 + this.worldRng() * 2.2
+          : kind === 'pylon_warden'
+            ? 2.4 + this.worldRng() * 1.5
+            : undefined,
+      fortCooldown: kind === 'cube_fort' ? 2.4 + this.worldRng() * 1.6 : undefined,
+      fortProducing: false,
+      fortProducerId: opts?.fortProducerId,
+      fortStaging: opts?.fortStaging,
+      fortStageAngle: opts?.fortStageAngle,
+      healerCooldown: kind === 'torus_healer' ? 3.8 + this.worldRng() * 1.6 : undefined,
+      healerPulsesLeft: kind === 'torus_healer' ? 0 : undefined,
+      healerPulseTimer: kind === 'torus_healer' ? 0 : undefined,
+      summonerTimer: kind === 'octa_summoner' ? 3.0 : undefined,
+      summonerCycles: kind === 'octa_summoner' ? 0 : undefined,
+      forcefieldMaxHp:
+        kind === 'octa_shielder' ? Math.max(1000, Math.round(1000 * scaleTime)) : undefined,
+      forcefieldHp:
+        kind === 'octa_shielder' ? Math.max(1000, Math.round(1000 * scaleTime)) : undefined,
+      forcefieldRadius: kind === 'octa_shielder' ? 4.2 : undefined,
+      forcefieldBrokenTimer: kind === 'octa_shielder' ? 0 : undefined,
+      forcefieldRegrowTimer: kind === 'octa_shielder' ? 0 : undefined,
+      forcefieldFlashTimer: kind === 'octa_shielder' ? 0 : undefined,
+      teslaZapTimer: kind === 'pylon_tesla' ? 0.08 : undefined,
+      teslaZapping: false,
+      ampPulseTimer: kind === 'pylon_amplifier' ? 1.0 : undefined,
+      ampStacks: 0,
       pulseCooldown:
         kind === 'chrono_sentinel' || kind === 'torus_sentinel'
           ? 3.2 + this.worldRng() * 1.6
@@ -5614,9 +6022,34 @@ export class MonolithEngine {
       escortLeaderId: opts?.escortLeaderId,
       escortAngleOffset: opts?.escortAngleOffset,
       escortRadius: opts?.escortRadius,
+      temporalPowers,
+      temporalMaxCharges,
+      rewindCharges: hasTempPower('rewind') ? temporalMaxCharges : undefined,
+      rewindCooldown: 0,
+      temporalGlitchTimer: 0,
+      sniperCooldown: hasTempPower('chrono_sniper') ? 0.35 + this.worldRng() * 0.25 : undefined,
+      dashCharges: hasTempPower('temporal_dash') ? temporalMaxCharges : undefined,
+      temporalDashTimer: 0,
+      temporalDashCooldown: hasTempPower('temporal_dash') ? 0.6 + this.worldRng() * 0.5 : undefined,
+      phaseDodgeCharges: hasTempPower('phase_dodge') ? temporalMaxCharges : undefined,
+      phaseDodgeTimer: 0,
+      phaseDodgeCooldown: 0,
+      dilationCharges: hasTempPower('dilation_bubble') ? temporalMaxCharges : undefined,
+      dilationCooldown: hasTempPower('dilation_bubble') ? 1.2 + this.worldRng() * 0.8 : undefined,
+      echoHistory: hasTempPower('past_echo') ? [] : undefined,
+      echoSampleTimer: 0,
+      echoActive: false,
+      echoLastAttackAt: -999,
     };
     this.enemies.push(spawnedEnemy);
     this.enemyById.set(spawnedEnemy.id, spawnedEnemy);
+    if (
+      spawnedEnemy.kind === 'octa_shielder' &&
+      (spawnedEnemy.forcefieldHp ?? 0) > 0 &&
+      (spawnedEnemy.forcefieldBrokenTimer ?? 0) <= 0
+    ) {
+      this.activeForcefields.push(spawnedEnemy);
+    }
 
     // Mini-Boss Escort: spawns 3 to 9 miniature bodyguards (0.75x base HP, tight formation)
     if (modifier === 'miniboss' && !opts?.isEscort && !opts?.isDecoy && !opts?.isSplitChild) {
@@ -10996,19 +11429,27 @@ export class MonolithEngine {
           this.releaseHitSet(p.hitIds);
           continue;
         }
-        if (p.homingPlayer && p.life > 0.4) {
-          const moveDt = this.hostileDt(dt);
-          const curSpd = Math.hypot(p.vx, p.vz) || 6.5;
-          const curAng = Math.atan2(p.vz, p.vx);
-          const desiredAng = Math.atan2(this.playerZ - p.z, this.playerX - p.x);
-          let diff = desiredAng - curAng;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          const maxTurn = (p.homingTurnRate ?? 1.55) * moveDt;
-          const nextAng = curAng + Math.max(-maxTurn, Math.min(maxTurn, diff));
-          p.vx = Math.cos(nextAng) * curSpd;
-          p.vz = Math.sin(nextAng) * curSpd;
-          if (p.kind === 'enemy_arrow') p.spin = nextAng;
+        if (p.homingPlayer && !p.arrowPassedPlayer && p.life > 0.4) {
+          const toPlayerX = this.playerX - p.x;
+          const toPlayerZ = this.playerZ - p.z;
+          // Once an arrow misses / passes the player's plane (dot <= 0), stop curving so it flies straight (NO U-turns!)
+          if (p.kind === 'enemy_arrow' && p.vx * toPlayerX + p.vz * toPlayerZ <= 0) {
+            p.arrowPassedPlayer = true;
+            p.homingPlayer = false;
+          } else {
+            const moveDt = this.hostileDt(dt);
+            const curSpd = Math.hypot(p.vx, p.vz) || 6.5;
+            const curAng = Math.atan2(p.vz, p.vx);
+            const desiredAng = Math.atan2(toPlayerZ, toPlayerX);
+            let diff = desiredAng - curAng;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const maxTurn = (p.homingTurnRate ?? 1.15) * moveDt;
+            const nextAng = curAng + Math.max(-maxTurn, Math.min(maxTurn, diff));
+            p.vx = Math.cos(nextAng) * curSpd;
+            p.vz = Math.sin(nextAng) * curSpd;
+            if (p.kind === 'enemy_arrow') p.spin = nextAng;
+          }
         }
         const pdx = this.playerX - p.x;
         const pdz = this.playerZ - p.z;
@@ -11068,8 +11509,80 @@ export class MonolithEngine {
         continue;
       }
 
+      // Octahedron Forcefield: standard projectiles ricochet off the shield surface while dealing damage to it!
+      if (p.forcefieldBounceCooldown && p.forcefieldBounceCooldown > 0) {
+        p.forcefieldBounceCooldown = Math.max(0, p.forcefieldBounceCooldown - dt);
+      }
+      if (
+        this.activeForcefields.length > 0 &&
+        (!p.forcefieldBounceCooldown || p.forcefieldBounceCooldown <= 0) &&
+        (p.kind === 'lance' ||
+          p.kind === 'familiar_bolt' ||
+          p.kind === 'cube_shard' ||
+          p.kind === 'disc' ||
+          p.kind === 'star_boomerang' ||
+          p.kind === 'focus_poly')
+      ) {
+        let ricochetedOffShield = false;
+        for (let fi = 0; fi < this.activeForcefields.length; fi++) {
+          const sh = this.activeForcefields[fi];
+          if (sh.hp <= 0 || (sh.forcefieldHp ?? 0) <= 0 || (sh.forcefieldBrokenTimer ?? 0) > 0) {
+            continue;
+          }
+          const effR = this.getEffectiveForcefieldRadius(sh);
+          const sdx = p.x - sh.x;
+          const sdz = p.z - sh.z;
+          const hitDist = effR + p.radius;
+          const dSq = sdx * sdx + sdz * sdz;
+          if (dSq <= hitDist * hitDist) {
+            const d = Math.sqrt(dSq) || 0.001;
+            const nx = sdx / d;
+            const nz = sdz / d;
+            const shieldDmg = Math.max(1, Math.round(p.damage * PLAYER_DAMAGE_MULTIPLIER));
+            this.damageForcefield(sh, shieldDmg);
+            const dot = p.vx * nx + p.vz * nz;
+            if (dot < 0) {
+              p.vx -= 2 * dot * nx;
+              p.vz -= 2 * dot * nz;
+            } else {
+              const spd = Math.hypot(p.vx, p.vz) || 18;
+              p.vx = nx * spd;
+              p.vz = nz * spd;
+            }
+            p.x = sh.x + nx * (hitDist + 0.14);
+            p.z = sh.z + nz * (hitDist + 0.14);
+            p.forcefieldBounceCooldown = 0.12;
+            p.spin = Math.atan2(p.vz, p.vx);
+            if (p.kind === 'star_boomerang' && p.outgoing) {
+              p.outgoing = false;
+            }
+            this.spawnShards(p.x, Math.max(0.75, p.y), p.z, 'glitch_light', 3, 0.56);
+            ricochetedOffShield = true;
+            break;
+          }
+        }
+        if (ricochetedOffShield) {
+          this.projectiles[writeIdx++] = p;
+          continue;
+        }
+      }
+
       const reach = p.kind === 'scythe_wave' ? (p.spikeLength ?? 3) * 1.04 * Math.max(0.92,p.radius*0.92)+2 : p.radius+2.4;
       const nearby = this.grid.queryRadius(p.x, p.z, reach, this.queryBuf);
+      // Esquive de Phase: imminent projectile proximity check (33% chance to dash 5m sideways in 0.5s & become 100% invincible)
+      for (let pk = 0; pk < nearby.length; pk++) {
+        const pe = nearby[pk];
+        if (!pe.temporalPowers || !pe.temporalPowers.includes('phase_dodge')) continue;
+        if (p.hitIds.has(pe.id)) continue;
+        const pdx = pe.x - p.x;
+        const pdz = pe.z - p.z;
+        const proxR = pe.radius + p.radius + 1.45;
+        if (pdx * pdx + pdz * pdz <= proxR * proxR) {
+          if (this.tryTriggerPhaseDodge(pe, p.x, p.z)) {
+            p.hitIds.add(pe.id);
+          }
+        }
+      }
       let consumed = false;
 
       // Disc saws continuously with rapid grind ticks instead of single-hit exclusion
@@ -11873,6 +12386,16 @@ export class MonolithEngine {
         continue;
       }
 
+      if (z.kind === 'healer_aurora_pulse') {
+        if (z.life > 0) this.zones[writeIdx++] = z;
+        continue;
+      }
+
+      if (z.kind === 'chrono_dilation') {
+        if (z.life > 0) this.zones[writeIdx++] = z;
+        continue;
+      }
+
       if (z.kind === 'enemy_laser_telegraph') {
         let shooter: Enemy | undefined;
         const lockWindow = z.lockDuration ?? 1.0;
@@ -11942,6 +12465,7 @@ export class MonolithEngine {
             laserPattern: z.laserPattern,
             angularVel: z.beamAngularVel,
             damage: z.damagePerTick,
+            visualColorHex: z.visualColorHex,
           });
           this.screenShake = Math.max(this.screenShake, z.isAwakened ? 2.1 : 1.15);
           const dx = z.tx - z.x;
@@ -13568,14 +14092,15 @@ export class MonolithEngine {
                   isDevastating: true,
                 });
               }
-              // Parabolic Cube Artillery mortar salvo around player (2x slower flight, 2x damage)
+              // Parabolic Cube Artillery mortar salvo around player (-33% projectile count in Cube Realm!)
               const g = 6.5;
               const startY = this.getEnemyEmitterHeight(e) + 0.8;
               const pScale = e.projectileScaleMult ?? 1.0;
               const factionHex = this.getArenaProjectileTintHex();
-              for (let sh = 0; sh < 3; sh++) {
-                const ang = toPlayerAng + (sh - 1) * 0.72;
-                const distOff = sh === 1 ? 0 : 4.2;
+              const archShells = this.config.arenaId === 'base' ? 2 : 3;
+              for (let sh = 0; sh < archShells; sh++) {
+                const ang = toPlayerAng + (sh - (archShells - 1) * 0.5) * 0.85;
+                const distOff = 3.2 + sh * 1.1;
                 const safeTgt = constrainToArena(
                   this.config.arenaId,
                   this.playerX + Math.cos(ang) * distOff,
@@ -13616,7 +14141,7 @@ export class MonolithEngine {
               break;
             }
             case 'boss_seraph': {
-              e.bossSlamCooldown = 5.9;
+              e.bossSlamCooldown = this.config.arenaId === 'base' ? 8.2 : 5.9;
               e.invulnTimer = Math.max(e.invulnTimer ?? 0, 1.55);
               this.zones.push({
                 id: this.nextId++,
@@ -14360,6 +14885,254 @@ export class MonolithEngine {
               }
               break;
             }
+            case 'boss_chronos_sovereign': {
+              // Hourglass Sovereign: 3-stance temporal cycle — Dilation Dials + Cross-Sweep -> Seismic Hourglass Ring -> Temporal Fault + Dash
+              e.bossSlamCooldown = 5.8;
+              const cStance = (e.bossPhaseIdx ?? 0) % 3;
+              e.bossPhaseIdx = cStance + 1;
+              if (cStance === 0) {
+                e.invulnTimer = Math.max(e.invulnTimer ?? 0, 1.85);
+                // Twin 4.0s Dilation Clock Dials + 4-ray sweeping temporal cross lasers
+                for (let d = 0; d < 2; d++) {
+                  const da = toPlayerAng + (d === 0 ? 0.55 : -0.55);
+                  const dzPos = constrainToArena(
+                    this.config.arenaId,
+                    this.playerX + Math.cos(da) * 4.2,
+                    this.playerZ + Math.sin(da) * 4.2,
+                    e.x,
+                    e.z,
+                    2.0,
+                    this.arenaSeed,
+                    this.arenaConstrainScratch
+                  );
+                  this.zones.push({
+                    id: this.nextId++,
+                    kind: 'chrono_dilation',
+                    x: dzPos.x,
+                    z: dzPos.z,
+                    tx: dzPos.x,
+                    tz: dzPos.z,
+                    radius: 6.2,
+                    damagePerTick: 0,
+                    life: 4.0,
+                    maxLife: 4.0,
+                    tickTimer: 99,
+                    isAwakened: true,
+                    sourceEnemyId: e.id,
+                  });
+                }
+                const spinSign = this.rng() < 0.5 ? 1 : -1;
+                for (let r = 0; r < 4; r++) {
+                  const ang = toPlayerAng + (r / 4) * Math.PI * 2;
+                  const muzzle = e.radius + 0.6;
+                  const sx = e.x + Math.cos(ang) * muzzle;
+                  const sz = e.z + Math.sin(ang) * muzzle;
+                  this.zones.push({
+                    id: this.nextId++,
+                    kind: 'enemy_laser_telegraph',
+                    x: sx,
+                    z: sz,
+                    tx: sx + Math.cos(ang) * 75,
+                    tz: sz + Math.sin(ang) * 75,
+                    radius: 1.4,
+                    damagePerTick: e.damage * 1.25,
+                    life: 1.8,
+                    maxLife: 1.8,
+                    lockDuration: 1.0,
+                    sourceY: this.getEnemyEmitterHeight(e),
+                    tickTimer: 99,
+                    isAwakened: true,
+                    sourceEnemyId: e.id,
+                    dirAngle: ang,
+                    beamLen: 75,
+                    laserPattern: 'sweep',
+                    beamAngularVel: spinSign * 0.24 * 0.67,
+                    beamDuration: 1.8,
+                    beamWidth: 0.66,
+                  });
+                }
+              } else if (cStance === 1) {
+                // Seismic Hourglass Donut Ring + 8 golden temporal orbs
+                this.zones.push({
+                  id: this.nextId++,
+                  kind: 'boss_slam_telegraph',
+                  x: e.x,
+                  z: e.z,
+                  tx: e.x,
+                  tz: e.z,
+                  radius: 15.8,
+                  innerSafeRadius: 6.2,
+                  damagePerTick: e.damage * 1.4,
+                  life: 1.68,
+                  maxLife: 1.68,
+                  tickTimer: 99,
+                  isAwakened: true,
+                  isDevastating: true,
+                });
+                for (let o = 0; o < 8; o++) {
+                  const oa = toPlayerAng + (o / 8) * Math.PI * 2;
+                  this.projectiles.push({
+                    id: this.nextId++,
+                    kind: 'enemy_orb',
+                    attackerId: e.id,
+                    x: e.x + Math.cos(oa) * (e.radius + 0.8),
+                    z: e.z + Math.sin(oa) * (e.radius + 0.8),
+                    y: 1.35,
+                    vy: 0,
+                    vx: Math.cos(oa) * 8.4,
+                    vz: Math.sin(oa) * 8.4,
+                    radius: 0.72,
+                    damage: Math.round(e.damage * 0.9),
+                    pierce: 1,
+                    bouncesLeft: 0,
+                    life: 6.0,
+                    maxLife: 6.0,
+                    spin: oa,
+                    isAwakened: true,
+                    visualColorHex: 0xd4af37,
+                    hitIds: this.acquireHitSet(),
+                  });
+                }
+              } else {
+                // X-Cross Temporal Cleave + center rupture
+                for (let c = 0; c < 2; c++) {
+                  const ang = toPlayerAng + (c === 0 ? 0.785 : -0.785);
+                  this.zones.push({
+                    id: this.nextId++,
+                    kind: 'boss_cleave_telegraph',
+                    x: this.playerX - Math.cos(ang) * 15,
+                    z: this.playerZ - Math.sin(ang) * 15,
+                    tx: this.playerX + Math.cos(ang) * 15,
+                    tz: this.playerZ + Math.sin(ang) * 15,
+                    radius: 15,
+                    width: 3.4,
+                    damagePerTick: e.damage * 1.38,
+                    life: 1.65,
+                    maxLife: 1.65,
+                    tickTimer: 99,
+                    isAwakened: true,
+                    isDevastating: true,
+                  });
+                }
+              }
+              break;
+            }
+            case 'boss_paradox_astrolabe': {
+              // Paradox Astrolabe: 3-stance temporal cycle — 6-Beam Astrolabe Star -> Stasis Pincer + Dilation -> Paradox Jump Slam + Echo Replay
+              e.bossSlamCooldown = 5.6;
+              const pStance = (e.bossPhaseIdx ?? 0) % 3;
+              e.bossPhaseIdx = pStance + 1;
+              if (pStance === 0) {
+                e.invulnTimer = Math.max(e.invulnTimer ?? 0, 1.75);
+                for (let r = 0; r < 6; r++) {
+                  const ang = toPlayerAng + (r / 6) * Math.PI * 2;
+                  const muzzle = e.radius + 0.6;
+                  const sx = e.x + Math.cos(ang) * muzzle;
+                  const sz = e.z + Math.sin(ang) * muzzle;
+                  this.zones.push({
+                    id: this.nextId++,
+                    kind: 'enemy_laser_telegraph',
+                    x: sx,
+                    z: sz,
+                    tx: sx + Math.cos(ang) * 72,
+                    tz: sz + Math.sin(ang) * 72,
+                    radius: 1.35,
+                    damagePerTick: e.damage * 1.2,
+                    life: 1.75,
+                    maxLife: 1.75,
+                    lockDuration: 1.0,
+                    sourceY: this.getEnemyEmitterHeight(e),
+                    tickTimer: 99,
+                    isAwakened: true,
+                    sourceEnemyId: e.id,
+                    dirAngle: ang,
+                    beamLen: 72,
+                    laserPattern: 'cross',
+                    sweepRate: 0.16 * 0.67,
+                    beamDuration: 0.48,
+                    beamWidth: 0.62,
+                  });
+                }
+                this.recordTemporalEchoAttack(e, 'orb', this.playerX, this.playerZ);
+              } else if (pStance === 1) {
+                // Dilation Dial at player + Twin Pincer Beams
+                this.zones.push({
+                  id: this.nextId++,
+                  kind: 'chrono_dilation',
+                  x: this.playerX,
+                  z: this.playerZ,
+                  tx: this.playerX,
+                  tz: this.playerZ,
+                  radius: 5.8,
+                  damagePerTick: 0,
+                  life: 4.0,
+                  maxLife: 4.0,
+                  tickTimer: 99,
+                  isAwakened: true,
+                  sourceEnemyId: e.id,
+                });
+                for (const sp of [-0.5, 0.5]) {
+                  const ang = toPlayerAng + sp;
+                  const muzzle = e.radius + 0.6;
+                  const sx = e.x + Math.cos(ang) * muzzle;
+                  const sz = e.z + Math.sin(ang) * muzzle;
+                  this.zones.push({
+                    id: this.nextId++,
+                    kind: 'enemy_laser_telegraph',
+                    x: sx,
+                    z: sz,
+                    tx: sx + Math.cos(ang) * 72,
+                    tz: sz + Math.sin(ang) * 72,
+                    radius: 1.35,
+                    damagePerTick: e.damage * 1.24,
+                    life: 1.7,
+                    maxLife: 1.7,
+                    lockDuration: 1.0,
+                    sourceY: this.getEnemyEmitterHeight(e),
+                    tickTimer: 99,
+                    isAwakened: true,
+                    sourceEnemyId: e.id,
+                    dirAngle: ang,
+                    beamLen: 72,
+                    laserPattern: 'twin_pincer',
+                    sweepRate: (-sp * 0.45) * 0.67,
+                    beamDuration: 0.42,
+                    beamWidth: 0.64,
+                  });
+                }
+                this.recordTemporalEchoAttack(e, 'dilation', this.playerX, this.playerZ);
+              } else {
+                // Paradox Jump Slam + Echo orb replay
+                const land = constrainToArena(
+                  this.config.arenaId,
+                  this.playerX,
+                  this.playerZ,
+                  e.x,
+                  e.z,
+                  e.radius,
+                  this.arenaSeed,
+                  this.arenaConstrainScratch
+                );
+                this.zones.push({
+                  id: this.nextId++,
+                  kind: 'boss_slam_telegraph',
+                  x: land.x,
+                  z: land.z,
+                  tx: land.x,
+                  tz: land.z,
+                  radius: 8.4,
+                  damagePerTick: e.damage * 1.45,
+                  life: 1.65,
+                  maxLife: 1.65,
+                  tickTimer: 99,
+                  isAwakened: true,
+                  isDevastating: true,
+                  jumpSourceEnemyId: e.id,
+                });
+                this.recordTemporalEchoAttack(e, 'orb', this.playerX, this.playerZ);
+              }
+              break;
+            }
             default: {
               // boss_architect: 3 cycling attacks — Invuln Jump Slam -> Invuln Cross-Grid Cleave -> Slow Guided Orbs (vulnerable)
               e.bossSlamCooldown = 6.6;
@@ -14516,12 +15289,26 @@ export class MonolithEngine {
                 return idx % 3 === 0 ? 'pylon_warden' : 'pylon_spark';
               case 'boss_architrave':
                 return idx % 3 === 0 ? 'pylon_warden' : 'obelisk_colossus';
+              case 'boss_chronos_sovereign':
+                return idx % 2 === 0 ? 'chrono_dialist' : 'chrono_warden';
+              case 'boss_paradox_astrolabe':
+                return idx % 2 === 0 ? 'chrono_echo' : 'chrono_phantom';
               default:
                 return this.getFactionFodderKind();
             }
           };
-          for (let s = 0; s < escorts; s++) {
-            const ang = (s / escorts) * Math.PI * 2;
+          // Preserve 100% Elite pacing in Hourglass Sanctum: cap total live non-boss Guardians at 4 during boss summons
+          const isHourglassBossKind =
+            e.kind === 'boss_chronos_sovereign' || e.kind === 'boss_paradox_astrolabe';
+          let liveGuardiansNow = 0;
+          if (isHourglassBossKind) {
+            for (let gi = 0; gi < this.enemies.length; gi++) {
+              if (!this.enemies[gi].isBoss && this.enemies[gi].hp > 0) liveGuardiansNow++;
+            }
+          }
+          const summonCap = isHourglassBossKind ? Math.max(0, Math.min(2, 4 - liveGuardiansNow)) : escorts;
+          for (let s = 0; s < summonCap; s++) {
+            const ang = (s / Math.max(1, summonCap)) * Math.PI * 2;
             const ex = e.x + Math.cos(ang) * 5.6;
             const ez = e.z + Math.sin(ang) * 5.6;
             if (
@@ -14534,7 +15321,7 @@ export class MonolithEngine {
               pickFactionEscort(s),
               ex,
               ez,
-              this.config.dimension.regime === 'elite' && s % 3 === 0,
+              isHourglassBossKind || (this.config.dimension.regime === 'elite' && s % 3 === 0),
               false
             );
           }
@@ -14714,7 +15501,7 @@ export class MonolithEngine {
         }
       }
 
-      // Cube Artillery & Pylon Warden: ~1.0s spiral center charge -> 2x slower, 2x damage parabolic light-cube mortars!
+      // Cube Artillery & Pylon Warden: early ground telegraph + random radius targeting + -33% Cube Realm cadence
       if ((e.kind === 'cube_artillery' || e.kind === 'pylon_warden') && e.lobCooldown !== undefined) {
         if (e.lobChargeTimer && e.lobChargeTimer > 0) {
           e.lobChargeTimer -= dt;
@@ -14723,69 +15510,66 @@ export class MonolithEngine {
             const isWarden = e.kind === 'pylon_warden';
             if (activeHostileProjCount >= MAX_HOSTILE_PROJECTILES || nonBossShotsThisTick >= 1) {
               e.lobCooldown = 0.7 + this.rng() * 0.6;
+              e.lobWarnX = undefined;
+              e.lobWarnZ = undefined;
             } else {
-              e.lobCooldown = isWarden ? 5.2 + this.rng() * 1.6 : 4.5 + this.rng() * 1.5;
+              // -33% fire rate in Cube Realm (cooldown × 1.5)
+              e.lobCooldown = isWarden
+                ? 5.2 + this.rng() * 1.6
+                : 6.8 + this.rng() * 2.25;
               nonBossShotsThisTick++;
-              const shellCount = 1;
               const g = 6.5;
               const startY = this.getEnemyEmitterHeight(e) + 0.35;
               const pScale = e.projectileScaleMult ?? 1.0;
               const escortDmgMult = e.isEscort ? 0.65 : 1.0;
               const factionHex = this.getArenaProjectileTintHex();
-              for (let sh = 0; sh < shellCount; sh++) {
-                const leadT = isWarden ? 0.65 : 0.72;
-                const rawTx =
-                  this.playerX +
-                  this.playerVx * leadT +
-                  (this.rng() - 0.5) * 1.8;
-                const rawTz =
-                  this.playerZ +
-                  this.playerVz * leadT +
-                  (this.rng() - 0.5) * 1.8;
-                const safeTgt = constrainToArena(
-                  this.config.arenaId,
-                  rawTx,
-                  rawTz,
-                  e.x,
-                  e.z,
-                  1.6,
-                  this.arenaSeed,
-                  this.arenaConstrainScratch
-                );
-                const flightT = ((isWarden ? 1.35 : 1.28) + sh * 0.14) * 2.0;
-                const vx = (safeTgt.x - e.x) / flightT;
-                const vz = (safeTgt.z - e.z) / flightT;
-                const vy = (0.35 - startY + 0.5 * g * flightT * flightT) / flightT;
-                this.projectiles.push({
-                  id: this.nextId++,
-                  kind: 'enemy_lob',
-                  attackerId: e.id,
-                  x: e.x,
-                  z: e.z,
-                  y: startY,
-                  vx,
-                  vz,
-                  vy,
-                  targetX: safeTgt.x,
-                  targetZ: safeTgt.z,
-                  gravity: g,
-                  aoeRadius: (isWarden ? 2.55 : 2.25) * pScale,
-                  radius: (isWarden ? 0.62 : 0.56) * pScale,
-                  damage: Math.max(
-                    14,
-                    Math.round(e.damage * (isWarden ? 2.3 : 2.1) * escortDmgMult)
-                  ),
-                  pierce: 1,
-                  bouncesLeft: 0,
-                  life: flightT + 0.5,
-                  maxLife: flightT,
-                  spin: this.rng() * Math.PI * 2,
-                  isAwakened: false,
-                  visualColorHex: factionHex,
-                  hitIds: this.acquireHitSet(),
-                });
-                activeHostileProjCount++;
-              }
+              const tx = e.lobWarnX ?? this.playerX;
+              const tz = e.lobWarnZ ?? this.playerZ;
+              const safeTgt = constrainToArena(
+                this.config.arenaId,
+                tx,
+                tz,
+                e.x,
+                e.z,
+                1.6,
+                this.arenaSeed,
+                this.arenaConstrainScratch
+              );
+              const flightT = (isWarden ? 1.35 : 1.28) * 2.0;
+              const vx = (safeTgt.x - e.x) / flightT;
+              const vz = (safeTgt.z - e.z) / flightT;
+              const vy = (0.35 - startY + 0.5 * g * flightT * flightT) / flightT;
+              this.projectiles.push({
+                id: this.nextId++,
+                kind: 'enemy_lob',
+                attackerId: e.id,
+                x: e.x,
+                z: e.z,
+                y: startY,
+                vx,
+                vz,
+                vy,
+                targetX: safeTgt.x,
+                targetZ: safeTgt.z,
+                gravity: g,
+                aoeRadius: (isWarden ? 2.55 : 2.25) * pScale,
+                radius: (isWarden ? 0.62 : 0.56) * pScale,
+                damage: Math.max(
+                  14,
+                  Math.round(e.damage * (isWarden ? 2.3 : 2.1) * escortDmgMult)
+                ),
+                pierce: 1,
+                bouncesLeft: 0,
+                life: flightT + 0.5,
+                maxLife: flightT,
+                spin: this.rng() * Math.PI * 2,
+                isAwakened: false,
+                visualColorHex: factionHex,
+                hitIds: this.acquireHitSet(),
+              });
+              activeHostileProjCount++;
+              e.lobWarnX = undefined;
+              e.lobWarnZ = undefined;
             }
           }
         } else {
@@ -14797,8 +15581,288 @@ export class MonolithEngine {
             !(e.stunTimer && e.stunTimer > 0) &&
             activeHostileProjCount < CHARGE_GATE_PROJECTILES
           ) {
-            e.lobChargeTimer = 1.0;
-            e.lobChargeMax = 1.0;
+            const isWarden = e.kind === 'pylon_warden';
+            const pScale = e.projectileScaleMult ?? 1.0;
+            // Random offset within 2.2–5.0 m around the player (not strictly dead-center!)
+            const randAng = this.rng() * Math.PI * 2;
+            const randRad = isWarden ? 1.2 + this.rng() * 2.4 : 2.2 + this.rng() * 2.8;
+            const rawTx = this.playerX + Math.cos(randAng) * randRad;
+            const rawTz = this.playerZ + Math.sin(randAng) * randRad;
+            const safeWarn = constrainToArena(
+              this.config.arenaId,
+              rawTx,
+              rawTz,
+              e.x,
+              e.z,
+              1.6,
+              this.arenaSeed,
+              this.arenaConstrainScratch
+            );
+            e.lobWarnX = safeWarn.x;
+            e.lobWarnZ = safeWarn.z;
+            e.lobWarnRadius = (isWarden ? 2.55 : 2.25) * pScale;
+            e.lobChargeTimer = 1.15;
+            e.lobChargeMax = 1.15;
+          }
+        }
+      }
+
+      // Arena 1 Elite — Le Fort (cube_fort): locks position & rotation while spawning a 3-5 mini-cube pack, then launches a fast coordinated charge!
+      if (e.kind === 'cube_fort') {
+        if (e.fortProducing) {
+          e.rotY = e.fortLockedYaw ?? e.rotY;
+          e.fortSpawnTimer = (e.fortSpawnTimer ?? 0) - dt;
+          if (e.fortSpawnTimer <= 0) {
+            const targetCount = e.fortPackTarget ?? 4;
+            const spawnedSoFar = e.fortSpawnedCount ?? 0;
+            if (spawnedSoFar < targetCount && this.enemies.length < 185) {
+              const yaw = e.fortLockedYaw ?? e.rotY;
+              const frontDist = e.radius + 0.65;
+              const sx = e.x + Math.cos(yaw) * frontDist;
+              const sz = e.z + Math.sin(yaw) * frontDist;
+              const stageAng = yaw + (spawnedSoFar - (targetCount - 1) * 0.5) * 0.52;
+              this.spawnEnemyAt('cube_scout', sx, sz, false, false, {
+                disableRandomModifier: true,
+                waveHpMult: 0.72,
+                waveSpeedMult: 1.0,
+                isSplitChild: true,
+                fortProducerId: e.id,
+                fortStaging: true,
+                fortStageAngle: stageAng,
+              });
+              this.spawnShards(sx, 0.8, sz, 'clay', 3, 0.55);
+              e.fortSpawnedCount = spawnedSoFar + 1;
+              e.fortSpawnTimer = 0.52;
+            }
+            if ((e.fortSpawnedCount ?? 0) >= targetCount || this.enemies.length >= 185) {
+              // Release entire waiting pack in a synchronized fast charge!
+              for (let mi = 0; mi < this.enemies.length; mi++) {
+                const m = this.enemies[mi];
+                if (m.fortProducerId === e.id && m.fortStaging) {
+                  m.fortStaging = false;
+                  m.fortCharging = true;
+                  m.speed *= 1.58;
+                }
+              }
+              this.rings.push({
+                id: this.nextId++,
+                x: e.x,
+                z: e.z,
+                radius: e.radius,
+                maxRadius: 4.5,
+                life: 0.28,
+                maxLife: 0.28,
+                tone: 'vermilion',
+              });
+              e.fortProducing = false;
+              e.fortCooldown = 7.4 + this.rng() * 2.2;
+            }
+          }
+        } else {
+          e.fortCooldown = (e.fortCooldown ?? 3.0) - dt;
+          if (e.fortCooldown <= 0 && dist < 36 && !(e.stunTimer && e.stunTimer > 0)) {
+            e.fortProducing = true;
+            e.fortPackTarget = 3 + Math.floor(this.rng() * 3); // 3 to 5 units
+            e.fortSpawnedCount = 0;
+            e.fortSpawnTimer = 0.42;
+            e.fortLockedYaw = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
+            e.rotY = e.fortLockedYaw;
+            e.vx = 0;
+            e.vz = 0;
+          }
+        }
+      }
+
+      // Arena 3 Elite — Tore Soigneur (torus_healer): 2 to 4 aurora pulses healing +10% max HP to all enemies (Bosses included) within 10 m, then long cooldown!
+      if (e.kind === 'torus_healer') {
+        if ((e.healerPulsesLeft ?? 0) > 0) {
+          e.healerSpinBoost = 1.0;
+          e.healerPulseTimer = (e.healerPulseTimer ?? 0) - dt;
+          if (e.healerPulseTimer <= 0) {
+            const HEAL_R = 10.0;
+            const HEAL_RSQ = HEAL_R * HEAL_R;
+            for (let ai = 0; ai < this.enemies.length; ai++) {
+              const ally = this.enemies[ai];
+              if (ally.hp <= 0) continue;
+              const adx = ally.x - e.x;
+              const adz = ally.z - e.z;
+              if (adx * adx + adz * adz <= HEAL_RSQ) {
+                const healAmt = Math.max(1, Math.ceil(ally.maxHp * 0.1));
+                ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+              }
+            }
+            this.zones.push({
+              id: this.nextId++,
+              kind: 'healer_aurora_pulse',
+              x: e.x,
+              z: e.z,
+              tx: e.x,
+              tz: e.z,
+              radius: HEAL_R,
+              damagePerTick: 0,
+              life: 0.85,
+              maxLife: 0.85,
+              tickTimer: 99,
+              isAwakened: false,
+              sourceEnemyId: e.id,
+            });
+            e.healerPulsesLeft = (e.healerPulsesLeft ?? 1) - 1;
+            if (e.healerPulsesLeft > 0) {
+              e.healerPulseTimer = 0.72;
+            } else {
+              e.healerCooldown = 11.2 + this.rng() * 2.4;
+            }
+          }
+        } else {
+          e.healerSpinBoost = Math.max(0, (e.healerSpinBoost ?? 0) - dt * 2.2);
+          e.healerCooldown = (e.healerCooldown ?? 4.0) - dt;
+          if (e.healerCooldown <= 0 && dist < 38 && !(e.stunTimer && e.stunTimer > 0)) {
+            e.healerPulsesLeft = 2 + Math.floor(this.rng() * 3); // 2 to 4 successive pulses
+            e.healerPulseTimer = 0.45;
+          }
+        }
+      }
+
+      // Arena 4 Elite — Octaèdre Invocateur (octa_summoner): spawns 4 fast low-HP mini-octahedra every 3s, sacrificing 10% max HP per wave!
+      if (e.kind === 'octa_summoner') {
+        e.summonerTimer = (e.summonerTimer ?? 3.0) - dt;
+        if (e.summonerTimer <= 0 && dist < 44 && !(e.stunTimer && e.stunTimer > 0)) {
+          e.summonerTimer = 3.0;
+          e.summonerCycles = (e.summonerCycles ?? 0) + 1;
+          const baseA = this.rng() * Math.PI * 2;
+          for (let si = 0; si < 4; si++) {
+            if (this.enemies.length >= 190) break;
+            const ang = baseA + (si / 4) * Math.PI * 2;
+            const rawSx = e.x + Math.cos(ang) * (e.radius + 1.45);
+            const rawSz = e.z + Math.sin(ang) * (e.radius + 1.45);
+            const safeS = constrainToArena(
+              this.config.arenaId,
+              rawSx,
+              rawSz,
+              e.x,
+              e.z,
+              0.55,
+              this.arenaSeed,
+              this.arenaConstrainScratch
+            );
+            this.spawnEnemyAt('octa_drone', safeS.x, safeS.z, false, false, {
+              disableRandomModifier: true,
+              waveHpMult: 0.32,
+              waveSpeedMult: 1.55,
+              radiusScaleMult: 0.68,
+              isSplitChild: true,
+            });
+          }
+          if (this.rings.length < 72) {
+            this.rings.push({
+              id: this.nextId++,
+              x: e.x,
+              z: e.z,
+              radius: 0.5,
+              maxRadius: 3.4,
+              life: 0.3,
+              maxLife: 0.3,
+              tone: 'brass',
+            });
+          }
+          const hpCost = Math.max(1, Math.ceil(e.maxHp * 0.1));
+          e.hp -= hpCost;
+          e.flashTimer = 0.08;
+          if (e.summonerCycles >= 10 || e.hp <= 0) {
+            e.hp = 0;
+            this.handleEnemyKilled(e);
+            this.enemyById.delete(e.id);
+            continue;
+          }
+        }
+      }
+
+      // Arena 4 Elite — Octaèdre Champ de Force (octa_shielder): broken 3s -> 10s regrow; slow continuous regen if partially damaged
+      if (e.kind === 'octa_shielder') {
+        if (e.forcefieldFlashTimer && e.forcefieldFlashTimer > 0) {
+          e.forcefieldFlashTimer = Math.max(0, e.forcefieldFlashTimer - rawDt);
+        }
+        const maxShield = e.forcefieldMaxHp ?? 1000;
+        if ((e.forcefieldBrokenTimer ?? 0) > 0) {
+          e.forcefieldBrokenTimer = Math.max(0, (e.forcefieldBrokenTimer ?? 0) - dt);
+          if (e.forcefieldBrokenTimer <= 0) {
+            e.forcefieldRegrowTimer = 10.0;
+            e.forcefieldHp = Math.max(1, Math.round(maxShield * 0.1));
+            if (!this.activeForcefields.includes(e)) {
+              this.activeForcefields.push(e);
+            }
+          }
+        } else if ((e.forcefieldRegrowTimer ?? 0) > 0) {
+          e.forcefieldRegrowTimer = Math.max(0, (e.forcefieldRegrowTimer ?? 0) - dt);
+          const regrowRate = (maxShield * 0.9) / 10.0;
+          e.forcefieldHp = Math.min(maxShield, (e.forcefieldHp ?? 0) + regrowRate * dt);
+        } else if ((e.forcefieldHp ?? 0) > 0 && (e.forcefieldHp ?? 0) < maxShield) {
+          // Partially damaged without breaking: ~7s to recover 50% (between 5s and 10s)
+          const regenRate = maxShield / 14.0;
+          e.forcefieldHp = Math.min(maxShield, (e.forcefieldHp ?? 0) + regenRate * dt);
+        }
+      }
+
+      // Arena 5 Elite — Pylône Tesla (pylon_tesla): 5 m geometric electric zone continuously lashing the player inside it
+      if (e.kind === 'pylon_tesla') {
+        if (dist <= 5.0 && !(e.stunTimer && e.stunTimer > 0)) {
+          e.teslaZapping = true;
+          e.teslaZapTimer = (e.teslaZapTimer ?? 0) - dt;
+          if (e.teslaZapTimer <= 0) {
+            e.teslaZapTimer = 0.42;
+            const emitY = this.getEnemyEmitterHeight(e);
+            if (this.beams.length < 72) {
+              this.beams.push({
+                id: this.nextId++,
+                x1: e.x,
+                z1: e.z,
+                y1: emitY,
+                x2: this.playerX,
+                z2: this.playerZ,
+                y2: 0.92,
+                width: 0.34,
+                life: 0.24,
+                maxLife: 0.24,
+                kind: 'enemy_arc',
+                sourceEnemyId: e.id,
+                visualColorHex: 0xef4444,
+              });
+            }
+            this.takePlayerHit(Math.max(8, Math.round(e.damage * 0.72)), e.x, e.z, undefined, e.id);
+          }
+        } else {
+          e.teslaZapping = false;
+          e.teslaZapTimer = Math.min(e.teslaZapTimer ?? 0.08, 0.08);
+        }
+      }
+
+      // Arena 5 Elite — Pylône Avancé (pylon_amplifier): invisible 5 m aura pulsing every 1s (+10% HP, speed, damage stackable; excludes Bosses, CAN buff other Amplifiers)
+      if (e.kind === 'pylon_amplifier') {
+        e.ampPulseTimer = (e.ampPulseTimer ?? 1.0) - dt;
+        if (e.ampPulseTimer <= 0 && !(e.stunTimer && e.stunTimer > 0)) {
+          e.ampPulseTimer = 1.0;
+          const AMP_R = 5.0;
+          const near = this.grid.queryRadius(e.x, e.z, AMP_R, this.queryBuf);
+          for (let ai = 0; ai < near.length; ai++) {
+            const ally = near[ai];
+            if (ally.id === e.id || ally.hp <= 0) continue;
+            if (ally.isBoss || isBossKind(ally.kind)) continue;
+            if (ally.ampBaseMaxHp === undefined) {
+              ally.ampBaseMaxHp = ally.maxHp;
+              ally.ampBaseSpeed = ally.speed;
+              ally.ampBaseDamage = ally.damage;
+            }
+            const curStacks = ally.ampStacks ?? 0;
+            const nextStacks = Math.min(15, curStacks + 1);
+            if (nextStacks > curStacks) {
+              const prevMax = ally.maxHp;
+              ally.ampStacks = nextStacks;
+              const mult = 1 + nextStacks * 0.1;
+              ally.maxHp = Math.max(1, Math.round(ally.ampBaseMaxHp * mult));
+              ally.hp = Math.min(ally.maxHp, ally.hp + Math.max(1, ally.maxHp - prevMax));
+              ally.speed = (ally.ampBaseSpeed ?? ally.speed) * mult;
+              ally.damage = Math.max(1, Math.round((ally.ampBaseDamage ?? ally.damage) * mult));
+            }
           }
         }
       }
@@ -14806,7 +15870,7 @@ export class MonolithEngine {
       if (e.laserCooldown !== undefined) {
         e.laserCooldown -= dt;
         if (e.laserCooldown <= 0 && dist < 38 && !(e.stunTimer && e.stunTimer > 0)) {
-          e.laserCooldown = e.isBoss ? 4.1 : 4.7;
+          e.laserCooldown = e.isBoss ? 4.1 : e.kind === 'tetra_laser' ? 4.4 + this.rng() * 1.4 : 4.7;
           const baseAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
           const len = e.isBoss ? 80 : Math.round(35 * Math.max(1, e.scaleMult ?? 1));
           const bossRateScale = e.isBoss ? 0.67 : 1.0;
@@ -14954,6 +16018,18 @@ export class MonolithEngine {
                 });
               }
             }
+          } else if (e.kind === 'tetra_laser') {
+            // Arena 2 Elite — Tétraèdre Laser: laser pointer pre-aim -> thin crimson Prism-inspired enemy laser!
+            pushLaserTelegraph({
+              ang: baseAng,
+              life: 1.75,
+              lockDuration: 0.85,
+              pattern: 'sniper',
+              damageMult: 1.32,
+              trackRatio: 0.55,
+              beamDuration: 0.44,
+              beamWidth: 0.22,
+            });
           } else {
             if (roll < 0.24) {
               pushLaserTelegraph({
@@ -15031,7 +16107,7 @@ export class MonolithEngine {
       }
 
       // Ranged 3D Luminous Light-Cube & Arrow attacks (~1.0s spiral center charge, 2x slower, 2x damage!)
-      if (e.orbCooldown !== undefined) {
+      if (e.orbCooldown !== undefined && e.kind !== 'chrono_echo') {
         const pScale = e.projectileScaleMult ?? 1.0;
         const escortDmgMult = e.isEscort ? 0.65 : 1.0;
         const factionHex = this.getArenaProjectileTintHex();
@@ -15087,16 +16163,24 @@ export class MonolithEngine {
         if (isNonBossShooter) {
           if (e.orbChargeTimer && e.orbChargeTimer > 0) {
             e.orbChargeTimer -= dt;
+            // Tetra Archer: tracks player with dashed laser sightline during first 1.5s, locks final 0.5s
+            if (e.kind === 'tetra_archer' && e.orbChargeTimer > 0.45) {
+              e.aimTargetX = this.playerX;
+              e.aimTargetZ = this.playerZ;
+            }
             if (e.orbChargeTimer <= 0) {
               e.orbChargeTimer = 0;
               if (activeHostileProjCount >= MAX_HOSTILE_PROJECTILES || nonBossShotsThisTick >= 1) {
                 e.orbCooldown = 0.65 + this.rng() * 0.65;
               } else {
                 nonBossShotsThisTick++;
-                const fireAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
+                const aimX = e.kind === 'tetra_archer' && e.aimTargetX !== undefined ? e.aimTargetX : this.playerX;
+                const aimZ = e.kind === 'tetra_archer' && e.aimTargetZ !== undefined ? e.aimTargetZ : this.playerZ;
+                const fireAng = Math.atan2(aimZ - e.z, aimX - e.x);
                 if (e.kind === 'tetra_archer') {
-                  e.orbCooldown = 4.2 + this.rng() * 1.6;
-                  const arrowSpd = 8.4 * 0.5;
+                  e.orbCooldown = 3.8 + this.rng() * 1.5;
+                  // Faster elongated pyramid arrow with gentle curve and NO U-turn once past player!
+                  const arrowSpd = 12.8;
                   this.projectiles.push({
                     id: this.nextId++,
                     kind: 'enemy_arrow',
@@ -15107,16 +16191,17 @@ export class MonolithEngine {
                     vy: 0,
                     vx: Math.cos(fireAng) * arrowSpd,
                     vz: Math.sin(fireAng) * arrowSpd,
-                    radius: 0.56 * pScale,
+                    radius: 0.52 * pScale,
                     damage: Math.max(14, Math.round(e.damage * 2.1 * escortDmgMult)),
                     pierce: 1,
                     bouncesLeft: 0,
-                    life: 7.5,
-                    maxLife: 7.5,
+                    life: 5.5,
+                    maxLife: 5.5,
                     spin: fireAng,
                     isAwakened: true,
                     homingPlayer: true,
-                    homingTurnRate: 2.15 * 0.55,
+                    homingTurnRate: 1.15,
+                    arrowPassedPlayer: false,
                     visualColorHex: factionHex,
                     hitIds: this.acquireHitSet(),
                   });
@@ -15161,9 +16246,14 @@ export class MonolithEngine {
               !(e.stunTimer && e.stunTimer > 0) &&
               activeHostileProjCount < CHARGE_GATE_PROJECTILES
             ) {
-              const cDur = 1.0;
+              // Tetra Archer aims with a ~2.0s pale->crimson dashed laser sightline before firing!
+              const cDur = e.kind === 'tetra_archer' ? 2.0 : 1.0;
               e.orbChargeTimer = cDur;
               e.orbChargeMax = cDur;
+              if (e.kind === 'tetra_archer') {
+                e.aimTargetX = this.playerX;
+                e.aimTargetZ = this.playerZ;
+              }
             }
           }
         } else {
@@ -15313,6 +16403,21 @@ export class MonolithEngine {
               for (let k = 0; k < 8; k++) {
                 spawnOrb(spin + (k / 8) * Math.PI * 2, 7.6, 0.72, 0.88, 13.5);
               }
+            } else if (e.kind === 'boss_chronos_sovereign') {
+              // Hourglass Sovereign 6-orb gilded clockwork ring
+              e.orbCooldown = 3.1;
+              const spin = this.elapsedSec * 0.75;
+              for (let k = 0; k < 6; k++) {
+                spawnOrb(spin + (k / 6) * Math.PI * 2, 7.8, 0.7, 0.84, 12.5);
+              }
+            } else if (e.kind === 'boss_paradox_astrolabe') {
+              // Paradox Astrolabe twin counter-rotating gimbal bursts + Past Echo tag
+              e.orbCooldown = 2.8;
+              const spin = this.elapsedSec * 1.15;
+              for (let k = 0; k < 4; k++) {
+                spawnOrb(spin + (k / 4) * Math.PI * 2, 8.2, 0.66, 0.8, 12.0);
+              }
+              this.recordTemporalEchoAttack(e, 'orb', this.playerX, this.playerZ);
             }
           }
         }
@@ -15443,6 +16548,287 @@ export class MonolithEngine {
         }
       }
 
+      // --- Hourglass Sanctum: Modular Temporal Powers Engine ---
+      if (e.temporalGlitchTimer && e.temporalGlitchTimer > 0) {
+        e.temporalGlitchTimer = Math.max(0, e.temporalGlitchTimer - rawDt);
+      }
+      if (e.rewindCooldown && e.rewindCooldown > 0) {
+        e.rewindCooldown = Math.max(0, e.rewindCooldown - dt);
+      }
+      if (e.temporalDashCooldown && e.temporalDashCooldown > 0) {
+        e.temporalDashCooldown = Math.max(0, e.temporalDashCooldown - dt);
+      }
+      if (e.phaseDodgeCooldown && e.phaseDodgeCooldown > 0) {
+        e.phaseDodgeCooldown = Math.max(0, e.phaseDodgeCooldown - dt);
+      }
+      if (e.dilationCooldown && e.dilationCooldown > 0) {
+        e.dilationCooldown = Math.max(0, e.dilationCooldown - dt);
+      }
+      if (e.temporalPowers && e.temporalPowers.length > 0 && !(e.stunTimer && e.stunTimer > 0)) {
+        // Power 1: Rembobinage safety trigger check (if HP dipped below 50% from DOT/bypass)
+        if (
+          e.hp > 0 &&
+          e.hp < e.maxHp * 0.5 &&
+          e.temporalPowers.includes('rewind') &&
+          (e.rewindCharges ?? 0) > 0 &&
+          (e.rewindCooldown ?? 0) <= 0
+        ) {
+          this.triggerTemporalRewind(e);
+        }
+
+        // Power 2: Chrono-Sniper (Rayon de Stase every 0.3s -> -1% stackable debuff on fire rate, speed, stats)
+        if (e.temporalPowers.includes('chrono_sniper') && e.sniperCooldown !== undefined) {
+          e.sniperCooldown -= dt;
+          if (e.sniperCooldown <= 0 && dist <= 22.0) {
+            e.sniperCooldown = 0.3;
+            const emitY = this.getEnemyEmitterHeight(e);
+            if (this.beams.length < 180) {
+              this.beams.push({
+                id: this.nextId++,
+                x1: e.x,
+                z1: e.z,
+                x2: this.playerX,
+                z2: this.playerZ,
+                y1: emitY,
+                y2: 1.15,
+                width: 0.22,
+                life: 0.14,
+                maxLife: 0.14,
+                kind: 'chrono_stasis_beam',
+              });
+            }
+            const curSt = this.stasisStacksBySource.get(e.id) ?? 0;
+            this.stasisStacksBySource.set(e.id, Math.min(70, curSt + 1));
+            if (this.invulnTimer <= 0) {
+              this.takePlayerHit(Math.max(2, Math.round(e.damage * 0.22)), e.x, e.z, undefined, e.id);
+            }
+            if (e.temporalPowers.includes('past_echo')) {
+              this.recordTemporalEchoAttack(e, 'beam', this.playerX, this.playerZ);
+            }
+          }
+        }
+
+        // Power 3: Dash Temporel (> 15m -> 10m dash in 0.5s = 20 m/s with luminous temporal trail)
+        if (
+          e.temporalPowers.includes('temporal_dash') &&
+          (e.dashCharges ?? 0) > 0 &&
+          (e.temporalDashCooldown ?? 0) <= 0 &&
+          (e.temporalDashTimer ?? 0) <= 0 &&
+          (e.phaseDodgeTimer ?? 0) <= 0 &&
+          dist > 15.0
+        ) {
+          e.dashCharges = (e.dashCharges ?? 1) - 1;
+          e.temporalDashTimer = 0.5;
+          e.temporalDashCooldown = 2.6;
+          const dAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
+          e.temporalDashVx = Math.cos(dAng) * 20.0;
+          e.temporalDashVz = Math.sin(dAng) * 20.0;
+          if (this.rings.length < 72) {
+            this.rings.push({
+              id: this.nextId++,
+              x: e.x,
+              z: e.z,
+              radius: 0.5,
+              maxRadius: 3.4,
+              life: 0.3,
+              maxLife: 0.3,
+              tone: 'brass',
+            });
+          }
+          if (this.shards.length < 220) {
+            this.spawnShards(e.x, 1.0, e.z, 'gold', 5, 0.9);
+          }
+        }
+
+        // Power 5: Bulle de Dilatation (4.0s geometric clock dial: -30% player speed, +30% Guardian speed)
+        if (
+          e.temporalPowers.includes('dilation_bubble') &&
+          (e.dilationCharges ?? 0) > 0 &&
+          (e.dilationCooldown ?? 0) <= 0 &&
+          dist < 24.0
+        ) {
+          e.dilationCharges = (e.dilationCharges ?? 1) - 1;
+          e.dilationCooldown = 5.4;
+          const midX = this.playerX * 0.72 + e.x * 0.28;
+          const midZ = this.playerZ * 0.72 + e.z * 0.28;
+          const dSafe = constrainToArena(
+            this.config.arenaId,
+            midX,
+            midZ,
+            e.x,
+            e.z,
+            1.6,
+            this.arenaSeed,
+            this.arenaConstrainScratch
+          );
+          this.zones.push({
+            id: this.nextId++,
+            kind: 'chrono_dilation',
+            x: dSafe.x,
+            z: dSafe.z,
+            tx: dSafe.x,
+            tz: dSafe.z,
+            radius: 5.4,
+            damagePerTick: 0,
+            life: 4.0,
+            maxLife: 4.0,
+            tickTimer: 99,
+            isAwakened: true,
+            sourceEnemyId: e.id,
+          });
+          if (e.temporalPowers.includes('past_echo')) {
+            this.recordTemporalEchoAttack(e, 'dilation', dSafe.x, dSafe.z);
+          }
+        }
+
+        // Power 6: Écho du Passé (records movement + attacks, replays spectral silhouette & attacks with exact 2.0s delay)
+        if (e.temporalPowers.includes('past_echo')) {
+          if (!e.echoHistory) e.echoHistory = [];
+          e.echoSampleTimer = (e.echoSampleTimer ?? 0) - dt;
+          if (e.echoSampleTimer <= 0) {
+            e.echoSampleTimer = 0.05;
+            e.echoHistory.push({
+              t: this.elapsedSec,
+              x: e.x,
+              z: e.z,
+              rotY: e.rotY,
+            });
+          }
+          const targetEchoT = this.elapsedSec - 2.0;
+          if (e.echoHistory.length > 0 && e.echoHistory[0].t <= targetEchoT) {
+            // Advance to most recent sample <= targetEchoT
+            let chosenIdx = 0;
+            while (
+              chosenIdx + 1 < e.echoHistory.length &&
+              e.echoHistory[chosenIdx + 1].t <= targetEchoT
+            ) {
+              chosenIdx++;
+            }
+            const sample = e.echoHistory[chosenIdx];
+            e.echoActive = true;
+            e.echoGhostX = sample.x;
+            e.echoGhostZ = sample.z;
+            e.echoGhostRotY = sample.rotY;
+            if (sample.attack && (e.echoLastAttackAt ?? -999) < sample.t) {
+              e.echoLastAttackAt = sample.t;
+              const etx = sample.tx ?? this.playerX;
+              const etz = sample.tz ?? this.playerZ;
+              if (sample.attack === 'beam') {
+                if (this.beams.length < 180) {
+                  this.beams.push({
+                    id: this.nextId++,
+                    x1: sample.x,
+                    z1: sample.z,
+                    x2: etx,
+                    z2: etz,
+                    y1: this.getEnemyEmitterHeight(e),
+                    y2: 1.15,
+                    width: 0.2,
+                    life: 0.16,
+                    maxLife: 0.16,
+                    kind: 'chrono_stasis_beam',
+                  });
+                }
+                const pd = Math.hypot(this.playerX - etx, this.playerZ - etz);
+                if (pd <= 2.4) {
+                  const curSt = this.stasisStacksBySource.get(e.id) ?? 0;
+                  this.stasisStacksBySource.set(e.id, Math.min(70, curSt + 1));
+                  if (this.invulnTimer <= 0) {
+                    this.takePlayerHit(Math.max(2, Math.round(e.damage * 0.2)), sample.x, sample.z, undefined, e.id);
+                  }
+                }
+              } else if (sample.attack === 'dilation') {
+                this.zones.push({
+                  id: this.nextId++,
+                  kind: 'chrono_dilation',
+                  x: etx,
+                  z: etz,
+                  tx: etx,
+                  tz: etz,
+                  radius: 3.8,
+                  damagePerTick: 0,
+                  life: 2.6,
+                  maxLife: 2.6,
+                  tickTimer: 99,
+                  isAwakened: false,
+                  sourceEnemyId: e.id,
+                });
+              } else if (sample.attack === 'orb' && this.projectiles.length < 220) {
+                const oAng = Math.atan2(etz - sample.z, etx - sample.x);
+                this.projectiles.push({
+                  id: this.nextId++,
+                  kind: 'enemy_orb',
+                  attackerId: e.id,
+                  x: sample.x,
+                  z: sample.z,
+                  y: 1.18,
+                  vy: 0,
+                  vx: Math.cos(oAng) * 9.5,
+                  vz: Math.sin(oAng) * 9.5,
+                  radius: 0.52,
+                  damage: Math.max(6, Math.round(e.damage * 0.78)),
+                  pierce: 1,
+                  bouncesLeft: 0,
+                  life: 4.5,
+                  maxLife: 4.5,
+                  spin: oAng,
+                  isAwakened: true,
+                  visualColorHex: 0x38bdf8,
+                  hitIds: this.acquireHitSet(),
+                });
+              }
+            }
+            if (chosenIdx > 0) {
+              e.echoHistory.splice(0, chosenIdx);
+            }
+          }
+          // Periodic temporal orb for chrono_echo so its Past Echo always has real attacks to replay!
+          if (e.kind === 'chrono_echo' && e.orbCooldown !== undefined) {
+            e.orbCooldown -= dt;
+            if (e.orbCooldown <= 0 && dist < 28) {
+              e.orbCooldown = 2.6;
+              const oAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
+              if (this.projectiles.length < 220) {
+                this.projectiles.push({
+                  id: this.nextId++,
+                  kind: 'enemy_orb',
+                  attackerId: e.id,
+                  x: e.x + Math.cos(oAng) * (e.radius + 0.4),
+                  z: e.z + Math.sin(oAng) * (e.radius + 0.4),
+                  y: 1.18,
+                  vy: 0,
+                  vx: Math.cos(oAng) * 9.8,
+                  vz: Math.sin(oAng) * 9.8,
+                  radius: 0.56,
+                  damage: Math.max(7, Math.round(e.damage * 0.85)),
+                  pierce: 1,
+                  bouncesLeft: 0,
+                  life: 4.8,
+                  maxLife: 4.8,
+                  spin: oAng,
+                  isAwakened: true,
+                  visualColorHex: 0xd4af37,
+                  hitIds: this.acquireHitSet(),
+                });
+              }
+              this.recordTemporalEchoAttack(e, 'orb', this.playerX, this.playerZ);
+            }
+          }
+        }
+      }
+
+      // Bulle de Dilatation: +30% speed boost to Guardians inside any active chrono_dilation dial
+      for (let zi = 0; zi < this.zones.length; zi++) {
+        const dz = this.zones[zi];
+        if (dz.kind !== 'chrono_dilation' || dz.life <= 0) continue;
+        const zdx = e.x - dz.x;
+        const zdz = e.z - dz.z;
+        if (zdx * zdx + zdz * zdz <= dz.radius * dz.radius) {
+          speedMod *= 1.3;
+          break;
+        }
+      }
+
       if (e.auraPhaseStrength && e.auraPhaseStrength > 0) {
         speedMod *= 1.16;
       }
@@ -15451,7 +16837,71 @@ export class MonolithEngine {
         e.isEscort && e.escortLeaderId !== undefined
           ? this.enemyById.get(e.escortLeaderId)
           : undefined;
-      if (escortLeader && escortLeader.hp > 0) {
+      if (e.phaseDodgeTimer && e.phaseDodgeTimer > 0) {
+        // Esquive de Phase: 5m sideways dash in 0.5s (10 m/s), 100% invincible
+        e.phaseDodgeTimer = Math.max(0, e.phaseDodgeTimer - dt);
+        e.vx = e.phaseDodgeVx ?? 0;
+        e.vz = e.phaseDodgeVz ?? 0;
+        if (this.shards.length < 220 && this.rng() < 0.45) {
+          this.spawnShards(e.x, 0.9, e.z, 'glitch_light', 1, 0.55);
+        }
+      } else if (e.temporalDashTimer && e.temporalDashTimer > 0) {
+        // Dash Temporel: 10m forward dash in 0.5s (20 m/s) with luminous temporal trail
+        e.temporalDashTimer = Math.max(0, e.temporalDashTimer - dt);
+        e.vx = e.temporalDashVx ?? 0;
+        e.vz = e.temporalDashVz ?? 0;
+        if (this.shards.length < 220 && this.rng() < 0.6) {
+          this.spawnShards(e.x, 0.95, e.z, 'gold', 2, 0.65);
+        }
+      } else if (
+        !e.isBoss &&
+        (e.kind === 'chrono_sniper' || e.temporalPowers?.includes('chrono_sniper'))
+      ) {
+        // Chrono-Sniper keeps tactical 10m to 15m engagement distance
+        if (dist < 10.0) {
+          e.vx = -(dx / sDist) * e.speed * 0.72 * speedMod;
+          e.vz = -(dz / sDist) * e.speed * 0.72 * speedMod;
+        } else if (dist <= 15.0) {
+          const strafeSign = e.id % 2 === 0 ? 1 : -1;
+          e.vx = (-dz / sDist) * e.speed * 0.68 * speedMod * strafeSign;
+          e.vz = (dx / sDist) * e.speed * 0.68 * speedMod * strafeSign;
+        } else {
+          e.vx = (dx / sDist) * e.speed * speedMod;
+          e.vz = (dz / sDist) * e.speed * speedMod;
+        }
+      } else if (e.kind === 'cube_fort' && e.fortProducing) {
+        // Strictly immobilized and rotation-locked during mini-cube production!
+        e.vx = 0;
+        e.vz = 0;
+        e.rotY = e.fortLockedYaw ?? e.rotY;
+      } else if (e.fortStaging) {
+        const producer =
+          e.fortProducerId !== undefined ? this.enemyById.get(e.fortProducerId) : undefined;
+        if (!producer || producer.hp <= 0) {
+          // Producer died before pack completed — release immediately into fast charge!
+          e.fortStaging = false;
+          e.fortCharging = true;
+          e.speed *= 1.58;
+          e.vx = (dx / sDist) * e.speed * speedMod;
+          e.vz = (dz / sDist) * e.speed * speedMod;
+        } else {
+          const stAng = e.fortStageAngle ?? 0;
+          const stageR = producer.radius + 1.95;
+          const stX = producer.x + Math.cos(stAng) * stageR;
+          const stZ = producer.z + Math.sin(stAng) * stageR;
+          const sdx = stX - e.x;
+          const sdz = stZ - e.z;
+          const sd = Math.hypot(sdx, sdz);
+          if (sd > 0.16) {
+            const stepS = Math.min(e.speed * speedMod, sd * 4.5);
+            e.vx = (sdx / sd) * stepS;
+            e.vz = (sdz / sd) * stepS;
+          } else {
+            e.vx = 0;
+            e.vz = 0;
+          }
+        }
+      } else if (escortLeader && escortLeader.hp > 0) {
         const orbitAng = (e.escortAngleOffset ?? 0) + this.elapsedSec * 1.15;
         const formR = e.escortRadius ?? escortLeader.radius + 2.0;
         const formX = escortLeader.x + Math.cos(orbitAng) * formR;
@@ -15475,31 +16925,52 @@ export class MonolithEngine {
         e.kind === 'orb_caster' ||
         e.kind === 'torus_weaver' ||
         e.kind === 'torus_sentinel' ||
+        e.kind === 'torus_healer' ||
         e.kind === 'cube_artillery' ||
+        e.kind === 'cube_fort' ||
         e.kind === 'tetra_archer' ||
+        e.kind === 'tetra_laser' ||
         e.kind === 'octa_prism' ||
-        e.kind === 'pylon_warden'
+        e.kind === 'octa_summoner' ||
+        e.kind === 'octa_shielder' ||
+        e.kind === 'pylon_warden' ||
+        e.kind === 'pylon_amplifier'
       ) {
         const innerKeep =
-          e.kind === 'cube_artillery' || e.kind === 'pylon_warden'
+          e.kind === 'cube_artillery' ||
+          e.kind === 'pylon_warden' ||
+          e.kind === 'cube_fort' ||
+          e.kind === 'octa_summoner' ||
+          e.kind === 'pylon_amplifier'
             ? 14
-            : e.kind === 'tetra_archer' || e.kind === 'octa_prism'
+            : e.kind === 'tetra_archer' || e.kind === 'tetra_laser' || e.kind === 'octa_prism'
               ? 12
-              : e.kind === 'torus_weaver' || e.kind === 'torus_sentinel'
-                ? 11
-                : 13;
+              : e.kind === 'octa_shielder'
+                ? 7.5
+                : e.kind === 'torus_weaver' || e.kind === 'torus_sentinel' || e.kind === 'torus_healer'
+                  ? 11
+                  : 13;
         const outerKeep =
-          e.kind === 'cube_artillery' || e.kind === 'pylon_warden'
-            ? 27
-            : e.kind === 'torus_weaver' || e.kind === 'torus_sentinel'
-              ? 21
-              : 25;
+          e.kind === 'cube_artillery' ||
+          e.kind === 'pylon_warden' ||
+          e.kind === 'cube_fort' ||
+          e.kind === 'octa_summoner' ||
+          e.kind === 'pylon_amplifier'
+            ? 26
+            : e.kind === 'octa_shielder'
+              ? 15
+              : e.kind === 'torus_weaver' || e.kind === 'torus_sentinel' || e.kind === 'torus_healer'
+                ? 20
+                : 25;
         if (dist < innerKeep) {
           e.vx = -(dx / sDist) * e.speed * 0.55 * speedMod;
           e.vz = -(dz / sDist) * e.speed * 0.55 * speedMod;
         } else if (dist <= outerKeep) {
           const strafeSign = e.id % 2 === 0 ? 1 : -1;
-          const orbitSpeed = e.kind === 'torus_weaver' || e.kind === 'torus_sentinel' ? 0.92 : 0.65;
+          const orbitSpeed =
+            e.kind === 'torus_weaver' || e.kind === 'torus_sentinel' || e.kind === 'torus_healer'
+              ? 0.92
+              : 0.65;
           e.vx = (-dz / sDist) * e.speed * orbitSpeed * speedMod * strafeSign;
           e.vz = (dx / sDist) * e.speed * orbitSpeed * speedMod * strafeSign;
         } else {
@@ -15750,7 +17221,193 @@ export class MonolithEngine {
     return 1.0;
   }
 
+  public getEffectiveForcefieldRadius(shielder: Enemy): number {
+    const baseR = shielder.forcefieldRadius ?? 4.2;
+    const regrow = shielder.forcefieldRegrowTimer ?? 0;
+    if (regrow > 0) {
+      const prog = Math.max(0, Math.min(1, 1 - regrow / 10.0));
+      return baseR * (0.45 + 0.55 * prog);
+    }
+    return baseR;
+  }
+
+  private findCoveringForcefield(x: number, z: number): Enemy | null {
+    for (let i = 0; i < this.activeForcefields.length; i++) {
+      const s = this.activeForcefields[i];
+      if (s.hp <= 0 || (s.forcefieldHp ?? 0) <= 0 || (s.forcefieldBrokenTimer ?? 0) > 0) continue;
+      const r = this.getEffectiveForcefieldRadius(s);
+      const dx = x - s.x;
+      const dz = z - s.z;
+      if (dx * dx + dz * dz <= r * r) {
+        return s;
+      }
+    }
+    return null;
+  }
+
+  private damageForcefield(shielder: Enemy, dmg: number): void {
+    const cur = shielder.forcefieldHp ?? 0;
+    if (cur <= 0 || (shielder.forcefieldBrokenTimer ?? 0) > 0) return;
+    shielder.forcefieldHp = Math.max(0, cur - dmg);
+    shielder.forcefieldFlashTimer = 0.14;
+    if (shielder.forcefieldHp <= 0) {
+      shielder.forcefieldHp = 0;
+      shielder.forcefieldBrokenTimer = 3.0;
+      shielder.forcefieldRegrowTimer = 0;
+      this.spawnShards(shielder.x, 1.5, shielder.z, 'glitch_light', 14, 1.25);
+      if (this.rings.length < 72) {
+        this.rings.push({
+          id: this.nextId++,
+          x: shielder.x,
+          z: shielder.z,
+          radius: 0.8,
+          maxRadius: shielder.forcefieldRadius ?? 4.2,
+          life: 0.36,
+          maxLife: 0.36,
+          tone: 'player',
+        });
+      }
+      const idx = this.activeForcefields.indexOf(shielder);
+      if (idx >= 0) this.activeForcefields.splice(idx, 1);
+    }
+  }
+
+  private recordTemporalEchoAttack(
+    e: Enemy,
+    attack: 'beam' | 'orb' | 'dilation',
+    tx: number,
+    tz: number
+  ): void {
+    if (!e.echoHistory) e.echoHistory = [];
+    e.echoHistory.push({
+      t: this.elapsedSec,
+      x: e.x,
+      z: e.z,
+      rotY: e.rotY,
+      attack,
+      tx,
+      tz,
+    });
+  }
+
+  private triggerTemporalRewind(enemy: Enemy): void {
+    enemy.rewindCharges = Math.max(0, (enemy.rewindCharges ?? 1) - 1);
+    enemy.rewindCooldown = 0.85;
+    enemy.temporalGlitchTimer = 0.55;
+    const oldX = enemy.x;
+    const oldZ = enemy.z;
+    const backAng = Math.atan2(enemy.z - this.playerZ, enemy.x - this.playerX);
+    const targetX = enemy.x + Math.cos(backAng) * 10.0;
+    const targetZ = enemy.z + Math.sin(backAng) * 10.0;
+    const safePos = constrainToArena(
+      this.config.arenaId,
+      targetX,
+      targetZ,
+      enemy.x,
+      enemy.z,
+      enemy.radius,
+      this.arenaSeed,
+      this.arenaConstrainScratch
+    );
+    enemy.x = safePos.x;
+    enemy.z = safePos.z;
+    const healAmt = Math.round(enemy.maxHp * 0.25);
+    enemy.hp = Math.min(enemy.maxHp, enemy.hp + healAmt);
+    enemy.flashTimer = 0.24;
+    if (this.beams.length < 180) {
+      this.beams.push({
+        id: this.nextId++,
+        x1: oldX,
+        z1: oldZ,
+        x2: enemy.x,
+        z2: enemy.z,
+        y1: 1.1,
+        y2: 1.1,
+        width: 0.32,
+        life: 0.34,
+        maxLife: 0.34,
+        kind: 'chrono_stasis_beam',
+      });
+    }
+    if (this.rings.length < 72) {
+      this.rings.push(
+        {
+          id: this.nextId++,
+          x: oldX,
+          z: oldZ,
+          radius: 0.45,
+          maxRadius: 3.4,
+          life: 0.32,
+          maxLife: 0.32,
+          tone: 'player',
+        },
+        {
+          id: this.nextId++,
+          x: enemy.x,
+          z: enemy.z,
+          radius: 0.45,
+          maxRadius: 3.8,
+          life: 0.36,
+          maxLife: 0.36,
+          tone: 'brass',
+        }
+      );
+    }
+    if (this.shards.length < 220) {
+      this.spawnShards(oldX, 1.0, oldZ, 'glitch_light', 6, 0.9);
+      this.spawnShards(enemy.x, 1.0, enemy.z, 'gold', 6, 0.95);
+    }
+  }
+
+  private tryTriggerPhaseDodge(enemy: Enemy, threatX: number, threatZ: number): boolean {
+    if ((enemy.phaseDodgeTimer ?? 0) > 0) return true;
+    if (
+      !enemy.temporalPowers ||
+      !enemy.temporalPowers.includes('phase_dodge') ||
+      (enemy.phaseDodgeCharges ?? 0) <= 0 ||
+      (enemy.phaseDodgeCooldown ?? 0) > 0
+    ) {
+      return false;
+    }
+    if (this.rng() < 0.33) {
+      enemy.phaseDodgeCharges = (enemy.phaseDodgeCharges ?? 1) - 1;
+      enemy.phaseDodgeTimer = 0.5;
+      enemy.phaseDodgeCooldown = 1.05;
+      enemy.temporalGlitchTimer = 0.5;
+      const toThreat = Math.atan2(threatZ - enemy.z, threatX - enemy.x);
+      const sideAng = toThreat + (this.rng() < 0.5 ? Math.PI * 0.5 : -Math.PI * 0.5);
+      // 5.0m sideways dash in 0.5s = 10.0 m/s
+      enemy.phaseDodgeVx = Math.cos(sideAng) * 10.0;
+      enemy.phaseDodgeVz = Math.sin(sideAng) * 10.0;
+      if (this.rings.length < 72) {
+        this.rings.push({
+          id: this.nextId++,
+          x: enemy.x,
+          z: enemy.z,
+          radius: 0.45,
+          maxRadius: 3.0,
+          life: 0.28,
+          maxLife: 0.28,
+          tone: 'player',
+        });
+      }
+      if (this.shards.length < 220) {
+        this.spawnShards(enemy.x, 0.95, enemy.z, 'glitch_light', 5, 0.85);
+      }
+      return true;
+    }
+    return false;
+  }
+
   private damageEnemy(enemy: Enemy, amount: number, heavy: boolean, isBonusBurst = false): void {
+    // Esquive de Phase: 100% invincible during the 0.5s sideways dash, or 33% chance to dodge on incoming hit
+    if ((enemy.phaseDodgeTimer ?? 0) > 0) {
+      enemy.flashTimer = 0.05;
+      return;
+    }
+    if (!isBonusBurst && this.tryTriggerPhaseDodge(enemy, this.playerX, this.playerZ)) {
+      return;
+    }
     if (enemy.invulnTimer && enemy.invulnTimer > 0) {
       enemy.flashTimer = 0.06;
       if (this.rng() < 0.25 && this.shards.length < 220) {
@@ -15772,12 +17429,37 @@ export class MonolithEngine {
 
     const damageBeforeBalance = amount * mult;
     const dmg = Math.max(1, Math.round(damageBeforeBalance * PLAYER_DAMAGE_MULTIPLIER));
+
+    // Octahedron Forcefield absorbs 100% of ALL damage intended for any enemy inside it (including itself & piercing/area weapons)!
+    if (this.activeForcefields.length > 0) {
+      const shielder = this.findCoveringForcefield(enemy.x, enemy.z);
+      if (shielder) {
+        this.damageForcefield(shielder, dmg);
+        if (this.activeDamageWeapon) {
+          this.missionDamageByWeapon[this.activeDamageWeapon] =
+            (this.missionDamageByWeapon[this.activeDamageWeapon] ?? 0) + dmg;
+        }
+        return;
+      }
+    }
+
     enemy.hp -= dmg;
     if (this.activeDamageWeapon) {
       this.missionDamageByWeapon[this.activeDamageWeapon] =
         (this.missionDamageByWeapon[this.activeDamageWeapon] ?? 0) + dmg;
     }
     enemy.flashTimer = isCrit ? 0.075 : 0.045;
+
+    // Rembobinage (Rewind): triggers immediately when HP drops below 50% -> teleports 10m back + restores +25% max HP
+    if (
+      enemy.hp > 0 &&
+      enemy.hp < enemy.maxHp * 0.5 &&
+      enemy.temporalPowers?.includes('rewind') &&
+      (enemy.rewindCharges ?? 0) > 0 &&
+      (enemy.rewindCooldown ?? 0) <= 0
+    ) {
+      this.triggerTemporalRewind(enemy);
+    }
 
     if (enemy.isBoss && this.config.coop && !this.config.coop.isHost) {
       this.pendingBossDmgTargetSyncId = enemy.syncId || enemy.id;
@@ -15857,6 +17539,12 @@ export class MonolithEngine {
   private handleEnemyKilled(e: Enemy): void {
     this.kills++;
     this.recentKillAcc += 1;
+    // Chrono-Sniper death: all stasis stacks applied by this Guardian dissipate over 1.0s
+    const stasisFromDead = this.stasisStacksBySource.get(e.id);
+    if (stasisFromDead && stasisFromDead > 0) {
+      this.stasisStacksBySource.delete(e.id);
+      this.dissipatingStasis.push({ stacks: stasisFromDead, remaining: 1.0, duration: 1.0 });
+    }
     if (!e.isDecoy) {
       this.missionKillsByKind[e.kind] = (this.missionKillsByKind[e.kind] ?? 0) + 1;
       const curSec = Math.max(0, Math.floor(this.elapsedSec));
@@ -16048,6 +17736,18 @@ export class MonolithEngine {
       gameAudio.playDiapasonChime(stacks + 1);
     }
 
+    if (e.kind === 'cube_fort') {
+      // If the Fort is destroyed mid-production, immediately release its waiting mini-cube pack into a charge!
+      for (let mi = 0; mi < this.enemies.length; mi++) {
+        const m = this.enemies[mi];
+        if (m.fortProducerId === e.id && m.fortStaging) {
+          m.fortStaging = false;
+          m.fortCharging = true;
+          m.speed *= 1.58;
+        }
+      }
+    }
+
     if (e.modifier === 'volatile') {
       const blastHits = this.grid.queryRadius(e.x, e.z, 5.6, this.splashBuf);
       for (let k = 0; k < blastHits.length; k++) {
@@ -16221,17 +17921,19 @@ export class MonolithEngine {
       if (activeFloorRelics < 8) {
         const rRoll = this.rng();
         const rarePick: RelicBonusType =
-          rRoll < 0.2
+          rRoll < 0.16
             ? 'chronos'
-            : rRoll < 0.4
+            : rRoll < 0.32
               ? 'mirror_clone'
-              : rRoll < 0.6
+              : rRoll < 0.48
                 ? 'singularity'
-                : rRoll < 0.8
+                : rRoll < 0.64
                   ? 'aegis_shield'
-                  : rRoll < 0.92
-                    ? 'nova'
-                    : 'magnet';
+                  : rRoll < 0.80
+                    ? 'colossus'
+                    : rRoll < 0.91
+                      ? 'nova'
+                      : 'magnet';
         const bossDrop: RelicBonusType = this.hp < this.maxHp * 0.65 ? 'heal' : rarePick;
         const ang = 0.4 + this.rng() * 0.9;
         this.crystals.push({
@@ -16254,38 +17956,42 @@ export class MonolithEngine {
       const ang = this.rng() * Math.PI * 2;
       const roll = this.rng();
       const lowHpBias = this.hp < this.maxHp * 0.55;
-      // Rebalanced weights: Yellow (frenzy) drastically reduced (8% / 7%); boosted others + Singularity & Aegis
+      // Rebalanced weights across all 9 Bonus Tesseracts (including Singularity, Aegis, and Colossus)
       const relicType: RelicBonusType = lowHpBias
-        ? roll < 0.32
+        ? roll < 0.30
           ? 'heal'
-          : roll < 0.48
+          : roll < 0.44
             ? 'aegis_shield'
-            : roll < 0.6
-              ? 'singularity'
-              : roll < 0.71
-                ? 'nova'
-                : roll < 0.8
-                  ? 'magnet'
-                  : roll < 0.87
-                    ? 'chronos'
-                    : roll < 0.93
-                      ? 'mirror_clone'
-                      : 'frenzy'
-        : roll < 0.22
-          ? 'heal'
-          : roll < 0.36
-            ? 'singularity'
-            : roll < 0.5
-              ? 'aegis_shield'
+            : roll < 0.54
+              ? 'colossus'
               : roll < 0.64
-                ? 'nova'
-                : roll < 0.75
-                  ? 'magnet'
-                  : roll < 0.84
-                    ? 'chronos'
-                    : roll < 0.92
-                      ? 'mirror_clone'
-                      : 'frenzy';
+                ? 'singularity'
+                : roll < 0.74
+                  ? 'nova'
+                  : roll < 0.82
+                    ? 'magnet'
+                    : roll < 0.88
+                      ? 'chronos'
+                      : roll < 0.94
+                        ? 'mirror_clone'
+                        : 'frenzy'
+        : roll < 0.19
+          ? 'heal'
+          : roll < 0.32
+            ? 'colossus'
+            : roll < 0.44
+              ? 'singularity'
+              : roll < 0.56
+                ? 'aegis_shield'
+                : roll < 0.68
+                  ? 'nova'
+                  : roll < 0.78
+                    ? 'magnet'
+                    : roll < 0.86
+                      ? 'chronos'
+                      : roll < 0.93
+                        ? 'mirror_clone'
+                        : 'frenzy';
 
       this.crystals.push({
         id: this.nextId++,
@@ -17203,7 +18909,25 @@ export class MonolithEngine {
             showSphere: true,
           });
           this.distortionPulse = Math.max(this.distortionPulse, 0.72);
-          this.showAlert(`Tesseract Égide · Bouclier Invincible (${Math.ceil(this.aegisRelicTimer)}s)`, 2.4);
+          this.showAlert(`Tesseract Égide · Bastion Invincible (${Math.ceil(this.aegisRelicTimer)}s)`, 2.4);
+          gameAudio.playRelic();
+          continue;
+        }
+        if (c.relicType === 'colossus') {
+          this.colossusTimer += 10.0;
+          this.rings.push({
+            id: this.nextId++,
+            x: this.playerX,
+            z: this.playerZ,
+            radius: 0.6,
+            maxRadius: 8.6,
+            life: 0.4,
+            maxLife: 0.4,
+            tone: 'player',
+            showSphere: true,
+          });
+          this.distortionPulse = Math.max(this.distortionPulse, 0.74);
+          this.showAlert(`Tesseract Colosse · Armes +50 % (${Math.ceil(this.colossusTimer)}s)`, 2.4);
           gameAudio.playRelic();
           continue;
         }
@@ -17582,6 +19306,7 @@ export class MonolithEngine {
       chronosSec: this.chronosTimer,
       cloneSec: this.cloneTimer,
       aegisSec: this.aegisRelicTimer,
+      colossusSec: this.colossusTimer,
       shieldReady: (this.passiveRanks.passive_thorns ?? 0) > 0 && this.shieldCooldown <= 0,
       shieldCooldownSec: this.shieldCooldown,
       shieldHitTimer: this.shieldHitTimer,
@@ -17628,6 +19353,8 @@ export class MonolithEngine {
       coopReviveBoosted: this.config.coop ? this.coopReviveBoosted : undefined,
       coopAllies,
       coopRelayStatus: this.config.coop ? this.coopSession?.getStatus() : undefined,
+      chronoStasisPct: Math.min(70, Math.round(this.getChronoStasisStacks())),
+      chronoDilationActive: this.inChronoDilation,
     };
   }
 

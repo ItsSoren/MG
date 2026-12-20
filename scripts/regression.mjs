@@ -10,6 +10,7 @@ import {
   getWeaponPowerRating,
   PASSIVE_DEFS,
   PASSIVE_ORDER,
+  RELIC_POWER_CATALOG,
   WEAPON_DEFS,
 } from '../src/game/catalog.ts';
 import { CODEX_ENEMY_BOUNTIES, getCodexEnemyReward } from '../src/game/codex.ts';
@@ -1189,7 +1190,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   const seenRushKinds = new Set(e.enemies.filter((m) => m.isChargingSquad).map((m) => m.kind));
   assert.ok(seenRushKinds.size >= 2, `expected varied pure-cube rush horde shapes, got: ${[...seenRushKinds].join(', ')}`);
   for (const k of seenRushKinds) {
-    assert.ok(['cube_scout', 'cube_heavy', 'cube_artillery'].includes(k), `base arena leaked non-cube rush enemy: ${k}`);
+    assert.ok(['cube_scout', 'cube_heavy', 'cube_artillery', 'cube_fort'].includes(k), `base arena leaked non-cube rush enemy: ${k}`);
   }
 
   e.enemies = [];
@@ -1203,7 +1204,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   const seenSquadKinds = new Set(e.enemies.map((m) => m.kind));
   assert.ok(seenSquadKinds.size >= 3, `expected varied pure-cube intercept squad shapes, got: ${[...seenSquadKinds].join(', ')}`);
   for (const k of seenSquadKinds) {
-    assert.ok(['cube_scout', 'cube_heavy', 'cube_artillery'].includes(k), `base arena leaked non-cube squad enemy: ${k}`);
+    assert.ok(['cube_scout', 'cube_heavy', 'cube_artillery', 'cube_fort'].includes(k), `base arena leaked non-cube squad enemy: ${k}`);
   }
 
   // Arena 2 (fog_desert) spawns 3+ distinct tetrahedron shapes in rush hordes
@@ -1849,9 +1850,10 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   eDefOrbit.step(1 / 60, 16 / 9);
   assert.ok(!eDefOrbit.projectiles.some((p) => p.id === 94001), 'orbit_fortress (defensive) MUST destroy hostile enemy_orb');
 
-  // 3. 5 Faction Arenas with sequential unlocks (unlockLevel 1, 5, 10, 15, 20; unlockTier 0..4), terrainMods & 15 faction bosses
-  assert.equal(SPAWN_ARENAS.length, 5);
-  const expectedUnlockLevels = [1, 5, 10, 15, 20];
+  // 3. 6 Faction Arenas: Arenas 1-5 sequential unlocks (1,5,10,15,20; tier 0..4; 3 bosses each) + Arena 6 Hourglass Sanctum (unlocked immediately, high difficulty, 2 dedicated bosses)
+  assert.equal(SPAWN_ARENAS.length, 6);
+  const expectedUnlockLevels = [1, 5, 10, 15, 20, 1];
+  const expectedUnlockTiers = [0, 1, 2, 3, 4, 0];
   for (let i = 0; i < SPAWN_ARENAS.length; i++) {
     assert.equal(
       SPAWN_ARENAS[i].unlockLevel,
@@ -1860,8 +1862,8 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     );
     assert.equal(
       SPAWN_ARENAS[i].unlockTier,
-      i,
-      `Arena ${SPAWN_ARENAS[i].id} unlockTier must be ${i}`
+      expectedUnlockTiers[i],
+      `Arena ${SPAWN_ARENAS[i].id} unlockTier must be ${expectedUnlockTiers[i]}`
     );
     assert.ok(SPAWN_ARENAS[i].terrainMods && SPAWN_ARENAS[i].collisionMode, `Arena ${SPAWN_ARENAS[i].id} missing terrainMods/collisionMode`);
     if (i > 0) {
@@ -1871,13 +1873,15 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
       );
     }
     const arenaBossList = ARENA_BOSSES[SPAWN_ARENAS[i].id];
-    assert.equal(arenaBossList.length, 3, `Arena ${SPAWN_ARENAS[i].id} must own 3 dedicated bosses`);
+    const expectedBossCount = SPAWN_ARENAS[i].id === 'hourglass_sanctum' ? 2 : 3;
+    assert.equal(arenaBossList.length, expectedBossCount, `Arena ${SPAWN_ARENAS[i].id} must own ${expectedBossCount} dedicated bosses`);
     for (const bk of arenaBossList) {
       assert.equal(BOSS_ARENA_MAP[bk], SPAWN_ARENAS[i].id);
       assert.ok(ENEMY_CATALOG[bk], `Boss ${bk} missing from ENEMY_CATALOG`);
     }
   }
-  assert.equal(SPAWN_ARENAS[4].id, 'columns_zone', 'Final arena must be Les Pylônes (columns_zone)');
+  assert.equal(SPAWN_ARENAS[4].id, 'columns_zone', '5th arena must be Les Pylônes (columns_zone)');
+  assert.equal(SPAWN_ARENAS[5].id, 'hourglass_sanctum', '6th arena must be Les Sabliers (hourglass_sanctum)');
   assert.equal(SPAWN_ARENAS[0].collisionMode, 'none', 'Arena 1 (base) has pass-through decor');
 
   // 3b. Arena Terrain Modifiers & Solid vs Pass-Through Collisions
@@ -1932,9 +1936,9 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   eBest.step(1 / 30, 16 / 9);
   assert.ok((art.lobChargeTimer ?? 0) > 0.7, 'cube_artillery must enter ~1s spiral charge telegraph before firing');
   assert.equal(eBest.projectiles.filter((p) => p.kind === 'enemy_lob').length, 0, 'cube_artillery must not fire before charge ends');
-  for (let s = 0; s < 35; s++) eBest.step(1 / 30, 16 / 9);
+  for (let s = 0; s < 38; s++) eBest.step(1 / 30, 16 / 9);
   const lob = eBest.projectiles.find((p) => p.kind === 'enemy_lob');
-  assert.ok(lob && typeof lob.targetX === 'number' && typeof lob.targetZ === 'number', 'cube_artillery must lob parabolic enemy_lob with warning target coordinates after 1s charge');
+  assert.ok(lob && typeof lob.targetX === 'number' && typeof lob.targetZ === 'number', 'cube_artillery must lob parabolic enemy_lob with warning target coordinates after charge');
 
   const eTet = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'fog_desert' }));
   eTet.godMode = true;
@@ -1942,10 +1946,10 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   const arch = eTet.spawnEnemyAt('tetra_archer', 12, 0, true, false);
   arch.orbCooldown = 0;
   eTet.step(1 / 30, 16 / 9);
-  assert.ok((arch.orbChargeTimer ?? 0) > 0.7, 'tetra_archer must enter ~1s spiral charge telegraph before firing');
-  for (let s = 0; s < 35; s++) eTet.step(1 / 30, 16 / 9);
+  assert.ok((arch.orbChargeTimer ?? 0) > 1.7, 'tetra_archer must enter ~2s laser aim charge telegraph before firing');
+  for (let s = 0; s < 65; s++) eTet.step(1 / 30, 16 / 9);
   const arrow = eTet.projectiles.find((p) => p.kind === 'enemy_arrow');
-  assert.ok(arrow && (arrow.homingTurnRate ?? 0) > 0, 'tetra_archer must fire curving homing enemy_arrow after 1s charge');
+  assert.ok(arrow && (arrow.homingTurnRate ?? 0) > 0, 'tetra_archer must fire fast curving enemy_arrow after ~2s laser aim');
 
   // 5. Sequential Mission Progression flow (Tier 1 unlocks fog_desert, Tier 2 unlocks abyss)
   let ms = createDefaultMissionStore();
@@ -2163,13 +2167,14 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 // Armor 4-Tier Blackening (~1/50), Mini-Boss + Escorts, Giant/Phase Auras, Tesseracts (Expiry, Singularity, Aegis),
 // Pendulum Tight Hitbox + Breach Length Scaling, and Progressive Camera Zoom-Out (100% -> -5%/min -> 40%)
 {
-  // 1. Strict Arena Isolation across all 5 arenas (regular spawns, waves, chimeras, and 100% isolated bosses)
+  // 1. Strict Arena Isolation across all 6 arenas (regular spawns, waves, chimeras, and 100% isolated bosses)
   const ALLOWED_BY_ARENA = {
-    base: new Set(['cube_scout', 'cube_heavy', 'cube_artillery', ...ARENA_BOSSES.base]),
-    fog_desert: new Set(['tetra_dart', 'spike_star', 'tetra_archer', ...ARENA_BOSSES.fog_desert]),
-    abyss: new Set(['torus_disc', 'torus_weaver', 'torus_sentinel', ...ARENA_BOSSES.abyss]),
-    colossal_island: new Set(['octa_drone', 'prism_turret', 'dodeca_guard', 'octa_prism', ...ARENA_BOSSES.colossal_island]),
-    columns_zone: new Set(['pylon_spark', 'obelisk_colossus', 'chrono_sentinel', 'pylon_warden', ...ARENA_BOSSES.columns_zone]),
+    base: new Set(['cube_scout', 'cube_heavy', 'cube_artillery', 'cube_fort', ...ARENA_BOSSES.base]),
+    fog_desert: new Set(['tetra_dart', 'spike_star', 'tetra_archer', 'tetra_laser', ...ARENA_BOSSES.fog_desert]),
+    abyss: new Set(['torus_disc', 'torus_weaver', 'torus_sentinel', 'torus_healer', ...ARENA_BOSSES.abyss]),
+    colossal_island: new Set(['octa_drone', 'prism_turret', 'dodeca_guard', 'octa_prism', 'octa_summoner', 'octa_shielder', ...ARENA_BOSSES.colossal_island]),
+    columns_zone: new Set(['pylon_spark', 'obelisk_colossus', 'chrono_sentinel', 'pylon_warden', 'pylon_tesla', 'pylon_amplifier', ...ARENA_BOSSES.columns_zone]),
+    hourglass_sanctum: new Set(['chrono_warden', 'chrono_sniper', 'chrono_lancer', 'chrono_phantom', 'chrono_dialist', 'chrono_echo', ...ARENA_BOSSES.hourglass_sanctum]),
   };
   for (const [arenaId, allowed] of Object.entries(ALLOWED_BY_ARENA)) {
     const ea = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId }));
@@ -2180,7 +2185,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     ea.traversalSquadTimer = 0.01;
     ea.enemies.length = 0;
     for (let s = 0; s < 40; s++) ea.step(1 / 30, 16 / 9);
-    assert.ok(ea.enemies.length >= 6, `expected enemies spawned in ${arenaId}, got ${ea.enemies.length}`);
+    if (arenaId === 'hourglass_sanctum') {
+      assert.ok(ea.enemies.length >= 3 && ea.enemies.length <= 5, `hourglass_sanctum must keep 3-5 active Time Guardians, got ${ea.enemies.length}`);
+    } else {
+      assert.ok(ea.enemies.length >= 6, `expected enemies spawned in ${arenaId}, got ${ea.enemies.length}`);
+    }
     for (const en of ea.enemies) {
       assert.ok(allowed.has(en.kind), `Strict arena isolation violated in ${arenaId}: leaked ${en.kind}`);
     }
@@ -2330,6 +2339,31 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(Math.hypot(toucher.x - eAeg.playerX, toucher.z - eAeg.playerZ) > 2.2, 'Aegis shield must repel contacting enemies');
   assert.equal(eAeg.projectiles.filter((p) => p.id === 99504).length, 0, 'Aegis shield must neutralize colliding hostile projectiles');
 
+  // Colossus Tesseract pickup -> 10s +50% weapon areaMult boost, visible in HUD, decays cleanly
+  const eCol = make();
+  eCol.weaponRanks = {};
+  eCol.enemies.length = 0;
+  const baseAreaMult = eCol.computeStats().areaMult;
+  eCol.crystals.push({
+    id: 99505, x: eCol.playerX, z: eCol.playerZ, vx: 0, vz: 0, value: 0, tier: 1, phase: 0,
+    magnetized: true, suckProgress: 0, relicType: 'colossus', relicLife: 18, relicMaxLife: 18,
+  });
+  eCol.updateCrystals(0.016);
+  assert.ok(eCol.getHudSnapshot().colossusSec >= 9.5, 'Colossus Tesseract must grant 10s buff in HUD');
+  const boostedAreaMult = eCol.computeStats().areaMult;
+  assert.ok(
+    Math.abs(boostedAreaMult - baseAreaMult * 1.5) < 0.01,
+    `Colossus Tesseract must multiply weapon areaMult by 1.5 (got ${boostedAreaMult} vs base ${baseAreaMult})`
+  );
+  for (let s = 0; s < 30; s++) eCol.step(1 / 30, 16 / 9);
+  assert.ok(eCol.getHudSnapshot().colossusSec < 9.5 && eCol.getHudSnapshot().colossusSec > 8.5, 'Colossus timer must decay cleanly');
+  assert.equal(RELIC_POWER_CATALOG.length, 9, 'Catalog must expose all 9 bonus Tesseracts');
+  assert.equal(
+    new Set(RELIC_POWER_CATALOG.map((r) => r.colorHex)).size,
+    9,
+    'Every bonus Tesseract must have a distinct primary colorHex'
+  );
+
   // 7. Pendulum: breach length scales +10%/rank up to +50% at rank 6 without widening
   const eP1 = make();
   eP1.weaponRanks = { pendulum: 1 };
@@ -2420,3 +2454,546 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(maxHostileSeen > 0 && maxHostileSeen <= 16, `expected non-boss hostile projectile cap <= 16, got max ${maxHostileSeen}`);
   console.log(`Balancing (XP curve Lv10=${xp10}/Lv45=${xp45}, early ult=${ultAppearances}/${trials}, hostileProjCap=${maxHostileSeen}/16) OK`);
 }
+
+// Prompt 1 — Refonte des Projectiles & 7 Nouveaux Ennemis d'Élite des 5 Arènes
+{
+  // 1A. Cube Realm: Mortar random offset around player + early ground warning + -33% cadence
+  const eCube = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+  eCube.godMode = true;
+  eCube.weaponRanks = {};
+  eCube.enemies.length = 0;
+  const art = eCube.spawnEnemyAt('cube_artillery', 14, 0, false, false);
+  art.lobCooldown = 0;
+  eCube.step(1 / 30, 16 / 9);
+  assert.ok(typeof art.lobWarnX === 'number' && typeof art.lobWarnZ === 'number', 'cube_artillery must lock early ground impact warning during charge');
+  const warnDist = Math.hypot(art.lobWarnX - eCube.playerX, art.lobWarnZ - eCube.playerZ);
+  assert.ok(warnDist >= 2.0 && warnDist <= 5.5, `cube_artillery mortar target must offset around player (2.2-5.0m), got ${warnDist.toFixed(2)}`);
+  let lob = null;
+  for (let s = 0; s < 40; s++) {
+    eCube.step(1 / 30, 16 / 9);
+    lob = eCube.projectiles.find((p) => p.kind === 'enemy_lob');
+    if (lob) break;
+  }
+  assert.ok(lob, 'cube_artillery must fire enemy_lob');
+  assert.ok((art.lobCooldown ?? 0) >= 6.75, `cube_artillery cooldown must be reduced by -33% cadence (>= 6.75s), got ${art.lobCooldown}`);
+
+  // 1B. Cube Realm: Le Fort (cube_fort) locks position & rotation while producing, spawns 3-5 pack that charges together fast
+  eCube.enemies.length = 0;
+  eCube.projectiles.length = 0;
+  const fort = eCube.spawnEnemyAt('cube_fort', 14, 0, false, false);
+  fort.fortCooldown = 0;
+  eCube.step(1 / 30, 16 / 9);
+  assert.equal(fort.fortProducing, true, 'cube_fort must enter production lock');
+  const lockX = fort.x;
+  const lockZ = fort.z;
+  const lockYaw = fort.fortLockedYaw;
+  for (let s = 0; s < 20; s++) eCube.step(1 / 30, 16 / 9);
+  assert.ok(Math.hypot(fort.x - lockX, fort.z - lockZ) < 0.01, 'cube_fort must not move while producing');
+  assert.equal(fort.fortLockedYaw, lockYaw, 'cube_fort must not rotate while producing');
+  // Advance until full pack (3-5) finishes staging and launches coordinated charge
+  const baseScoutSpeed = eCube.spawnEnemyAt('cube_scout', 40, 40, false, false).speed;
+  eCube.enemies.pop();
+  let sawStaging = false;
+  let launchedChargers = 0;
+  for (let s = 0; s < 200; s++) {
+    eCube.step(1 / 30, 16 / 9);
+    const scouts = eCube.enemies.filter((m) => m.kind === 'cube_scout' && m.fortProducerId === fort.id);
+    if (scouts.some((m) => m.fortStaging)) sawStaging = true;
+    const charging = scouts.filter((m) => m.fortCharging && !m.fortStaging);
+    if (charging.length >= 3) {
+      launchedChargers = charging.length;
+      assert.ok(charging.every((m) => m.speed >= baseScoutSpeed * 1.45), 'cube_fort pack must charge faster than average');
+      break;
+    }
+  }
+  assert.ok(sawStaging, 'cube_fort scouts must stage around Fort before charging');
+  assert.ok(launchedChargers >= 3 && launchedChargers <= 5, `cube_fort must launch squadron of 3-5, got ${launchedChargers}`);
+
+  // 2A. Tetrahedron City: tetra_archer 2s laser aim + fast arrow + slight curve + NO U-turn after passing player
+  const eTri = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'fog_desert' }));
+  eTri.godMode = true;
+  eTri.weaponRanks = {};
+  eTri.enemies.length = 0;
+  const archer = eTri.spawnEnemyAt('tetra_archer', 14, 0, false, false);
+  archer.orbCooldown = 0;
+  eTri.step(1 / 30, 16 / 9);
+  assert.ok((archer.orbChargeTimer ?? 0) >= 1.9, 'tetra_archer must aim for ~2s');
+  for (let s = 0; s < 66; s++) eTri.step(1 / 30, 16 / 9);
+  const arrow = eTri.projectiles.find((p) => p.kind === 'enemy_arrow');
+  assert.ok(arrow, 'tetra_archer must fire enemy_arrow after ~2s');
+  const arrowSpeed = Math.hypot(arrow.vx, arrow.vz);
+  assert.ok(arrowSpeed >= 12.0, `tetra_archer arrow must be fast (>= 12), got ${arrowSpeed.toFixed(2)}`);
+  // Place arrow past the player moving away (-X) and verify it disables homing and never U-turns
+  arrow.x = -3;
+  arrow.z = 2.5;
+  arrow.vx = -12.8;
+  arrow.vz = 0;
+  eTri.playerX = 0;
+  eTri.playerZ = 0;
+  eTri.step(1 / 30, 16 / 9);
+  assert.equal(arrow.arrowPassedPlayer, true, 'enemy_arrow must lock straight flight once it passes the player');
+  assert.equal(arrow.homingPlayer, false, 'enemy_arrow must disable homing after missing/passing player (no U-turn)');
+  const vxBefore = arrow.vx;
+  const vzBefore = arrow.vz;
+  for (let s = 0; s < 15; s++) eTri.step(1 / 30, 16 / 9);
+  assert.ok(Math.abs(arrow.vx - vxBefore) < 0.01 && Math.abs(arrow.vz - vzBefore) < 0.01, 'enemy_arrow must fly straight after passing player');
+
+  // 2B. Tetrahedron City: tetra_laser pre-aims via laser telegraph then fires thin red laser
+  eTri.enemies.length = 0;
+  eTri.beams.length = 0;
+  eTri.zones.length = 0;
+  const laserMob = eTri.spawnEnemyAt('tetra_laser', 14, 0, false, false);
+  laserMob.laserCooldown = 0;
+  eTri.step(1 / 30, 16 / 9);
+  assert.ok(eTri.zones.some((z) => z.kind === 'enemy_laser_telegraph'), 'tetra_laser must spawn laser aim pointer');
+  let firedLaser = null;
+  for (let s = 0; s < 80; s++) {
+    eTri.step(1 / 30, 16 / 9);
+    const bm = eTri.beams.find((b) => b.kind === 'enemy_laser');
+    if (bm) {
+      firedLaser = bm;
+      break;
+    }
+  }
+  assert.ok(firedLaser && firedLaser.width <= 0.25, `tetra_laser must fire thin red beam (<= 0.25), got ${firedLaser?.width}`);
+
+  // 3. Torus Arena: torus_healer releases 2-4 aurora pulses healing +10% max HP to all enemies within 10m INCLUDING Bosses
+  const eTor = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'abyss' }));
+  eTor.godMode = true;
+  eTor.weaponRanks = {};
+  eTor.enemies.length = 0;
+  eTor.zones.length = 0;
+  const healer = eTor.spawnEnemyAt('torus_healer', 12, 0, false, false);
+  healer.healerCooldown = 0;
+  healer.speed = 0;
+  const nearAlly = eTor.spawnEnemyAt('torus_disc', 16, 0, false, false); // 4m away (inside 10m)
+  nearAlly.speed = 0;
+  nearAlly.hp = nearAlly.maxHp * 0.5;
+  const farAlly = eTor.spawnEnemyAt('torus_disc', 26, 0, false, false); // 14m away (> 10m)
+  farAlly.speed = 0;
+  farAlly.hp = farAlly.maxHp * 0.5;
+  const nearBoss = eTor.spawnEnemyAt('boss_eclipse', 15, 3, false, false); // ~4.2m away (inside 10m)
+  nearBoss.speed = 0;
+  nearBoss.hp = nearBoss.maxHp * 0.5;
+  const bossHpBefore = nearBoss.hp;
+  const allyHpBefore = nearAlly.hp;
+  const farHpBefore = farAlly.hp;
+  let pulseCountSeen = 0;
+  for (let s = 0; s < 140; s++) {
+    eTor.step(1 / 30, 16 / 9);
+    pulseCountSeen = Math.max(pulseCountSeen, eTor.zones.filter((z) => z.kind === 'healer_aurora_pulse').length);
+    if ((healer.healerPulsesLeft ?? 0) === 0 && (healer.healerCooldown ?? 0) > 8) break;
+  }
+  assert.ok(pulseCountSeen >= 1, 'torus_healer must emit healer_aurora_pulse aurora waves');
+  assert.ok(nearAlly.hp >= allyHpBefore + nearAlly.maxHp * 0.19, 'torus_healer must heal nearby allies +10% max HP per pulse (2-4 pulses)');
+  assert.ok(nearBoss.hp >= bossHpBefore + nearBoss.maxHp * 0.19, 'torus_healer must heal Bosses within 10m');
+  assert.equal(farAlly.hp, farHpBefore, 'torus_healer must NOT heal enemies outside 10m radius');
+  assert.ok((healer.healerCooldown ?? 0) >= 10, 'torus_healer must enter long cooldown after pulse cycle');
+
+  // 4A. Octahedron Citadel: octa_summoner summons 4 fast low-HP mini-octahedra every 3s at -10% max HP (self-destructs after 10 cycles)
+  const eOct = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'colossal_island' }));
+  eOct.godMode = true;
+  eOct.weaponRanks = {};
+  eOct.spawnTimer = 999;
+  eOct.hordeWaveTimer = 999;
+  eOct.traversalSquadTimer = 999;
+  eOct.enemies.length = 0;
+  const baseDroneSpeed = eOct.spawnEnemyAt('octa_drone', 40, 40, false, false).speed;
+  eOct.enemies.pop();
+  const summ = eOct.spawnEnemyAt('octa_summoner', 14, 0, false, false);
+  summ.summonerTimer = 0.05;
+  const summMaxHp = summ.maxHp;
+  for (let s = 0; s < 10; s++) eOct.step(1 / 30, 16 / 9);
+  const minis = eOct.enemies.filter((m) => m.kind === 'octa_drone' && m.isSplitChild);
+  assert.equal(minis.length, 4, `octa_summoner must summon exactly 4 mini-octahedra per cycle, got ${minis.length}`);
+  assert.ok(minis.every((m) => m.speed >= baseDroneSpeed * 1.45), 'summoned mini-octahedra must be fast');
+  assert.ok(Math.abs(summ.hp - summMaxHp * 0.9) <= Math.max(2, summMaxHp * 0.02), `octa_summoner must sacrifice 10% max HP per cycle (got ${summ.hp}/${summMaxHp})`);
+  assert.ok((summ.summonerTimer ?? 0) >= 2.6, 'octa_summoner cycle interval must be ~3s');
+  // Trigger remaining 9 cycles -> must self-destruct cleanly after 10th cycle
+  for (let cycle = 2; cycle <= 10; cycle++) {
+    summ.summonerTimer = 0.01;
+    eOct.step(1 / 30, 16 / 9);
+  }
+  assert.ok(!eOct.enemies.includes(summ), 'octa_summoner must die cleanly after 10 summon cycles (100% HP sacrificed)');
+
+  // 4B. Octahedron Citadel: octa_shielder 1000 base HP, 100% interception, ricochet, slow regen, 3s break -> 10s regrow
+  eOct.enemies.length = 0;
+  eOct.projectiles.length = 0;
+  const shielder = eOct.spawnEnemyAt('octa_shielder', 10, 0, false, false);
+  assert.ok((shielder.forcefieldMaxHp ?? 0) >= 1000, `octa_shielder must have >= 1000 base forcefield HP, got ${shielder.forcefieldMaxHp}`);
+  const sheltered = eOct.spawnEnemyAt('octa_drone', 11.5, 0, false, false); // inside 4.8m forcefield
+  const shelteredHpBefore = sheltered.hp;
+  const shielderHpBefore = shielder.hp;
+  const ffMax = shielder.forcefieldMaxHp;
+  eOct.step(1 / 30, 16 / 9); // rebuild activeForcefields cache
+  // Damage to sheltered ally & shielder itself must be 100% absorbed by forcefield
+  eOct.damageEnemy(sheltered, 200, 'lance', 0, false);
+  eOct.damageEnemy(shielder, 150, 'orbit', 0, false);
+  assert.equal(sheltered.hp, shelteredHpBefore, 'forcefield must absorb 100% of damage to sheltered allies');
+  assert.equal(shielder.hp, shielderHpBefore, 'forcefield must absorb 100% of damage to shielder itself');
+  assert.ok((shielder.forcefieldHp ?? 0) < ffMax - 180, 'forcefield HP must absorb incoming damage');
+  // Partial damage slow regeneration (not broken)
+  const ffAfterHit = shielder.forcefieldHp;
+  for (let s = 0; s < 30; s++) eOct.step(1 / 30, 16 / 9);
+  assert.ok((shielder.forcefieldHp ?? 0) > ffAfterHit, 'partially damaged forcefield must slowly regenerate');
+  // Player projectile ricochet off forcefield surface
+  eOct.projectiles.push({
+    id: 99999,
+    kind: 'lance',
+    x: shielder.x - (shielder.forcefieldRadius ?? 4.8) + 0.15,
+    z: shielder.z,
+    vx: 14,
+    vz: 0,
+    radius: 0.3,
+    damage: 120,
+    life: 2.0,
+    pierceLeft: 2,
+    hitIds: new Set(),
+    sourceWeapon: 'lance',
+  });
+  const ffBeforeRicochet = shielder.forcefieldHp;
+  eOct.step(1 / 30, 16 / 9);
+  const projAfter = eOct.projectiles.find((p) => p.id === 99999);
+  assert.ok(projAfter && projAfter.vx < 0, 'player projectile must ricochet off forcefield surface');
+  assert.ok((shielder.forcefieldHp ?? 0) < ffBeforeRicochet, 'ricocheting projectile must damage the forcefield');
+  // Break forcefield -> 3s broken -> reappears weakened -> 10s regrow to full HP & radius
+  eOct.damageEnemy(shielder, ffMax * 2, 'lance', 0, false);
+  assert.equal(shielder.forcefieldHp, 0, 'forcefield must shatter at 0 HP');
+  assert.ok((shielder.forcefieldBrokenTimer ?? 0) >= 2.9, 'shattered forcefield must stay broken for 3s');
+  // While broken, direct damage hurts shielder normally
+  eOct.damageEnemy(shielder, 50, 'lance', 0, false);
+  assert.ok(shielder.hp < shielderHpBefore, 'broken forcefield must expose shielder to damage');
+  // Advance 3.1s -> reappears weakened and enters 10s regrow
+  for (let s = 0; s < 95; s++) eOct.step(1 / 30, 16 / 9);
+  assert.equal(shielder.forcefieldBrokenTimer, 0, 'forcefield must reappear after 3s broken');
+  assert.ok((shielder.forcefieldRegrowTimer ?? 0) > 0 && (shielder.forcefieldRegrowTimer ?? 0) < 10, 'reappeared forcefield must be regrowing over 10s');
+  assert.ok((shielder.forcefieldHp ?? 0) < ffMax, 'reappeared forcefield must start weakened during regrow');
+  // Advance remaining 10s -> full HP & radius
+  for (let s = 0; s < 310; s++) eOct.step(1 / 30, 16 / 9);
+  assert.equal(shielder.forcefieldRegrowTimer, 0, 'forcefield must finish regrowing after 10s');
+  assert.ok(Math.abs((shielder.forcefieldHp ?? 0) - ffMax) < 1, 'forcefield must reach full HP after 10s regrow');
+
+  // 5A. Pylons Arena: pylon_tesla zaps player continuously with enemy_arc inside 5m, silent outside 5m
+  const ePyl = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'columns_zone' }));
+  ePyl.godMode = false;
+  ePyl.invulnTimer = 0;
+  ePyl.weaponRanks = {};
+  ePyl.enemies.length = 0;
+  ePyl.beams.length = 0;
+  const tesla = ePyl.spawnEnemyAt('pylon_tesla', 3.5, 0, false, false);
+  tesla.teslaZapTimer = 0.01;
+  const hpBeforeTesla = ePyl.hp;
+  let sawTeslaArc = false;
+  for (let s = 0; s < 12; s++) {
+    ePyl.step(1 / 30, 16 / 9);
+    if (ePyl.beams.some((b) => b.kind === 'enemy_arc')) sawTeslaArc = true;
+  }
+  assert.ok(sawTeslaArc, 'pylon_tesla must emit enemy_arc electric zaps inside 5m');
+  assert.ok(ePyl.hp < hpBeforeTesla, 'pylon_tesla must deal damage inside 5m radius');
+
+  // 5B. Pylons Arena: pylon_amplifier 1s invisible 5m aura grants stackable +10% HP/speed/dmg to non-boss allies AND other pylon_amplifiers, NEVER Bosses
+  ePyl.godMode = true;
+  ePyl.enemies.length = 0;
+  const amp1 = ePyl.spawnEnemyAt('pylon_amplifier', 12, 0, false, false);
+  const amp2 = ePyl.spawnEnemyAt('pylon_amplifier', 14.5, 0, false, false); // 2.5m away (inside 5m)
+  const spark = ePyl.spawnEnemyAt('pylon_spark', 15.5, 0.5, false, false); // runs toward player right through amp1/amp2
+  const pylBoss = ePyl.spawnEnemyAt('boss_caryatid', 13, -1, false, false); // ~1.4m away (Boss!)
+  amp1.speed = 0;
+  amp2.speed = 0;
+  pylBoss.speed = 0;
+  amp1.ampPulseTimer = 0.05;
+  amp2.ampPulseTimer = 0.05;
+  const sparkBaseMaxHp = spark.maxHp;
+  const sparkBaseSpeed = spark.speed;
+  const sparkBaseDmg = spark.damage;
+  const amp2BaseMaxHp = amp2.maxHp;
+  const bossBaseMaxHp = pylBoss.maxHp;
+  // Step 2.1s -> ~2 pulses from amp1 and ~2 pulses from amp2
+  for (let s = 0; s < 65; s++) ePyl.step(1 / 30, 16 / 9);
+  assert.ok((spark.ampStacks ?? 0) >= 2, `pylon_amplifier must stack buffs on nearby allies every 1s, got ${spark.ampStacks}`);
+  assert.ok(spark.maxHp > sparkBaseMaxHp * 1.19, 'pylon_amplifier must boost ally max HP by +10% per stack');
+  assert.ok(spark.speed >= sparkBaseSpeed * 1.19, 'pylon_amplifier must boost ally speed by +10% per stack');
+  assert.ok(spark.damage >= sparkBaseDmg * 1.19, 'pylon_amplifier must boost ally damage by +10% per stack');
+  assert.ok((amp2.ampStacks ?? 0) >= 1 && amp2.maxHp > amp2BaseMaxHp * 1.09, 'pylon_amplifier MUST be able to buff other pylon_amplifiers');
+  assert.equal(pylBoss.ampStacks ?? 0, 0, 'pylon_amplifier must NEVER buff Bosses');
+  assert.equal(pylBoss.maxHp, bossBaseMaxHp, 'Boss max HP must remain untouched by pylon_amplifier');
+
+  console.log('Prompt 1 (Cube mortar + Fort, Tetra 2s arrow/no-U-turn + Laser, Torus Healer aurora +10% incl. Boss, Octa Summoner + Shielder 1000HP/ricochet/3s+10s, Pylon Tesla 5m + Amplifier +10% excl. Boss) OK');
+}
+
+// Prompt 2 — 6e Arène : Les Sabliers (« Les Gardiens du Temps »)
+{
+  const GUARDIAN_KINDS = new Set([
+    'chrono_warden',
+    'chrono_sniper',
+    'chrono_lancer',
+    'chrono_phantom',
+    'chrono_dialist',
+    'chrono_echo',
+  ]);
+
+  // 1. Immediate unlock (unlockLevel 1, unlockTier 0) + High difficulty + 100% Elite Pacing (3-5 Guardians, zero hordes)
+  const hgDef = SPAWN_ARENAS.find((a) => a.id === 'hourglass_sanctum');
+  assert.ok(hgDef, 'hourglass_sanctum must exist in SPAWN_ARENAS');
+  assert.equal(hgDef.unlockLevel, 1, 'hourglass_sanctum must be unlocked immediately (unlockLevel 1)');
+  assert.equal(hgDef.unlockTier, 0, 'hourglass_sanctum must be unlocked immediately (unlockTier 0)');
+  assert.ok(hgDef.difficultyMult >= 2.2, `hourglass_sanctum must have high difficultyMult (>= 2.2), got ${hgDef.difficultyMult}`);
+
+  const eHg = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
+  eHg.godMode = true;
+  eHg.weaponRanks = {};
+  for (let s = 0; s < 12; s++) eHg.step(1 / 30, 16 / 9); // passes 0.28s opening ring trigger
+  assert.equal(eHg.enemies.length, 3, 'Opening ring in hourglass_sanctum must spawn exactly 3 Time Guardians');
+  assert.ok(eHg.enemies.every((g) => GUARDIAN_KINDS.has(g.kind)), 'Opening ring must contain strictly Time Guardians');
+
+  // Verify 3-5 active cap across early (t=20s), mid (t=90s), and late (t=200s) with zero hordes
+  for (const [tSec, minG, maxG] of [
+    [20, 3, 3],
+    [90, 3, 4],
+    [200, 3, 5],
+  ]) {
+    eHg.elapsedSec = tSec;
+    eHg.hordeWaveTimer = 0.01;
+    eHg.specialWaveTimer = 0.01;
+    for (let s = 0; s < 45; s++) eHg.step(1 / 30, 16 / 9);
+    const live = eHg.enemies.filter((g) => !g.isBoss);
+    assert.ok(
+      live.length >= minG && live.length <= maxG,
+      `At t=${tSec}s in hourglass_sanctum, expected ${minG}-${maxG} Guardians (no hordes), got ${live.length}`
+    );
+    assert.ok(live.every((g) => GUARDIAN_KINDS.has(g.kind)), 'Every active non-boss unit in hourglass_sanctum must be a Time Guardian');
+  }
+
+  // 2. Modular Temporal Powers: 1-5 charges & multi-power combos on elites
+  const eMod = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
+  eMod.godMode = true;
+  eMod.weaponRanks = {};
+  eMod.elapsedSec = 180;
+  eMod.enemies.length = 0;
+  let sawMultiPower = false;
+  let sawVariableCharges = new Set();
+  for (let i = 0; i < 36; i++) {
+    eMod.elapsedSec = i < 12 ? 10 : i < 24 ? 80 : 180;
+    const kind = [...GUARDIAN_KINDS][i % 6];
+    const g = eMod.spawnEnemyAt(kind, 14 + (i % 6), i * 0.5, false, false);
+    assert.ok(Array.isArray(g.temporalPowers) && g.temporalPowers.length >= 1, `${kind} must carry at least 1 modular temporal power`);
+    if (g.temporalPowers.length >= 2) sawMultiPower = true;
+    const ch = g.temporalMaxCharges ?? 0;
+    assert.ok(ch >= 1 && ch <= 5, `${kind} temporal charges must be in 1..5, got ${ch}`);
+    sawVariableCharges.add(ch);
+  }
+  assert.ok(sawMultiPower, 'Advanced Time Guardians must sometimes combine multiple temporal powers');
+  assert.ok(sawVariableCharges.size >= 3, `Temporal charges should vary across 1..5, saw ${[...sawVariableCharges].join(',')}`);
+
+  // 3. Power 1 — Rewind: HP < 50% -> teleport 10m back + glitch + restore +25% maxHp (back to ~75%), decrements charges
+  const eRew = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
+  eRew.godMode = true;
+  eRew.weaponRanks = {};
+  eRew.enemies.length = 0;
+  const warden = eRew.spawnEnemyAt('chrono_warden', 12, 0, false, false, {
+    disableRandomModifier: true,
+    forcedTemporalPowers: ['rewind'],
+    forcedTemporalCharges: 2,
+  });
+  const wMax = warden.maxHp;
+  const distBeforeRewind = Math.hypot(warden.x - eRew.playerX, warden.z - eRew.playerZ);
+  // PLAYER_DAMAGE_MULTIPLIER is 0.67 -> dealing ~0.82 * wMax deals ~55% of maxHp, dropping HP to ~45% (<50%)
+  eRew.damageEnemy(warden, wMax * 0.82, false, 'lance');
+  assert.equal(warden.rewindCharges, 1, 'Rewind must consume 1 temporal charge (2 -> 1)');
+  assert.ok((warden.temporalGlitchTimer ?? 0) > 0.2, 'Rewind must trigger glitch animation timer');
+  assert.ok(warden.hp >= wMax * 0.65 && warden.hp <= wMax * 0.85, `Rewind must restore +25% maxHp (to ~70-75%), got ${(warden.hp / wMax * 100).toFixed(1)}%`);
+  const distAfterRewind = Math.hypot(warden.x - eRew.playerX, warden.z - eRew.playerZ);
+  assert.ok(distAfterRewind >= distBeforeRewind + 9.2, `Rewind must teleport Guardian ~10m back (${distBeforeRewind.toFixed(1)}m -> ${distAfterRewind.toFixed(1)}m)`);
+  // Trigger 2nd charge, then confirm 3rd drop does NOT rewind (0 charges left)
+  warden.rewindCooldown = 0;
+  eRew.damageEnemy(warden, wMax * 0.48, false, 'lance');
+  assert.equal(warden.rewindCharges, 0, 'Second rewind must exhaust final charge');
+  const distBeforeZero = Math.hypot(warden.x - eRew.playerX, warden.z - eRew.playerZ);
+  warden.rewindCooldown = 0;
+  eRew.damageEnemy(warden, wMax * 0.48, false, 'lance');
+  assert.ok(warden.hp < wMax * 0.5, 'Guardian with 0 charges left must not rewind again');
+  assert.ok(Math.abs(Math.hypot(warden.x - eRew.playerX, warden.z - eRew.playerZ) - distBeforeZero) < 0.2);
+
+  // 4. Power 2 — Chrono-Sniper: 10-15m range, stasis beam every 0.3s, stacking -1%/hit, dissipates over 1.0s on death
+  const eSnip = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
+  eSnip.godMode = true;
+  eSnip.weaponRanks = {};
+  eSnip.enemies.length = 0;
+  const baseStatsBeforeStasis = eSnip.computeStats();
+  const sniper = eSnip.spawnEnemyAt('chrono_sniper', 12.5, 0, false, false, {
+    disableRandomModifier: true,
+    forcedTemporalPowers: ['chrono_sniper'],
+    forcedTemporalCharges: 3,
+  });
+  sniper.sniperCooldown = 0.05;
+  let sawStasisBeam = false;
+  // Step 1.55s -> ~5 beams (every 0.3s) -> ~5 stacks (-5%)
+  for (let s = 0; s < 47; s++) {
+    eSnip.step(1 / 30, 16 / 9);
+    if (eSnip.beams.some((b) => b.kind === 'chrono_stasis_beam')) sawStasisBeam = true;
+  }
+  assert.ok(sawStasisBeam, 'chrono_sniper must emit chrono_stasis_beam every 0.3s');
+  const stasisPctMid = eSnip.getHudSnapshot().chronoStasisPct ?? 0;
+  assert.ok(stasisPctMid >= 4 && stasisPctMid <= 7, `expected 4-7% stasis stacks after ~1.5s, got ${stasisPctMid}%`);
+  const debuffedStats = eSnip.computeStats();
+  assert.ok(debuffedStats.speedMult < baseStatsBeforeStasis.speedMult * 0.97, 'Chrono-Sniper stasis stacks must reduce player speedMult');
+  assert.ok(debuffedStats.reloadMult < baseStatsBeforeStasis.reloadMult * 0.97, 'Chrono-Sniper stasis stacks must reduce player fire rate (lower reloadMult)');
+  assert.ok(debuffedStats.damageMult < baseStatsBeforeStasis.damageMult * 0.97, 'Chrono-Sniper stasis stacks must reduce player damageMult');
+  // Kill this specific Chrono-Sniper -> stacks must dissipate linearly over 1.0s
+  eSnip.damageEnemy(sniper, sniper.maxHp * 10, false, 'lance');
+  assert.ok(sniper.hp <= 0, 'Chrono-Sniper HP must reach <= 0');
+  eSnip.step(1 / 30, 16 / 9);
+  assert.ok(!eSnip.enemies.includes(sniper), 'Chrono-Sniper must be swept out after death');
+  for (let s = 0; s < 14; s++) eSnip.step(1 / 30, 16 / 9); // ~0.5s total -> roughly half remaining
+  const stasisHalf = eSnip.getHudSnapshot().chronoStasisPct ?? 0;
+  assert.ok(stasisHalf < stasisPctMid, `Stasis stacks must decay linearly after sniper death (${stasisPctMid}% -> ${stasisHalf}%)`);
+  for (let s = 0; s < 20; s++) eSnip.step(1 / 30, 16 / 9); // >1.0s total -> fully dissipated
+  assert.equal(eSnip.getHudSnapshot().chronoStasisPct ?? 0, 0, 'Stasis stacks must fully dissipate after 1.0s');
+
+  // 5. Power 3 — Temporal Dash: >15m away -> dashes 10m in 0.5s (20 m/s)
+  const eDash = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
+  eDash.godMode = true;
+  eDash.weaponRanks = {};
+  eDash.enemies.length = 0;
+  const lancer = eDash.spawnEnemyAt('chrono_lancer', 22, 0, false, false, {
+    disableRandomModifier: true,
+    forcedTemporalPowers: ['temporal_dash'],
+    forcedTemporalCharges: 2,
+  });
+  lancer.temporalDashCooldown = 0;
+  const distBeforeDash = Math.hypot(lancer.x - eDash.playerX, lancer.z - eDash.playerZ);
+  eDash.step(1 / 30, 16 / 9);
+  assert.ok((lancer.temporalDashTimer ?? 0) > 0.35, 'chrono_lancer >15m away must initiate 0.5s Temporal Dash');
+  assert.equal(lancer.dashCharges, 1, 'Temporal Dash must consume 1 charge');
+  for (let s = 0; s < 16; s++) eDash.step(1 / 30, 16 / 9);
+  const distAfterDash = Math.hypot(lancer.x - eDash.playerX, lancer.z - eDash.playerZ);
+  const covered = distBeforeDash - distAfterDash;
+  assert.ok(covered >= 8.5 && covered <= 12.5, `Temporal Dash must cover ~10m in 0.5s, covered ${covered.toFixed(2)}m`);
+
+  // 6. Power 4 — Phase Dodge: 33% chance on hit -> dashes 5m sideways in 0.5s with 100% invincibility
+  const ePh = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
+  ePh.godMode = true;
+  ePh.weaponRanks = {};
+  ePh.enemies.length = 0;
+  let dodgedGuardian = null;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const ph = ePh.spawnEnemyAt('chrono_phantom', 12, 0, false, false, {
+      disableRandomModifier: true,
+      forcedTemporalPowers: ['phase_dodge'],
+      forcedTemporalCharges: 3,
+    });
+    const hp0 = ph.hp;
+    ePh.damageEnemy(ph, 120, false);
+    if ((ph.phaseDodgeTimer ?? 0) > 0.4) {
+      assert.equal(ph.hp, hp0, 'Triggered Phase Dodge must negate the triggering hit (100% invincible)');
+      dodgedGuardian = ph;
+      break;
+    }
+    ePh.enemies.length = 0;
+  }
+  assert.ok(dodgedGuardian, 'Phase Dodge (33% chance) must trigger within 30 hits');
+  const startZ = dodgedGuardian.z;
+  const hpDuring = dodgedGuardian.hp;
+  // Mid-dash hits must deal 0 damage (100% invulnerable)
+  ePh.damageEnemy(dodgedGuardian, 500, false);
+  assert.equal(dodgedGuardian.hp, hpDuring, 'Guardian must remain 100% invincible during 0.5s Phase Dodge');
+  for (let s = 0; s < 16; s++) ePh.step(1 / 30, 16 / 9);
+  const lateralDist = Math.abs(dodgedGuardian.z - startZ);
+  assert.ok(lateralDist >= 3.8 && lateralDist <= 6.2, `Phase Dodge must dash ~5m sideways in 0.5s, moved ${lateralDist.toFixed(2)}m`);
+
+  // 7. Power 5 — Dilation Bubble: 4.0s clock dial on ground -> -30% player speed, +30% Guardian speed
+  const eDil = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
+  eDil.godMode = true;
+  eDil.weaponRanks = {};
+  eDil.enemies.length = 0;
+  const basePlayerSpeed = eDil.computeStats().speedMult;
+  const dialist = eDil.spawnEnemyAt('chrono_dialist', 3.0, 0, false, false, {
+    disableRandomModifier: true,
+    forcedTemporalPowers: ['dilation_bubble'],
+    forcedTemporalCharges: 2,
+  });
+  dialist.dilationCooldown = 0;
+  eDil.step(1 / 30, 16 / 9);
+  const dialZone = eDil.zones.find((z) => z.kind === 'chrono_dilation');
+  assert.ok(dialZone && dialZone.maxLife >= 3.9 && dialZone.maxLife <= 4.1, 'Dilation Bubble must spawn a 4.0s chrono_dilation clock dial zone');
+  assert.equal(dialist.dilationCharges, 1, 'Dilation Bubble must consume 1 charge');
+  // Step once more so player is evaluated inside the newly created zone
+  eDil.step(1 / 30, 16 / 9);
+  assert.equal(eDil.getHudSnapshot().chronoDilationActive, true, 'HUD must report chronoDilationActive when player stands in clock dial');
+  const slowedPlayerSpeed = eDil.computeStats().speedMult;
+  assert.ok(
+    Math.abs(slowedPlayerSpeed / basePlayerSpeed - 0.7) < 0.03,
+    `Dilation Bubble must slow player speed by -30% (expected 0.70x, got ${(slowedPlayerSpeed / basePlayerSpeed).toFixed(2)}x)`
+  );
+  // Compare movement of a Guardian inside the dilation zone vs its nominal speed
+  const runnerInside = eDil.spawnEnemyAt('chrono_warden', dialZone.x + 1.0, dialZone.z, false, false, {
+    disableRandomModifier: true,
+    forcedTemporalPowers: ['rewind'],
+    forcedTemporalCharges: 1,
+  });
+  const runnerPos0 = Math.hypot(runnerInside.x - eDil.playerX, runnerInside.z - eDil.playerZ);
+  eDil.step(0.1, 16 / 9);
+  const runnerPos1 = Math.hypot(runnerInside.x - eDil.playerX, runnerInside.z - eDil.playerZ);
+  const actualSpeedInside = (runnerPos0 - runnerPos1) / 0.1;
+  assert.ok(
+    actualSpeedInside >= runnerInside.speed * 1.2,
+    `Guardian inside Dilation Bubble must move +30% faster (got ${actualSpeedInside.toFixed(2)} vs base ${runnerInside.speed.toFixed(2)})`
+  );
+
+  // 8. Power 6 — Past Echo: translucent echo replays position and attack with 2.0s delay
+  const eEcho = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
+  eEcho.godMode = true;
+  eEcho.weaponRanks = {};
+  eEcho.enemies.length = 0;
+  const echoG = eEcho.spawnEnemyAt('chrono_echo', 16, 0, false, false, {
+    disableRandomModifier: true,
+    forcedTemporalPowers: ['past_echo'],
+    forcedTemporalCharges: 2,
+  });
+  echoG.orbCooldown = 0.05;
+  let sawRealOrb = false;
+  let sawEchoPosition = false;
+  let sawEchoReplayOrb = false;
+  const initialProjs = new Set();
+  for (let s = 0; s < 100; s++) {
+    eEcho.step(1 / 30, 16 / 9);
+    for (const p of eEcho.projectiles) {
+      if (p.kind === 'enemy_orb' && !initialProjs.has(p.id)) {
+        initialProjs.add(p.id);
+        if (!sawRealOrb) sawRealOrb = true;
+        else if (s >= 55) sawEchoReplayOrb = true; // ~2.0s later
+      }
+    }
+    if (s >= 65 && echoG.echoActive && typeof echoG.echoGhostX === 'number' && Math.hypot(echoG.echoGhostX - echoG.x, (echoG.echoGhostZ ?? 0) - echoG.z) > 0.5) {
+      sawEchoPosition = true;
+    }
+  }
+  assert.ok(sawRealOrb, 'chrono_echo must fire an initial attack');
+  assert.ok(sawEchoPosition, 'Past Echo must maintain a delayed ghostly position trailing 2.0s behind the Guardian');
+  assert.ok(sawEchoReplayOrb, 'Past Echo must replay the Guardian attack with a ~2.0s delay');
+
+  // 9. Both dedicated Hourglass Bosses spawn cleanly, cycle stances, and attack
+  const eBoss = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
+  eBoss.godMode = true;
+  eBoss.weaponRanks = {};
+  for (const bossKind of ['boss_chronos_sovereign', 'boss_paradox_astrolabe']) {
+    eBoss.enemies.length = 0;
+    eBoss.projectiles.length = 0;
+    eBoss.zones.length = 0;
+    const boss = eBoss.spawnEnemyAt(bossKind, 14, 0, false, true);
+    assert.equal(boss.isBoss, true, `${bossKind} must spawn as a Boss`);
+    boss.bossPhaseTimer = 0.05;
+    boss.bossAttackTimer = 0.05;
+    let sawAttack = false;
+    for (let s = 0; s < 90; s++) {
+      eBoss.step(1 / 30, 16 / 9);
+      if (eBoss.projectiles.length > 0 || eBoss.zones.some((z) => z.kind === 'chrono_dilation') || eBoss.enemies.length > 1) {
+        sawAttack = true;
+      }
+    }
+    assert.ok(sawAttack, `${bossKind} must execute temporal attacks/zones/summons`);
+  }
+
+  console.log('Prompt 2 (Hourglass Sanctum 6th arena, 100% Elite Pacing 3-5 Guardians, Modular 1-5 charges & combos, Rewind, Chrono-Sniper 0.3s/-1%/1s decay, Temporal Dash, Phase Dodge 33%/invuln, Dilation Bubble -30%/+30%, Past Echo 2s replay, 2 Hourglass Bosses) OK');
+}
+

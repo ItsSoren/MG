@@ -355,6 +355,88 @@ function ArenaTopologyStage({
             <rect width="460" height="28" fill={`url(#${gid('pyMist')})`} />
           </>
         )}
+
+        {/* 6. Les Sabliers — Astrolabe & Monumental Hourglass Sanctum (#202536 / #D4AF37 / #38BDF8) */}
+        {arena.id === 'hourglass_sanctum' && (
+          <>
+            <defs>
+              <linearGradient id={gid('hgSky')} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#141929" />
+                <stop offset="55%" stopColor="#202536" />
+                <stop offset="100%" stopColor="#2A3147" />
+              </linearGradient>
+              <radialGradient id={gid('hgGlow')} cx="50%" cy="46%" r="44%">
+                <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.34" />
+                <stop offset="55%" stopColor="#38BDF8" stopOpacity="0.14" />
+                <stop offset="100%" stopColor="#141929" stopOpacity="0" />
+              </radialGradient>
+              <linearGradient id={gid('hgGold')} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#FEF08A" />
+                <stop offset="50%" stopColor="#D4AF37" />
+                <stop offset="100%" stopColor="#92400E" />
+              </linearGradient>
+            </defs>
+            <rect width="460" height="180" fill={`url(#${gid('hgSky')})`} />
+            <rect width="460" height="180" fill={`url(#${gid('hgGlow')})`} />
+            {/* Perspective geometric astrolabe & 12-hour sundial engraved floor */}
+            <g stroke="#D4AF37" strokeOpacity="0.38" fill="none">
+              <ellipse cx="230" cy="142" rx="188" ry="44" strokeWidth="1.6" />
+              <ellipse cx="230" cy="142" rx="134" ry="30" strokeWidth="1.3" strokeDasharray="6 4" />
+              <ellipse cx="230" cy="142" rx="76" ry="17" strokeWidth="1.4" stroke="#38BDF8" strokeOpacity="0.5" />
+              <line x1="42" y1="142" x2="418" y2="142" strokeWidth="1" />
+              <line x1="230" y1="98" x2="230" y2="180" strokeWidth="1" />
+              <line x1="98" y1="112" x2="362" y2="172" strokeWidth="0.9" />
+              <line x1="362" y1="112" x2="98" y2="172" strokeWidth="0.9" />
+            </g>
+            {/* Floating brass astrolabe arcs in sky */}
+            <g stroke="#D4AF37" fill="none" strokeOpacity="0.62">
+              <ellipse cx="230" cy="84" rx="112" ry="26" transform="rotate(-12 230 84)" strokeWidth="2.2" />
+              <ellipse cx="230" cy="84" rx="88" ry="18" transform="rotate(14 230 84)" stroke="#38BDF8" strokeWidth="1.6" strokeDasharray="8 5" />
+            </g>
+            {/* Flanking Guardian hourglass monoliths */}
+            <g transform="translate(86,62)">
+              <polygon points="0,4 30,4 15,34" fill="#334155" stroke="#0E0E10" strokeWidth="1.7" />
+              <polygon points="15,34 30,64 0,64" fill="#1E293B" stroke="#0E0E10" strokeWidth="1.7" />
+              <rect x="-4" y="0" width="38" height="6" fill={`url(#${gid('hgGold')})`} stroke="#0E0E10" strokeWidth="1.4" />
+              <rect x="-4" y="62" width="38" height="6" fill={`url(#${gid('hgGold')})`} stroke="#0E0E10" strokeWidth="1.4" />
+              <polygon points="7,12 23,12 15,28" fill="#FDE047" opacity="0.85" />
+              <circle cx="15" cy="34" r="3" fill="#38BDF8" />
+            </g>
+            <g transform="translate(344,62)">
+              <polygon points="0,4 30,4 15,34" fill="#334155" stroke="#0E0E10" strokeWidth="1.7" />
+              <polygon points="15,34 30,64 0,64" fill="#1E293B" stroke="#0E0E10" strokeWidth="1.7" />
+              <rect x="-4" y="0" width="38" height="6" fill={`url(#${gid('hgGold')})`} stroke="#0E0E10" strokeWidth="1.4" />
+              <rect x="-4" y="62" width="38" height="6" fill={`url(#${gid('hgGold')})`} stroke="#0E0E10" strokeWidth="1.4" />
+              <polygon points="7,12 23,12 15,28" fill="#38BDF8" opacity="0.85" />
+              <circle cx="15" cy="34" r="3" fill="#FACC15" />
+            </g>
+            {/* Hero central Sovereign Hourglass monument */}
+            <g transform="translate(194,20)">
+              {/* Side brass pillars */}
+              <rect x="2" y="10" width="5" height="106" fill={`url(#${gid('hgGold')})`} stroke="#0E0E10" strokeWidth="1.5" />
+              <rect x="65" y="10" width="5" height="106" fill={`url(#${gid('hgGold')})`} stroke="#0E0E10" strokeWidth="1.5" />
+              {/* Crystal hourglass bulbs */}
+              <polygon points="10,12 62,12 36,63" fill="#0F172A" stroke="#D4AF37" strokeWidth="2.1" strokeLinejoin="round" />
+              <polygon points="36,63 62,114 10,114" fill="#0F172A" stroke="#D4AF37" strokeWidth="2.1" strokeLinejoin="round" />
+              {/* Luminous golden & temporal-cyan sand */}
+              <polygon points="18,22 54,22 36,56" fill="#FACC15" fillOpacity="0.88" />
+              <polygon points="36,78 52,110 20,110" fill="#38BDF8" fillOpacity="0.86" />
+              <line x1="36" y1="56" x2="36" y2="86" stroke="#FEF08A" strokeWidth="2.2" />
+              {/* Gilded crown & plinth */}
+              <rect x="-2" y="4" width="76" height="9" fill={`url(#${gid('hgGold')})`} stroke="#0E0E10" strokeWidth="1.9" />
+              <rect x="-2" y="113" width="76" height="9" fill={`url(#${gid('hgGold')})`} stroke="#0E0E10" strokeWidth="1.9" />
+              <circle cx="36" cy="63" r="4.5" fill="#FFFFFF" stroke="#0E0E10" strokeWidth="1.4" />
+            </g>
+            {/* Luminous suspended sand motes */}
+            <g fill="#FEF08A" opacity="0.85">
+              <circle cx="144" cy="44" r="2.1" />
+              <circle cx="168" cy="96" r="1.6" />
+              <circle cx="294" cy="48" r="2.2" />
+              <circle cx="318" cy="104" r="1.7" />
+              <circle cx="230" cy="14" r="2" fill="#38BDF8" />
+            </g>
+          </>
+        )}
       </svg>
 
       <div className="absolute inset-x-0 top-0 p-2 flex items-center justify-between gap-2 pointer-events-none">

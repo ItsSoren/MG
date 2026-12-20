@@ -19,6 +19,7 @@ const MISSION_ICON_FILE: Record<MissionIconKind, string> = {
   torus: 'mission_torus.png',
   octa: 'mission_octahedron.png',
   pylon: 'mission_pylon.png',
+  hourglass: 'mission_endurance.png',
   artillery: 'mission_artillery.png',
   archer: 'mission_guided.png',
   boss: 'mission_boss.png',
@@ -39,6 +40,7 @@ const ICON_TO_ARENA: Partial<Record<MissionIconKind, SpawnArenaId>> = {
   torus: 'abyss',
   octa: 'colossal_island',
   pylon: 'columns_zone',
+  hourglass: 'hourglass_sanctum',
 };
 
 export function getArenaMissionIcon(arenaId?: SpawnArenaId): MissionIconKind {
@@ -53,6 +55,8 @@ export function getArenaMissionIcon(arenaId?: SpawnArenaId): MissionIconKind {
       return 'octa';
     case 'columns_zone':
       return 'pylon';
+    case 'hourglass_sanctum':
+      return 'hourglass';
     default:
       return 'kills';
   }

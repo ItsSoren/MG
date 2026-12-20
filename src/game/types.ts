@@ -308,7 +308,27 @@ export type BossKind =
   | 'boss_null_hydra'
   | 'boss_bridgebreaker'
   | 'boss_maelstrom'
-  | 'boss_sovereign';
+  | 'boss_sovereign'
+  | 'boss_chronos_sovereign'
+  | 'boss_paradox_astrolabe';
+
+export type TemporalPowerId =
+  | 'rewind'
+  | 'chrono_sniper'
+  | 'temporal_dash'
+  | 'phase_dodge'
+  | 'dilation_bubble'
+  | 'past_echo';
+
+export interface TemporalEchoSample {
+  t: number;
+  x: number;
+  z: number;
+  rotY: number;
+  attack?: 'beam' | 'orb' | 'dilation' | 'dash';
+  tx?: number;
+  tz?: number;
+}
 
 export type EnemyKind =
   | 'tetra_dart'
@@ -323,12 +343,25 @@ export type EnemyKind =
   | 'chrono_sentinel'
   | 'cube_scout'
   | 'cube_artillery'
+  | 'cube_fort'
   | 'tetra_archer'
+  | 'tetra_laser'
   | 'torus_disc'
   | 'torus_sentinel'
+  | 'torus_healer'
   | 'octa_prism'
+  | 'octa_summoner'
+  | 'octa_shielder'
   | 'pylon_spark'
   | 'pylon_warden'
+  | 'pylon_tesla'
+  | 'pylon_amplifier'
+  | 'chrono_warden'
+  | 'chrono_sniper'
+  | 'chrono_lancer'
+  | 'chrono_phantom'
+  | 'chrono_dialist'
+  | 'chrono_echo'
   | BossKind;
 
 export type StandardEnemyKind = Exclude<EnemyKind, BossKind>;
@@ -417,6 +450,65 @@ export interface Enemy {
   lobCooldown?: number;
   lobChargeTimer?: number;
   lobChargeMax?: number;
+  lobWarnX?: number;
+  lobWarnZ?: number;
+  lobWarnRadius?: number;
+  aimTargetX?: number;
+  aimTargetZ?: number;
+  fortCooldown?: number;
+  fortProducing?: boolean;
+  fortPackTarget?: number;
+  fortSpawnedCount?: number;
+  fortSpawnTimer?: number;
+  fortLockedYaw?: number;
+  fortProducerId?: number;
+  fortStaging?: boolean;
+  fortCharging?: boolean;
+  fortStageAngle?: number;
+  healerCooldown?: number;
+  healerPulsesLeft?: number;
+  healerPulseTimer?: number;
+  healerSpinBoost?: number;
+  summonerTimer?: number;
+  summonerCycles?: number;
+  forcefieldHp?: number;
+  forcefieldMaxHp?: number;
+  forcefieldRadius?: number;
+  forcefieldBrokenTimer?: number;
+  forcefieldRegrowTimer?: number;
+  forcefieldFlashTimer?: number;
+  teslaZapTimer?: number;
+  teslaZapping?: boolean;
+  ampPulseTimer?: number;
+  ampStacks?: number;
+  ampBaseMaxHp?: number;
+  ampBaseSpeed?: number;
+  ampBaseDamage?: number;
+  temporalPowers?: TemporalPowerId[];
+  temporalMaxCharges?: number;
+  rewindCharges?: number;
+  rewindCooldown?: number;
+  temporalGlitchTimer?: number;
+  sniperCooldown?: number;
+  dashCharges?: number;
+  temporalDashTimer?: number;
+  temporalDashVx?: number;
+  temporalDashVz?: number;
+  temporalDashCooldown?: number;
+  phaseDodgeCharges?: number;
+  phaseDodgeTimer?: number;
+  phaseDodgeVx?: number;
+  phaseDodgeVz?: number;
+  phaseDodgeCooldown?: number;
+  dilationCharges?: number;
+  dilationCooldown?: number;
+  echoHistory?: TemporalEchoSample[];
+  echoSampleTimer?: number;
+  echoGhostX?: number;
+  echoGhostZ?: number;
+  echoGhostRotY?: number;
+  echoActive?: boolean;
+  echoLastAttackAt?: number;
   projectileScaleMult?: number;
   armorTier?: 1 | 2 | 3 | 4;
   isEscort?: boolean;
@@ -574,7 +666,8 @@ export type SpawnArenaId =
   | 'fog_desert'
   | 'columns_zone'
   | 'abyss'
-  | 'colossal_island';
+  | 'colossal_island'
+  | 'hourglass_sanctum';
 
 export type MapStyleId =
   | 'default'
@@ -621,6 +714,7 @@ export type MissionIconKind =
   | 'torus'
   | 'octa'
   | 'pylon'
+  | 'hourglass'
   | 'boss'
   | 'timer'
   | 'structure'
@@ -850,6 +944,8 @@ export interface ActiveProjectile {
   orbitAngle?: number;
   homingPlayer?: boolean;
   homingTurnRate?: number;
+  arrowPassedPlayer?: boolean;
+  forcefieldBounceCooldown?: number;
   gravity?: number;
   aoeRadius?: number;
   shockwaveWall?: boolean;
@@ -931,7 +1027,9 @@ export interface ActiveZone {
     | 'prism_node'
     | 'hyperfold_clap'
     | 'trail_polygon_flash'
-    | 'relic_singularity';
+    | 'relic_singularity'
+    | 'healer_aurora_pulse'
+    | 'chrono_dilation';
   x: number;
   z: number;
   tx: number;
@@ -1016,6 +1114,8 @@ export interface ActiveBeam {
     | 'laser'
     | 'arc'
     | 'enemy_laser'
+    | 'enemy_arc'
+    | 'chrono_stasis_beam'
     | 'tether'
     | 'orbit_link'
     | 'vortex_link'
@@ -1057,7 +1157,8 @@ export type RelicBonusType =
   | 'chronos'
   | 'mirror_clone'
   | 'singularity'
-  | 'aegis_shield';
+  | 'aegis_shield'
+  | 'colossus';
 
 export interface XpCrystal {
   id: number;
@@ -1528,6 +1629,7 @@ export type AtmosphericEventKind =
   | 'pillar_resonance'
   | 'abyss_surge'
   | 'void_tides'
+  | 'chrono_drift'
   | 'katnys';
 
 export interface AtmosphericEventSnapshot {
@@ -1552,6 +1654,8 @@ export interface HudSnapshot {
   formTier: PlayerFormTier;
   formDescription: string;
   bossHp: number;
+  chronoStasisPct?: number;
+  chronoDilationActive?: boolean;
   bossMaxHp: number;
   bossActive: boolean;
   bossLabel: string | null;
@@ -1561,6 +1665,7 @@ export interface HudSnapshot {
   chronosSec: number;
   cloneSec: number;
   aegisSec: number;
+  colossusSec: number;
   shieldReady: boolean;
   shieldCooldownSec: number;
   shieldHitTimer: number;

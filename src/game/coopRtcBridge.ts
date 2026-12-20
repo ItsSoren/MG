@@ -41,6 +41,7 @@ const ARENA_IDS: readonly SpawnArenaId[] = [
   'columns_zone',
   'abyss',
   'colossal_island',
+  'hourglass_sanctum',
 ];
 
 const STANDARD_ENEMY_KINDS: readonly StandardEnemyKind[] = [
@@ -62,6 +63,19 @@ const STANDARD_ENEMY_KINDS: readonly StandardEnemyKind[] = [
   'octa_prism',
   'pylon_spark',
   'pylon_warden',
+  'cube_fort',
+  'tetra_laser',
+  'torus_healer',
+  'octa_summoner',
+  'octa_shielder',
+  'pylon_tesla',
+  'pylon_amplifier',
+  'chrono_warden',
+  'chrono_sniper',
+  'chrono_lancer',
+  'chrono_phantom',
+  'chrono_dialist',
+  'chrono_echo',
 ];
 
 const BOSS_KINDS: readonly BossKind[] = [
@@ -80,6 +94,8 @@ const BOSS_KINDS: readonly BossKind[] = [
   'boss_bridgebreaker',
   'boss_maelstrom',
   'boss_sovereign',
+  'boss_chronos_sovereign',
+  'boss_paradox_astrolabe',
 ];
 
 export const BOSS_MODIFIER_ORDER: readonly EnemyModifierId[] = [

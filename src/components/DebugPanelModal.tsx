@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -45,6 +45,12 @@ export interface DebugRenderStats {
   geometries: number;
   textures: number;
   qualityPreset: string;
+  canvasWidth?: number;
+  canvasHeight?: number;
+  shadowsActive?: boolean;
+  postFxActive?: boolean;
+  isSoftwareGl?: boolean;
+  gpuRenderer?: string;
 }
 
 interface DebugPanelModalProps {
@@ -122,17 +128,20 @@ export const DebugPanelModal: React.FC<DebugPanelModalProps> = ({
   const [estLobbyMin, setEstLobbyMin] = useState<number>(2.5);
   const [estPartySize, setEstPartySize] = useState<number>(3);
 
+  const getRenderStatsRef = useRef(getRenderStats);
+  getRenderStatsRef.current = getRenderStats;
+
   // Poll live 3D & Firebase stats when modal is open and on perf_quota tab
   useEffect(() => {
     if (!open || tab !== 'perf_quota') return;
     const update = () => {
-      if (getRenderStats) setLiveRenderStats(getRenderStats());
+      if (getRenderStatsRef.current) setLiveRenderStats(getRenderStatsRef.current());
       setLiveQuotaSnap(getFirebaseQuotaSnapshot());
     };
     update();
     const interval = window.setInterval(update, 450);
     return () => window.clearInterval(interval);
-  }, [open, tab, getRenderStats]);
+  }, [open, tab]);
 
   const optimizedProjection = estimateDailyFirebaseQuota({
     dailyActiveUsers: estDau,
@@ -759,14 +768,16 @@ export const DebugPanelModal: React.FC<DebugPanelModalProps> = ({
                         <div className="text-[10px] font-medium text-zinc-500 uppercase">Résolution DPR</div>
                         <div className="flex items-baseline gap-1 mt-0.5">
                           <span className="text-base font-bold font-mono text-zinc-900">
-                            {liveRenderStats ? `${Math.round(liveRenderStats.dynamicScale * 100)}%` : '100%'}
+                            {liveRenderStats ? `${liveRenderStats.effectiveDpr.toFixed(2)}×` : '--'}
                           </span>
                           <span className="text-[10px] text-zinc-500 font-mono">
-                            {liveRenderStats ? `(${liveRenderStats.effectiveDpr.toFixed(2)}x)` : ''}
+                            {liveRenderStats ? `(${Math.round(liveRenderStats.dynamicScale * 100)}%)` : ''}
                           </span>
                         </div>
-                        <div className="text-[10px] text-zinc-500 mt-0.5">
-                          Plancher 50%
+                        <div className="text-[10px] text-zinc-500 font-mono mt-0.5 truncate">
+                          {liveRenderStats?.canvasWidth && liveRenderStats?.canvasHeight
+                            ? `${liveRenderStats.canvasWidth}×${liveRenderStats.canvasHeight}`
+                            : 'Plancher 50%'}
                         </div>
                       </div>
 
@@ -775,8 +786,10 @@ export const DebugPanelModal: React.FC<DebugPanelModalProps> = ({
                         <div className="text-xs font-bold font-mono text-zinc-800 mt-1 truncate">
                           {liveRenderStats?.qualityPreset ?? 'Normal'}
                         </div>
-                        <div className="text-[10px] text-zinc-500 mt-0.5">
-                          Ombres dynamiques
+                        <div className="text-[10px] text-zinc-500 font-mono mt-0.5 truncate">
+                          {liveRenderStats
+                            ? `${liveRenderStats.shadowsActive ? 'Ombres ON' : 'Ombres OFF'} · ${liveRenderStats.postFxActive ? 'Post ON' : 'Post OFF'}`
+                            : 'Ombres dynamiques'}
                         </div>
                       </div>
 
@@ -791,8 +804,9 @@ export const DebugPanelModal: React.FC<DebugPanelModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="text-[11px] leading-relaxed text-zinc-600 bg-zinc-100/70 p-2 border border-zinc-200">
-                      Régulation adaptative continue : abaisse le DPR par pas de 4% en dessous de 40 FPS pour maintenir une fluidité absolue, puis remonte au-delà de 48 FPS.
+                    <div className="text-[11px] leading-relaxed text-zinc-600 bg-zinc-100/70 p-2 border border-zinc-200 font-mono truncate">
+                      GPU: {liveRenderStats?.gpuRenderer ?? '--'}
+                      {liveRenderStats?.isSoftwareGl ? ' (SOFTWARE)' : ''}
                     </div>
                   </div>
 

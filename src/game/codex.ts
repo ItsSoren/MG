@@ -28,13 +28,20 @@ export const CODEX_ENEMY_BOUNTIES: Record<
   spike_star: { xp: 165, polygons: 850, difficultyTier: 3 },
   torus_weaver: { xp: 190, polygons: 950, difficultyTier: 3 },
   cube_artillery: { xp: 205, polygons: 1050, difficultyTier: 3 },
+  cube_fort: { xp: 235, polygons: 1200, difficultyTier: 3 },
   tetra_archer: { xp: 215, polygons: 1100, difficultyTier: 3 },
+  tetra_laser: { xp: 255, polygons: 1320, difficultyTier: 4 },
   dodeca_guard: { xp: 220, polygons: 1100, difficultyTier: 3 },
   torus_sentinel: { xp: 245, polygons: 1250, difficultyTier: 4 },
+  torus_healer: { xp: 275, polygons: 1450, difficultyTier: 4 },
   chrono_sentinel: { xp: 260, polygons: 1350, difficultyTier: 4 },
   octa_prism: { xp: 280, polygons: 1480, difficultyTier: 4 },
+  octa_summoner: { xp: 295, polygons: 1550, difficultyTier: 4 },
+  octa_shielder: { xp: 320, polygons: 1680, difficultyTier: 5 },
   obelisk_colossus: { xp: 300, polygons: 1600, difficultyTier: 4 },
   pylon_warden: { xp: 340, polygons: 1750, difficultyTier: 5 },
+  pylon_tesla: { xp: 350, polygons: 1820, difficultyTier: 5 },
+  pylon_amplifier: { xp: 365, polygons: 1900, difficultyTier: 5 },
 
   // Arena 1 — Euclidean Plane Colossi
   boss_seraph: { xp: 360, polygons: 1800, difficultyTier: 3 },
@@ -60,6 +67,16 @@ export const CODEX_ENEMY_BOUNTIES: Record<
   boss_maelstrom: { xp: 1280, polygons: 7800, difficultyTier: 5 },
   boss_bridgebreaker: { xp: 1420, polygons: 8800, difficultyTier: 5 },
   boss_sovereign: { xp: 1650, polygons: 10500, difficultyTier: 5 },
+
+  // Arena 6 — Les Sabliers (Time Guardians & Colossi)
+  chrono_warden: { xp: 380, polygons: 2050, difficultyTier: 5 },
+  chrono_sniper: { xp: 400, polygons: 2150, difficultyTier: 5 },
+  chrono_lancer: { xp: 390, polygons: 2100, difficultyTier: 5 },
+  chrono_phantom: { xp: 410, polygons: 2200, difficultyTier: 5 },
+  chrono_dialist: { xp: 420, polygons: 2280, difficultyTier: 5 },
+  chrono_echo: { xp: 440, polygons: 2400, difficultyTier: 5 },
+  boss_chronos_sovereign: { xp: 1850, polygons: 12000, difficultyTier: 5 },
+  boss_paradox_astrolabe: { xp: 1950, polygons: 12800, difficultyTier: 5 },
 };
 
 export function getCodexEnemyReward(kind: EnemyKind): CodexEnemyReward {
@@ -87,6 +104,7 @@ const VALID_ARENA_IDS: SpawnArenaId[] = [
   'columns_zone',
   'abyss',
   'colossal_island',
+  'hourglass_sanctum',
 ];
 
 export function sanitizeArenaBest(

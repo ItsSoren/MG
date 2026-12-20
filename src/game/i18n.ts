@@ -335,6 +335,8 @@ export const DICTIONARIES = {
     frenzyBanner: 'CADENCE ×3',
     stasisBanner: 'STASE TEMPORELLE',
     doubleBanner: 'DOUBLE 4D ACTIF',
+    aegisBanner: 'BASTION ÉGIDE',
+    colossusBanner: 'ARMES +50 %',
     activeSynergiesLabel: 'Synergies actives',
   },
   en: {
@@ -667,6 +669,8 @@ export const DICTIONARIES = {
     frenzyBanner: 'FIRE RATE ×3',
     stasisBanner: 'TEMPORAL STASIS',
     doubleBanner: '4D DOUBLE ACTIVE',
+    aegisBanner: 'AEGIS BASTION',
+    colossusBanner: 'WEAPONS +50%',
     activeSynergiesLabel: 'Active Synergies',
   },
 } as const;

@@ -1904,7 +1904,7 @@ export const RELIC_POWER_CATALOG: RelicPowerCatalogEntry[] = [
     colorHex: '#22C55E',
     rarityLabel: 'Common',
     durationLabel: 'Instant',
-    description: 'Restores 35% of your max HP and repels encroaching polyhedra.',
+    description: 'Restores 25% of your max HP and repels encroaching polyhedra.',
   },
   {
     type: 'frenzy',
@@ -1913,7 +1913,7 @@ export const RELIC_POWER_CATALOG: RelicPowerCatalogEntry[] = [
     colorHex: '#EAB308',
     rarityLabel: 'Rare',
     durationLabel: '6 seconds',
-    description: 'Multiplies fire rate and reload speed across your entire arsenal by ×2.28.',
+    description: 'Multiplies fire rate and reload speed across your entire arsenal by ×3.',
   },
   {
     type: 'chronos',
@@ -1936,23 +1936,33 @@ export const RELIC_POWER_CATALOG: RelicPowerCatalogEntry[] = [
   },
   {
     type: 'singularity',
-    label: 'Singularity Vortex',
-    colorName: 'Indigo Tesseract',
-    colorHex: '#6366F1',
+    label: 'Singularity Monolith',
+    colorName: 'Obsidian-Magenta Tesseract',
+    colorHex: '#EC4899',
     rarityLabel: 'Uncommon',
     durationLabel: '4.5 seconds',
     description:
-      'Opens a gravitational singularity that pulls and clusters nearby enemies to one focal point while dealing continuous crushing damage.',
+      'Deploys an obsidian 4D collapse monolith that pulls and clusters nearby enemies into a single focal point while crushing them continuously.',
   },
   {
     type: 'aegis_shield',
-    label: 'Aegis Barrier',
-    colorName: 'Cyan-Silver Tesseract',
-    colorHex: '#67E8F9',
+    label: 'Aegis Bastion',
+    colorName: 'Cobalt-White Tesseract',
+    colorHex: '#2563EB',
     rarityLabel: 'Uncommon',
     durationLabel: '5.5 seconds',
     description:
-      'Wraps you in an invincible crystalline barrier that repels contacting enemies and destroys incoming hostile projectiles.',
+      'Surrounds you with a 4D architectural cobalt-and-white bastion granting invincibility, repelling contacting enemies and neutralizing hostile projectiles.',
+  },
+  {
+    type: 'colossus',
+    label: 'Colossus Expansion',
+    colorName: 'Orange Tesseract',
+    colorHex: '#F97316',
+    rarityLabel: 'Uncommon',
+    durationLabel: '10 seconds',
+    description:
+      'Expands every weapon, projectile, slash, beam, and area of effect across your arsenal by +50% size.',
   },
 ];
 
@@ -1962,6 +1972,7 @@ export const ARENA_ORDER: SpawnArenaId[] = [
   'abyss',
   'colossal_island',
   'columns_zone',
+  'hourglass_sanctum',
 ];
 
 export const ARENA_LABELS: Record<SpawnArenaId, string> = {
@@ -1970,6 +1981,7 @@ export const ARENA_LABELS: Record<SpawnArenaId, string> = {
   abyss: 'Torus Arena',
   colossal_island: 'Octahedron Citadel',
   columns_zone: 'The Pylons',
+  hourglass_sanctum: 'The Hourglasses',
 };
 
 export const ARENA_BOSSES: Record<SpawnArenaId, BossKind[]> = {
@@ -1978,6 +1990,7 @@ export const ARENA_BOSSES: Record<SpawnArenaId, BossKind[]> = {
   abyss: ['boss_eclipse', 'boss_abyssal_bell', 'boss_null_hydra'],
   colossal_island: ['boss_bridgebreaker', 'boss_maelstrom', 'boss_sovereign'],
   columns_zone: ['boss_caryatid', 'boss_keystone', 'boss_architrave'],
+  hourglass_sanctum: ['boss_chronos_sovereign', 'boss_paradox_astrolabe'],
 };
 
 export const BOSS_ORDER: BossKind[] = [
@@ -1986,6 +1999,7 @@ export const BOSS_ORDER: BossKind[] = [
   ...ARENA_BOSSES.abyss,
   ...ARENA_BOSSES.colossal_island,
   ...ARENA_BOSSES.columns_zone,
+  ...ARENA_BOSSES.hourglass_sanctum,
 ];
 
 export const BOSS_ARENA_MAP: Record<BossKind, SpawnArenaId> = {
@@ -2004,6 +2018,8 @@ export const BOSS_ARENA_MAP: Record<BossKind, SpawnArenaId> = {
   boss_bridgebreaker: 'colossal_island',
   boss_maelstrom: 'colossal_island',
   boss_sovereign: 'colossal_island',
+  boss_chronos_sovereign: 'hourglass_sanctum',
+  boss_paradox_astrolabe: 'hourglass_sanctum',
 };
 
 export const BOSS_DISPLAY_NAMES: Record<BossKind, string> = {
@@ -2022,6 +2038,8 @@ export const BOSS_DISPLAY_NAMES: Record<BossKind, string> = {
   boss_bridgebreaker: 'Winged Octa-Colossus',
   boss_maelstrom: 'Stellated Octa-Vortex',
   boss_sovereign: 'Hyper-Octa Sovereign',
+  boss_chronos_sovereign: 'Hourglass Sovereign',
+  boss_paradox_astrolabe: 'Paradox Astrolabe',
 };
 
 export function isBossKind(kind: EnemyKind): kind is BossKind {
@@ -2055,12 +2073,22 @@ export const ENEMY_CATALOG: Record<EnemyKind, { description: string; trait: stri
   },
   cube_artillery: {
     description: 'Elite · Cubic Mortar',
-    trait: 'Hollowed cube lobbing glowing parabolic squares onto marked ground warning zones.',
+    trait: 'Hollowed cube lobbing chrome red-rimmed mortar cubes onto early ground warning zones around you.',
+    arenaId: 'base',
+  },
+  cube_fort: {
+    description: 'Elite · The Fort',
+    trait: 'Fortified cube producer that locks in place to assemble a 3–5 scout pack for a rapid coordinated charge.',
     arenaId: 'base',
   },
   tetra_archer: {
     description: 'Elite · Hollow Tetrahedron',
-    trait: 'Relief triangle with hollow core launching curving homing arrows.',
+    trait: 'Pre-aims a 2 s crimson laser sightline before firing fast curving arrows that never U-turn.',
+    arenaId: 'fog_desert',
+  },
+  tetra_laser: {
+    description: 'Elite · Laser Tetrahedron',
+    trait: 'Twin stacked pyramids suspending an electric core; locks a pointer before firing a razor crimson beam.',
     arenaId: 'fog_desert',
   },
   prism_turret: {
@@ -2088,6 +2116,11 @@ export const ENEMY_CATALOG: Record<EnemyKind, { description: string; trait: stri
     trait: 'Double interlocking rings pulsing annular shocks and radial volleys.',
     arenaId: 'abyss',
   },
+  torus_healer: {
+    description: 'Elite · Triple-Ring Healer',
+    trait: 'Spins 3 concentric rings to release 2–4 aurora pulses restoring +10% max HP to all enemies (including Bosses) within 10 m.',
+    arenaId: 'abyss',
+  },
   chrono_sentinel: {
     description: 'Chronos Hourglass',
     trait: 'Armored sentinel unleashing telegraphed seismic shocks and radial volleys.',
@@ -2097,6 +2130,16 @@ export const ENEMY_CATALOG: Record<EnemyKind, { description: string; trait: stri
     trait: 'Crystalline twin-pyramid firing tri-rail prism bursts and orb fans.',
     arenaId: 'colossal_island',
   },
+  octa_summoner: {
+    description: 'Elite · Octahedron Summoner',
+    trait: 'Generates 4 swift mini-octahedra every 3 s at the cost of 10% of its max HP per wave.',
+    arenaId: 'colossal_island',
+  },
+  octa_shielder: {
+    description: 'Elite · Forcefield Octahedron',
+    trait: 'Projects a diamond-faceted barrier absorbing 100% of damage inside it and ricocheting projectiles until shattered.',
+    arenaId: 'colossal_island',
+  },
   obelisk_colossus: {
     description: 'Monolithic Obelisk',
     trait: 'Imposing geometric mass exerting relentless melee pressure.',
@@ -2104,6 +2147,16 @@ export const ENEMY_CATALOG: Record<EnemyKind, { description: string; trait: stri
   pylon_warden: {
     description: 'Elite · Pylon Warden',
     trait: 'Monolithic obelisk firing sniper lasers and parabolic barrage blocks.',
+    arenaId: 'columns_zone',
+  },
+  pylon_tesla: {
+    description: 'Elite · Tesla Pylon',
+    trait: 'Advances with a 5 m geometric electric zone that continuously lashes intruders with lightning arcs.',
+    arenaId: 'columns_zone',
+  },
+  pylon_amplifier: {
+    description: 'Elite · Amplifier Pylon',
+    trait: 'Slow ranged pylon pulsing every 1 s in 5 m to grant stackable +10% HP, speed, and damage to non-boss allies.',
     arenaId: 'columns_zone',
   },
   boss_architect: {
@@ -2180,6 +2233,46 @@ export const ENEMY_CATALOG: Record<EnemyKind, { description: string; trait: stri
     description: 'Colossus · Hyper-Octa Sovereign',
     trait: 'Apex 4D hyper-octahedron cycling Prism Star rays, Orbital Siege rings, and Convergence Slams.',
     arenaId: 'colossal_island',
+  },
+  chrono_warden: {
+    description: 'Time Guardian · Rewind Hourglass',
+    trait: 'Rewind (1–5 charges): below 50% HP, teleports 10 m backward with a time-glitch and restores +25% max HP.',
+    arenaId: 'hourglass_sanctum',
+  },
+  chrono_sniper: {
+    description: 'Time Guardian · Chrono-Sniper',
+    trait: 'Holds 10–15 m range firing a rapid stasis beam every 0.3s: stacking -1% fire rate, speed & stats (clears in 1s on death).',
+    arenaId: 'hourglass_sanctum',
+  },
+  chrono_lancer: {
+    description: 'Time Guardian · Temporal Dash',
+    trait: 'Temporal Dash (1–5 charges): beyond 15 m, bursts 10 m forward in 0.5s leaving a gilded chronal trail.',
+    arenaId: 'hourglass_sanctum',
+  },
+  chrono_phantom: {
+    description: 'Time Guardian · Phase Shift',
+    trait: 'Phase Dodge: 33% chance on imminent hit or projectile to sidestep 5 m in 0.5s with full invulnerability.',
+    arenaId: 'hourglass_sanctum',
+  },
+  chrono_dialist: {
+    description: 'Time Guardian · Dilation Astrolabe',
+    trait: 'Dilation Bubble: casts a 4s geometric clock dial slowing the player (-30%) while accelerating Guardians (+30%).',
+    arenaId: 'hourglass_sanctum',
+  },
+  chrono_echo: {
+    description: 'Time Guardian · Past Echo',
+    trait: 'Past Echo: manifests a spectral silhouette replaying exact movement and its last attack with a 2s delay.',
+    arenaId: 'hourglass_sanctum',
+  },
+  boss_chronos_sovereign: {
+    description: 'Colossus · Hourglass Sovereign',
+    trait: 'Royal gilded hourglass combining Rewind charges, giant Dilation Dials, and sweeping temporal cross-lasers.',
+    arenaId: 'hourglass_sanctum',
+  },
+  boss_paradox_astrolabe: {
+    description: 'Colossus · Paradox Astrolabe',
+    trait: 'Triple-gimbal celestial astrolabe pairing a 2s Past Echo clone with Temporal Dashes and stasis barrages.',
+    arenaId: 'hourglass_sanctum',
   },
 };
 
@@ -2491,6 +2584,19 @@ export function buildRunConfig(
       uiAccent: '#E11D48',
       floorStyle: 'strata_plates',
       propStyle: 'monolith_spires',
+    };
+  } else if (arenaId === 'hourglass_sanctum') {
+    biome = {
+      ...biome,
+      description: 'The Hourglasses gilded astrolabe chronometer sanctum',
+      floorHex: 0x202536,
+      gridHex: 0xd4af37,
+      fogHex: 0x161b29,
+      pillarHex: 0x8b6f3d,
+      accentHex: 0xd4af37,
+      uiAccent: '#D4AF37',
+      floorStyle: 'concentric_rings',
+      propStyle: 'broken_arches',
     };
   }
 
@@ -3377,6 +3483,8 @@ export function localizeArenaLabel(arenaId: SpawnArenaId, lang: 'fr' | 'en'): st
       return 'Citadelle des Octaèdres';
     case 'columns_zone':
       return 'Les Pylônes';
+    case 'hourglass_sanctum':
+      return 'Les Sabliers';
   }
 }
 
@@ -3537,11 +3645,19 @@ export function localizeEnemyCatalogEntry(
     },
     cube_artillery: {
       description: 'Élite · Artilleur Cubique',
-      trait: 'Cube percé tirant un carré lumineux en cloche sur zone d’avertissement au sol.',
+      trait: 'Cube percé tirant un cube chromé à lueur rouge autour de vous sur zone d’impact anticipée.',
+    },
+    cube_fort: {
+      description: 'Élite · Le Fort',
+      trait: 'Cube fortifié immobile en production : assemble 3 à 5 éclaireurs qui chargent ensemble à vive allure.',
     },
     tetra_archer: {
       description: 'Élite · Tétraèdre Évidé',
-      trait: 'Triangle en relief à centre creux tirant une flèche lumineuse à trajectoire courbe.',
+      trait: 'Vise via un laser pointillé virant au rouge en 2 s puis tire une flèche rapide courbe sans demi-tour.',
+    },
+    tetra_laser: {
+      description: 'Élite · Tétraèdre Laser',
+      trait: 'Deux triangles superposés autour d’une sphère électrique ; pointe puis tire un fin rayon laser rouge.',
     },
     prism_turret: {
       description: 'Tourelle Prisme Triangulaire',
@@ -3567,6 +3683,10 @@ export function localizeEnemyCatalogEntry(
       description: 'Élite · Tore Gyroscopique',
       trait: 'Double anneau gyroscopique libérant ondes annulaires et salves radiales.',
     },
+    torus_healer: {
+      description: 'Élite · Tore Soigneur',
+      trait: 'Triple anneau libérant 2 à 4 impulsions aurore soignant +10 % PV max à tous les ennemis (Boss inclus) à 10 m.',
+    },
     chrono_sentinel: {
       description: 'Sablier Chronos',
       trait: 'Sentinelle blindée déclenchant ondes sismiques et salves radiales télégraphées.',
@@ -3575,6 +3695,14 @@ export function localizeEnemyCatalogEntry(
       description: 'Élite · Prisme Octaédrique',
       trait: 'Double pyramide cristalline tirant des rafales triples et éventails d’orbes.',
     },
+    octa_summoner: {
+      description: 'Élite · Octaèdre Invocateur',
+      trait: 'Invoque 4 mini-octaèdres rapides toutes les 3 s en sacrifiant 10 % de ses PV max à chaque vague.',
+    },
+    octa_shielder: {
+      description: 'Élite · Octaèdre Champ de Force',
+      trait: 'Dôme facetté diamant absorbant 100 % des dégâts à l’intérieur et faisant ricocher les projectiles jusqu’à rupture.',
+    },
     obelisk_colossus: {
       description: 'Obélisque Monolithique',
       trait: 'Masse géométrique imposante exerçant une pression constante au contact.',
@@ -3582,6 +3710,14 @@ export function localizeEnemyCatalogEntry(
     pylon_warden: {
       description: 'Élite · Gardien Pylône',
       trait: 'Obélisque d’élite combinant lasers de précision et tirs paraboliques.',
+    },
+    pylon_tesla: {
+      description: 'Élite · Pylône Tesla',
+      trait: 'Zone électrique géométrique de 5 m fouettant continuellement le joueur d’arcs dès son entrée.',
+    },
+    pylon_amplifier: {
+      description: 'Élite · Pylône Avancé',
+      trait: 'Aura invisible de 5 m pulsant chaque seconde : +10 % PV, vitesse et dégâts cumulables sur alliés non-Boss.',
     },
     boss_architect: {
       description: 'Colosse · Architecte Cubique',
@@ -3642,6 +3778,38 @@ export function localizeEnemyCatalogEntry(
     boss_sovereign: {
       description: 'Colosse · Souverain Hyper-Octaèdre',
       trait: 'Hyper-octaèdre 4D enchaînant Étoile Prismatique, Siège Orbital et Convergence.',
+    },
+    chrono_warden: {
+      description: 'Gardien · Sablier Rembobineur',
+      trait: 'Rembobinage (1 à 5 charges) : sous 50 % PV, se téléporte 10 m en arrière avec glitch temporel et regagne +25 % PV max.',
+    },
+    chrono_sniper: {
+      description: 'Gardien · Chrono-Sniper',
+      trait: 'Reste à 10–15 m et tire un rayon de stase toutes les 0,3 s : malus cumulable -1 % cadence, vitesse et stats (dissipé en 1 s à sa mort).',
+    },
+    chrono_lancer: {
+      description: 'Gardien · Sablier Fulgu-Dash',
+      trait: 'Dash Temporel (1 à 5 charges) : au-delà de 15 m, fonce de 10 m en 0,5 s avec traînée dorée.',
+    },
+    chrono_phantom: {
+      description: 'Gardien · Sablier Phasing',
+      trait: 'Esquive de Phase : 33 % de chance face à un tir/coup imminent de dasher de 5 m sur le côté en 0,5 s tout en étant invincible.',
+    },
+    chrono_dialist: {
+      description: 'Gardien · Sablier Astrolabe',
+      trait: 'Bulle de Dilatation : projette un cadran de 4 s ralentissant le joueur (-30 %) et accélérant les Gardiens (+30 %).',
+    },
+    chrono_echo: {
+      description: 'Gardien · Sablier Rémanent',
+      trait: 'Écho du Passé : génère une silhouette spectrale rejouant ses déplacements et sa dernière attaque avec 2 s de décalage.',
+    },
+    boss_chronos_sovereign: {
+      description: 'Colosse · Souverain des Sabliers',
+      trait: 'Sablier royal combinant charges de Rembobinage, cadrans de Dilatation géants et faisceaux temporels croisés.',
+    },
+    boss_paradox_astrolabe: {
+      description: 'Colosse · Astrolabe du Paradoxe',
+      trait: 'Astrolabe céleste à triple anneau cumulant Écho du Passé (2 s), Dash Temporel et barrages de stase.',
     },
   };
   return frMap[kind] ?? { description: base.description, trait: base.trait };
@@ -3750,21 +3918,30 @@ export function localizeRelicPower(
       };
     case 'singularity':
       return {
-        label: 'Tesseract Singularité',
-        colorName: 'Tesseract Indigo',
+        label: 'Tesseract Singularité · Monolithe',
+        colorName: 'Tesseract Obsidienne & Magenta',
         rarityLabel: 'Peu commune',
         durationLabel: '4,5 secondes',
         description:
-          'Ouvre un vortex gravitationnel qui aspire et regroupe les ennemis proches en un point tout en leur infligeant des dégâts continus.',
+          'Déploie un monolithe 4D d’obsidienne qui contracte l’espace, regroupe les ennemis proches en un point et les broie en continu.',
       };
     case 'aegis_shield':
       return {
-        label: 'Tesseract Égide',
-        colorName: 'Tesseract Cyan-Argent',
+        label: 'Tesseract Égide · Bastion 4D',
+        colorName: 'Tesseract Cobalt & Blanc',
         rarityLabel: 'Peu commune',
         durationLabel: '5,5 secondes',
         description:
-          'Confère un bouclier temporaire rendant invincible, repoussant les ennemis au contact et neutralisant les projectiles hostiles.',
+          'Érige un bastion géométrique 4D rendant invincible, repoussant les ennemis au contact et neutralisant les projectiles hostiles.',
+      };
+    case 'colossus':
+      return {
+        label: 'Tesseract Colosse · Armes +50 %',
+        colorName: 'Tesseract Orange',
+        rarityLabel: 'Peu commune',
+        durationLabel: '10 secondes',
+        description:
+          'Agrandit de +50 % la taille de toutes vos armes, projectiles, faisceaux, lames et zones d’effet.',
       };
   }
 }

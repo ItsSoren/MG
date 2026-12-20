@@ -1,5 +1,4 @@
 import React, { useEffect, useRef } from 'react';
-import * as THREE from 'three';
 
 type Consumer = {
   canvas: HTMLCanvasElement;
@@ -8,7 +7,6 @@ type Consumer = {
   drawnStatic: boolean;
 };
 
-const OFFSCREEN_SIZE = 128;
 const STATIC_TIME = 0.82;
 
 type Vec3 = [number, number, number];
@@ -290,153 +288,9 @@ function drawFallbackTriad(ctx: CanvasRenderingContext2D, w: number, h: number, 
 }
 
 class SharedPolygon3DEngine {
-  private renderer: THREE.WebGLRenderer | null = null;
-  private scene: THREE.Scene | null = null;
-  private camera: THREE.PerspectiveCamera | null = null;
-  private tetraMesh: THREE.Mesh | null = null;
-  private cubeMesh: THREE.Mesh | null = null;
-  private torusMesh: THREE.Mesh | null = null;
-  private webglFailed = false;
-  private contextLost = false;
   private consumers = new Set<Consumer>();
   private rafId: number | null = null;
   private startTime = 0;
-
-  private ensureWebGL(): boolean {
-    if (this.webglFailed || this.contextLost) return false;
-    if (this.renderer && this.scene && this.camera && this.tetraMesh && this.cubeMesh && this.torusMesh) {
-      return true;
-    }
-
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = OFFSCREEN_SIZE;
-      canvas.height = OFFSCREEN_SIZE;
-
-      const renderer = new THREE.WebGLRenderer({
-        canvas,
-        alpha: true,
-        antialias: true,
-        powerPreference: 'low-power',
-        preserveDrawingBuffer: false,
-      });
-      renderer.setPixelRatio(1);
-      renderer.setSize(OFFSCREEN_SIZE, OFFSCREEN_SIZE, false);
-      renderer.setClearColor(0x000000, 0);
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.1;
-
-      canvas.addEventListener('webglcontextlost', (e) => {
-        e.preventDefault();
-        this.contextLost = true;
-      });
-      canvas.addEventListener('webglcontextrestored', () => {
-        this.contextLost = false;
-      });
-
-      const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 20);
-      camera.position.set(0, 0.1, 3.65);
-      camera.lookAt(0, 0, 0);
-
-      // Three-point studio lighting so every facet reads as crisp 3D geometry
-      const hemi = new THREE.HemisphereLight(0xfef9c3, 0x334155, 1.18);
-      scene.add(hemi);
-
-      const keyLight = new THREE.DirectionalLight(0xfffbeb, 2.35);
-      keyLight.position.set(-2.4, 3.2, 2.8);
-      scene.add(keyLight);
-
-      const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.3);
-      rimLight.position.set(2.8, -1.2, -2.0);
-      scene.add(rimLight);
-
-      // 1. Golden Tetrahedron
-      const rawTetra = new THREE.TetrahedronGeometry(0.56, 0);
-      const flatTetra = rawTetra.index ? rawTetra.toNonIndexed() : rawTetra;
-      if (flatTetra !== rawTetra) rawTetra.dispose();
-      flatTetra.computeVertexNormals();
-      const tetraMat = new THREE.MeshStandardMaterial({
-        color: 0xfacc15,
-        emissive: 0xca8a04,
-        emissiveIntensity: 0.18,
-        roughness: 0.28,
-        metalness: 0.24,
-        flatShading: true,
-      });
-      const tetraMesh = new THREE.Mesh(flatTetra, tetraMat);
-      scene.add(tetraMesh);
-
-      // 2. Cyan-Blue Cube
-      const rawCube = new THREE.BoxGeometry(0.56, 0.56, 0.56);
-      const flatCube = rawCube.index ? rawCube.toNonIndexed() : rawCube;
-      if (flatCube !== rawCube) rawCube.dispose();
-      flatCube.computeVertexNormals();
-      const cubeMat = new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.18,
-        roughness: 0.26,
-        metalness: 0.28,
-        flatShading: true,
-      });
-      const cubeMesh = new THREE.Mesh(flatCube, cubeMat);
-      scene.add(cubeMesh);
-
-      // 3. Coral-Amber Torus
-      const rawTorus = new THREE.TorusGeometry(0.32, 0.12, 8, 14);
-      const flatTorus = rawTorus.index ? rawTorus.toNonIndexed() : rawTorus;
-      if (flatTorus !== rawTorus) rawTorus.dispose();
-      flatTorus.computeVertexNormals();
-      const torusMat = new THREE.MeshStandardMaterial({
-        color: 0xfb7185,
-        emissive: 0xe11d48,
-        emissiveIntensity: 0.18,
-        roughness: 0.28,
-        metalness: 0.25,
-        flatShading: true,
-      });
-      const torusMesh = new THREE.Mesh(flatTorus, torusMat);
-      scene.add(torusMesh);
-
-      this.renderer = renderer;
-      this.scene = scene;
-      this.camera = camera;
-      this.tetraMesh = tetraMesh;
-      this.cubeMesh = cubeMesh;
-      this.torusMesh = torusMesh;
-      return true;
-    } catch {
-      this.webglFailed = true;
-      return false;
-    }
-  }
-
-  private renderAtTime(t: number): HTMLCanvasElement | null {
-    if (
-      !this.ensureWebGL() ||
-      !this.renderer ||
-      !this.scene ||
-      !this.camera ||
-      !this.tetraMesh ||
-      !this.cubeMesh ||
-      !this.torusMesh
-    ) {
-      return null;
-    }
-    const [pTetra, pCube, pTorus] = getTriadPositions(t);
-    this.tetraMesh.position.set(pTetra[0] * 0.96, pTetra[1] * 0.96, pTetra[2] * 0.96);
-    this.tetraMesh.rotation.set(0.35 + t * 1.4, t * 1.9, t * 0.7);
-
-    this.cubeMesh.position.set(pCube[0] * 0.96, pCube[1] * 0.96, pCube[2] * 0.96);
-    this.cubeMesh.rotation.set(t * 1.25 + 0.5, -t * 1.55, 0.3 + t * 0.6);
-
-    this.torusMesh.position.set(pTorus[0] * 0.96, pTorus[1] * 0.96, pTorus[2] * 0.96);
-    this.torusMesh.rotation.set(0.75 + t * 1.7, t * 1.15, -t * 1.35);
-
-    this.renderer.render(this.scene, this.camera);
-    return this.renderer.domElement;
-  }
 
   public addConsumer(consumer: Consumer) {
     this.consumers.add(consumer);
@@ -461,13 +315,8 @@ class SharedPolygon3DEngine {
     if (consumer.animate || consumer.drawnStatic) return;
     const { canvas, ctx } = consumer;
     if (canvas.width <= 0 || canvas.height <= 0) return;
-    const src = this.renderAtTime(STATIC_TIME);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (src) {
-      ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
-    } else {
-      drawFallbackTriad(ctx, canvas.width, canvas.height, STATIC_TIME);
-    }
+    // Render crisp 3D-projected flat-shaded triad directly on 2D canvas without spawning a second WebGL context
+    drawFallbackTriad(ctx, canvas.width, canvas.height, STATIC_TIME);
     consumer.drawnStatic = true;
   }
 
@@ -500,7 +349,6 @@ class SharedPolygon3DEngine {
       this.lastAnimDrawMs = now;
       const t = (now - this.startTime) * 0.001 + STATIC_TIME;
 
-      // Avoid synchronous WebGL->2D GPU readback stalls during active 3D gameplay
       for (const c of this.consumers) {
         if (!c.animate) continue;
         const { canvas, ctx } = c;

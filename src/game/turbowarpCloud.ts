@@ -175,6 +175,8 @@ export const BOSS_KIND_ORDER: BossKind[] = [
   'boss_bridgebreaker',
   'boss_maelstrom',
   'boss_sovereign',
+  'boss_chronos_sovereign',
+  'boss_paradox_astrolabe',
 ];
 
 const TW_ENDPOINT = 'wss://clouddata.turbowarp.org';
@@ -185,6 +187,7 @@ const ARENA_CODE_ORDER: SpawnArenaId[] = [
   'columns_zone',
   'abyss',
   'colossal_island',
+  'hourglass_sanctum',
 ];
 
 function clampDigits(val: number, len: number): string {

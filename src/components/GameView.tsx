@@ -1049,11 +1049,27 @@ export function GameView() {
         saveGraphicsQuality(preset);
         rendererRef.current?.setDynamicResolutionScale(1.0);
       }
-      rendererRef.current?.setGraphicsQuality(preset);
+      rendererRef.current?.setGraphicsQuality(preset, persistUserChoice);
       if (engineRef.current) {
         engineRef.current.shardBudgetScale = GRAPHICS_QUALITY_CONFIGS[preset].engineShardScale;
       }
     },
+    []
+  );
+
+  const getDebugRenderStats = useCallback(
+    () =>
+      rendererRef.current?.getRenderStats() ?? {
+        fps: 60,
+        frameMs: 16.6,
+        effectiveDpr: 1.0,
+        dynamicScale: 1.0,
+        drawCalls: 0,
+        triangles: 0,
+        geometries: 0,
+        textures: 0,
+        qualityPreset: graphicsQualityRef.current,
+      },
     []
   );
 
@@ -3935,8 +3951,8 @@ export function GameView() {
           autoQualityCtrlRef.current.clearWindow();
           renderer.renderGame(engine, 0);
         } else {
-          const aspect =
-            mount.clientHeight > 0 ? mount.clientWidth / mount.clientHeight : 16 / 9;
+          const vp = renderer.getCachedViewportSize();
+          const aspect = vp.h > 0 ? vp.w / vp.h : 16 / 9;
 
           // Support custom debug game speed (0.5x..4x) using safe sub-steps so physics never tunnel
           const spd = engine.config.coop ? 1 : Math.max(0.25, Math.min(5, gameSpeedRef.current));
@@ -4052,8 +4068,9 @@ export function GameView() {
           const bossEls = bossArrowElsRef.current;
           let bossArrowIdx = 0;
           if (curStatus === 'PLAYING' && (!engine.deathPhase || engine.deathPhase === 'none')) {
-            const cw = canvasMountRef.current?.clientWidth || window.innerWidth;
-            const ch = canvasMountRef.current?.clientHeight || window.innerHeight;
+            const vpBoss = renderer.getCachedViewportSize();
+            const cw = vpBoss.w;
+            const ch = vpBoss.h;
             const halfW = cw * 0.5;
             const halfH = ch * 0.5;
             const pad = 34;
@@ -4146,8 +4163,9 @@ export function GameView() {
           const relicEls = relicArrowElsRef.current;
           let relicArrowIdx = 0;
           if (curStatus === 'PLAYING' && (!engine.deathPhase || engine.deathPhase === 'none')) {
-            const cw = canvasMountRef.current?.clientWidth || window.innerWidth;
-            const ch = canvasMountRef.current?.clientHeight || window.innerHeight;
+            const vpRelic = renderer.getCachedViewportSize();
+            const cw = vpRelic.w;
+            const ch = vpRelic.h;
             const halfW = cw * 0.5;
             const halfH = ch * 0.5;
             const pad = 26;
@@ -4174,7 +4192,7 @@ export function GameView() {
               const distMeters = Math.max(1, Math.round(Math.sqrt(distSq)));
               const rColor =
                 cr.relicType === 'nova'
-                  ? '#FFFFFF'
+                  ? '#F8FAFC'
                   : cr.relicType === 'magnet'
                     ? '#EF4444'
                     : cr.relicType === 'heal'
@@ -4184,10 +4202,12 @@ export function GameView() {
                         : cr.relicType === 'mirror_clone'
                           ? '#A855F7'
                           : cr.relicType === 'singularity'
-                            ? '#4F46E5'
+                            ? '#EC4899'
                             : cr.relicType === 'aegis_shield'
-                              ? '#67E8F9'
-                              : '#FACC15';
+                              ? '#2563EB'
+                              : cr.relicType === 'colossus'
+                                ? '#F97316'
+                                : '#FACC15';
               const el = relicEls[relicArrowIdx++];
               if (el) {
                 el.style.display = 'flex';
@@ -4218,8 +4238,9 @@ export function GameView() {
             (curStatus === 'PLAYING' || curStatus === 'LEVEL_UP') &&
             (!engine.deathPhase || engine.deathPhase === 'none')
           ) {
-            const cw = canvasMountRef.current?.clientWidth || window.innerWidth;
-            const ch = canvasMountRef.current?.clientHeight || window.innerHeight;
+            const vpAlly = renderer.getCachedViewportSize();
+            const cw = vpAlly.w;
+            const ch = vpAlly.h;
             const halfW = cw * 0.5;
             const halfH = ch * 0.5;
             const pad = 34;
@@ -6230,9 +6251,48 @@ export function GameView() {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -6, scale: 0.95 }}
                         transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                        className="bg-[#67E8F9] text-[#0E0E10] border-[3px] border-[#0E0E10] chromatic-plinth-sm px-3.5 py-1 text-[11px] font-mono font-extrabold tracking-tight tabular-nums"
+                        className="bg-[#2563EB] text-[#FFFFFF] border-[3px] border-[#0E0E10] chromatic-plinth-sm px-3.5 py-1 text-[11px] font-mono font-extrabold tracking-tight tabular-nums"
                       >
-                        {lang === 'fr' ? 'ÉGIDE INVINCIBLE' : 'AEGIS SHIELD'} · {hud.aegisSec.toFixed(1)}s
+                        {t('aegisBanner')} · {hud.aegisSec.toFixed(1)}s
+                      </motion.div>
+                    )}
+
+                    {hud.colossusSec > 0 && (
+                      <motion.div
+                        key="hud-colossus"
+                        initial={{ opacity: 0, y: -8, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.95 }}
+                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                        className="bg-[#F97316] text-[#FFFFFF] border-[3px] border-[#0E0E10] chromatic-plinth-sm px-3.5 py-1 text-[11px] font-mono font-extrabold tracking-tight tabular-nums"
+                      >
+                        {t('colossusBanner')} · {hud.colossusSec.toFixed(1)}s
+                      </motion.div>
+                    )}
+
+                    {(hud.chronoStasisPct ?? 0) > 0 && (
+                      <motion.div
+                        key="hud-chrono-stasis"
+                        initial={{ opacity: 0, y: -8, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.95 }}
+                        transition={{ duration: 0.16 }}
+                        className="bg-[#0284C7] text-[#FFFFFF] border-[2px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-3 py-1 text-[11px] font-mono font-extrabold tracking-tight tabular-nums"
+                      >
+                        {lang === 'fr' ? 'STASE CHRONO' : 'CHRONO STASIS'} · -{hud.chronoStasisPct}%
+                      </motion.div>
+                    )}
+
+                    {hud.chronoDilationActive && (
+                      <motion.div
+                        key="hud-chrono-dilation"
+                        initial={{ opacity: 0, y: -8, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.95 }}
+                        transition={{ duration: 0.16 }}
+                        className="bg-[#D4AF37] text-[#0E0E10] border-[2px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-3 py-1 text-[11px] font-mono font-extrabold tracking-tight tabular-nums"
+                      >
+                        {lang === 'fr' ? 'DILATATION' : 'DILATION'} · -30%
                       </motion.div>
                     )}
 
@@ -6268,7 +6328,9 @@ export function GameView() {
                                           ? 'bg-[#06B6D4]'
                                           : hud.atmosphericEvent.kind === 'void_tides'
                                             ? 'bg-[#7C3AED]'
-                                            : 'prism-spectrum-bar'
+                                            : hud.atmosphericEvent.kind === 'chrono_drift'
+                                              ? 'bg-[#D4AF37]'
+                                              : 'prism-spectrum-bar'
                               }`}
                             />
                             {hud.atmosphericEvent.kind === 'katnys'
@@ -6297,9 +6359,13 @@ export function GameView() {
                                         ? lang === 'fr'
                                           ? 'Marées du Néant'
                                           : 'Void Tides'
-                                        : lang === 'fr'
-                                          ? 'Orage Prismatique'
-                                          : 'Prismatic Storm'}
+                                        : hud.atmosphericEvent.kind === 'chrono_drift'
+                                          ? lang === 'fr'
+                                            ? 'Dérive Temporelle'
+                                            : 'Chrono Drift'
+                                          : lang === 'fr'
+                                            ? 'Orage Prismatique'
+                                            : 'Prismatic Storm'}
                           </span>
                           <span className={hud.atmosphericEvent.kind === 'katnys' ? 'text-[#BE185D]' : 'text-[#52525B]'}>
                             {Math.ceil(hud.atmosphericEvent.remainingSec)}s
@@ -6334,9 +6400,13 @@ export function GameView() {
                                       ? lang === 'fr'
                                         ? '+22% Dégâts · +20% Zone'
                                         : '+22% Dmg · +20% Area'
-                                      : lang === 'fr'
-                                        ? '+25% Cadence · Éclairs célestes'
-                                        : '+25% Cadence · Sky Bolts'}
+                                      : hud.atmosphericEvent.kind === 'chrono_drift'
+                                        ? lang === 'fr'
+                                          ? '+20% Cadence · +15% Vitesse'
+                                          : '+20% Fire Rate · +15% Speed'
+                                        : lang === 'fr'
+                                          ? '+25% Cadence · Éclairs célestes'
+                                          : '+25% Cadence · Sky Bolts'}
                         </div>
                         <div className="w-full h-1 bg-[#E4E4E7] overflow-hidden">
                           <div
@@ -6355,7 +6425,9 @@ export function GameView() {
                                         ? 'h-full bg-[#06B6D4]'
                                         : hud.atmosphericEvent.kind === 'void_tides'
                                           ? 'h-full bg-[#7C3AED]'
-                                          : 'h-full bg-[#64748B]'
+                                          : hud.atmosphericEvent.kind === 'chrono_drift'
+                                            ? 'h-full bg-[#D4AF37]'
+                                            : 'h-full bg-[#64748B]'
                             }
                             style={{
                               width: `${Math.max(
@@ -6568,6 +6640,9 @@ export function GameView() {
                   hud.chronosSec > 0 ||
                   hud.cloneSec > 0 ||
                   hud.aegisSec > 0 ||
+                  hud.colossusSec > 0 ||
+                  (hud.chronoStasisPct ?? 0) > 0 ||
+                  hud.chronoDilationActive ||
                   hud.atmosphericEvent ||
                   hud.activeWaveLabel ||
                   hud.alertMessage) && (
@@ -6597,11 +6672,14 @@ export function GameView() {
                       hud.chronosSec > 0 ||
                       hud.cloneSec > 0 ||
                       hud.aegisSec > 0 ||
+                      hud.colossusSec > 0 ||
+                      (hud.chronoStasisPct ?? 0) > 0 ||
+                      hud.chronoDilationActive ||
                       hud.atmosphericEvent) && (
                       <div className="flex items-center justify-center gap-1 flex-wrap">
                         {hud.frenzySec > 0 && (
                           <span className="bg-[#FACC15] text-[#0E0E10] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
-                            ×2.28 · {hud.frenzySec.toFixed(1)}s
+                            ×3 · {hud.frenzySec.toFixed(1)}s
                           </span>
                         )}
                         {hud.chronosSec > 0 && (
@@ -6615,8 +6693,23 @@ export function GameView() {
                           </span>
                         )}
                         {hud.aegisSec > 0 && (
-                          <span className="bg-[#67E8F9] text-[#0E0E10] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
+                          <span className="bg-[#2563EB] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
                             {lang === 'fr' ? 'ÉGIDE' : 'AEGIS'} · {hud.aegisSec.toFixed(1)}s
+                          </span>
+                        )}
+                        {hud.colossusSec > 0 && (
+                          <span className="bg-[#F97316] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
+                            +50% · {hud.colossusSec.toFixed(1)}s
+                          </span>
+                        )}
+                        {(hud.chronoStasisPct ?? 0) > 0 && (
+                          <span className="bg-[#0284C7] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
+                            STASE -{hud.chronoStasisPct}%
+                          </span>
+                        )}
+                        {hud.chronoDilationActive && (
+                          <span className="bg-[#D4AF37] text-[#0E0E10] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
+                            DILATATION -30%
                           </span>
                         )}
                         {hud.atmosphericEvent && (
@@ -6645,9 +6738,11 @@ export function GameView() {
                                       ? 'Abysse'
                                       : hud.atmosphericEvent.kind === 'void_tides'
                                         ? 'Néant'
-                                        : lang === 'fr'
-                                          ? 'Orage'
-                                          : 'Storm'}{' '}
+                                        : hud.atmosphericEvent.kind === 'chrono_drift'
+                                          ? 'Temps'
+                                          : lang === 'fr'
+                                            ? 'Orage'
+                                            : 'Storm'}{' '}
                             · {Math.ceil(hud.atmosphericEvent.remainingSec)}s
                           </span>
                         )}
@@ -8512,19 +8607,7 @@ export function GameView() {
             godMode={godMode}
             initialArenaId={activeConfig?.arenaId ?? progression.selectedArena}
             initialWeaponId={selectedWeapon}
-            getRenderStats={() =>
-              rendererRef.current?.getRenderStats() ?? {
-                fps: 60,
-                frameMs: 16.6,
-                effectiveDpr: 1.0,
-                dynamicScale: 1.0,
-                drawCalls: 0,
-                triangles: 0,
-                geometries: 0,
-                textures: 0,
-                qualityPreset: graphicsQualityRef.current,
-              }
-            }
+            getRenderStats={getDebugRenderStats}
             onChangeGameSpeed={(spd) => {
               enterDebugSandbox();
               gameSpeedRef.current = spd;
