@@ -1,4 +1,9 @@
+import { useState } from 'react';
+import { GAME_VERSION } from '../game/version';
 import type { MeritSkillId, MeritTier } from '../game/types';
+
+const ICON_BASE = `${import.meta.env.BASE_URL}assets/icons/`;
+const ICON_VER = `?v=${GAME_VERSION}`;
 
 interface AstralSkillLogoProps {
   id: MeritSkillId;
@@ -11,6 +16,24 @@ export function AstralSkillLogo({
   size = 34,
   accentHex = '#18181B',
 }: AstralSkillLogoProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (!imgFailed) {
+    return (
+      <img
+        src={`${ICON_BASE}astral_${id}.png${ICON_VER}`}
+        alt=""
+        aria-hidden="true"
+        width={size}
+        height={size}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className="inline-block shrink-0 object-contain select-none pointer-events-none"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+
   return (
     <svg
       width={size}

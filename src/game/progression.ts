@@ -37,31 +37,31 @@ export function getCompatLevelForMissionTier(missionTier: number): number {
 }
 
 export const STARTER_UNLOCK_LEVELS: Record<WeaponId, number> = {
-  lance: 1,
-  cube_volley: 1,
-  laser: 2,
-  orbit: 3,
-  familiar: 4,
-  disc: 5,
-  arc: 6,
-  quake: 7,
-  mortar: 8,
-  pylon: 8,
-  scythe: 9,
-  vortex: 10,
-  whip: 10,
-  trail: 11,
-  star_boomerang: 12,
-  tesseract_mines: 12,
-  pendulum: 13,
-  diapason: 13,
-  guillotine: 14,
-  minkowski: 14,
-  prism_array: 15,
-  hyperfold: 15,
-  solar_beam: 15,
-  kaleideod: 15,
-  barrier_3d: 15,
+  lance: 1,            // Palier 0 (Départ)
+  cube_volley: 1,      // Palier 0 (Départ)
+  laser: 5,            // Palier 1
+  orbit: 10,           // Palier 2
+  familiar: 15,        // Palier 3
+  disc: 20,            // Palier 4
+  arc: 25,             // Palier 5
+  quake: 25,           // Palier 5
+  mortar: 30,          // Palier 6
+  pylon: 30,           // Palier 6
+  scythe: 35,          // Palier 7
+  vortex: 35,          // Palier 7
+  whip: 40,            // Palier 8
+  trail: 40,           // Palier 8
+  star_boomerang: 45,  // Palier 9
+  tesseract_mines: 50, // Palier 10
+  pendulum: 50,        // Palier 10
+  diapason: 55,        // Palier 11
+  guillotine: 55,      // Palier 11
+  minkowski: 60,       // Palier 12
+  prism_array: 60,     // Palier 12
+  hyperfold: 65,       // Palier 13
+  solar_beam: 65,      // Palier 13
+  kaleideod: 70,       // Palier 14
+  barrier_3d: 75,      // Palier 15
 };
 
 export const FIVE_STARTER_WEAPONS: WeaponId[] = [
@@ -74,16 +74,16 @@ export const FIVE_STARTER_WEAPONS: WeaponId[] = [
 ];
 
 export const CONSTELLATION_UNLOCK_LEVELS: Record<MeritSkillId, number> = {
-  vitality: 1,
-  might: 2,
-  haste: 4,
-  velocity: 6,
-  amplitude: 8,
-  compression: 10,
-  siphon: 12,
-  pact_swarm: 13,
-  pact_ascension: 14,
-  pact_void: 15,
+  vitality: 1,        // Palier 0
+  might: 10,          // Palier 2
+  haste: 20,          // Palier 4
+  velocity: 30,       // Palier 6
+  amplitude: 40,      // Palier 8
+  compression: 50,    // Palier 10
+  siphon: 60,         // Palier 12
+  pact_swarm: 65,     // Palier 13
+  pact_ascension: 70, // Palier 14
+  pact_void: 75,      // Palier 15
 };
 
 export interface TesseractColorDef {

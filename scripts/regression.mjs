@@ -1007,10 +1007,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.deepEqual(FIVE_STARTER_WEAPONS, ['lance', 'cube_volley', 'laser', 'orbit', 'familiar', 'disc']);
   eq(STARTER_UNLOCK_LEVELS.lance, 1);
   eq(STARTER_UNLOCK_LEVELS.cube_volley, 1);
-  eq(STARTER_UNLOCK_LEVELS.laser, 2);
-  eq(STARTER_UNLOCK_LEVELS.orbit, 3);
-  eq(STARTER_UNLOCK_LEVELS.familiar, 4);
-  eq(STARTER_UNLOCK_LEVELS.disc, 5);
+  eq(STARTER_UNLOCK_LEVELS.laser, 5);
+  eq(STARTER_UNLOCK_LEVELS.orbit, 10);
+  eq(STARTER_UNLOCK_LEVELS.familiar, 15);
+  eq(STARTER_UNLOCK_LEVELS.disc, 20);
+  eq(STARTER_UNLOCK_LEVELS.barrier_3d, 75);
 
   // Rank 1: 3 white cubes in arc, pierce=1, no explosion, +1 cube every 2 ranks, faster cadence
   const e1 = make();
@@ -2368,3 +2369,54 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   console.log('Partie 1 (Strict isolation, 1s charge + 2x slow/dmg projectiles, 4-tier Armor, Mini-Boss + escorts, Giant/Phase auras, Singularity/Aegis Tesseracts, Pendulum breach scaling, 100%->40% camera zoom) OK');
 }
 
+{
+  // Balancing: steeper XP curve after Lv. 6 (Lv. 1-6 verified above)
+  const eXp = make();
+  for (let i = 1; i < 10; i++) eXp.debugIncrementLevel();
+  const xp10 = eXp.xpToNext;
+  for (let i = 10; i < 45; i++) eXp.debugIncrementLevel();
+  const xp45 = eXp.xpToNext;
+  assert.ok(xp10 > 300, `expected steeper Lv.10 xpToNext > 300, got ${xp10}`);
+  assert.ok(xp45 > 20000, `expected steeper Lv.45 xpToNext > 20000, got ${xp45}`);
+
+  // Balancing: Ultimate (isAwakening) should appear rarely when other equipped weapons lack variants
+  const eDraft = make();
+  eDraft.weaponRanks = {
+    lance: WEAPON_DEFS.lance.maxRank - 1,
+    cube_volley: 1,
+    arc: 1,
+    quake: 1,
+    orbit: 1,
+  };
+  let ultAppearances = 0;
+  const trials = 160;
+  for (let t = 0; t < trials; t++) {
+    const picks = eDraft.rollChoices();
+    if (picks.some((p) => p.id === 'lance' && p.isAwakening)) ultAppearances++;
+  }
+  assert.ok(
+    ultAppearances < trials * 0.25,
+    `expected early ultimate appearance < 25% when other weapons lack variants, got ${ultAppearances}/${trials}`
+  );
+
+  // Balancing: non-boss hostile projectile cap prevents bullet soup around 3-4 min
+  const eCap = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'abyss' }));
+  eCap.godMode = true;
+  eCap.weaponRanks = {};
+  eCap.enemies.length = 0;
+  for (let i = 0; i < 12; i++) {
+    const ang = (i / 12) * Math.PI * 2;
+    const s = eCap.spawnEnemyAt('torus_sentinel', Math.cos(ang) * 18, Math.sin(ang) * 18, false, false);
+    s.orbCooldown = 0;
+  }
+  let maxHostileSeen = 0;
+  for (let step = 0; step < 180; step++) {
+    eCap.step(1 / 30, 16 / 9);
+    const hostile = eCap.projectiles.filter(
+      (p) => p.kind === 'enemy_orb' || p.kind === 'enemy_arrow' || p.kind === 'enemy_lob'
+    ).length;
+    if (hostile > maxHostileSeen) maxHostileSeen = hostile;
+  }
+  assert.ok(maxHostileSeen > 0 && maxHostileSeen <= 16, `expected non-boss hostile projectile cap <= 16, got max ${maxHostileSeen}`);
+  console.log(`Balancing (XP curve Lv10=${xp10}/Lv45=${xp45}, early ult=${ultAppearances}/${trials}, hostileProjCap=${maxHostileSeen}/16) OK`);
+}

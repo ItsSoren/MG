@@ -1760,6 +1760,17 @@ export class MonolithEngine {
       (this.merit.eliteChanceBonus ?? 0) * 1.5 + (this.level > 12 ? 0.12 : 0)
     );
 
+    const unvariantedWeaponIds = new Set<WeaponId>();
+    const unmaxedWeaponIds = new Set<WeaponId>();
+    for (const wId of weaponKeys) {
+      const wDef = WEAPON_DEFS[wId];
+      if (!wDef) continue;
+      const wRank = this.weaponRanks[wId] ?? 0;
+      if (wRank <= 0) continue;
+      if (wDef.variantRank && wRank < wDef.variantRank) unvariantedWeaponIds.add(wId);
+      if (wRank < wDef.maxRank - 1) unmaxedWeaponIds.add(wId);
+    }
+
     for (const id of WEAPON_ORDER) {
       const def = WEAPON_DEFS[id];
       const curr = this.weaponRanks[id] ?? 0;
@@ -1774,16 +1785,29 @@ export class MonolithEngine {
       let smartReason: string | undefined;
 
       if (curr > 0) {
+        const otherUnvarianted = unvariantedWeaponIds.size - (unvariantedWeaponIds.has(id) ? 1 : 0);
+        const otherUnmaxed = unmaxedWeaponIds.size - (unmaxedWeaponIds.has(id) ? 1 : 0);
         smartScore = 1.35;
         if (isAwakening) {
-          smartScore += 3.6;
+          if (otherUnvarianted >= 2) {
+            smartScore = 0.22;
+          } else if (otherUnvarianted === 1) {
+            smartScore = 0.48;
+          } else if (otherUnmaxed >= 2) {
+            smartScore = 1.05;
+          } else if (otherUnmaxed === 1) {
+            smartScore = 2.05;
+          } else {
+            smartScore = 4.6;
+          }
           smartReason = 'Ultimate Tier';
         } else if (isVariantTier) {
-          smartScore += 2.8;
+          smartScore += 2.35;
           smartReason = `${def.variants?.length ?? 2} Variants`;
         } else if (curr === def.maxRank - 2 || (def.variantRank && curr === def.variantRank - 2)) {
-          smartScore += 1.65;
-          smartReason = def.variantRank && next < def.variantRank ? 'Near Variant' : 'Near Ultimate';
+          const isNearVariant = Boolean(def.variantRank && next < def.variantRank);
+          smartScore += isNearVariant ? 1.65 : otherUnvarianted > 0 ? 0.65 : 1.5;
+          smartReason = isNearVariant ? 'Near Variant' : 'Near Ultimate';
         } else {
           smartScore += 1.3;
         }
@@ -2110,9 +2134,19 @@ export class MonolithEngine {
   }
 
   private computeXpToNext(lvl: number): number {
+    const over6 = Math.max(0, lvl - 6);
+    const over12 = Math.max(0, lvl - 12);
     const over20 = Math.max(0, lvl - 20);
     return Math.round(
-      36 + lvl * 12 + lvl * lvl * 0.65 + over20 * 52 + over20 * over20 * 4.2
+      36 +
+        lvl * 12 +
+        lvl * lvl * 0.65 +
+        over6 * 18 +
+        over6 * over6 * 3.2 +
+        over12 * 28 +
+        over12 * over12 * 4.5 +
+        over20 * 80 +
+        over20 * over20 * 10.5
     );
   }
 
@@ -12898,6 +12932,19 @@ export class MonolithEngine {
     let writeIdx = 0;
     const maxLeash = Math.max(118, this.frustumHalfH * 3.5);
 
+    // Count active hostile projectiles once per tick to cap bullet density cleanly (zero-GC)
+    let activeHostileProjCount = 0;
+    for (let p = 0; p < this.projectiles.length; p++) {
+      const pk = this.projectiles[p].kind;
+      if (pk === 'enemy_orb' || pk === 'enemy_arrow' || pk === 'enemy_lob') {
+        activeHostileProjCount++;
+      }
+    }
+    const MAX_HOSTILE_PROJECTILES = 16;
+    const CHARGE_GATE_PROJECTILES = 14;
+    const MAX_BOSS_HOSTILE_PROJECTILES = 26;
+    let nonBossShotsThisTick = 0;
+
     // Aura propagation pass: Giant ('big') & Phasic ('phase') carriers empower nearby allies (NEVER 'miniboss')
     for (let i = 0; i < this.enemies.length; i++) {
       this.enemies[i].auraGiantStrength = 0;
@@ -14518,74 +14565,82 @@ export class MonolithEngine {
           if (e.lobChargeTimer <= 0) {
             e.lobChargeTimer = 0;
             const isWarden = e.kind === 'pylon_warden';
-            e.lobCooldown = isWarden ? 3.9 + this.rng() * 1.2 : 3.2 + this.rng() * 1.1;
-            const shellCount = isWarden && !e.isEscort ? 2 : 1;
-            const g = 6.5;
-            const startY = this.getEnemyEmitterHeight(e) + 0.35;
-            const pScale = e.projectileScaleMult ?? 1.0;
-            const escortDmgMult = e.isEscort ? 0.65 : 1.0;
-            const factionHex = this.getArenaProjectileTintHex();
-            for (let sh = 0; sh < shellCount; sh++) {
-              const leadT = isWarden ? 0.65 : 0.72;
-              const spreadAng = shellCount > 1 ? (sh === 0 ? -0.45 : 0.45) : 0;
-              const rawTx =
-                this.playerX +
-                this.playerVx * leadT +
-                Math.cos(spreadAng) * (sh === 0 ? 0 : 2.8) +
-                (this.rng() - 0.5) * 1.8;
-              const rawTz =
-                this.playerZ +
-                this.playerVz * leadT +
-                Math.sin(spreadAng) * (sh === 0 ? 0 : 2.8) +
-                (this.rng() - 0.5) * 1.8;
-              const safeTgt = constrainToArena(
-                this.config.arenaId,
-                rawTx,
-                rawTz,
-                e.x,
-                e.z,
-                1.6,
-                this.arenaSeed,
-                this.arenaConstrainScratch
-              );
-              const flightT = ((isWarden ? 1.35 : 1.28) + sh * 0.14) * 2.0;
-              const vx = (safeTgt.x - e.x) / flightT;
-              const vz = (safeTgt.z - e.z) / flightT;
-              const vy = (0.35 - startY + 0.5 * g * flightT * flightT) / flightT;
-              this.projectiles.push({
-                id: this.nextId++,
-                kind: 'enemy_lob',
-                attackerId: e.id,
-                x: e.x,
-                z: e.z,
-                y: startY,
-                vx,
-                vz,
-                vy,
-                targetX: safeTgt.x,
-                targetZ: safeTgt.z,
-                gravity: g,
-                aoeRadius: (isWarden ? 2.55 : 2.25) * pScale,
-                radius: (isWarden ? 0.62 : 0.56) * pScale,
-                damage: Math.max(
-                  14,
-                  Math.round(e.damage * (isWarden ? 2.3 : 2.1) * escortDmgMult)
-                ),
-                pierce: 1,
-                bouncesLeft: 0,
-                life: flightT + 0.5,
-                maxLife: flightT,
-                spin: this.rng() * Math.PI * 2,
-                isAwakened: false,
-                visualColorHex: factionHex,
-                hitIds: this.acquireHitSet(),
-              });
+            if (activeHostileProjCount >= MAX_HOSTILE_PROJECTILES || nonBossShotsThisTick >= 1) {
+              e.lobCooldown = 0.7 + this.rng() * 0.6;
+            } else {
+              e.lobCooldown = isWarden ? 5.2 + this.rng() * 1.6 : 4.5 + this.rng() * 1.5;
+              nonBossShotsThisTick++;
+              const shellCount = 1;
+              const g = 6.5;
+              const startY = this.getEnemyEmitterHeight(e) + 0.35;
+              const pScale = e.projectileScaleMult ?? 1.0;
+              const escortDmgMult = e.isEscort ? 0.65 : 1.0;
+              const factionHex = this.getArenaProjectileTintHex();
+              for (let sh = 0; sh < shellCount; sh++) {
+                const leadT = isWarden ? 0.65 : 0.72;
+                const rawTx =
+                  this.playerX +
+                  this.playerVx * leadT +
+                  (this.rng() - 0.5) * 1.8;
+                const rawTz =
+                  this.playerZ +
+                  this.playerVz * leadT +
+                  (this.rng() - 0.5) * 1.8;
+                const safeTgt = constrainToArena(
+                  this.config.arenaId,
+                  rawTx,
+                  rawTz,
+                  e.x,
+                  e.z,
+                  1.6,
+                  this.arenaSeed,
+                  this.arenaConstrainScratch
+                );
+                const flightT = ((isWarden ? 1.35 : 1.28) + sh * 0.14) * 2.0;
+                const vx = (safeTgt.x - e.x) / flightT;
+                const vz = (safeTgt.z - e.z) / flightT;
+                const vy = (0.35 - startY + 0.5 * g * flightT * flightT) / flightT;
+                this.projectiles.push({
+                  id: this.nextId++,
+                  kind: 'enemy_lob',
+                  attackerId: e.id,
+                  x: e.x,
+                  z: e.z,
+                  y: startY,
+                  vx,
+                  vz,
+                  vy,
+                  targetX: safeTgt.x,
+                  targetZ: safeTgt.z,
+                  gravity: g,
+                  aoeRadius: (isWarden ? 2.55 : 2.25) * pScale,
+                  radius: (isWarden ? 0.62 : 0.56) * pScale,
+                  damage: Math.max(
+                    14,
+                    Math.round(e.damage * (isWarden ? 2.3 : 2.1) * escortDmgMult)
+                  ),
+                  pierce: 1,
+                  bouncesLeft: 0,
+                  life: flightT + 0.5,
+                  maxLife: flightT,
+                  spin: this.rng() * Math.PI * 2,
+                  isAwakened: false,
+                  visualColorHex: factionHex,
+                  hitIds: this.acquireHitSet(),
+                });
+                activeHostileProjCount++;
+              }
             }
           }
         } else {
           e.lobCooldown -= dt;
           const lobRange = Math.max(40, this.frustumHalfH * 1.55);
-          if (e.lobCooldown <= 0 && dist < lobRange && !(e.stunTimer && e.stunTimer > 0)) {
+          if (
+            e.lobCooldown <= 0 &&
+            dist < lobRange &&
+            !(e.stunTimer && e.stunTimer > 0) &&
+            activeHostileProjCount < CHARGE_GATE_PROJECTILES
+          ) {
             e.lobChargeTimer = 1.0;
             e.lobChargeMax = 1.0;
           }
@@ -14834,8 +14889,10 @@ export class MonolithEngine {
           homing = false,
           homingTurnRate = 0.68
         ) => {
+          const cap = e.isBoss ? MAX_BOSS_HOSTILE_PROJECTILES : MAX_HOSTILE_PROJECTILES;
+          if (activeHostileProjCount >= cap) return;
           const effSpd = spd * 0.5;
-          const effLife = life * 2.0;
+          const effLife = life * 1.15;
           const effRad = rad * pScale;
           const offset = fromCenter ? 0 : e.radius + effRad * 0.9;
           this.projectiles.push({
@@ -14860,6 +14917,7 @@ export class MonolithEngine {
             visualColorHex: factionHex,
             hitIds: this.acquireHitSet(),
           });
+          activeHostileProjCount++;
         };
 
         const isNonBossShooter =
@@ -14875,67 +14933,78 @@ export class MonolithEngine {
             e.orbChargeTimer -= dt;
             if (e.orbChargeTimer <= 0) {
               e.orbChargeTimer = 0;
-              const fireAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
-              if (e.kind === 'tetra_archer') {
-                e.orbCooldown = 2.9 + this.rng() * 1.0;
-                const arrowSpd = 8.4 * 0.5;
-                this.projectiles.push({
-                  id: this.nextId++,
-                  kind: 'enemy_arrow',
-                  attackerId: e.id,
-                  x: e.x,
-                  z: e.z,
-                  y: this.getEnemyEmitterHeight(e),
-                  vy: 0,
-                  vx: Math.cos(fireAng) * arrowSpd,
-                  vz: Math.sin(fireAng) * arrowSpd,
-                  radius: 0.56 * pScale,
-                  damage: Math.max(14, Math.round(e.damage * 2.1 * escortDmgMult)),
-                  pierce: 1,
-                  bouncesLeft: 0,
-                  life: 11.0,
-                  maxLife: 11.0,
-                  spin: fireAng,
-                  isAwakened: true,
-                  homingPlayer: true,
-                  homingTurnRate: 2.15 * 0.55,
-                  visualColorHex: factionHex,
-                  hitIds: this.acquireHitSet(),
-                });
-              } else if (e.kind === 'torus_sentinel') {
-                e.orbCooldown = 3.5 + this.rng() * 1.1;
-                const spokes = e.isEscort ? 3 : 5;
-                for (let k = 0; k < spokes; k++) {
-                  spawnOrb(fireAng + (k / spokes) * Math.PI * 2, 7.2, 0.72, 0.92, 12.5, true);
-                }
-              } else if (e.kind === 'torus_weaver') {
-                e.orbCooldown = 3.2 + this.rng() * 1.1;
-                spawnOrb(fireAng, 7.6, 0.72, 0.95, 13.0, true);
-              } else if (e.kind === 'orb_caster') {
-                e.orbCooldown = 3.2 + this.rng() * 1.1;
-                spawnOrb(fireAng, 6.4, 0.72, 0.95, 13.5, true);
-              } else if (e.kind === 'octa_prism') {
-                e.orbCooldown = 3.6 + this.rng() * 1.1;
-                if (e.isEscort) {
-                  spawnOrb(fireAng, 7.1, 0.68, 0.88, 13.0, true);
-                } else {
-                  for (let k = -1; k <= 1; k++) {
-                    spawnOrb(fireAng + k * 0.28, 7.1, 0.68, 0.88, 13.0, true);
+              if (activeHostileProjCount >= MAX_HOSTILE_PROJECTILES || nonBossShotsThisTick >= 1) {
+                e.orbCooldown = 0.65 + this.rng() * 0.65;
+              } else {
+                nonBossShotsThisTick++;
+                const fireAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
+                if (e.kind === 'tetra_archer') {
+                  e.orbCooldown = 4.2 + this.rng() * 1.6;
+                  const arrowSpd = 8.4 * 0.5;
+                  this.projectiles.push({
+                    id: this.nextId++,
+                    kind: 'enemy_arrow',
+                    attackerId: e.id,
+                    x: e.x,
+                    z: e.z,
+                    y: this.getEnemyEmitterHeight(e),
+                    vy: 0,
+                    vx: Math.cos(fireAng) * arrowSpd,
+                    vz: Math.sin(fireAng) * arrowSpd,
+                    radius: 0.56 * pScale,
+                    damage: Math.max(14, Math.round(e.damage * 2.1 * escortDmgMult)),
+                    pierce: 1,
+                    bouncesLeft: 0,
+                    life: 7.5,
+                    maxLife: 7.5,
+                    spin: fireAng,
+                    isAwakened: true,
+                    homingPlayer: true,
+                    homingTurnRate: 2.15 * 0.55,
+                    visualColorHex: factionHex,
+                    hitIds: this.acquireHitSet(),
+                  });
+                  activeHostileProjCount++;
+                } else if (e.kind === 'torus_sentinel') {
+                  e.orbCooldown = 5.2 + this.rng() * 1.6;
+                  const spokes = e.isEscort ? 2 : 3;
+                  for (let k = 0; k < spokes; k++) {
+                    spawnOrb(fireAng + (k / spokes) * Math.PI * 2, 7.2, 0.72, 0.92, 10.5, true);
                   }
-                }
-              } else if (e.kind === 'chrono_sentinel') {
-                e.orbCooldown = 4.4 + this.rng() * 1.2;
-                const phase = this.elapsedSec * 0.6;
-                const rays = e.isEscort ? 2 : 4;
-                for (let k = 0; k < rays; k++) {
-                  spawnOrb(phase + (k / rays) * Math.PI * 2, 6.0, 0.7, 0.9, 13.0, true);
+                } else if (e.kind === 'torus_weaver') {
+                  e.orbCooldown = 4.6 + this.rng() * 1.6;
+                  spawnOrb(fireAng, 7.6, 0.72, 0.95, 11.0, true);
+                } else if (e.kind === 'orb_caster') {
+                  e.orbCooldown = 4.6 + this.rng() * 1.6;
+                  spawnOrb(fireAng, 6.4, 0.72, 0.95, 11.5, true);
+                } else if (e.kind === 'octa_prism') {
+                  e.orbCooldown = 5.0 + this.rng() * 1.6;
+                  if (e.isEscort) {
+                    spawnOrb(fireAng, 7.1, 0.68, 0.88, 11.0, true);
+                  } else {
+                    for (const off of [-0.24, 0.24]) {
+                      spawnOrb(fireAng + off, 7.1, 0.68, 0.88, 11.0, true);
+                    }
+                  }
+                } else if (e.kind === 'chrono_sentinel') {
+                  e.orbCooldown = 5.8 + this.rng() * 1.8;
+                  const phase = this.elapsedSec * 0.6;
+                  const rays = e.isEscort ? 2 : 3;
+                  for (let k = 0; k < rays; k++) {
+                    spawnOrb(phase + (k / rays) * Math.PI * 2, 6.0, 0.7, 0.9, 11.0, true);
+                  }
                 }
               }
             }
           } else {
             e.orbCooldown -= dt;
             const shooterRange = Math.max(46, this.frustumHalfH * 1.6);
-            if (e.orbCooldown <= 0 && dist < shooterRange && !(e.stunTimer && e.stunTimer > 0)) {
+            if (
+              e.orbCooldown <= 0 &&
+              dist < shooterRange &&
+              !(e.stunTimer && e.stunTimer > 0) &&
+              activeHostileProjCount < CHARGE_GATE_PROJECTILES
+            ) {
               const cDur = 1.0;
               e.orbChargeTimer = cDur;
               e.orbChargeMax = cDur;
@@ -14961,6 +15030,7 @@ export class MonolithEngine {
               // Sweeping 5 curving triangular arrow fan (2x slower, 2x damage)
               e.orbCooldown = 2.9;
               for (let k = -2; k <= 2; k++) {
+                if (activeHostileProjCount >= MAX_BOSS_HOSTILE_PROJECTILES) break;
                 const ang = baseAng + k * 0.24;
                 this.projectiles.push({
                   id: this.nextId++,
@@ -14985,11 +15055,13 @@ export class MonolithEngine {
                   visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
+                activeHostileProjCount++;
               }
             } else if (e.kind === 'boss_dunespire') {
               // Tri-spread curving tetrahedron arrows (2x slower, 2x damage)
               e.orbCooldown = 3.2;
               for (let k = -1; k <= 1; k++) {
+                if (activeHostileProjCount >= MAX_BOSS_HOSTILE_PROJECTILES) break;
                 const ang = baseAng + k * 0.45;
                 this.projectiles.push({
                   id: this.nextId++,
@@ -15014,12 +15086,14 @@ export class MonolithEngine {
                   visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
+                activeHostileProjCount++;
               }
             } else if (e.kind === 'boss_sirocco') {
               // Tangential twin-turbine curving arrow bursts (2x slower, 2x damage)
               e.orbCooldown = 2.9;
               const spin = this.elapsedSec * 1.8;
               for (let k = 0; k < 6; k++) {
+                if (activeHostileProjCount >= MAX_BOSS_HOSTILE_PROJECTILES) break;
                 const ang = spin + (k / 6) * Math.PI * 2;
                 this.projectiles.push({
                   id: this.nextId++,
@@ -15044,6 +15118,7 @@ export class MonolithEngine {
                   visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
+                activeHostileProjCount++;
               }
             } else if (e.kind === 'boss_eclipse') {
               // 3 slow homing void light-cubes

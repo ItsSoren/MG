@@ -1,4 +1,34 @@
+import { useState } from 'react';
+import { GAME_VERSION } from '../game/version';
 import type { AbilityId, EnemyKind } from '../game/types';
+
+const ICON_BASE = `${import.meta.env.BASE_URL}assets/icons/`;
+const ICON_VER = `?v=${GAME_VERSION}`;
+
+function getAbilityIconFile(id: AbilityId): string {
+  return id.startsWith('passive_') ? `${id}.png` : `weapon_${id}.png`;
+}
+
+const UI_ICON_FILE: Record<UiIconKind, string> = {
+  play: 'ui_play.png',
+  pause: 'ui_pause.png',
+  sound_on: 'ui_sound_on.png',
+  sound_off: 'ui_sound_off.png',
+  codex: 'ui_codex.png',
+  dice: 'ui_dice.png',
+  refresh: 'ui_refresh.png',
+  close: 'ui_close.png',
+  settings: 'ui_settings.png',
+  check: 'ui_check.png',
+  lock: 'ui_lock.png',
+  target: 'ui_target.png',
+  filter: 'ui_filter.png',
+  trophy: 'ui_trophy.png',
+  star: 'ui_star.png',
+  tesseract: 'ui_tesseract.png',
+  kill_medal: 'kill_tier_medal.png',
+  kill_crown: 'kill_crown.png',
+};
 
 export function MonolithMark({ size = 32, className = '' }: { size?: number; className?: string }) {
   return (
@@ -48,6 +78,28 @@ export function WeaponIcon({
   detailed = false,
   className = '',
 }: WeaponIconProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (!imgFailed) {
+    return (
+      <img
+        src={`${ICON_BASE}${getAbilityIconFile(id)}${ICON_VER}`}
+        alt=""
+        aria-hidden="true"
+        width={size}
+        height={size}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
+        style={{
+          width: size,
+          height: size,
+          filter: tone === 'light' ? 'brightness(0) invert(1)' : undefined,
+        }}
+      />
+    );
+  }
+
   const ink = tone === 'light' ? '#F8F8F6' : '#0E0E10';
   const facetBright = tone === 'light' ? '#EAEAE6' : '#F4F4F0';
   const facetMid = tone === 'light' ? '#A1A1AA' : '#B8BAC0';
@@ -925,6 +977,23 @@ export function UiIcon({
   className?: string;
 }) {
   const iconKind = kind ?? id ?? 'play';
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (!imgFailed) {
+    return (
+      <img
+        src={`${ICON_BASE}${UI_ICON_FILE[iconKind]}${ICON_VER}`}
+        alt=""
+        aria-hidden="true"
+        width={size}
+        height={size}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
 
   return (
     <svg
