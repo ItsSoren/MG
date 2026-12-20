@@ -244,10 +244,10 @@ export function TesseractStudioModal({
         <header className="px-3.5 sm:px-6 pt-2.5 sm:pt-3.5 pb-2 sm:pb-3 border-b-[2.5px] border-[#0E0E10] bg-[#ECECE8] space-y-2 sm:space-y-3 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h2 className="text-base sm:text-xl font-extrabold tracking-tight text-[#0E0E10] truncate chromatic-title">
+              <h2 className="text-sm sm:text-xl font-extrabold tracking-tight text-[#0E0E10] leading-tight chromatic-title">
                 {t('cubeStudioTitle')}
               </h2>
-              <p className="hidden xs:block text-[11px] font-mono text-[#52525B] truncate">
+              <p className="hidden xs:block text-[11px] font-mono text-[#52525B] leading-snug">
                 {t('cubeStudioSub')}
               </p>
             </div>

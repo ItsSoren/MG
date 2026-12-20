@@ -8,6 +8,7 @@ import type {
   WeaponId,
 } from '../game/types';
 import { WeaponIcon } from './MonolithIcons';
+import { ArenaVectorIcon } from './icons/ArenaIcons';
 
 const ICON_BASE = `${import.meta.env.BASE_URL}assets/icons/`;
 const ICON_VER = `?v=${GAME_VERSION}`;
@@ -32,12 +33,12 @@ const MISSION_ICON_FILE: Record<MissionIconKind, string> = {
   kill_tier: 'kill_tier_medal.png',
 };
 
-const ARENA_EMBLEM_FILE: Record<SpawnArenaId, string> = {
-  base: 'arena_cubes.png',
-  fog_desert: 'arena_tetra.png',
-  abyss: 'arena_torus.png',
-  colossal_island: 'arena_octa.png',
-  columns_zone: 'arena_pylon.png',
+const ICON_TO_ARENA: Partial<Record<MissionIconKind, SpawnArenaId>> = {
+  cube: 'base',
+  tetra: 'fog_desert',
+  torus: 'abyss',
+  octa: 'colossal_island',
+  pylon: 'columns_zone',
 };
 
 export function getArenaMissionIcon(arenaId?: SpawnArenaId): MissionIconKind {
@@ -87,22 +88,7 @@ export function ArenaEmblemIcon({
   size?: number;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
-    return <MissionGlyph kind={getArenaMissionIcon(arenaId)} size={size} className={className} />;
-  }
-  return (
-    <img
-      src={`${ICON_BASE}${ARENA_EMBLEM_FILE[arenaId]}${ICON_VER}`}
-      alt={arenaId}
-      width={size}
-      height={size}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
-      style={{ width: size, height: size }}
-    />
-  );
+  return <ArenaVectorIcon arenaId={arenaId} size={size} className={className} />;
 }
 
 interface MissionGlyphProps {
@@ -113,12 +99,16 @@ interface MissionGlyphProps {
 }
 
 /**
- * Newly generated 128x128 brutalist geometric icons with crisp SVG fallback.
+ * Unified colorful faceted geometric icons for arenas, weapons, and mission objectives.
  */
 export function MissionGlyph({ kind, weaponId, size = 15, className = '' }: MissionGlyphProps) {
   const [imgFailed, setImgFailed] = useState(false);
   if (weaponId) {
     return <WeaponIcon id={weaponId} size={size} className={className} />;
+  }
+  const arenaId = ICON_TO_ARENA[kind];
+  if (arenaId) {
+    return <ArenaVectorIcon arenaId={arenaId} size={size} className={className} />;
   }
   const file = MISSION_ICON_FILE[kind];
   if (!imgFailed && file) {

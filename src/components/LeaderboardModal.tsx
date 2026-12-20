@@ -1350,11 +1350,11 @@ export function LeaderboardModal({
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-xl font-extrabold tracking-tight chromatic-title truncate">
+                <h2 className="text-sm sm:text-xl font-extrabold tracking-tight chromatic-title leading-tight">
                   {activeTab === 'v2_relay' ? t('coopTab') : t('leaderboardTitle')}
                 </h2>
                 <span
-                  className={`px-1.5 py-0.5 border border-[#0E0E10] text-[9px] font-mono font-extrabold uppercase ${
+                  className={`px-1.5 py-0.5 border border-[#0E0E10] text-[9px] font-mono font-extrabold uppercase shrink-0 ${
                     twSnap.status === 'connected'
                       ? 'bg-[#ECFDF5] text-[#065F46]'
                       : 'bg-[#FFFFFF] text-[#52525B]'
@@ -1363,7 +1363,7 @@ export function LeaderboardModal({
                   TurboWarp · {twSnap.status === 'connected' ? 'LIVE' : twSnap.status}
                 </span>
               </div>
-              <p className="text-[11px] sm:text-xs text-[#4C4E54] truncate">
+              <p className="text-[11px] sm:text-xs text-[#4C4E54] leading-snug">
                 {t('leaderboardSubtitle')}
               </p>
             </div>
@@ -1729,32 +1729,32 @@ export function LeaderboardModal({
                     })}
                   </div>
 
-                  <div className="bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] overflow-x-auto">
-                    <table className="w-full text-left border-collapse font-mono text-xs tabular-nums">
+                  <div className="bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] overflow-x-auto scroll-touch-x">
+                    <table className="w-full min-w-[520px] text-left border-collapse font-mono text-xs tabular-nums">
                       <thead>
-                        <tr className="bg-[#E6E6E3] border-b-2 border-[#0E0E10] text-[10px] uppercase text-[#52525B]">
-                          <th className="py-2 px-3">#</th>
-                          <th className="py-2 px-3">{isFr ? 'Joueur' : 'Player'}</th>
+                        <tr className="bg-[#E6E6E3] border-b-2 border-[#0E0E10] text-[10px] uppercase text-[#52525B] whitespace-nowrap">
+                          <th className="py-2 px-2.5 sm:px-3">#</th>
+                          <th className="py-2 px-2.5 sm:px-3">{isFr ? 'Joueur' : 'Player'}</th>
                           {arenaFilter === 'all' ? (
                             <>
-                              <th className="py-2 px-3 text-right">{t('leaderboardSortKills')}</th>
-                              <th className="py-2 px-3 text-right hidden sm:table-cell">
+                              <th className="py-2 px-2.5 sm:px-3 text-right">{t('leaderboardSortKills')}</th>
+                              <th className="py-2 px-2.5 sm:px-3 text-right">
                                 {t('leaderboardSortTime')}
                               </th>
-                              <th className="py-2 px-3 text-right hidden md:table-cell">
+                              <th className="py-2 px-2.5 sm:px-3 text-right hidden md:table-cell">
                                 {t('leaderboardSortRuns')}
                               </th>
-                              <th className="py-2 px-3 text-right">{t('leaderboardSortBestRun')}</th>
-                              <th className="py-2 px-3 text-right">{isFr ? 'Score' : 'Score'}</th>
+                              <th className="py-2 px-2.5 sm:px-3 text-right">{t('leaderboardSortBestRun')}</th>
+                              <th className="py-2 px-2.5 sm:px-3 text-right">{isFr ? 'Score' : 'Score'}</th>
                             </>
                           ) : (
                             <>
-                              <th className="py-2 px-3 text-right">{isFr ? 'Élim. (Arène)' : 'Arena Kills'}</th>
-                              <th className="py-2 px-3 text-right">{isFr ? 'Meilleur Temps' : 'Best Time'}</th>
-                              <th className="py-2 px-3 text-right hidden sm:table-cell">
+                              <th className="py-2 px-2.5 sm:px-3 text-right">{isFr ? 'Élim. (Arène)' : 'Arena Kills'}</th>
+                              <th className="py-2 px-2.5 sm:px-3 text-right">{isFr ? 'Meilleur Temps' : 'Best Time'}</th>
+                              <th className="py-2 px-2.5 sm:px-3 text-right hidden sm:table-cell">
                                 {isFr ? 'Colosses' : 'Bosses'}
                               </th>
-                              <th className="py-2 px-3 text-right">{isFr ? 'Niv. Run' : 'Run Lv.'}</th>
+                              <th className="py-2 px-2.5 sm:px-3 text-right">{isFr ? 'Niv. Run' : 'Run Lv.'}</th>
                             </>
                           )}
                         </tr>
@@ -1812,7 +1812,7 @@ export function LeaderboardModal({
                                     {entry.totalKills.toLocaleString()}
                                   </td>
                                   <td
-                                    className={`py-2 px-3 text-right hidden sm:table-cell ${
+                                    className={`py-2 px-2.5 sm:px-3 text-right whitespace-nowrap ${
                                       sortKey === 'totalPlayTimeSec' ? 'text-[#0E0E10] font-black' : ''
                                     }`}
                                   >
@@ -2514,12 +2514,15 @@ export function LeaderboardModal({
                                 key={rm.roomId}
                                 className="p-2 bg-[#F5F5F3] border border-[#0E0E10] flex items-center justify-between gap-2 text-xs font-mono"
                               >
-                                <div className="min-w-0">
+                                <div className="min-w-0 flex-1">
                                   <div className="font-extrabold text-[#0E0E10] truncate">
                                     #{rm.roomId} · {rm.hostName}
                                   </div>
-                                  <div className="text-[10px] text-[#52525B] truncate">
-                                    {getSpawnArenaDef(rm.arenaId).name} · {rm.dimensionWord}
+                                  <div className="text-[10px] text-[#52525B] leading-snug break-words">
+                                    <span className="font-bold text-[#3F3F46]">
+                                      {getSpawnArenaDef(rm.arenaId).name}
+                                    </span>{' '}
+                                    · <span>{rm.dimensionWord}</span>
                                   </div>
                                 </div>
                                 <button

@@ -1504,6 +1504,7 @@ export async function joinV2RoomByCode(params: {
   pseudo: string;
   tesseractColorId: TesseractColorId;
   energyColorId: EnergyColorId;
+  resetReady?: boolean;
 }): Promise<{ room: V2RoomSummary; members: CoopMemberSnapshot[]; mySlot: number }> {
   const cleanCode = params.roomCode.replace(/[^0-9]/g, '').slice(0, 6);
   if (!/^[0-9]{6}$/.test(cleanCode)) {
@@ -1577,7 +1578,7 @@ export async function joinV2RoomByCode(params: {
         slot: assignedSlot,
         tesseractColorId: safeTesseractColor,
         energyColorId: safeEnergyColor,
-        ready: room.hostUid === params.user.uid ? true : existingMe.ready,
+        ready: room.hostUid === params.user.uid ? true : params.resetReady ? false : existingMe.ready,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -1847,6 +1848,7 @@ export async function reopenV2RoomAsHost(params: {
     pseudo: params.pseudo,
     tesseractColorId: params.tesseractColorId,
     energyColorId: params.energyColorId,
+    resetReady: true,
   });
   return {
     ...joined,

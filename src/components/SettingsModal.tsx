@@ -23,6 +23,8 @@ interface SettingsModalProps {
   onReplayIntro?: () => void;
   screenShakeEnabled: boolean;
   onToggleScreenShake: (enabled: boolean) => void;
+  seasonalDecorEnabled?: boolean;
+  onToggleSeasonalDecor?: (enabled: boolean) => void;
   graphicsQuality: GraphicsQualityPreset;
   qualityChoice?: GraphicsQualityChoice;
   onChangeGraphicsQuality: (preset: GraphicsQualityPreset) => void;
@@ -51,6 +53,8 @@ export function SettingsModal({
   onReplayIntro,
   screenShakeEnabled,
   onToggleScreenShake,
+  seasonalDecorEnabled = true,
+  onToggleSeasonalDecor,
   graphicsQuality,
   qualityChoice,
   onChangeGraphicsQuality,
@@ -624,6 +628,34 @@ export function SettingsModal({
                 {screenShakeEnabled ? 'ON' : 'OFF'}
               </button>
             </div>
+
+            {/* Seasonal Decorations Toggle */}
+            {onToggleSeasonalDecor && (
+              <div className="flex items-center justify-between gap-3 p-3.5 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10]">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-xs font-extrabold text-[#0E0E10]">
+                    {lang === 'fr' ? 'Décors saisonniers' : 'Seasonal Decorations'}
+                  </div>
+                  <div className="text-[11px] text-[#4C4E54] leading-snug">
+                    {lang === 'fr'
+                      ? 'Affiche les sapins, cadeaux et habillages festifs tout en préservant la palette des arènes.'
+                      : 'Show pine trees, gifts, and festive styling while preserving each arena palette.'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onToggleSeasonalDecor(!seasonalDecorEnabled)}
+                  aria-pressed={seasonalDecorEnabled}
+                  className={`min-h-[40px] px-4 py-1.5 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] active:shadow-none text-xs font-mono font-extrabold uppercase transition-colors cursor-pointer shrink-0 ${
+                    seasonalDecorEnabled
+                      ? 'bg-[#18181B] text-[#FFFFFF]'
+                      : 'bg-[#E4E4E7] text-[#52525B]'
+                  }`}
+                >
+                  {seasonalDecorEnabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            )}
 
             {/* Dynamic Camera Mode Selector */}
             <div className="space-y-2.5 p-3.5 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10]">

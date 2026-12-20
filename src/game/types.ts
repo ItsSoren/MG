@@ -1589,6 +1589,7 @@ export interface HudSnapshot {
   coopLinkedCount?: number;
   coopStatus?: CoopPlayerStatus;
   coopGhostRemainSec?: number;
+  coopReviveBoosted?: boolean;
   coopAllies?: CoopAllyHudEntry[];
   coopRelayStatus?: 'offline' | 'connecting' | 'connected' | 'reconnecting';
 }

@@ -198,11 +198,32 @@ import { NewsInboxModal } from './NewsInboxModal';
 import { SettingsModal } from './SettingsModal';
 import { TesseractStudioModal } from './TesseractStudioModal';
 
+function isModuleImportError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /importing a module script failed|failed to fetch dynamically imported module|loading chunk|loading css chunk|error loading dynamically imported module/i.test(
+    msg
+  );
+}
+
+async function importWithRetry<T>(loader: () => Promise<T>, retries = 1): Promise<T> {
+  try {
+    return await loader();
+  } catch (err) {
+    if (retries > 0 && isModuleImportError(err)) {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 350));
+      return importWithRetry(loader, retries - 1);
+    }
+    throw err;
+  }
+}
+
 let monolithEngineModPromise: Promise<typeof import('../game/monolithEngine')> | null = null;
 let cachedMonolithEngineCtor: typeof import('../game/monolithEngine').MonolithEngine | null = null;
+let lastEnginePreloadAttemptMs = 0;
 function loadMonolithEngine() {
   if (!monolithEngineModPromise) {
-    monolithEngineModPromise = import('../game/monolithEngine')
+    lastEnginePreloadAttemptMs = Date.now();
+    monolithEngineModPromise = importWithRetry(() => import('../game/monolithEngine'))
       .then((m) => {
         cachedMonolithEngineCtor = m.MonolithEngine;
         return m;
@@ -218,10 +239,12 @@ function loadMonolithEngine() {
 let firebaseClientModPromise: Promise<typeof import('../game/firebaseClient')> | null = null;
 function loadFirebaseClient() {
   if (!firebaseClientModPromise) {
-    firebaseClientModPromise = import('../game/firebaseClient').catch((err) => {
-      firebaseClientModPromise = null;
-      throw err;
-    });
+    firebaseClientModPromise = importWithRetry(() => import('../game/firebaseClient')).catch(
+      (err) => {
+        firebaseClientModPromise = null;
+        throw err;
+      }
+    );
   }
   return firebaseClientModPromise;
 }
@@ -229,7 +252,7 @@ function loadFirebaseClient() {
 let cloudSyncModPromise: Promise<typeof import('../game/cloudSync')> | null = null;
 function loadCloudSync() {
   if (!cloudSyncModPromise) {
-    cloudSyncModPromise = import('../game/cloudSync').catch((err) => {
+    cloudSyncModPromise = importWithRetry(() => import('../game/cloudSync')).catch((err) => {
       cloudSyncModPromise = null;
       throw err;
     });
@@ -240,7 +263,7 @@ function loadCloudSync() {
 let turboWarpModPromise: Promise<typeof import('../game/turbowarpCloud')> | null = null;
 function loadTurboWarp() {
   if (!turboWarpModPromise) {
-    turboWarpModPromise = import('../game/turbowarpCloud').catch((err) => {
+    turboWarpModPromise = importWithRetry(() => import('../game/turbowarpCloud')).catch((err) => {
       turboWarpModPromise = null;
       throw err;
     });
@@ -503,12 +526,20 @@ function localizeStatTag(tag: string, lang: 'fr' | 'en'): string {
     'All weapons +19% dmg': 'Toutes armes +19% DÉG',
     'All weapons +15% speed': 'Toutes armes +15% cad.',
     'All weapons +17% size': 'Toutes armes +17% taille',
+    'All weapons +8.5% size': 'Toutes armes +8,5% taille',
     'Player +90 max HP': 'Joueur +90 PV max',
     '+0.35 HP/s': '+0,35 PV/s',
     'All weapons +13% crit': 'Toutes armes +13% crit',
     'Player +8 HP/streak': 'Joueur +8 PV / série',
+    'Player +5 HP/kills (≤100/s)': 'Joueur +5 PV/élim (≤100/s)',
     '+12% magnet': '+12% aimant',
     'All weapons +15% echo': 'Toutes armes +15% écho',
+    '+5% speed': '+5% vitesse',
+    'HP ×1.15': 'PV ×1,15',
+    '×2 time': 'Temps ×2',
+    '+area': '+zone',
+    '+8% · 2 s': '+8% · 2 s',
+    '+15% · 6 m': '+15% · 6 m',
   };
   if (exactMap[tag]) return exactMap[tag];
   return tag
@@ -520,7 +551,10 @@ function localizeStatTag(tag: string, lang: 'fr' | 'en'): string {
     .replace(/\bTurret\b/g, 'Tourelle')
     .replace(/\bDeflection\b/g, 'Déflexion')
     .replace(/\bPiercing return\b/gi, 'Retour perçant')
-    .replace(/\bChain blast\b/g, 'Explosion chaîne');
+    .replace(/\bChain blast\b/g, 'Explosion chaîne')
+    .replace(/\+area\b/gi, '+zone')
+    .replace(/\bUltimate Tier\b/gi, 'Palier Ultime')
+    .replace(/\b(\+\d+(?:\.\d+)?%) speed\b/gi, '$1 vitesse');
 }
 
 function localizeUpgradeChoice(
@@ -592,6 +626,7 @@ function localizeUpgradeChoice(
     else if (smartReason === 'Near Ultimate') smartReason = 'Ultime Proche';
     else if (smartReason === 'Crowd Control') smartReason = 'Contrôle de Foule';
     else if (smartReason === 'Ultimate') smartReason = 'Ultime';
+    else if (smartReason === 'Ultimate Tier') smartReason = 'Palier Ultime';
     else if (smartReason.includes('Variants')) smartReason = smartReason.replace('Variants', 'Variantes');
   }
 
@@ -727,6 +762,12 @@ export function GameView() {
     }
     return true;
   });
+  const [seasonalDecorEnabled, setSeasonalDecorEnabled] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('magic_geometry_seasonal_decor') !== 'false';
+    }
+    return true;
+  });
   const [qualityChoice, setQualityChoice] = useState<GraphicsQualityChoice>(() =>
     loadSavedQualityChoice()
   );
@@ -858,6 +899,7 @@ export function GameView() {
   });
   const coopLobbyKeysRef = useRef<Set<string>>(new Set());
   const coopLaunchTimerRef = useRef<number | null>(null);
+  const coopIgnoredStaleSeedRef = useRef<number | null>(null);
 
   const coopLabelsScratchRef = useRef<ProjectedPlayerLabel[]>(
     Array.from({ length: 9 }, (_, slot) => ({
@@ -876,6 +918,9 @@ export function GameView() {
   );
   const coopLabelElsRef = useRef<(HTMLDivElement | null)[]>([]);
   const bossArrowElsRef = useRef<(HTMLDivElement | null)[]>([]);
+  const allyArrowElsRef = useRef<(HTMLDivElement | null)[]>([]);
+  const miniBossHpElsRef = useRef<(HTMLDivElement | null)[]>([]);
+  const relicArrowElsRef = useRef<(HTMLDivElement | null)[]>([]);
 
   const disposeLobbyResources = useCallback(() => {
     if (coopLobbyUnsubRef.current) {
@@ -958,6 +1003,10 @@ export function GameView() {
       const el = coopLabelElsRef.current[i];
       if (el) el.style.display = 'none';
     }
+    for (let i = 0; i < allyArrowElsRef.current.length; i++) {
+      const el = allyArrowElsRef.current[i];
+      if (el) el.style.display = 'none';
+    }
   }, [disposeLobbyResources]);
 
   const showTimedToast = useCallback((msg: string, ms = 2600) => {
@@ -977,7 +1026,9 @@ export function GameView() {
       debugSandboxRef.current = true;
       setDebugSandbox(true);
       if (turboWarpModPromise) {
-        void loadTurboWarp().then((tw) => tw.turboWarpRelay.disconnect());
+        void loadTurboWarp()
+          .then((tw) => tw.turboWarpRelay.disconnect())
+          .catch(() => {});
       }
       showTimedToast(
         'Debug activé · Compte déconnecté & anonymisé (F5 pour rejouer normalement)',
@@ -1266,7 +1317,9 @@ export function GameView() {
                   // Handled via handleFirestoreError / non-blocking offline retry
                 });
             } else if (cloudSyncModPromise) {
-              void loadCloudSync().then((cs) => cs.resetCloudSyncSessionState());
+              void loadCloudSync()
+                .then((cs) => cs.resetCloudSyncSessionState())
+                .catch(() => {});
             }
           });
         }
@@ -1454,7 +1507,9 @@ export function GameView() {
   const handleSignOutGoogle = useCallback(async () => {
     setAuthError(null);
     if (cloudSyncModPromise) {
-      void loadCloudSync().then((cs) => cs.resetCloudSyncSessionState());
+      void loadCloudSync()
+        .then((cs) => cs.resetCloudSyncSessionState())
+        .catch(() => {});
     }
     try {
       const fb = await loadFirebaseClient();
@@ -1547,6 +1602,12 @@ export function GameView() {
       rendererRef.current.screenShakeEnabled = screenShakeEnabled;
     }
   }, [screenShakeEnabled]);
+
+  useEffect(() => {
+    if (rendererRef.current) {
+      rendererRef.current.setSeasonalDecorEnabled(seasonalDecorEnabled);
+    }
+  }, [seasonalDecorEnabled]);
 
   useEffect(() => {
     if (rendererRef.current) {
@@ -1953,17 +2014,19 @@ export function GameView() {
       const activeUser = cloudUserRef.current;
       const runTag = activeUser?.displayName || activeUser?.email?.split('@')[0] || 'Geometer';
       const runUid = activeUser?.uid ?? `anon_${updatedCareer.totalRuns}`;
-      void loadTurboWarp().then(({ turboWarpRelay }) => {
-        turboWarpRelay.connect(runTag);
-        turboWarpRelay.publishRunPulse({
-          uid: runUid,
-          tag: runTag,
-          level: nextProg.level,
-          kills: snap.kills,
-          durationSec: snap.elapsedSec,
-          arenaId,
-        });
-      });
+      void loadTurboWarp()
+        .then(({ turboWarpRelay }) => {
+          turboWarpRelay.connect(runTag);
+          turboWarpRelay.publishRunPulse({
+            uid: runUid,
+            tag: runTag,
+            level: nextProg.level,
+            kills: snap.kills,
+            durationSec: snap.elapsedSec,
+            arenaId,
+          });
+        })
+        .catch(() => {});
 
       const awakened = snap.weapons.filter((w) => w.isAwakened).map((w) => w.id);
       const activeSynIds = snap.synergies.filter((s) => s.active).map((s) => s.id);
@@ -2123,7 +2186,11 @@ export function GameView() {
     if (cachedMonolithEngineCtor) {
       finishGuidedSkip(cachedMonolithEngineCtor);
     } else {
-      void loadMonolithEngine().then((m) => finishGuidedSkip(m.MonolithEngine));
+      void loadMonolithEngine()
+        .then((m) => finishGuidedSkip(m.MonolithEngine))
+        .catch(() => {
+          setWebglError('Échec du chargement du moteur de jeu. Recharge la page pour réessayer.');
+        });
     }
   }, [setStatusSynced]);
 
@@ -2292,7 +2359,14 @@ export function GameView() {
         }
       };
 
-      void prepareAndLaunch();
+      void prepareAndLaunch().catch((err) => {
+        setPrepOverlay(null);
+        const msg =
+          isModuleImportError(err) || !(err instanceof Error)
+            ? 'Échec du chargement du moteur de jeu. Recharge la page pour réessayer.'
+            : err.message;
+        setWebglError(msg);
+      });
     },
     [
       finalizeActiveRunIfEligible,
@@ -2503,7 +2577,15 @@ export function GameView() {
                 return updated;
               });
               setLastCoopSeed(nextRoom.seed);
-              if (nextRoom.status === 'in_game' && coopLaunchTimerRef.current === null) {
+              if (nextRoom.status === 'open') {
+                coopIgnoredStaleSeedRef.current = null;
+              } else if (nextRoom.status === 'in_game' && coopLaunchTimerRef.current === null) {
+                if (
+                  coopIgnoredStaleSeedRef.current !== null &&
+                  nextRoom.seed === coopIgnoredStaleSeedRef.current
+                ) {
+                  return;
+                }
                 const liveSess = coopLobbySessionRef.current;
                 if (liveSess) {
                   startCoopCountdownAndLaunch(nextRoom, liveSess.mySlot, nextRoom.seed, nextRoom.arenaId);
@@ -2573,8 +2655,15 @@ export function GameView() {
               setCoopHostMapStyle(sig.mapStyleId);
             }
             if (sig.runState === 'in_game') {
+              if (
+                coopIgnoredStaleSeedRef.current !== null &&
+                sig.seed === coopIgnoredStaleSeedRef.current
+              ) {
+                return;
+              }
               startCoopCountdownAndLaunch(liveSess.room, liveSess.mySlot, sig.seed, sig.arenaId);
             } else if (sig.runState === 'lobby') {
+              coopIgnoredStaleSeedRef.current = null;
               setCoopLobbySession((prev) => {
                 if (!prev) return prev;
                 const updated = {
@@ -2611,7 +2700,7 @@ export function GameView() {
             sendLobbyLocalPresence(tw);
           }
         }, 2400);
-      });
+      }).catch(() => {});
     },
     [
       cleanupActiveCoop,
@@ -2749,6 +2838,12 @@ export function GameView() {
       coopLobbyRemotesRef.current,
       sess.mySlot
     );
+    const unreadyGuests = liveMembers.filter((m) => m.uid !== sess.room.hostUid && !m.ready);
+    if (unreadyGuests.length > 0) {
+      showTimedToast(`En attente de ${unreadyGuests.length} joueur(s) prêt(s)`, 2200);
+      return;
+    }
+    coopIgnoredStaleSeedRef.current = null;
     coopLobbyTwRef.current?.sendHostSignal({
       runState: 'in_game',
       seed: sess.room.seed,
@@ -2768,7 +2863,7 @@ export function GameView() {
       )
       .catch(() => {});
     startCoopCountdownAndLaunch(sess.room, sess.mySlot, sess.room.seed, sess.room.arenaId);
-  }, [buildMergedLobbyRoster, startCoopCountdownAndLaunch]);
+  }, [buildMergedLobbyRoster, showTimedToast, startCoopCountdownAndLaunch]);
 
   const handleTriggerLobbyEmote = useCallback(
     (emoteId: number) => {
@@ -3065,7 +3160,11 @@ export function GameView() {
       if (cachedMonolithEngineCtor) {
         launchCustomWithEngine(cachedMonolithEngineCtor);
       } else {
-        void loadMonolithEngine().then((m) => launchCustomWithEngine(m.MonolithEngine));
+        void loadMonolithEngine()
+          .then((m) => launchCustomWithEngine(m.MonolithEngine))
+          .catch(() => {
+            setWebglError('Échec du chargement du moteur de jeu. Recharge la page pour réessayer.');
+          });
       }
     },
     [bankActiveRunKills, cleanupActiveCoop, dimensionInput, enterDebugSandbox, meritBonuses, regimeOverride, setStatusSynced]
@@ -3086,6 +3185,24 @@ export function GameView() {
     setChoices(engine.rollChoices());
     gameAudio.playReroll();
   }, []);
+
+  // Safety guard: never allow an empty LEVEL_UP evolution modal to deadlock the player (especially in Co-op)
+  useEffect(() => {
+    if (status !== 'LEVEL_UP' || pendingEvolution || choices.length > 0) return;
+    const engine = engineRef.current;
+    if (!engine) {
+      setStatusSynced('PLAYING');
+      return;
+    }
+    const refill = engine.rollChoices();
+    if (refill.length > 0) {
+      setChoices(refill);
+    } else {
+      engine.setCoopLevelUpShield(false);
+      setHud(engine.getHudSnapshot());
+      setStatusSynced('PLAYING');
+    }
+  }, [status, pendingEvolution, choices.length, setStatusSynced]);
 
   const handleToggleMute = useCallback(() => {
     setMuted((prev) => {
@@ -3230,10 +3347,10 @@ export function GameView() {
 
       // Start preloading the simulation engine in parallel while 3D scene boots
       enginePreloadTimer = window.setTimeout(() => {
-        void loadMonolithEngine();
+        void loadMonolithEngine().catch(() => {});
       }, 90);
 
-      void import('../game/monolithRenderer')
+      void importWithRetry(() => import('../game/monolithRenderer'))
         .catch((err) => {
           if (!disposed) {
             const msg =
@@ -3273,6 +3390,7 @@ export function GameView() {
           return;
         }
         renderer.screenShakeEnabled = screenShakeEnabled;
+        renderer.setSeasonalDecorEnabled(seasonalDecorEnabled);
         renderer.setCameraMode(cameraModeRef.current);
         renderer.setMapStyle(coopHostMapStyleRef.current ?? progressionRef.current.selectedMapStyle ?? 'default');
         renderer.setResolutionScale(resolutionScaleRef.current);
@@ -3416,7 +3534,9 @@ export function GameView() {
             if (introModeRef.current === 'first_launch' && elapsedIntro >= INTRO_HANDOFF_SEC) {
               if (!introHandoffStartedRef.current) {
                 if (!cachedMonolithEngineCtor) {
-                  void loadMonolithEngine();
+                  if (Date.now() - lastEnginePreloadAttemptMs > 2000) {
+                    void loadMonolithEngine().catch(() => {});
+                  }
                   renderer.renderIntroCinematic(
                     elapsedIntro,
                     dt,
@@ -3916,7 +4036,8 @@ export function GameView() {
             const pad = 34;
             for (let i = 0; i < engine.enemies.length && bossArrowIdx < bossEls.length; i++) {
               const b = engine.enemies[i];
-              if (!b.isBoss) continue;
+              const isMiniBoss = !b.isBoss && b.modifier === 'miniboss';
+              if (!b.isBoss && !isMiniBoss) continue;
               const proj = renderer.projectWorldToScreen(b.x, 2, b.z);
               if (!proj) continue;
               const inBounds =
@@ -3938,32 +4059,196 @@ export function GameView() {
               if (el) {
                 el.style.display = 'flex';
                 el.style.transform = `translate3d(${edgeX.toFixed(1)}px, ${edgeY.toFixed(1)}px, 0) translate(-50%, -50%)`;
-                const nearWarp = distMeters >= 38;
+                const nearWarp = b.isBoss && distMeters >= 38;
                 const arrowEl = el.children[0] as HTMLElement | undefined;
                 if (arrowEl) {
-                  arrowEl.style.transform = `rotate(${angleDeg.toFixed(1)}deg)${nearWarp ? ' scale(1.16)' : ''}`;
-                  const targetBg = nearWarp ? '#D97706' : '#E11D48';
+                  arrowEl.style.transform = `rotate(${angleDeg.toFixed(1)}deg)${nearWarp ? ' scale(1.16)' : isMiniBoss ? ' scale(0.95)' : ''}`;
+                  const targetBg = isMiniBoss ? '#FACC15' : nearWarp ? '#D97706' : '#E11D48';
                   if (arrowEl.style.backgroundColor !== targetBg) {
                     arrowEl.style.backgroundColor = targetBg;
                   }
                 }
                 const distEl = el.children[1] as HTMLElement | undefined;
                 if (distEl) {
-                  const txt = `${distMeters}m`;
+                  const txt = isMiniBoss ? `MINI · ${distMeters}m` : `${distMeters}m`;
                   if (distEl.textContent !== txt) distEl.textContent = txt;
-                  const targetColor = nearWarp ? '#FACC15' : '#FFFFFF';
+                  const targetColor = isMiniBoss || nearWarp ? '#FACC15' : '#FFFFFF';
                   if (distEl.style.color !== targetColor) distEl.style.color = targetColor;
+                  const targetBorder = isMiniBoss ? '#F59E0B' : '#E11D48';
+                  if (distEl.style.borderColor !== targetBorder) distEl.style.borderColor = targetBorder;
                 }
                 const hpFillEl = el.children[2]?.firstElementChild as HTMLElement | null;
                 if (hpFillEl) {
                   const hpPctStr = `${Math.max(0, Math.min(100, (b.hp / Math.max(1, b.maxHp)) * 100)).toFixed(1)}%`;
                   if (hpFillEl.style.width !== hpPctStr) hpFillEl.style.width = hpPctStr;
+                  const targetFill = isMiniBoss ? '#FACC15' : '#E11D48';
+                  if (hpFillEl.style.backgroundColor !== targetFill) hpFillEl.style.backgroundColor = targetFill;
                 }
               }
             }
           }
           for (let i = bossArrowIdx; i < bossEls.length; i++) {
             const el = bossEls[i];
+            if (el && el.style.display !== 'none') el.style.display = 'none';
+          }
+
+          // Project zero-GC dedicated golden overhead HP bars for visible Mini-Bosses
+          const mbHpEls = miniBossHpElsRef.current;
+          let mbHpIdx = 0;
+          if (curStatus === 'PLAYING' && (!engine.deathPhase || engine.deathPhase === 'none')) {
+            for (let i = 0; i < engine.enemies.length && mbHpIdx < mbHpEls.length; i++) {
+              const mb = engine.enemies[i];
+              if (mb.isBoss || mb.modifier !== 'miniboss' || mb.hp <= 0) continue;
+              const proj = renderer.projectWorldToScreen(mb.x, Math.max(2.6, mb.radius * 2.1 + 1.4), mb.z);
+              if (!proj) continue;
+              if (proj.x < 12 || proj.x > proj.w - 12 || proj.y < 12 || proj.y > proj.h - 12) continue;
+              const el = mbHpEls[mbHpIdx++];
+              if (el) {
+                el.style.display = 'flex';
+                el.style.transform = `translate3d(${proj.x.toFixed(1)}px, ${(proj.y - 16).toFixed(1)}px, 0) translate(-50%, -100%)`;
+                const fillEl = el.children[1]?.firstElementChild as HTMLElement | null;
+                if (fillEl) {
+                  const pct = `${Math.max(0, Math.min(100, (mb.hp / Math.max(1, mb.maxHp)) * 100)).toFixed(1)}%`;
+                  if (fillEl.style.width !== pct) fillEl.style.width = pct;
+                }
+              }
+            }
+          }
+          for (let i = mbHpIdx; i < mbHpEls.length; i++) {
+            const el = mbHpEls[i];
+            if (el && el.style.display !== 'none') el.style.display = 'none';
+          }
+
+          // Project zero-GC off-screen Magic Tesseract Relic Edge Markers (colored diamond matching bonus)
+          const relicEls = relicArrowElsRef.current;
+          let relicArrowIdx = 0;
+          if (curStatus === 'PLAYING' && (!engine.deathPhase || engine.deathPhase === 'none')) {
+            const cw = canvasMountRef.current?.clientWidth || window.innerWidth;
+            const ch = canvasMountRef.current?.clientHeight || window.innerHeight;
+            const halfW = cw * 0.5;
+            const halfH = ch * 0.5;
+            const pad = 26;
+            const maxRelicDistSq = 56 * 56;
+            for (let i = 0; i < engine.crystals.length && relicArrowIdx < relicEls.length; i++) {
+              const cr = engine.crystals[i];
+              if (!cr.relicType || cr.magnetized) continue;
+              const wx = cr.x - engine.playerX;
+              const wz = cr.z - engine.playerZ;
+              const distSq = wx * wx + wz * wz;
+              if (distSq > maxRelicDistSq) continue;
+              const proj = renderer.projectWorldToScreen(cr.x, 1.2, cr.z);
+              if (!proj) continue;
+              const inBounds =
+                proj.x >= 20 && proj.x <= proj.w - 20 && proj.y >= 20 && proj.y <= proj.h - 20;
+              if (inBounds) continue;
+              const dx = proj.x - proj.w * 0.5;
+              const dy = proj.y - proj.h * 0.5;
+              const absDx = Math.max(0.001, Math.abs(dx));
+              const absDy = Math.max(0.001, Math.abs(dy));
+              const scale = Math.min((halfW - pad) / absDx, (halfH - pad) / absDy);
+              const edgeX = halfW + dx * scale;
+              const edgeY = halfH + dy * scale;
+              const distMeters = Math.max(1, Math.round(Math.sqrt(distSq)));
+              const rColor =
+                cr.relicType === 'nova'
+                  ? '#FFFFFF'
+                  : cr.relicType === 'magnet'
+                    ? '#EF4444'
+                    : cr.relicType === 'heal'
+                      ? '#22C55E'
+                      : cr.relicType === 'chronos'
+                        ? '#06B6D4'
+                        : cr.relicType === 'mirror_clone'
+                          ? '#A855F7'
+                          : cr.relicType === 'singularity'
+                            ? '#4F46E5'
+                            : cr.relicType === 'aegis_shield'
+                              ? '#67E8F9'
+                              : '#FACC15';
+              const el = relicEls[relicArrowIdx++];
+              if (el) {
+                el.style.display = 'flex';
+                el.style.transform = `translate3d(${edgeX.toFixed(1)}px, ${edgeY.toFixed(1)}px, 0) translate(-50%, -50%)`;
+                const diamondEl = el.children[0] as HTMLElement | undefined;
+                if (diamondEl && diamondEl.style.backgroundColor !== rColor) {
+                  diamondEl.style.backgroundColor = rColor;
+                }
+                const distEl = el.children[1] as HTMLElement | undefined;
+                if (distEl) {
+                  const txt = `${distMeters}m`;
+                  if (distEl.textContent !== txt) distEl.textContent = txt;
+                  if (distEl.style.borderColor !== rColor) distEl.style.borderColor = rColor;
+                }
+              }
+            }
+          }
+          for (let i = relicArrowIdx; i < relicEls.length; i++) {
+            const el = relicEls[i];
+            if (el && el.style.display !== 'none') el.style.display = 'none';
+          }
+
+          // Project zero-GC off-screen Ally Edge Arrows (Co-op cyan directional indicators)
+          const allyEls = allyArrowElsRef.current;
+          let allyArrowIdx = 0;
+          if (
+            engine.config.coop &&
+            (curStatus === 'PLAYING' || curStatus === 'LEVEL_UP') &&
+            (!engine.deathPhase || engine.deathPhase === 'none')
+          ) {
+            const cw = canvasMountRef.current?.clientWidth || window.innerWidth;
+            const ch = canvasMountRef.current?.clientHeight || window.innerHeight;
+            const halfW = cw * 0.5;
+            const halfH = ch * 0.5;
+            const pad = 34;
+            const remotes = engine.getRemotePlayers();
+            for (let i = 0; i < remotes.length && allyArrowIdx < allyEls.length; i++) {
+              const rp = remotes[i];
+              if (!rp.connected || rp.inLobby) continue;
+              const proj = renderer.projectWorldToScreen(rp.renderX, 1.8, rp.renderZ);
+              if (!proj) continue;
+              const inBounds =
+                proj.x >= 26 && proj.x <= proj.w - 26 && proj.y >= 26 && proj.y <= proj.h - 26;
+              if (inBounds) continue;
+              const dx = proj.x - proj.w * 0.5;
+              const dy = proj.y - proj.h * 0.5;
+              const absDx = Math.max(0.001, Math.abs(dx));
+              const absDy = Math.max(0.001, Math.abs(dy));
+              const scale = Math.min((halfW - pad) / absDx, (halfH - pad) / absDy);
+              const edgeX = halfW + dx * scale;
+              const edgeY = halfH + dy * scale;
+              const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+              const distMeters = Math.max(
+                1,
+                Math.round(Math.hypot(rp.renderX - engine.playerX, rp.renderZ - engine.playerZ))
+              );
+              const isGhost = rp.status === 'ghost';
+              const isShield = rp.status === 'shield';
+              const el = allyEls[allyArrowIdx++];
+              if (el) {
+                el.style.display = 'flex';
+                el.style.transform = `translate3d(${edgeX.toFixed(1)}px, ${edgeY.toFixed(1)}px, 0) translate(-50%, -50%)`;
+                const arrowEl = el.children[0] as HTMLElement | undefined;
+                if (arrowEl) {
+                  arrowEl.style.transform = `rotate(${angleDeg.toFixed(1)}deg)`;
+                  const bg = isGhost ? '#E4E4E7' : isShield ? '#F59E0B' : '#06B6D4';
+                  if (arrowEl.style.backgroundColor !== bg) arrowEl.style.backgroundColor = bg;
+                }
+                const labelEl = el.children[1] as HTMLElement | undefined;
+                if (labelEl) {
+                  const tag = isGhost
+                    ? `${rp.pseudo.slice(0, 8)} ${Math.max(0, Math.ceil(rp.ghostRemainSec))}s`
+                    : isShield
+                      ? `${rp.pseudo.slice(0, 8)} ★`
+                      : `${rp.pseudo.slice(0, 8)} ${distMeters}m`;
+                  if (labelEl.textContent !== tag) labelEl.textContent = tag;
+                  const borderCol = isGhost ? '#E4E4E7' : isShield ? '#F59E0B' : '#06B6D4';
+                  if (labelEl.style.borderColor !== borderCol) labelEl.style.borderColor = borderCol;
+                }
+              }
+            }
+          }
+          for (let i = allyArrowIdx; i < allyEls.length; i++) {
+            const el = allyEls[i];
             if (el && el.style.display !== 'none') el.style.display = 'none';
           }
 
@@ -3983,6 +4268,9 @@ export function GameView() {
             engine.clearKeys();
             engine.endPointer();
             setHud(engine.getHudSnapshot());
+            if (engine.config.coop?.seed) {
+              coopIgnoredStaleSeedRef.current = engine.config.coop.seed;
+            }
             // Keep the Co-op room alive on Game Over so players can return to the lobby and replay together!
             cleanupActiveCoop(false);
             recordRunCompletion(engine);
@@ -4030,6 +4318,21 @@ export function GameView() {
         const bossEls = bossArrowElsRef.current;
         for (let i = 0; i < bossEls.length; i++) {
           const el = bossEls[i];
+          if (el && el.style.display !== 'none') el.style.display = 'none';
+        }
+        const allyEls = allyArrowElsRef.current;
+        for (let i = 0; i < allyEls.length; i++) {
+          const el = allyEls[i];
+          if (el && el.style.display !== 'none') el.style.display = 'none';
+        }
+        const mbHpEls = miniBossHpElsRef.current;
+        for (let i = 0; i < mbHpEls.length; i++) {
+          const el = mbHpEls[i];
+          if (el && el.style.display !== 'none') el.style.display = 'none';
+        }
+        const relicEls = relicArrowElsRef.current;
+        for (let i = 0; i < relicEls.length; i++) {
+          const el = relicEls[i];
           if (el && el.style.display !== 'none') el.style.display = 'none';
         }
         renderer.renderGame(engine, 0);
@@ -5134,7 +5437,7 @@ export function GameView() {
                   }`}
                 >
                   <UiIcon kind="dice" size={14} />
-                  <span className="max-w-[74px] truncate">{dimensionInput || 'AUTO'}</span>
+                  <span className="whitespace-nowrap">{dimensionInput || 'AUTO'}</span>
                 </button>
               </div>
 
@@ -5147,7 +5450,7 @@ export function GameView() {
                     closeMenuPopovers();
                     openConstellation('TITLE_MENU');
                   }}
-                  className="relative h-10 px-2 metallic-rarity-panel border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden cursor-pointer"
+                  className="relative min-h-[42px] px-1.5 py-1 metallic-rarity-panel border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[10px] leading-tight font-extrabold flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <MeritOrbVisual
                     tier={
@@ -5157,9 +5460,9 @@ export function GameView() {
                           ? 'powerful'
                           : 'normal'
                     }
-                    size={13}
+                    size={12}
                   />
-                  <span className="truncate">{t('catConstellation')}</span>
+                  <span className="text-center leading-tight">{t('catConstellation')}</span>
                   {unseenInfo.constellationsCount > 0 && (
                     <span
                       aria-hidden="true"
@@ -5606,6 +5909,64 @@ export function GameView() {
             ))}
           </div>
 
+          {/* Zero-GC Projected Off-Screen Co-op Ally Cyan Edge Arrows */}
+          <div className="fixed inset-0 z-20 pointer-events-none overflow-hidden">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div
+                key={idx}
+                ref={(el) => {
+                  allyArrowElsRef.current[idx] = el;
+                }}
+                style={{ display: 'none', left: 0, top: 0 }}
+                className="absolute flex-col items-center gap-0.5 pointer-events-none select-none will-change-transform"
+              >
+                <div
+                  className="w-5 h-5 bg-[#06B6D4] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10]"
+                  style={{ clipPath: 'polygon(100% 50%, 15% 12%, 35% 50%, 15% 88%)' }}
+                />
+                <span className="px-1 py-0.5 bg-[#0E0E10]/85 text-[#FFFFFF] border border-[#06B6D4] text-[8.5px] font-mono font-extrabold leading-none whitespace-nowrap tabular-nums" />
+              </div>
+            ))}
+          </div>
+
+          {/* Zero-GC Dedicated Golden Overhead HP Bars for Visible Mini-Bosses */}
+          <div className="fixed inset-0 z-20 pointer-events-none overflow-hidden">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={idx}
+                ref={(el) => {
+                  miniBossHpElsRef.current[idx] = el;
+                }}
+                style={{ display: 'none', left: 0, top: 0 }}
+                className="absolute flex-col items-center gap-0.5 pointer-events-none select-none will-change-transform"
+              >
+                <span className="px-1.5 py-0.5 bg-[#0E0E10]/92 text-[#FACC15] border border-[#F59E0B] text-[8.5px] font-mono font-extrabold leading-none whitespace-nowrap tracking-wider">
+                  MINI-BOSS
+                </span>
+                <span className="w-16 h-2 bg-[#0E0E10]/90 border-[1.5px] border-[#FACC15] shadow-[0_1px_0_#0E0E10] overflow-hidden">
+                  <span className="block h-full bg-[#FACC15]" style={{ width: '100%' }} />
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {/* Zero-GC Subtle Off-Screen Magic Tesseract Relic Edge Markers */}
+          <div className="fixed inset-0 z-20 pointer-events-none overflow-hidden">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                ref={(el) => {
+                  relicArrowElsRef.current[idx] = el;
+                }}
+                style={{ display: 'none', left: 0, top: 0 }}
+                className="absolute flex-col items-center gap-0.5 pointer-events-none select-none will-change-transform opacity-90"
+              >
+                <div className="w-3.5 h-3.5 rotate-45 border-[1.5px] border-[#0E0E10] shadow-[0_1px_0_#0E0E10]" />
+                <span className="px-1 py-0.25 bg-[#0E0E10]/82 text-[#FFFFFF] border text-[7.5px] font-mono font-extrabold leading-none whitespace-nowrap tabular-nums" />
+              </div>
+            ))}
+          </div>
+
           {hud && (!hud.deathPhase || hud.deathPhase === 'none') && (
             <div
               ref={hudWrapperRef}
@@ -5741,16 +6102,16 @@ export function GameView() {
                         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                         className="w-full bg-[#F7F7F5] border-[3px] border-[#0E0E10] chromatic-plinth-sm px-4 py-2 space-y-1"
                       >
-                        <div className="flex items-baseline justify-between gap-2 text-[11px] font-mono font-extrabold tabular-nums">
-                          <div className="flex items-baseline gap-1.5 min-w-0">
-                            <span className="text-[#BE123C] truncate">
+                        <div className="flex items-start justify-between gap-2 text-[11px] font-mono font-extrabold tabular-nums">
+                          <div className="flex flex-col min-w-0 leading-tight">
+                            <span className="text-[#BE123C] break-words">
                               {hud.activeBosses[0].label}
                             </span>
-                            <span className="text-[9px] text-[#52525B] uppercase tracking-wider shrink-0">
+                            <span className="text-[9px] text-[#52525B] uppercase tracking-wider">
                               {localizeArenaLabel(hud.activeBosses[0].arenaId, lang)}
                             </span>
                           </div>
-                          <span className="text-[#0E0E10] shrink-0">
+                          <span className="text-[#0E0E10] shrink-0 whitespace-nowrap pt-0.5">
                             {hud.activeBosses[0].hp} / {hud.activeBosses[0].maxHp}
                           </span>
                         </div>
@@ -5776,14 +6137,14 @@ export function GameView() {
                       >
                         {hud.activeBosses.map((boss) => (
                           <div key={boss.id} className="space-y-0.5">
-                            <div className="flex items-baseline justify-between gap-2 text-[10px] font-mono font-extrabold tabular-nums">
-                              <div className="flex items-baseline gap-1.5 min-w-0">
-                                <span className="text-[#BE123C] truncate">{boss.label}</span>
-                                <span className="text-[8.5px] text-[#52525B] uppercase tracking-wider shrink-0">
+                            <div className="flex items-start justify-between gap-2 text-[10px] font-mono font-extrabold tabular-nums">
+                              <div className="flex flex-col min-w-0 leading-tight">
+                                <span className="text-[#BE123C] break-words">{boss.label}</span>
+                                <span className="text-[8.5px] text-[#52525B] uppercase tracking-wider">
                                   {localizeArenaLabel(boss.arenaId, lang)}
                                 </span>
                               </div>
-                              <span className="text-[#0E0E10] shrink-0">
+                              <span className="text-[#0E0E10] shrink-0 whitespace-nowrap">
                                 {boss.hp} / {boss.maxHp}
                               </span>
                             </div>
@@ -6015,7 +6376,7 @@ export function GameView() {
                       </motion.div>
                     )}
 
-                    {hud.alertMessage && (
+                    {hud.alertMessage && (!hud.activeWaveLabel || !hud.alertMessage.includes(hud.activeWaveLabel)) && (
                       <motion.div
                         key={`hud-alert-${hud.alertMessage}`}
                         initial={{ opacity: 0, y: -10, scale: 0.93 }}
@@ -6070,9 +6431,9 @@ export function GameView() {
                     </div>
 
                     {hud.coopActive && (
-                      <div className="bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-2 py-1.5 text-[10px] font-mono tabular-nums space-y-1 max-w-[196px] sm:max-w-[224px]">
-                        <div className="flex items-center justify-between gap-1.5 font-extrabold text-[#0E0E10]">
-                          <span className="truncate">
+                      <div className="bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-2 py-1.5 text-[10px] font-mono tabular-nums space-y-1 min-w-[190px] max-w-[248px] sm:max-w-[264px]">
+                        <div className="flex items-center justify-between gap-1.5 flex-wrap font-extrabold text-[#0E0E10] leading-tight">
+                          <span className="whitespace-nowrap">
                             #{hud.coopRoomCode} · {t('coopHudSquad')} {hud.coopPlayerCount ?? 1}/9
                           </span>
                           <span className="flex items-center gap-1 shrink-0">
@@ -6105,8 +6466,10 @@ export function GameView() {
                         {(hud.coopAllies?.length ?? 0) > 0 && (
                           <div className="flex flex-col gap-0.5 pt-0.5 border-t border-[#0E0E10]/15">
                             {hud.coopAllies!.map((peer) => {
-                              const isPeerGhost = peer.status === 'ghost';
-                              const isPeerShield = peer.status === 'shield';
+                              const isPeerGhost =
+                                peer.status === 'ghost' ||
+                                (peer.hpPct <= 0 && peer.ghostRemainSec > 0);
+                              const isPeerShield = !isPeerGhost && peer.status === 'shield';
                               return (
                                 <div
                                   key={peer.slot}
@@ -6115,21 +6478,23 @@ export function GameView() {
                                   <span className="flex items-center gap-1 min-w-0">
                                     <span
                                       className="w-2 h-2 border border-[#0E0E10] shrink-0"
-                                      style={{ backgroundColor: peer.energyCss }}
+                                      style={{ backgroundColor: isPeerGhost ? '#71717A' : peer.energyCss }}
                                     />
-                                    <span className="truncate text-[#0E0E10]">{peer.pseudo}</span>
+                                    <span className={`truncate ${isPeerGhost ? 'text-[#52525B]' : 'text-[#0E0E10]'}`}>
+                                      {peer.pseudo}
+                                    </span>
                                   </span>
                                   <span
-                                    className={`shrink-0 font-extrabold ${
+                                    className={`shrink-0 font-extrabold tabular-nums ${
                                       isPeerGhost
-                                        ? 'text-[#71717A]'
+                                        ? 'px-1 bg-[#27272A] text-[#FACC15]'
                                         : isPeerShield
                                           ? 'text-[#D97706]'
                                           : 'text-[#059669]'
                                     }`}
                                   >
                                     {isPeerGhost
-                                      ? `${t('coopHudGhostBadge')} ${Math.ceil(peer.ghostRemainSec)}s`
+                                      ? `${t('coopHudGhostBadge')} · ${Math.max(1, Math.ceil(peer.ghostRemainSec))}s`
                                       : isPeerShield
                                         ? t('coopHudShieldBadge')
                                         : `${Math.round(peer.hpPct)}%`}
@@ -6155,11 +6520,20 @@ export function GameView() {
                     transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                     className="mx-auto max-w-md bg-[#18181B]/95 text-[#FFFFFF] border-[2.5px] border-[#E4E4E7] shadow-[0_3px_0_#0E0E10] px-3.5 py-2 text-center space-y-0.5"
                   >
-                    <div className="text-xs font-mono font-extrabold tracking-wider text-[#FACC15]">
-                      {t('coopHudGhostBanner')} {Math.max(1, Math.ceil(hud.coopGhostRemainSec ?? 0))}s
+                    <div className="text-xs font-mono font-extrabold tracking-wider text-[#FACC15] flex items-center justify-center gap-2">
+                      <span>
+                        {t('coopHudGhostBanner')} {Math.max(1, Math.ceil(hud.coopGhostRemainSec ?? 0))}s
+                      </span>
+                      {hud.coopReviveBoosted && (
+                        <span className="px-1.5 py-0.5 bg-[#059669] text-[#FFFFFF] text-[9px]">
+                          ENTRAIDE ×3
+                        </span>
+                      )}
                     </div>
                     <div className="text-[10px] font-mono text-[#D4D4D8]">
-                      {t('coopHudGhostSub')}
+                      {hud.coopReviveBoosted
+                        ? 'Allié à proximité — réanimation accélérée ×3 !'
+                        : t('coopHudGhostSub')}
                     </div>
                   </motion.div>
                 )}
@@ -6176,12 +6550,12 @@ export function GameView() {
                   hud.alertMessage) && (
                   <div className="sm:hidden flex flex-col items-center gap-1 w-full">
                     {hud.activeBosses.length > 0 && (
-                      <div className="bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-2.5 py-1 space-y-1 w-full max-w-[280px]">
+                      <div className="bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-2.5 py-1 space-y-1 w-full max-w-[330px]">
                         {hud.activeBosses.map((boss) => (
                           <div key={boss.id} className="space-y-0.5">
-                            <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono font-extrabold tabular-nums">
-                              <span className="text-[#BE123C] truncate">{boss.label}</span>
-                              <span className="text-[#0E0E10] shrink-0">{boss.hp} HP</span>
+                            <div className="flex items-start justify-between gap-1.5 text-[10px] font-mono font-extrabold tabular-nums leading-tight">
+                              <span className="text-[#BE123C] break-words min-w-0">{boss.label}</span>
+                              <span className="text-[#0E0E10] shrink-0 whitespace-nowrap">{boss.hp} HP</span>
                             </div>
                             <div className="w-full h-1.5 bg-[#FFFFFF] border border-[#0E0E10] overflow-hidden">
                               <div
@@ -6263,9 +6637,9 @@ export function GameView() {
                       </div>
                     )}
 
-                    {hud.alertMessage && (
+                    {hud.alertMessage && (!hud.activeWaveLabel || !hud.alertMessage.includes(hud.activeWaveLabel)) && (
                       <div
-                        className="text-[#FFFFFF] border-2 border-[#0E0E10] px-2.5 py-0.5 text-[10px] font-extrabold max-w-[90vw] truncate"
+                        className="text-[#FFFFFF] border-2 border-[#0E0E10] px-2.5 py-0.5 text-[10px] font-extrabold max-w-[90vw] leading-tight text-center"
                         style={{ backgroundColor: activeConfig.biome.uiAccent }}
                       >
                         {hud.alertMessage}
@@ -7406,7 +7780,7 @@ export function GameView() {
                     {getSpawnArenaDef(activeConfig.arenaId).name}
                   </span>
                 </div>
-                <div className="text-sm sm:text-base font-mono font-black tracking-[0.14em] text-[#0E0E10] select-all truncate">
+                <div className="text-sm sm:text-base font-mono font-black tracking-[0.1em] text-[#0E0E10] select-all break-all leading-snug">
                   {activeConfig.dimensionWord}
                 </div>
               </div>
@@ -7449,8 +7823,9 @@ export function GameView() {
                   <div className="flex items-center justify-between gap-2 text-xs font-mono font-extrabold tabular-nums">
                     <span className="text-[#0E0E10] flex items-center flex-wrap gap-1.5">
                       <span>
-                        {lang === 'fr' ? 'Missions · Palier' : 'Missions · Tier'}{' '}
-                        {missionStore.completedTier}/{MAX_MISSION_TIER}
+                        {lang === 'fr'
+                          ? `Missions · ${missionStore.completedTier}/${MAX_MISSION_TIER} validées`
+                          : `Missions · ${missionStore.completedTier}/${MAX_MISSION_TIER} cleared`}
                       </span>
                       {runMissionOutcome.completedTiersInRun.length > 0 && (
                         <span className="px-1.5 py-0.5 bg-[#10B981] text-[#0E0E10] border border-[#0E0E10]">
@@ -7498,7 +7873,7 @@ export function GameView() {
                                 compact
                               />
                               <span
-                                className={`truncate font-bold ${
+                                className={`leading-snug font-bold ${
                                   obj.completed ? 'text-[#059669]' : 'text-[#27272A]'
                                 }`}
                               >
@@ -7702,6 +8077,11 @@ export function GameView() {
                     onClick={() => {
                       gameAudio.playUiSelect();
                       const code = lastCoopRoom?.roomCode ?? activeConfig.coop?.roomCode ?? null;
+                      const prevSeed = lastCoopRoom?.seed ?? activeConfig.coop?.seed ?? null;
+                      if (prevSeed) coopIgnoredStaleSeedRef.current = prevSeed;
+                      setCoopLaunchCountdown(null);
+                      setCoopLobbyReady(false);
+                      coopLobbyReadyRef.current = false;
                       openLeaderboardSafe('v2_relay', { rejoinCode: code });
                     }}
                     className="w-full min-h-[48px] px-4 bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs sm:text-sm font-extrabold uppercase flex items-center justify-center gap-2 transition-all cursor-pointer"
@@ -7713,17 +8093,17 @@ export function GameView() {
                         : `RETURN TO CO-OP LOBBY${lastCoopRoom?.roomCode ? ` (#${lastCoopRoom.roomCode})` : ''}`}
                     </span>
                   </button>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => openConstellation('GAME_OVER')}
-                      className="min-h-[40px] px-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold text-[#0E0E10] flex items-center justify-center gap-1.5 transition-all"
+                      className="min-h-[42px] px-2.5 py-1.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold text-[#0E0E10] flex items-center justify-center gap-1.5 transition-all"
                     >
                       <MeritOrbVisual
                         tier={merits.killBank >= MERIT_KILLS_COST ? 'powerful' : 'normal'}
                         size={13}
                       />
-                      <span className="truncate">
+                      <span className="leading-tight text-center">
                         {t('catConstellation')} · {formatPolygonAmount(merits.killBank, lang)} ◆
                       </span>
                     </button>
@@ -7769,17 +8149,17 @@ export function GameView() {
                       <span>{lang === 'fr' ? 'Même graine' : 'Replay Seed'}</span>
                     </button>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="flex flex-wrap sm:grid sm:grid-cols-3 gap-2">
                     <button
                       type="button"
                       onClick={() => openConstellation('GAME_OVER')}
-                      className="min-h-[40px] px-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold text-[#0E0E10] flex items-center justify-center gap-1.5 transition-all"
+                      className="flex-1 min-w-[140px] min-h-[42px] px-2.5 py-1.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold text-[#0E0E10] flex items-center justify-center gap-1.5 transition-all"
                     >
                       <MeritOrbVisual
                         tier={merits.killBank >= MERIT_KILLS_COST ? 'powerful' : 'normal'}
                         size={13}
                       />
-                      <span className="truncate">
+                      <span className="leading-tight text-center">
                         {t('catConstellation')} · {formatPolygonAmount(merits.killBank, lang)} ◆
                       </span>
                     </button>
@@ -7789,15 +8169,15 @@ export function GameView() {
                         gameAudio.playUiModal(true);
                         openLeaderboardSafe('global');
                       }}
-                      className="min-h-[40px] px-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold text-[#0E0E10] flex items-center justify-center gap-1.5 transition-all"
+                      className="flex-1 min-w-[115px] min-h-[42px] px-2.5 py-1.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold text-[#0E0E10] flex items-center justify-center gap-1.5 transition-all"
                     >
                       <Trophy size={13} strokeWidth={2.3} />
-                      <span className="truncate">{t('leaderboardBtn')}</span>
+                      <span className="leading-tight text-center">{t('leaderboardBtn')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleReturnToTitle}
-                      className="min-h-[40px] px-2 bg-[#FFFFFF] hover:bg-[#D8D8D4] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold text-[#0E0E10] transition-all"
+                      className="w-full sm:w-auto min-h-[42px] px-3 bg-[#FFFFFF] hover:bg-[#D8D8D4] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold text-[#0E0E10] transition-all"
                     >
                       {t('mainMenuBtn')}
                     </button>
@@ -7955,6 +8335,16 @@ export function GameView() {
             }
             if (rendererRef.current) {
               rendererRef.current.screenShakeEnabled = val;
+            }
+          }}
+          seasonalDecorEnabled={seasonalDecorEnabled}
+          onToggleSeasonalDecor={(val) => {
+            setSeasonalDecorEnabled(val);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('magic_geometry_seasonal_decor', String(val));
+            }
+            if (rendererRef.current) {
+              rendererRef.current.setSeasonalDecorEnabled(val);
             }
           }}
           graphicsQuality={graphicsQuality}

@@ -481,43 +481,49 @@ export function LevelRoadmapModal({
         <div className="px-4 py-3 sm:px-6 sm:py-4 bg-[#FFFFFF] border-b-[2.5px] border-[#0E0E10] space-y-3 shrink-0">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 flex items-center gap-3">
-              <div className="w-12 h-11 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#0E0E10] flex flex-col items-center justify-center shrink-0 font-mono leading-none tabular-nums">
-                <span className="text-[7.5px] tracking-widest opacity-70">
-                  {mainTab === 'kills' ? (isFr ? 'KILLS' : 'KILLS') : isFr ? 'PALIER' : 'TIER'}
+              <div className="min-w-[54px] px-1.5 h-11 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#0E0E10] flex flex-col items-center justify-center shrink-0 font-mono leading-none tabular-nums">
+                <span className="text-[7px] tracking-wider opacity-75">
+                  {mainTab === 'kills'
+                    ? isFr
+                      ? 'CARRIÈRE'
+                      : 'CAREER'
+                    : isFr
+                      ? 'MISSIONS'
+                      : 'MISSIONS'}
                 </span>
-                <span className="text-base font-black">
+                <span className="text-sm sm:text-base font-black">
                   {mainTab === 'kills'
                     ? `${currentKillTier}/${MAX_KILL_TIER}`
                     : `${completedTier}/${MAX_MISSION_TIER}`}
                 </span>
               </div>
               <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E0E10] flex items-center gap-2 truncate">
+                <h2 className="text-sm sm:text-lg font-extrabold tracking-tight text-[#0E0E10] flex items-center gap-1.5 leading-tight flex-wrap">
                   {mainTab === 'kills' ? (
                     <span>💀</span>
                   ) : (
-                    activeTierDef && <MissionGlyph kind={activeTierDef.icon} size={19} />
+                    activeTierDef && <MissionGlyph kind={activeTierDef.icon} size={18} />
                   )}
-                  <span className="truncate">
+                  <span className="leading-tight">
                     {mainTab === 'kills'
                       ? isFr
-                        ? 'Paliers d’Éliminations'
-                        : 'Kill Progression Tiers'
-                      : `${isFr ? 'Missions & Paliers' : 'Missions & Tiers'} · ${rankTitle}`}
+                        ? 'Rang Carrière · Éliminations'
+                        : 'Career Rank · Eliminations'
+                      : `${isFr ? 'Missions' : 'Missions'} · ${rankTitle}`}
                   </span>
                 </h2>
-                <div className="text-[11px] font-mono font-bold text-[#52525B] tabular-nums">
+                <div className="text-[10.5px] sm:text-[11px] font-mono font-bold text-[#52525B] tabular-nums leading-snug">
                   {mainTab === 'kills'
                     ? isFr
                       ? `Total Carrière : ${totalCareerKills.toLocaleString('fr-FR')} / 1 000 000 (${killTierProgress.pct.toFixed(1)}%)`
                       : `Career Total: ${totalCareerKills.toLocaleString('en-US')} / 1,000,000 (${killTierProgress.pct.toFixed(1)}%)`
                     : activeTierNum
                       ? isFr
-                        ? `Mission en cours : Palier ${activeTierNum} · ${summary.pct}% complété`
-                        : `Active Mission: Tier ${activeTierNum} · ${summary.pct}% complete`
+                        ? `${completedTier}/${MAX_MISSION_TIER} validées · Active : #${activeTierNum} (${summary.pct}%)`
+                        : `${completedTier}/${MAX_MISSION_TIER} cleared · Active: #${activeTierNum} (${summary.pct}%)`
                       : isFr
-                        ? 'Tous les paliers complétés (100%)'
-                        : 'All mission tiers complete (100%)'}
+                        ? `Toutes les missions validées (${MAX_MISSION_TIER}/${MAX_MISSION_TIER})`
+                        : `All mission tiers complete (${MAX_MISSION_TIER}/${MAX_MISSION_TIER})`}
                 </div>
               </div>
             </div>
@@ -721,7 +727,7 @@ export function LevelRoadmapModal({
           scrollRef={scrollRef}
           fadeColor="#F7F7F5"
           className="flex-1"
-          contentClassName="p-4 sm:p-6"
+          contentClassName="p-3.5 sm:p-6 pb-[max(2rem,env(safe-area-inset-bottom))]"
           ariaLabel={isFr ? 'Liste des paliers' : 'Tiers list'}
         >
           <AnimatePresence mode="wait">
@@ -858,12 +864,12 @@ export function LevelRoadmapModal({
                     <div
                       key={tier.tier}
                       ref={tier.isCurrentActive ? focusTierRef : undefined}
-                      className="flex items-stretch gap-3 sm:gap-4"
+                      className="flex items-stretch gap-2 sm:gap-4"
                     >
                       {/* Spine Node */}
-                      <div className="flex flex-col items-center w-11 sm:w-13 shrink-0">
+                      <div className="flex flex-col items-center w-9 sm:w-12 shrink-0">
                         <div
-                          className={`w-11 sm:w-13 h-9 border-2 flex items-center justify-center font-mono text-xs font-black tabular-nums shrink-0 ${
+                          className={`w-9 sm:w-12 h-8 sm:h-9 border-2 flex items-center justify-center font-mono text-[11px] sm:text-xs font-black tabular-nums shrink-0 ${
                             tier.claimable
                               ? 'bg-[#FACC15] text-[#0E0E10] border-[#0E0E10] shadow-[0_2px_0_#0E0E10]'
                               : tier.completed
@@ -1067,7 +1073,7 @@ export function LevelRoadmapModal({
                                   }`}
                                 >
                                   {renderRewardGlyph(item, tier.completed)}
-                                  <span className="truncate max-w-[155px]">{item.title}</span>
+                                  <span className="leading-snug">{item.title}</span>
                                   {isNew && <NotifyBadge tone="crimson" label="NEW" />}
                                 </div>
                               );

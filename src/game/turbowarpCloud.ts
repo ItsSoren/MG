@@ -193,16 +193,44 @@ function clampDigits(val: number, len: number): string {
   return String(n).padStart(len, '0');
 }
 
+const LATIN_EXT_MAP: Record<string, string> = {
+  ø: 'o',
+  Ø: 'O',
+  æ: 'ae',
+  Æ: 'AE',
+  œ: 'oe',
+  Œ: 'OE',
+  ß: 'ss',
+  ł: 'l',
+  Ł: 'L',
+  đ: 'd',
+  Đ: 'D',
+  ð: 'd',
+  Ð: 'D',
+  þ: 'th',
+  Þ: 'TH',
+  ı: 'i',
+  İ: 'I',
+  '’': "'",
+  '‘': "'",
+  '“': '"',
+  '”': '"',
+  '–': '-',
+  '—': '-',
+};
+
 function encodeAsciiToDigits(text: string, maxChars: number): string {
-  const ascii = text
+  const mapped = text
+    .replace(/[\u0080-\uFFFF]/g, (ch) => LATIN_EXT_MAP[ch] ?? ch)
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\x20-\x7E]/g, '?')
+    .replace(/[^\x20-\x7E]/g, '')
+    .trim()
     .slice(0, maxChars)
     .padEnd(maxChars, ' ');
   let out = '';
-  for (let i = 0; i < ascii.length; i++) {
-    const code = Math.max(32, Math.min(126, ascii.charCodeAt(i)));
+  for (let i = 0; i < mapped.length; i++) {
+    const code = Math.max(32, Math.min(126, mapped.charCodeAt(i)));
     out += String(code).padStart(3, '0');
   }
   return out;
@@ -217,7 +245,7 @@ function decodeDigitsToAscii(digits: string, maxChars: number): string {
     if (!Number.isFinite(code) || code < 32 || code > 126) continue;
     out += String.fromCharCode(code);
   }
-  return out.trim();
+  return out.replace(/\?/g, '').trim();
 }
 
 function encodeArenaIdx(arenaId: SpawnArenaId): string {
@@ -626,7 +654,13 @@ export class TurboWarpCloudRelay {
   public getSnapshot(): TurboWarpSnapshot {
     const nowSec = Math.floor(Date.now() / 1000);
     const activeBeacons = Array.from(this.pulses.values())
-      .filter((p) => p.timestampSec > 0 && nowSec - p.timestampSec <= 86400 * 7)
+      .filter(
+        (p) =>
+          p.timestampSec > 0 &&
+          nowSec - p.timestampSec <= 86400 * 7 &&
+          p.kills > 0 &&
+          p.durationSec >= 5
+      )
       .sort((a, b) => b.timestampSec - a.timestampSec);
     const v2Lobbies = Array.from(this.lobbies.values())
       .filter((l) => l.timestampSec > 0 && nowSec - l.timestampSec <= 3600)
@@ -766,6 +800,7 @@ export class TurboWarpCloudRelay {
     arenaId: SpawnArenaId;
   }): boolean {
     if (isDebugSandboxActive()) return false;
+    if (params.kills <= 0 || params.durationSec < 5) return false;
     const slot = hashSlot(params.uid, 8);
     const tsSec = Math.floor(Date.now() / 1000);
     const packet =
@@ -935,6 +970,10 @@ export class TurboWarpCloudRelay {
       const durationSec = Number(digits.slice(20, 25));
       const arenaId = decodeArenaIdx(digits.slice(25, 26));
       const tag = decodeDigitsToAscii(digits.slice(26, 62), 12) || `Node-${slot}`;
+      if (kills <= 0 || durationSec < 5) {
+        this.pulses.delete(slot);
+        return false;
+      }
       this.pulses.set(slot, { slot, tag, level, kills, durationSec, arenaId, timestampSec });
       return true;
     }

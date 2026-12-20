@@ -258,10 +258,10 @@ export function ArenaSelectorModal({
               <Compass size={18} strokeWidth={2.2} />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-xl font-extrabold tracking-tight text-[#0E0E10] truncate chromatic-title">
+              <h2 className="text-sm sm:text-xl font-extrabold tracking-tight text-[#0E0E10] leading-tight chromatic-title">
                 {t('arenaAtlasTitle')}
               </h2>
-              <p className="hidden xs:block text-[11px] font-mono text-[#52525B] truncate">
+              <p className="hidden xs:block text-[11px] font-mono text-[#52525B] leading-snug">
                 {t('arenaAtlasSub')}
               </p>
             </div>
@@ -354,7 +354,7 @@ export function ArenaSelectorModal({
             </aside>
 
             {/* Right Pane: Inspected Arena Tactical Dossier */}
-            <ScrollArea className="flex-1 min-h-0" contentClassName="p-4 sm:p-6 space-y-5" fadeColor="#F7F7F5">
+            <ScrollArea className="flex-1 min-h-0" contentClassName="p-4 sm:p-6 pb-[max(2rem,env(safe-area-inset-bottom))] space-y-5" fadeColor="#F7F7F5">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={inspected.id}

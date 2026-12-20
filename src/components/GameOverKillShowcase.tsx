@@ -596,20 +596,22 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         {/* 30-Tier Kill Progression Bar */}
         <div className="w-full max-w-md space-y-1.5 bg-[#0F172A]/75 backdrop-blur-sm border border-[#334155] p-2.5">
           <div className="flex items-center justify-between text-xs font-mono font-bold tabular-nums">
-            <span className="text-[#E2E8F0] flex items-center gap-1.5 truncate">
-              <span className="px-1.5 py-0.5 bg-[#BE123C] text-[#FFFFFF] font-black text-[10px]">
-                {isFr ? `PALIER ${currentTier}/${MAX_KILL_TIER}` : `TIER ${currentTier}/${MAX_KILL_TIER}`}
+            <span className="text-[#E2E8F0] flex items-center gap-1.5 min-w-0 flex-wrap">
+              <span className="px-1.5 py-0.5 bg-[#BE123C] text-[#FFFFFF] font-black text-[10px] shrink-0">
+                {isFr
+                  ? `RANG CARRIÈRE · ${currentTier}/${MAX_KILL_TIER}`
+                  : `CAREER RANK · ${currentTier}/${MAX_KILL_TIER}`}
               </span>
-              <span className="truncate text-[11px] text-[#CBD5E1]">
+              <span className="text-[11px] text-[#CBD5E1] leading-tight">
                 {currentTierDef ? (isFr ? currentTierDef.titleFr : currentTierDef.titleEn) : isFr ? 'Initié' : 'Initiate'}
               </span>
             </span>
             <span className="text-[#94A3B8] text-[10.5px] shrink-0 font-extrabold">
               {isMaxTier
                 ? isFr
-                  ? 'PALIER MAX (100%)'
-                  : 'MAX TIER (100%)'
-                : `${progressPct}%`}
+                  ? 'RANG MAX (100%)'
+                  : 'MAX RANK (100%)'
+                : `${Number(progressPct).toFixed(1)}%`}
             </span>
           </div>
 
@@ -625,11 +627,11 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
                   ? 'bg-gradient-to-r from-[#F43F5E] to-[#FDE047]'
                   : 'bg-gradient-to-r from-[#BE123C] via-[#E11D48] to-[#FB7185]'
               }`}
-              style={{ width: `${progressPct}%` }}
+              style={{ width: `${Math.max(0, Math.min(100, Number(progressPct) || 0)).toFixed(1)}%` }}
             />
           </div>
 
-          <div className="flex items-center justify-between text-[10px] font-mono text-[#94A3B8] tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] font-mono text-[#94A3B8] tabular-nums">
             <span>
               {isMaxTier
                 ? isFr
@@ -640,7 +642,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
                   )} kills`}
             </span>
             {nextTierDef && (
-              <span className="text-[#CBD5E1] truncate pl-1">
+              <span className="text-[#CBD5E1] leading-snug">
                 {isFr ? `Suivant : ${nextTierDef.bonusLabelFr}` : `Next: ${nextTierDef.bonusLabelEn}`}
               </span>
             )}

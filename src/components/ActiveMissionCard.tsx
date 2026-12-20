@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   MISSION_TIERS,
   claimMissionTiers,
@@ -38,6 +38,7 @@ export function ActiveMissionCard({
   onOpenRoadmap,
   onClaimMissionTiers,
 }: ActiveMissionCardProps) {
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const isFr = lang === 'fr';
   const completedTier = missionStore.completedTier;
   const allDone = completedTier >= MAX_MISSION_TIER;
@@ -69,89 +70,144 @@ export function ActiveMissionCard({
       : 100;
 
   if (compact) {
-    // Mobile ultra-slim active mission strip right below the top bar
+    // Mobile active mission strip: compact summary with tap-to-expand objective details
     const previewObjs = objectives.slice(0, 3);
     const extraCount = Math.max(0, objectives.length - previewObjs.length);
     return (
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={onOpenRoadmap}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onOpenRoadmap();
-          }
-        }}
-        className="w-full bg-[#F7F7F5]/95 active:bg-[#ECECE8] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-2.5 py-1.5 text-left cursor-pointer space-y-1"
-      >
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <MissionGlyph kind={activeDef.icon} size={15} />
-            <span className="px-1 py-0.5 bg-[#0E0E10] text-[#FFFFFF] text-[9px] font-mono font-black leading-none tabular-nums shrink-0">
-              {allDone ? `P.${MAX_MISSION_TIER}` : `P.${activeDef.tier}`}
-            </span>
-            <span className="text-[11px] font-extrabold text-[#0E0E10] truncate">
-              {isFr ? activeDef.titleFr : activeDef.titleEn}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {claimableTiers.length > 0 ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClaimMissionTiers(claimableTiers);
-                }}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#FACC15] border border-[#0E0E10] text-[9.5px] font-mono font-black text-[#0E0E10] tabular-nums"
-              >
-                <PolygonResourceIcon size={10} animate={false} />
-                <span>+{formatCompactCount(claimablePolygons)}</span>
-              </button>
-            ) : (
-              <span className="text-[9.5px] font-mono font-extrabold text-[#52525B] tabular-nums">
-                {doneCount}/{objectives.length}
+      <div className="w-full bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-2.5 py-1.5 text-left space-y-1.5">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={mobileExpanded}
+          onClick={() => setMobileExpanded((prev) => !prev)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setMobileExpanded((prev) => !prev);
+            }
+          }}
+          className="cursor-pointer space-y-1"
+        >
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <MissionGlyph kind={activeDef.icon} size={15} />
+              <span className="px-1 py-0.5 bg-[#0E0E10] text-[#FFFFFF] text-[9px] font-mono font-black leading-none tabular-nums shrink-0">
+                {allDone
+                  ? isFr
+                    ? `MISSION ${MAX_MISSION_TIER}`
+                    : `TIER ${MAX_MISSION_TIER}`
+                  : isFr
+                    ? `MISSION #${activeDef.tier}`
+                    : `TIER #${activeDef.tier}`}
               </span>
-            )}
-          </div>
-        </div>
-
-        {/* Compact inline objective chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {previewObjs.map((obj) => (
-            <div
-              key={obj.id}
-              className={`inline-flex items-center gap-1 px-1.5 py-0.5 border text-[9.5px] font-mono font-extrabold tabular-nums shrink-0 ${
-                obj.completed
-                  ? 'bg-[#DCFCE7] border-[#16A34A] text-[#14532D]'
-                  : 'bg-[#FFFFFF] border-[#0E0E10]/35 text-[#18181B]'
-              }`}
-            >
-              <MissionObjectiveIcon icon={obj.icon} options={obj.optionProgress} size={12} compact />
-              <span>
-                {obj.completed
-                  ? '✓'
-                  : obj.kind === 'single_run_time_arena' || obj.kind === 'timed_boss_before_sec'
-                    ? `${obj.displayCurrent}/${obj.displayTarget}`
-                    : `${formatCompactCount(obj.current)}/${formatCompactCount(obj.target)}`}
+              <span className="text-[11px] font-extrabold text-[#0E0E10] leading-tight">
+                {isFr ? activeDef.titleFr : activeDef.titleEn}
               </span>
             </div>
-          ))}
-          {extraCount > 0 && (
-            <span className="text-[9.5px] font-mono font-bold text-[#52525B] shrink-0">
-              +{extraCount}
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {claimableTiers.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClaimMissionTiers(claimableTiers);
+                  }}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#FACC15] border border-[#0E0E10] text-[9.5px] font-mono font-black text-[#0E0E10] tabular-nums"
+                >
+                  <PolygonResourceIcon size={10} animate={false} />
+                  <span>+{formatCompactCount(claimablePolygons)}</span>
+                </button>
+              ) : (
+                <span className="text-[9.5px] font-mono font-extrabold text-[#52525B] tabular-nums">
+                  {doneCount}/{objectives.length} {mobileExpanded ? '▲' : '▼'}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {!mobileExpanded && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {previewObjs.map((obj) => {
+                const rawShort = isFr ? (obj.shortFr ?? obj.labelFr) : (obj.shortEn ?? obj.labelEn);
+                const shortLabel = rawShort.length > 16 ? `${rawShort.slice(0, 15)}…` : rawShort;
+                return (
+                  <div
+                    key={obj.id}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 border text-[9.5px] font-mono font-bold tabular-nums max-w-full ${
+                      obj.completed
+                        ? 'bg-[#DCFCE7] border-[#16A34A] text-[#14532D]'
+                        : 'bg-[#FFFFFF] border-[#0E0E10]/35 text-[#18181B]'
+                    }`}
+                  >
+                    <MissionObjectiveIcon icon={obj.icon} options={obj.optionProgress} size={11} compact />
+                    <span className="text-[#3F3F46] font-semibold">{shortLabel}</span>
+                    <span className="font-black text-[#0E0E10]">
+                      {obj.completed
+                        ? '✓'
+                        : obj.kind === 'single_run_time_arena' || obj.kind === 'timed_boss_before_sec'
+                          ? `${obj.displayCurrent}/${obj.displayTarget}`
+                          : `${formatCompactCount(obj.current)}/${formatCompactCount(obj.target)}`}
+                    </span>
+                  </div>
+                );
+              })}
+              {extraCount > 0 && (
+                <span className="text-[9.5px] font-mono font-bold text-[#52525B] shrink-0">
+                  +{extraCount}
+                </span>
+              )}
+            </div>
           )}
+
+          <div className="w-full h-1 bg-[#E4E4E7] border border-[#0E0E10]/50 overflow-hidden">
+            <div
+              className={`h-full transition-all duration-300 ${
+                allDone ? 'bg-[#10B981]' : 'prism-spectrum-bar'
+              }`}
+              style={{ width: `${overallPct}%` }}
+            />
+          </div>
         </div>
 
-        <div className="w-full h-1 bg-[#E4E4E7] border border-[#0E0E10]/50 overflow-hidden">
-          <div
-            className={`h-full transition-all duration-300 ${
-              allDone ? 'bg-[#10B981]' : 'prism-spectrum-bar'
-            }`}
-            style={{ width: `${overallPct}%` }}
-          />
-        </div>
+        {mobileExpanded && (
+          <div className="pt-1 border-t border-[#0E0E10]/15 space-y-1.5">
+            {objectives.map((obj) => (
+              <div key={obj.id} className="space-y-0.5">
+                <div className="flex items-start justify-between gap-2 text-[10px] font-mono leading-snug">
+                  <div className="flex items-start gap-1.5 min-w-0">
+                    <MissionObjectiveIcon icon={obj.icon} options={obj.optionProgress} size={12} compact />
+                    <span className={`font-bold ${obj.completed ? 'text-[#047857]' : 'text-[#18181B]'}`}>
+                      {obj.completed ? '✓ ' : ''}
+                      {isFr ? obj.labelFr : obj.labelEn}
+                    </span>
+                  </div>
+                  <span
+                    className={`shrink-0 font-extrabold tabular-nums ${
+                      obj.completed ? 'text-[#047857]' : 'text-[#0E0E10]'
+                    }`}
+                  >
+                    {obj.displayCurrent}/{obj.displayTarget}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 bg-[#E4E4E7] border border-[#0E0E10]/40 overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      obj.completed ? 'bg-[#10B981]' : 'bg-[#D97706]'
+                    }`}
+                    style={{ width: `${obj.pct}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={onOpenRoadmap}
+              className="w-full h-7 mt-1 bg-[#0E0E10] text-[#FFFFFF] text-[10px] font-mono font-extrabold uppercase tracking-wider cursor-pointer active:opacity-85"
+            >
+              {isFr ? 'Voir toutes les missions ↗' : 'Open Mission Roadmap ↗'}
+            </button>
+          </div>
+        )}
       </div>
     );
   }

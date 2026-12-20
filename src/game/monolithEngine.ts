@@ -161,6 +161,7 @@ const OVERFLOW_ANOMALY_TINTS = [
 ];
 
 const SPECIAL_WAVES: Array<{
+  arenaId: SpawnArenaId;
   label: string;
   tintHex: number;
   speedMult: number;
@@ -169,6 +170,7 @@ const SPECIAL_WAVES: Array<{
   kinds: EnemyKind[];
 }> = [
   {
+    arenaId: 'base',
     label: 'Phalange Cubique · Bastion',
     tintHex: 0x38bdf8,
     speedMult: 1.05,
@@ -176,6 +178,7 @@ const SPECIAL_WAVES: Array<{
     kinds: ['cube_scout', 'cube_heavy', 'cube_artillery'],
   },
   {
+    arenaId: 'fog_desert',
     label: 'Nuée Tétraédrique · Flèches',
     tintHex: 0xf59e0b,
     speedMult: 1.18,
@@ -183,6 +186,7 @@ const SPECIAL_WAVES: Array<{
     kinds: ['tetra_dart', 'spike_star', 'tetra_archer'],
   },
   {
+    arenaId: 'abyss',
     label: 'Anneaux du Gouffre · Gyro',
     tintHex: 0xa855f7,
     speedMult: 1.06,
@@ -190,6 +194,7 @@ const SPECIAL_WAVES: Array<{
     kinds: ['torus_disc', 'torus_weaver', 'torus_sentinel'],
   },
   {
+    arenaId: 'colossal_island',
     label: 'Assaut Octaédrique · Prismes',
     tintHex: 0xf43f5e,
     speedMult: 1.08,
@@ -197,6 +202,7 @@ const SPECIAL_WAVES: Array<{
     kinds: ['octa_drone', 'prism_turret', 'octa_prism'],
   },
   {
+    arenaId: 'columns_zone',
     label: 'Légion des Pylônes · Monolithes',
     tintHex: 0x10b981,
     speedMult: 1.0,
@@ -245,6 +251,7 @@ export class MonolithEngine {
   bossesDefeated = 0;
   private bossesSpawned = 0;
   private nextBossSec = BOSS_INTERVAL_SEC;
+  private lastMiniBossSpawnSec = -999;
   private lastFormTier: PlayerFormTier = 1;
 
   // Camera & Juice
@@ -721,7 +728,11 @@ export class MonolithEngine {
   coopLinkedCount = 0;
   coopStatus: CoopPlayerStatus = 'alive';
   coopGhostTimer = 0;
+  coopReviveBoosted = false;
   coopLevelUpShield = false;
+  private coopTetherDmgTick = 0;
+  private coopOverflowDmgMult = 1;
+  private coopOverflowReloadMult = 1;
   private readonly enemyCorrections = new EnemyCorrections();
   private readonly peerBuffer: RemotePlayerState[] = [];
   private readonly recentShots: FireSample[] = [];
@@ -861,7 +872,7 @@ export class MonolithEngine {
         },
         onHostSignal: (sig) => {
           if (!coop.isHost && sig.seed === coop.seed) {
-            if (sig.runState === 'ended' && this.deathPhase === 'none') {
+            if (sig.runState === 'ended' && this.deathPhase === 'none' && this.elapsedSec >= 3.5) {
               this.deathPhase = 'freeze';
               this.deathTimer = 0;
               this.deathFlashAlpha = 0;
@@ -1627,6 +1638,7 @@ export class MonolithEngine {
       eventDmgMult *
       tetherStatBonus *
       damagePenaltyMult *
+      this.coopOverflowDmgMult *
       (1 +
         dmgRank * 0.19 +
         (hasOffenseSyn ? 0.34 : 0) +
@@ -1657,7 +1669,8 @@ export class MonolithEngine {
       frenzyReloadMult *
       pylonReloadMult *
       stormReloadMult *
-      tetherStatBonus;
+      tetherStatBonus *
+      this.coopOverflowReloadMult;
 
     const areaBonus = areaRank * 0.085 + (hasAmplitudeSyn ? 0.16 : 0);
     const rawAreaMult =
@@ -1800,7 +1813,7 @@ export class MonolithEngine {
           } else {
             smartScore = 4.6;
           }
-          smartReason = 'Ultimate Tier';
+          smartReason = 'Palier Ultime';
         } else if (isVariantTier) {
           smartScore += 2.35;
           smartReason = `${def.variants?.length ?? 2} Variants`;
@@ -1976,6 +1989,59 @@ export class MonolithEngine {
       if (idx >= 0) remaining.splice(idx, 1);
     }
 
+    // Guarantee 3 valid choices (prevent empty Co-op evolution modal when arsenal is maxed)
+    if (selected.length < 3) {
+      const fallbacks: Array<{
+        id: PassiveId;
+        shortTitle: string;
+        description: string;
+        tags: string[];
+        statsLine: string;
+      }> = [
+        {
+          id: 'passive_hull',
+          shortTitle: 'Surcharge Coque',
+          description: '+15% PV max & soin immédiat (40% PV max).',
+          tags: ['+15% PV', 'SOIN 40%'],
+          statsLine: 'Bonus infini · Coque renforcée',
+        },
+        {
+          id: 'passive_damage',
+          shortTitle: 'Surcharge Impact',
+          description: '+10% dégâts globaux sur toutes les armes.',
+          tags: ['+10% DÉGÂTS'],
+          statsLine: 'Bonus infini · Puissance brute',
+        },
+        {
+          id: 'passive_reload',
+          shortTitle: 'Surcharge Cadence',
+          description: '+8% vitesse de recharge sur toutes les armes.',
+          tags: ['+8% CADENCE'],
+          statsLine: 'Bonus infini · Flux accéléré',
+        },
+      ];
+      for (const fb of fallbacks) {
+        if (selected.length >= 3) break;
+        if (selected.some((s) => s.uid.startsWith(`overflow-${fb.id}`))) continue;
+        const pDef = PASSIVE_DEFS[fb.id];
+        selected.push({
+          uid: `overflow-${fb.id}-${Math.floor(this.rng() * 1e6)}`,
+          category: 'passive',
+          id: fb.id,
+          rarity: 'common',
+          badgeLabel: 'Bonus Infini',
+          shortTitle: fb.shortTitle,
+          description: fb.description,
+          statTags: fb.tags,
+          statsLine: fb.statsLine,
+          nextRank: pDef?.maxRank ?? 5,
+          maxRank: pDef?.maxRank ?? 5,
+          isVariantTier: false,
+          isAwakening: false,
+        });
+      }
+    }
+
     // Put Ultimates and Variant Tiers first so milestone choices stay prominent
     selected.sort((a, b) => {
       const aPrio = a.isAwakening ? 2 : a.isVariantTier ? 1 : 0;
@@ -1987,6 +2053,21 @@ export class MonolithEngine {
 
   applyUpgrade(choice: UpgradeChoice): void {
     this.missionWeaponUpgradesPicked++;
+    if (choice.uid.startsWith('overflow-')) {
+      if (choice.id === 'passive_hull') {
+        const gain = Math.max(25, Math.round(this.maxHp * 0.15));
+        this.maxHp += gain;
+        this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.4));
+      } else if (choice.id === 'passive_damage') {
+        this.coopOverflowDmgMult *= 1.1;
+      } else if (choice.id === 'passive_reload') {
+        this.coopOverflowReloadMult *= 1.08;
+      }
+      this.arsenalDirty = true;
+      this.refreshArsenalCacheIfNeeded();
+      return;
+    }
+
     if (choice.category === 'weapon') {
       const id = choice.id as WeaponId;
       this.weaponRanks[id] = choice.nextRank;
@@ -2124,6 +2205,7 @@ export class MonolithEngine {
         : Math.ceil((targetSec + 10) / BOSS_INTERVAL_SEC) * BOSS_INTERVAL_SEC;
     this.hordeWaveTimer = targetSec >= 26 ? 5 : Math.max(4, 26 - targetSec);
     this.traversalSquadTimer = targetSec >= 36 ? 8 : Math.max(5, 36 - targetSec);
+    this.lastMiniBossSpawnSec = -999;
     this.waveSegmentIndex = -1;
     this.directorIntensity = Math.min(2.6, 1.0 + targetSec / 400);
     if (targetSec >= 480) {
@@ -2219,13 +2301,14 @@ export class MonolithEngine {
     this.bossesSpawned++;
     const pos = this.pickOffscreenPosition(5.0, 10.0);
     this.spawnEnemyAt(bossKind, pos.x, pos.z, true, true);
-    this.showAlert(`${this.getBossDisplayName(bossKind)} Approaching`, 3.0);
+    this.showAlert(`${this.getBossDisplayName(bossKind)} en approche`, 3.0);
     this.distortionPulse = Math.max(this.distortionPulse, 0.9);
     gameAudio.playBossSpawn();
   }
 
   public debugTriggerSpecialWave(): void {
-    const wave = SPECIAL_WAVES[Math.floor(this.rng() * SPECIAL_WAVES.length)];
+    const wave =
+      SPECIAL_WAVES.find((w) => w.arenaId === this.config.arenaId) ?? SPECIAL_WAVES[0];
     const uniformKind = wave.kinds[Math.floor(this.rng() * wave.kinds.length)];
     const count = 18;
     for (let i = 0; i < count; i++) {
@@ -2246,7 +2329,6 @@ export class MonolithEngine {
     }
     this.activeWaveLabel = wave.label;
     this.activeWaveTimer = 6.5;
-    this.showAlert(`Special Wave · ${wave.label}`, 2.3);
   }
 
   public debugClearEnemies(): void {
@@ -2518,6 +2600,41 @@ export class MonolithEngine {
             if (dSq <= TETHER_MAX_DIST_SQ && dSq < this.coopMinDistScratch[v]) {
               this.coopMinDistScratch[v] = dSq;
               this.coopParentScratch[v] = u;
+            }
+          }
+        }
+      }
+    }
+
+    // Active Resonance tether micro-damage & sparks against enemies cutting across linked beams
+    if (this.coopTetherLinksScratch.length > 0 && this.coopStatus !== 'ghost') {
+      this.coopTetherDmgTick -= dt;
+      if (this.coopTetherDmgTick <= 0) {
+        this.coopTetherDmgTick = 0.35;
+        const localSlot = coop.slot;
+        for (let l = 0; l < this.coopTetherLinksScratch.length; l++) {
+          const link = this.coopTetherLinksScratch[l];
+          if (link.slotA !== localSlot && link.slotB !== localSlot) continue;
+          const sx = link.x2 - link.x1;
+          const sz = link.z2 - link.z1;
+          const lenSq = sx * sx + sz * sz;
+          if (lenSq < 0.25) continue;
+          const hitDmg = Math.max(4, Math.round((8 + this.level * 1.4) * (0.6 + link.strength * 0.9)));
+          const midX = (link.x1 + link.x2) * 0.5;
+          const midZ = (link.z1 + link.z2) * 0.5;
+          const queryR = Math.sqrt(lenSq) * 0.5 + 1.8;
+          const near = this.grid.queryRadius(midX, midZ, queryR, this.resonanceScratchBuf);
+          for (let ei = 0; ei < near.length; ei++) {
+            const en = near[ei];
+            if (en.hp <= 0) continue;
+            const tProj = Math.max(0, Math.min(1, ((en.x - link.x1) * sx + (en.z - link.z1) * sz) / lenSq));
+            const px = link.x1 + sx * tProj;
+            const pz = link.z1 + sz * tProj;
+            const dSq = (en.x - px) ** 2 + (en.z - pz) ** 2;
+            const hitR = en.radius + 0.95;
+            if (dSq <= hitR * hitR) {
+              this.damageEnemy(en, hitDmg, false);
+              en.flashTimer = Math.max(en.flashTimer, 0.08);
             }
           }
         }
@@ -2887,7 +3004,7 @@ export class MonolithEngine {
           spawned.bossAttackSeq = bState.attackSeq;
           spawned.bossAttackKind = bState.attackKind;
           spawned.bossDirRad = bState.dirRad;
-          this.showAlert(`${this.getBossDisplayName(bState.kind)} Approaching`, 2.6);
+          this.showAlert(`${this.getBossDisplayName(bState.kind)} en approche`, 2.6);
           this.distortionPulse = Math.max(this.distortionPulse, 0.85);
           gameAudio.playBossSpawn();
           matchedIds.add(spawned.id);
@@ -3341,7 +3458,21 @@ export class MonolithEngine {
 
     const isCoopGhost = Boolean(this.config.coop && this.coopStatus === 'ghost');
     if (isCoopGhost) {
-      this.coopGhostTimer = Math.max(0, this.coopGhostTimer - dt);
+      // Active Co-op Revive: living teammates standing within 4.2u boost revive speed 3x
+      let boosted = false;
+      const REVIVE_RADIUS_SQ = 4.2 * 4.2;
+      for (let i = 0; i < this.coopRemotesScratch.length; i++) {
+        const r = this.coopRemotesScratch[i];
+        if (!r.connected || r.inLobby || r.status === 'ghost') continue;
+        const rdx = r.renderX - this.playerX;
+        const rdz = r.renderZ - this.playerZ;
+        if (rdx * rdx + rdz * rdz <= REVIVE_RADIUS_SQ) {
+          boosted = true;
+          break;
+        }
+      }
+      this.coopReviveBoosted = boosted;
+      this.coopGhostTimer = Math.max(0, this.coopGhostTimer - dt * (boosted ? 3.0 : 1.0));
       this.invulnTimer = 0.6;
       this.coopTetherStrength = 0;
       this.coopLinkedCount = 0;
@@ -3382,6 +3513,7 @@ export class MonolithEngine {
 
       if (this.coopGhostTimer <= 0) {
         this.coopGhostTimer = 0;
+        this.coopReviveBoosted = false;
         this.coopStatus = this.coopLevelUpShield ? 'shield' : 'alive';
         this.hp = this.maxHp;
         this.invulnTimer = 2.8;
@@ -4299,22 +4431,22 @@ export class MonolithEngine {
       this.salvoKind = this.pickPhaseShape();
     }
 
-    // 3. Endless Boss Milestones every 85s (capped at 3 simultaneous Colossi; Host-authoritative in Co-op)
+    // 3. Endless Boss Milestones every 85s (strictly pauses next Colosse while one is active; Host-authoritative in Co-op)
     const isCoopGuest = Boolean(this.config.coop && !this.config.coop.isHost);
     if (!isCoopGuest && this.elapsedSec >= this.nextBossSec) {
       let currentActiveBosses = 0;
       for (let i = 0; i < this.enemies.length; i++) {
         if (this.enemies[i].isBoss && !this.enemies[i].isDecoy) currentActiveBosses++;
       }
-      if (currentActiveBosses >= 3) {
-        this.nextBossSec = this.elapsedSec + 20;
+      if (currentActiveBosses >= 1) {
+        this.nextBossSec = this.elapsedSec + 10;
       } else {
         this.nextBossSec += BOSS_INTERVAL_SEC;
         const bossKind = this.pickArenaBossKind();
         this.bossesSpawned++;
         const pos = this.pickOffscreenPosition(5.0, 10.5);
         this.spawnEnemyAt(bossKind, pos.x, pos.z, true, true);
-        this.showAlert(`${this.getBossDisplayName(bossKind)} Approaching`, 3.2);
+        this.showAlert(`${this.getBossDisplayName(bossKind)} en approche`, 3.2);
         this.distortionPulse = Math.max(this.distortionPulse, 0.95);
         gameAudio.playBossSpawn();
       }
@@ -4334,10 +4466,11 @@ export class MonolithEngine {
     for (let i = 0; i < this.enemies.length; i++) {
       if (this.enemies[i].isBoss && !this.enemies[i].isDecoy) activeRealBosses++;
     }
+    const bossApproachingOrActive = activeRealBosses > 0 || this.nextBossSec - this.elapsedSec <= 12;
     const bossSpawnThrottle = activeRealBosses > 0 ? 0.5 : 1.0;
 
-    // 4. Special Colored Waves (+4% cumulative trigger speed per minute, capped at 15 min)
-    if (t >= 28) {
+    // 4. Special Colored Waves (strictly isolated to active arena; paused when a Boss is approaching/active)
+    if (t >= 28 && !bossApproachingOrActive) {
       const waveRateMult = 1 + Math.min(15, t / 60) * 0.04;
       this.hordeWaveTimer -=
         dt * (0.88 + Math.max(0, this.directorIntensity - 1) * 0.32) * waveRateMult * bossSpawnThrottle;
@@ -4349,7 +4482,8 @@ export class MonolithEngine {
         // Prevent a Charging Rush Horde from stacking simultaneously on top of a Special Wave
         this.traversalSquadTimer = Math.max(this.traversalSquadTimer, 9.0);
 
-        const wave = SPECIAL_WAVES[Math.floor(this.worldRng() * SPECIAL_WAVES.length)];
+        const wave =
+          SPECIAL_WAVES.find((w) => w.arenaId === this.config.arenaId) ?? SPECIAL_WAVES[0];
         const factionPool = this.getFactionProgressionPool(t);
         // Strict arena isolation: special waves ONLY spawn the active arena's faction enemies
         const wavePool: EnemyKind[] = factionPool;
@@ -4390,12 +4524,11 @@ export class MonolithEngine {
         }
         this.activeWaveLabel = wave.label;
         this.activeWaveTimer = 6.0;
-        this.showAlert(`Vague Spéciale · ${wave.label}`, 2.2);
       }
     }
 
     // 5. Charging Rush Hordes (starts at 20s, faction-native chargers sweeping past player motion)
-    if (t >= 20) {
+    if (t >= 20 && !bossApproachingOrActive) {
       this.traversalSquadTimer -= dt * bossSpawnThrottle;
       if (this.traversalSquadTimer <= 0 && this.enemies.length < effectiveCap + 4 && visibleEnemies < baseTargetVisible * 1.4) {
         this.traversalSquadTimer = Math.max(13, 19 - t * 0.01) + this.worldRng() * 4.5;
@@ -4862,8 +4995,23 @@ export class MonolithEngine {
     }
     // Armored (aegis): ~1/50 (0.02) active throughout the run (after 8s warmup)
     if (this.elapsedSec >= 8 && r < 0.02) return 'aegis';
-    // Mini-Boss on standard enemies: exact 1/500 (0.002) active after 25s (~1-2 between bosses)
-    if (this.elapsedSec >= 25 && r >= 0.02 && r < 0.022) return 'miniboss';
+    // Mini-Boss on standard enemies: gated with a 75s cooldown and max 1 live Mini-Boss at once
+    if (
+      this.elapsedSec >= 35 &&
+      this.elapsedSec - this.lastMiniBossSpawnSec >= 75 &&
+      r >= 0.02 &&
+      r < 0.022
+    ) {
+      let miniBossAlive = false;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const en = this.enemies[i];
+        if (en.hp > 0 && en.modifier === 'miniboss') {
+          miniBossAlive = true;
+          break;
+        }
+      }
+      if (!miniBossAlive) return 'miniboss';
+    }
     // Grace period in the first 60s for the other heavy mutations
     if (this.elapsedSec < 60) return undefined;
 
@@ -5300,7 +5448,8 @@ export class MonolithEngine {
       damage = Math.round(damage * (isBoss ? 1.35 : 1.45));
       projectileScaleMult = isBoss ? 1.55 : 1.75;
       xpValue = Math.round(xpValue * 8);
-      if (!isBoss) {
+      if (!isBoss && !opts?.isEscort && !opts?.isDecoy && !opts?.isSplitChild) {
+        this.lastMiniBossSpawnSec = this.elapsedSec;
         this.showAlert('MINI-BOSS DÉTECTÉ · ESCORTE EN FORMATION !', 2.8);
       }
     } else if (modifier === 'nemesis') {
@@ -7438,7 +7587,7 @@ export class MonolithEngine {
         const isFan = branch === 'cube_var_fan';
         const rawStep = Math.floor((Math.max(1, rank) - 1) / 2);
         const baseCd =
-          Math.max(0.62, 1.18 - rawStep * 0.14 - (effRank - 1) * 0.04) *
+          Math.max(0.55, 1.08 - rawStep * 0.14 - (effRank - 1) * 0.04) *
           (isFan ? 0.84 : 1.0) *
           (variant === 'cube_ult_gatling' ? 0.54 : 1.0);
         const cd = Math.max(0.32, baseCd);
@@ -7472,7 +7621,7 @@ export class MonolithEngine {
           (variant === 'cube_ult_narrow4' ? 1.3 : 1.0);
         const cubeDmg =
           baseDmg *
-          1.08 *
+          1.22 *
           (isChoke ? 1.22 : 1.0) *
           (variant === 'cube_ult_narrow4'
             ? 1.45
@@ -7675,18 +7824,18 @@ export class MonolithEngine {
       case 'disc': {
         const isOrbitVar = branch === 'disc_var_orbit';
         const isShatterVar = branch === 'disc_var_shatter';
-        const cd = isAwakened ? 0.96 : Math.max(0.98, 1.45 - effRank * 0.1);
+        const cd = isAwakened ? 0.78 : Math.max(0.76, 1.18 - effRank * 0.09);
         setCd(cd);
         const count = variant === 'disc_boomerang' ? 2 : isAwakened || effRank >= 3 ? 2 : 1;
         const bounces =
-          (variant === 'disc_fractal' ? 8 : isAwakened ? 7 : Math.round(3 + effRank)) +
+          (variant === 'disc_fractal' ? 9 : isAwakened ? 8 : Math.round(4 + effRank)) +
           (isShatterVar ? 3 : 0);
         const target = this.grid.queryNearest(ox, oz, 36);
         const baseAng = target
           ? Math.atan2(target.z - oz, target.x - ox)
           : oHeading;
-        const discLife = (variant === 'disc_boomerang' ? 2.6 : 2.35) * (isOrbitVar ? 1.18 : 1.0);
-        const discSpeed = isShatterVar ? 30 : 27;
+        const discLife = (variant === 'disc_boomerang' ? 2.4 : 2.15) * (isOrbitVar ? 1.18 : 1.0);
+        const discSpeed = isShatterVar ? 36 : 33;
 
         for (let i = 0; i < count; i++) {
           const ang = baseAng + (i === 1 ? 0.45 : 0);
@@ -7700,11 +7849,11 @@ export class MonolithEngine {
             vx: Math.cos(ang) * discSpeed,
             vz: Math.sin(ang) * discSpeed,
             radius:
-              (variant === 'disc_boomerang' ? 1.08 : 0.84) *
+              (variant === 'disc_boomerang' ? 1.12 : 0.9) *
               (isOrbitVar ? 1.25 : 1.0) *
               Math.min(2.6, areaMult),
-            damage: baseDmg * 1.16 * (isShatterVar ? 1.18 : 1.0),
-            pierce: bounces + 8,
+            damage: baseDmg * 1.48 * (isShatterVar ? 1.22 : 1.0),
+            pierce: bounces + 9,
             bouncesLeft: bounces,
             life: discLife,
             maxLife: discLife,
@@ -7712,7 +7861,7 @@ export class MonolithEngine {
             isAwakened,
             variant,
             visualScale: Math.min(2.4, areaMult),
-            returnToPlayer: variant === 'disc_boomerang' || isOrbitVar || rank >= 2,
+            returnToPlayer: true,
             grindTickTimer: 0,
             isEcho: isEcho || isClone,
             hitIds: this.acquireHitSet(),
@@ -8594,8 +8743,8 @@ export class MonolithEngine {
           (variant === 'whip_tempest'
             ? 0.44
             : isAwakened
-              ? 0.58
-              : Math.max(0.64, 0.96 - effRank * 0.07)) *
+              ? 0.56
+              : Math.max(0.56, 0.86 - effRank * 0.065)) *
           (isCycloneVar ? 0.84 : 1.0);
         const cd = Math.max(0.38, baseCd);
         setCd(cd);
@@ -8608,7 +8757,7 @@ export class MonolithEngine {
                 ? 1.08
                 : 1.0) * (isCycloneVar ? 1.1 : 1.0);
         const lashLen = Math.min(36.0, (8.6 + effRank * 1.15) * 1.18 * Math.min(2.5, areaMult) * reachMult);
-        const baseConeDeg = isAwakened ? 42 : Math.min(42, 24 + (Math.max(1, effRank) - 1) * 4.5);
+        const baseConeDeg = isAwakened ? 44 : Math.min(44, 30 + (Math.max(1, effRank) - 1) * 3.5);
         const coneDeg = Math.min(54, baseConeDeg * (isCrimsonVar ? 1.14 : 1.0));
         const coneRad = (coneDeg * Math.PI) / 180;
         const tanHalfCone = Math.tan(coneRad * 0.5);
@@ -10027,14 +10176,14 @@ export class MonolithEngine {
         continue;
       }
 
-      // Boomerang return curve for Disc!
-      if (p.kind === 'disc' && p.returnToPlayer && p.life < p.maxLife * 0.52) {
+      // Boomerang return curve for Disc (snappier return starting earlier!)
+      if (p.kind === 'disc' && p.returnToPlayer && p.life < p.maxLife * 0.58) {
         const dx = this.playerX - p.x;
         const dz = this.playerZ - p.z;
         const d = Math.hypot(dx, dz) || 1;
-        const spd = Math.hypot(p.vx, p.vz) || 24;
-        p.vx += ((dx / d) * spd - p.vx) * Math.min(1, dt * 4.5);
-        p.vz += ((dz / d) * spd - p.vz) * Math.min(1, dt * 4.5);
+        const spd = Math.hypot(p.vx, p.vz) || 30;
+        p.vx += ((dx / d) * spd - p.vx) * Math.min(1, dt * 6.2);
+        p.vz += ((dz / d) * spd - p.vz) * Math.min(1, dt * 6.2);
         if (d < 1.25) {
           this.releaseHitSet(p.hitIds);
           continue;
@@ -13220,7 +13369,10 @@ export class MonolithEngine {
         ) {
           const pSpd = Math.hypot(this.playerVx, this.playerVz);
           const leadAng = pSpd > 0.7 ? Math.atan2(this.playerVz, this.playerVx) : this.playerHeading;
-          const warpAng = leadAng + (this.rng() - 0.5) * 0.85;
+          let warpAng = leadAng + (this.rng() - 0.5) * 0.85;
+          if (this.lastViewportAspect < 1.05 && -(Math.cos(warpAng) + Math.sin(warpAng)) * 0.70710678 > 0.45) {
+            warpAng = Math.PI * 0.25 + (this.rng() - 0.5) * 1.1;
+          }
           const warpDist = 14.5 + this.rng() * 4.5;
           let wx = this.playerX + Math.cos(warpAng) * warpDist;
           let wz = this.playerZ + Math.sin(warpAng) * warpDist;
@@ -15433,6 +15585,34 @@ export class MonolithEngine {
         }
       }
 
+      // Portrait mobile top safe zone: keep active Bosses out from behind their own top HP bar
+      if (e.isBoss && !e.isDecoy && this.lastViewportAspect < 1.05) {
+        const topProj = -((e.x - this.playerX) + (e.z - this.playerZ)) * 0.70710678;
+        const safeMaxTop = this.frustumHalfH * 0.98;
+        if (topProj > safeMaxTop && topProj < this.frustumHalfH * 2.15) {
+          const pushDown = (topProj - safeMaxTop) * 0.70710678;
+          const safeCx = e.x + pushDown;
+          const safeCz = e.z + pushDown;
+          if (this.config.arenaId !== 'base') {
+            const cTop = constrainToArena(
+              this.config.arenaId,
+              safeCx,
+              safeCz,
+              e.x,
+              e.z,
+              e.radius * 0.72,
+              this.arenaSeed,
+              this.arenaConstrainScratch
+            );
+            e.x = cTop.x;
+            e.z = cTop.z;
+          } else {
+            e.x = safeCx;
+            e.z = safeCz;
+          }
+        }
+      }
+
       // Fast spatial separation (constrained to walkable surface so enemies never get shoved into monoliths/void)
       if (!e.isChargingSquad) {
         const near = this.grid.queryRadius(e.x, e.z, e.radius * 2.2, this.queryBuf);
@@ -15893,7 +16073,7 @@ export class MonolithEngine {
           this.missionFastestBossKillSec = this.elapsedSec;
         }
       }
-      this.showAlert(`${this.getBossDisplayName(e.kind as BossKind)} Neutralized`, 2.4);
+      this.showAlert(`${this.getBossDisplayName(e.kind as BossKind)} neutralisé`, 2.4);
       this.spawnExplosion3D(e.x, e.z, 12.5, 'super', 'brass');
     } else if (e.isElite || e.modifier) {
       this.rings.push({
@@ -16818,7 +16998,7 @@ export class MonolithEngine {
           this.spawnExplosion3D(this.playerX, this.playerZ, blastRadius * 0.9, 'super', 'player');
           this.screenShake = Math.max(this.screenShake, 5.2);
           this.distortionPulse = Math.max(this.distortionPulse, 0.95);
-          this.showAlert('White Tesseract · 45m · 50% HP', 2.2);
+          this.showAlert('Tesseract Nova · 45 m · 50 % PV', 2.2);
           continue;
         }
         if (c.relicType === 'heal') {
@@ -16849,7 +17029,7 @@ export class MonolithEngine {
             expandSpeed: 2.2,
           });
           this.distortionPulse = Math.max(this.distortionPulse, 0.4);
-          this.showAlert(`Green Tesseract · +${healAmount} HP`, 2.0);
+          this.showAlert(`Tesseract Soin · +${healAmount} PV`, 2.0);
           gameAudio.playRelic();
           continue;
         }
@@ -16880,7 +17060,7 @@ export class MonolithEngine {
             expandSpeed: 6.5,
           });
           this.distortionPulse = Math.max(this.distortionPulse, 0.55);
-          this.showAlert('Red Tesseract · Grand Magnet (36 m)', 2.0);
+          this.showAlert('Tesseract Aimant · Attraction (36 m)', 2.0);
           gameAudio.playRelic();
           continue;
         }
@@ -16900,7 +17080,7 @@ export class MonolithEngine {
             expandSpeed: 2.0,
           });
           this.distortionPulse = Math.max(this.distortionPulse, 0.5);
-          this.showAlert(`Yellow Tesseract · RoF ×3 (${Math.ceil(this.frenzyTimer)}s)`, 2.0);
+          this.showAlert(`Tesseract Frénésie · Cadence ×3 (${Math.ceil(this.frenzyTimer)} s)`, 2.0);
           gameAudio.playRelic();
           continue;
         }
@@ -16921,7 +17101,7 @@ export class MonolithEngine {
             expandSpeed: 3.2,
           });
           this.distortionPulse = Math.max(this.distortionPulse, 0.85);
-          this.showAlert(`Cyan Tesseract · Temporal Stasis (${Math.ceil(this.chronosTimer)}s)`, 2.4);
+          this.showAlert(`Tesseract Chronos · Stase Temporelle (${Math.ceil(this.chronosTimer)} s)`, 2.4);
           gameAudio.playRelic();
           continue;
         }
@@ -16964,7 +17144,7 @@ export class MonolithEngine {
             tone: 'player',
           });
           this.distortionPulse = Math.max(this.distortionPulse, 0.65);
-          this.showAlert(`Violet Tesseract · 4D Doppelgänger (${Math.ceil(this.cloneTimer)}s · 50%)`, 2.4);
+          this.showAlert(`Tesseract Miroir · Double 4D (${Math.ceil(this.cloneTimer)} s · 50 %)`, 2.4);
           gameAudio.playPickup(12);
           continue;
         }
@@ -17441,6 +17621,7 @@ export class MonolithEngine {
       coopLinkedCount: this.config.coop ? this.coopLinkedCount : undefined,
       coopStatus: this.config.coop ? this.coopStatus : undefined,
       coopGhostRemainSec: this.config.coop ? this.coopGhostTimer : undefined,
+      coopReviveBoosted: this.config.coop ? this.coopReviveBoosted : undefined,
       coopAllies,
       coopRelayStatus: this.config.coop ? this.coopSession?.getStatus() : undefined,
     };

@@ -5,6 +5,21 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 
+// Recover once if the browser fails to fetch a stale dynamic module chunk after an update/restart
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    try {
+      const key = 'mg_vite_preload_reloaded';
+      if (sessionStorage.getItem(key) === '1') return;
+      sessionStorage.setItem(key, '1');
+      event.preventDefault();
+      window.location.reload();
+    } catch {
+      // Ignore storage errors
+    }
+  });
+}
+
 // Dynamically synchronize canonical URL and OpenGraph absolute URLs with the active deployment domain
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   const canonicalUrl = `${window.location.origin}${window.location.pathname}`;

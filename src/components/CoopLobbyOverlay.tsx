@@ -287,32 +287,67 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
 
   return (
     <div
-      className="fixed inset-0 pointer-events-none select-none overflow-hidden z-30 flex flex-col justify-between p-3 sm:p-5"
+      className="fixed inset-0 pointer-events-none select-none overflow-hidden z-30 flex flex-col justify-between pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pt-[max(1.25rem,env(safe-area-inset-top))] sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-5"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
     >
-      {/* 1. Floating 3D Player Badges + Emote Bubbles */}
+      {/* 1. Floating 3D Player Badges + Emote Bubbles (de-overlapped for up to 9 players) */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        {projectedLabels.map((lbl) => {
-          if (!lbl.visible) return null;
-          const entry = roster.find((r) => r.slot === lbl.slot);
-          const displayPseudo = entry?.pseudo || lbl.pseudo;
-          const displayHost = entry ? entry.isHost : Boolean(lbl.isHost);
-          const displayReady = entry ? entry.isReady : Boolean(lbl.isReady);
-          const activeEmoteObj = activeEmotes[lbl.slot];
-          const emoteDef = activeEmoteObj ? getEmoteById(activeEmoteObj.emoteId) : null;
+        {(() => {
+          const visible = projectedLabels
+            .filter((lbl) => lbl.visible)
+            .map((lbl) => ({
+              lbl,
+              x: lbl.screenX,
+              y: lbl.screenY - 18,
+            }));
+          // Iterative separation pass so pseudo + role + emote bubbles never stack on top of each other
+          const minDx = 128;
+          const minDy = 60;
+          for (let iter = 0; iter < 5; iter++) {
+            for (let i = 0; i < visible.length; i++) {
+              for (let j = i + 1; j < visible.length; j++) {
+                const a = visible[i];
+                const b = visible[j];
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                if (Math.abs(dx) < minDx && Math.abs(dy) < minDy) {
+                  const pushY = (minDy - Math.abs(dy)) * 0.55;
+                  const dirY = dy === 0 ? (a.lbl.slot < b.lbl.slot ? -1 : 1) : dy > 0 ? 1 : -1;
+                  a.y -= pushY * dirY;
+                  b.y += pushY * dirY;
+                  if (Math.abs(dx) < minDx * 0.65) {
+                    const pushX = (minDx * 0.65 - Math.abs(dx)) * 0.25;
+                    const dirX = dx === 0 ? (a.lbl.slot < b.lbl.slot ? -1 : 1) : dx > 0 ? 1 : -1;
+                    a.x -= pushX * dirX;
+                    b.x += pushX * dirX;
+                  }
+                }
+              }
+            }
+          }
 
-          return (
-            <div
-              key={`lobby-label-${lbl.slot}`}
-              className="absolute -translate-x-1/2 -translate-y-full flex flex-col items-center gap-1 will-change-transform"
-              style={{
-                left: `${Math.round(lbl.screenX)}px`,
-                top: `${Math.round(lbl.screenY) - 14}px`,
-              }}
-            >
+          return visible.map(({ lbl, x, y }) => {
+            const entry = roster.find((r) => r.slot === lbl.slot);
+            const displayPseudo = entry?.pseudo || lbl.pseudo;
+            const displayHost = entry ? entry.isHost : Boolean(lbl.isHost);
+            const displayReady = entry ? entry.isReady : Boolean(lbl.isReady);
+            const activeEmoteObj = activeEmotes[lbl.slot];
+            const emoteDef = activeEmoteObj ? getEmoteById(activeEmoteObj.emoteId) : null;
+            const clampedX = Math.max(72, Math.min(typeof window !== 'undefined' ? window.innerWidth - 72 : 1200, Math.round(x)));
+            const clampedY = Math.max(96, Math.min(typeof window !== 'undefined' ? window.innerHeight - 110 : 720, Math.round(y)));
+
+            return (
+              <div
+                key={`lobby-label-${lbl.slot}`}
+                className="absolute -translate-x-1/2 -translate-y-full flex flex-col items-center gap-1 will-change-transform"
+                style={{
+                  left: `${clampedX}px`,
+                  top: `${clampedY}px`,
+                }}
+              >
               <AnimatePresence>
                 {emoteDef && (
                   <motion.div
@@ -358,9 +393,10 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
               >
                 {displayHost ? 'Hôte' : displayReady ? 'Prêt' : 'Attente'}
               </div>
-            </div>
-          );
-        })}
+              </div>
+            );
+          });
+        })()}
       </div>
 
       {/* 2. Top Architectural Bar */}
@@ -681,8 +717,10 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                   {launchCountdown !== null
                     ? `Départ ${launchCountdown}...`
                     : canHostLaunch
-                      ? 'Lancer la partie'
-                      : `Attente (${readyGuestCount}/${guestEntries.length})`}
+                      ? guestEntries.length === 0
+                        ? 'Lancer (solo)'
+                        : `Lancer (${readyGuestCount + 1}/${roster.length})`
+                      : `En attente (${readyGuestCount}/${guestEntries.length} prêt${readyGuestCount > 1 ? 's' : ''})`}
                 </span>
               </button>
             ) : (
@@ -743,7 +781,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
       </AnimatePresence>
 
       {/* 6. Mobile Virtual Joystick Indicator */}
-      {joystickActive && (
+      {joystickActive && launchCountdown === null && (
         <div
           className="fixed pointer-events-none w-20 h-20 -ml-10 -mt-10 rounded-full border-2 border-[#0E0E10] bg-[#F7F7F5]/45 flex items-center justify-center z-50"
           style={{ left: `${joystickPos.x}px`, top: `${joystickPos.y}px` }}

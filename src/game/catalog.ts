@@ -95,8 +95,8 @@ export interface WeaponPowerRating {
 export const WEAPON_POWER_RATINGS: Record<WeaponId, WeaponPowerRating> = {
   // Common (Accessible, direct, high single-target / focused DPS)
   lance: { score: 48, damageScale: 1.15, cooldownScale: 1.0, ratingTitle: 'Core Projectile' },
-  cube_volley: { score: 50, damageScale: 1.08, cooldownScale: 1.0, ratingTitle: 'Multi-Spread' },
-  disc: { score: 53, damageScale: 1.10, cooldownScale: 1.0, ratingTitle: 'Kinetic Ricochet' },
+  cube_volley: { score: 54, damageScale: 1.22, cooldownScale: 1.0, ratingTitle: 'Multi-Spread' },
+  disc: { score: 58, damageScale: 1.32, cooldownScale: 1.0, ratingTitle: 'Kinetic Ricochet' },
   trail: { score: 52, damageScale: 1.05, cooldownScale: 1.0, ratingTitle: 'Ground Vector' },
   whip: { score: 55, damageScale: 1.12, cooldownScale: 1.0, ratingTitle: 'Directional Cleave' },
 
@@ -3702,15 +3702,15 @@ export function localizeRelicPower(
   switch (power.type) {
     case 'nova':
       return {
-        label: 'Nova de Fracture',
+        label: 'Tesseract Nova',
         colorName: 'Tesseract Blanc',
         rarityLabel: 'Commune',
         durationLabel: 'Instantané',
-        description: 'Déclenche une onde de choc 4D infligeant d’énormes dégâts dans un rayon de 14 m.',
+        description: 'Déclenche une onde de choc 4D sur 45 m réduisant les ennemis touchés à 50 % de leurs PV.',
       };
     case 'magnet':
       return {
-        label: 'Aimant Total',
+        label: 'Tesseract Aimant · Attraction',
         colorName: 'Tesseract Rouge',
         rarityLabel: 'Commune',
         durationLabel: 'Instantané',
@@ -3718,35 +3718,35 @@ export function localizeRelicPower(
       };
     case 'heal':
       return {
-        label: 'Restauration Structurelle',
+        label: 'Tesseract Soin',
         colorName: 'Tesseract Vert',
         rarityLabel: 'Commune',
         durationLabel: 'Instantané',
-        description: 'Restaure 35% de vos PV max et repousse les polyèdres proches.',
+        description: 'Restaure 25 % de vos PV max et repousse les polyèdres proches.',
       };
     case 'frenzy':
       return {
-        label: 'Surcharge de Cadence',
+        label: 'Tesseract Frénésie · Surcharge',
         colorName: 'Tesseract Jaune',
         rarityLabel: 'Rare',
         durationLabel: '6 secondes',
-        description: 'Multiplie la cadence de tir et la vitesse de recharge de tout votre arsenal par ×2.28.',
+        description: 'Multiplie la cadence de tir et la vitesse de recharge de tout votre arsenal par ×3.',
       };
     case 'chronos':
       return {
-        label: 'Dilatation Chronos',
+        label: 'Tesseract Chronos · Stase Temporelle',
         colorName: 'Tesseract Cyan',
         rarityLabel: 'Peu commune',
         durationLabel: '7 secondes',
-        description: 'Ralentit de 80% tous les ennemis, lasers et projectiles hostiles dans l’arène.',
+        description: 'Ralentit de 80 % tous les ennemis, lasers et projectiles hostiles dans l’arène.',
       };
     case 'mirror_clone':
       return {
-        label: 'Double Miroir 4D',
+        label: 'Tesseract Miroir · Double 4D',
         colorName: 'Tesseract Violet',
         rarityLabel: 'Peu commune',
         durationLabel: '12 secondes',
-        description: 'Matérialise votre double translucide qui patrouille et réplique vos armes à 50% de puissance.',
+        description: 'Matérialise votre double translucide qui patrouille et réplique vos armes à 50 % de puissance.',
       };
     case 'singularity':
       return {

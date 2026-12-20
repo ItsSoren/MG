@@ -2047,13 +2047,13 @@ export function MeritConstellationModal({
                 </button>
 
                 <div
-                  className="-mt-1 flex flex-col items-center pointer-events-none"
+                  className="mt-1 flex flex-col items-center pointer-events-none"
                   style={{
                     textShadow:
-                      '0 0 8px rgba(255,255,255,0.98), 0 0 3px rgba(255,255,255,1)',
+                      '0 0 10px rgba(255,255,255,1), 0 0 4px rgba(255,255,255,1)',
                   }}
                 >
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     <span
                       className={`text-[11px] font-extrabold whitespace-nowrap leading-tight ${
                         unlocked ? 'text-[#0E0E10]' : 'text-[#52525B]'
@@ -3450,9 +3450,9 @@ export function MeritConstellationModal({
               onClose();
             }}
             aria-label={t('back')}
-            className="min-h-[42px] min-w-[42px] px-3 sm:px-4 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-2 sm:border-[3px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[42px] min-w-[42px] px-3 sm:px-4 bg-[#BE123C] hover:bg-[#9F1239] text-[#FFFFFF] border-2 sm:border-[3px] border-[#0E0E10] ring-1 ring-[#FFFFFF]/70 shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <UiIcon kind="close" size={14} />
+            <UiIcon kind="close" size={16} />
             <span className="hidden sm:inline">{t('back')}</span>
           </button>
         </div>
