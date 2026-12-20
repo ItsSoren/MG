@@ -188,7 +188,7 @@ export function SettingsModal({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 12, scale: 0.975 }}
         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-lg max-h-[94dvh] sm:max-h-[88dvh] flex flex-col bg-[#F5F5F3] text-[#0E0E10] border-[2.5px] sm:border-[3px] border-[#0E0E10] chromatic-plinth rounded-sm overflow-hidden"
+        className="w-full max-w-lg max-h-[94dvh] sm:max-h-[88dvh] flex flex-col bg-[#F5F5F3] text-[#0E0E10] border-[2.5px] sm:border-[3px] border-[#0E0E10] chromatic-plinth overflow-hidden"
       >
         {/* Header */}
         <div className="px-4 py-3.5 sm:px-6 sm:pt-5 sm:pb-4 flex items-center justify-between gap-3 bg-[#E6E6E3] border-b-[2.5px] sm:border-b-[3px] border-[#0E0E10] shrink-0">
@@ -199,11 +199,11 @@ export function SettingsModal({
             <div className="min-w-0">
               <h2
                 id="settings-modal-title"
-                className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E0E10] chromatic-title truncate"
+                className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E0E10] leading-snug py-0.5"
               >
                 {t('settingsTitle')}
               </h2>
-              <p className="text-[11px] sm:text-xs text-[#4C4E54] truncate">
+              <p className="text-[11px] sm:text-xs text-[#4C4E54] leading-snug whitespace-normal">
                 {t('settingsDesc')}
               </p>
             </div>
@@ -302,7 +302,7 @@ export function SettingsModal({
                   <div className="flex items-center justify-between gap-2 text-[11px] font-mono font-bold text-[#71717A]">
                     <span>{t('googleNotLinked')}</span>
                     <span className="px-1.5 py-0.5 bg-[#F4F4F5] border border-[#D4D4D8] text-[9px] uppercase">
-                      Firebase Auth
+                      {isFr ? 'Compte Google' : 'Google Account'}
                     </span>
                   </div>
                   <button
@@ -826,42 +826,6 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* Debug & Performance Sandbox Panel */}
-          {onOpenDebug && (
-            <section className="pt-4 border-t-2 border-[#0E0E10]/15 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#0E0E10]">
-                  {lang === 'fr' ? 'Debug & Performances' : 'Debug & Performance'}
-                </label>
-                <span className="text-[10px] font-mono font-bold text-[#71717A] uppercase">
-                  Ctrl+Alt+S
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  gameAudio.playUiSelect();
-                  onOpenDebug();
-                }}
-                className="w-full min-h-[46px] py-2.5 px-4 border-2 border-[#0E0E10] bg-[#FEF9C3] hover:bg-[#FEF08A] text-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer text-left flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="font-mono text-xs font-extrabold uppercase tracking-tight">
-                    {lang === 'fr' ? 'Ouvrir le panneau Debug' : 'Open Debug Panel'}
-                  </div>
-                  <div className="text-[10px] font-mono text-[#713F12] mt-0.5 leading-snug">
-                    {lang === 'fr'
-                      ? 'FPS temps réel, partie custom, outils sandbox (F5 pour reconnecter)'
-                      : 'Live FPS, custom runs & sandbox tools (reload to reconnect)'}
-                  </div>
-                </div>
-                <span className="px-2 py-1 border border-[#0E0E10] bg-[#0E0E10] text-[#FEF08A] font-mono text-[10px] font-black uppercase shrink-0">
-                  DEBUG
-                </span>
-              </button>
-            </section>
-          )}
-
           {/* Danger Zone: Reset Data */}
           <section className="pt-4 border-t-2 border-[#0E0E10]/15 space-y-2.5">
             <label className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#BE123C] block">
@@ -915,6 +879,26 @@ export function SettingsModal({
             )}
             </AnimatePresence>
           </section>
+
+          {/* Discreet Sandbox / Debug utility link */}
+          {onOpenDebug && (
+            <div className="pt-3 border-t border-[#0E0E10]/10 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  gameAudio.playUiSelect();
+                  onOpenDebug();
+                }}
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 text-[11px] font-mono font-bold text-[#52525B] hover:text-[#0E0E10] bg-transparent hover:bg-[#E6E6E3] border border-[#0E0E10]/20 hover:border-[#0E0E10] transition-colors cursor-pointer"
+              >
+                <span>{isFr ? 'Ouvrir le panneau debug' : 'Open debug panel'}</span>
+                <span className="text-[10px] text-[#71717A] tabular-nums">Ctrl+Alt+S</span>
+              </button>
+              <span className="text-[10px] font-mono text-[#71717A] text-right leading-snug">
+                {isFr ? 'Hors classement' : 'Unranked sandbox'}
+              </span>
+            </div>
+          )}
         </ScrollArea>
 
         {/* Footer */}

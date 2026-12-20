@@ -86,7 +86,7 @@ import {
   type PurchaseVisualState,
 } from './PolygonUi';
 import { NotifyBadge, ScrollArea } from './ScrollArea';
-import { useTranslation } from '../game/i18n';
+import { type Language, useTranslation } from '../game/i18n';
 
 export interface SanctuaryAvatarState {
   x: number;
@@ -418,11 +418,11 @@ function LockGlyph({ size = 13 }: { size?: number }) {
   );
 }
 
-function formatCompactKills(n: number): string {
+function formatCompactKills(n: number, lang: Language = 'fr'): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 100_000) return `${Math.round(n / 1000)}k`;
   if (n >= 10_000) return `${(n / 1000).toFixed(1)}k`;
-  return n.toLocaleString('fr-FR');
+  return n.toLocaleString(lang === 'en' ? 'en-US' : 'fr-FR');
 }
 
 export function MeritConstellationModal({
@@ -450,6 +450,8 @@ export function MeritConstellationModal({
   const treeLineElsRef = useRef<Map<string, SVGPathElement>>(new Map());
   const treeHaloLineElsRef = useRef<Map<string, SVGPathElement>>(new Map());
   const headerRef = useRef<HTMLElement | null>(null);
+  const footerRef = useRef<HTMLElement | null>(null);
+  const footerTrayRef = useRef<HTMLDivElement | null>(null);
   const detailBarRef = useRef<HTMLDivElement | null>(null);
   const shatterFlashRef = useRef<HTMLDivElement | null>(null);
   const shatterDetonatedRef = useRef(false);
@@ -558,12 +560,12 @@ export function MeritConstellationModal({
     };
   }, [shrineRef]);
 
-  // Reset Tesseract smoothly slightly down-right of Sanctuary Plaza center on open
-  // so top-left West Wing Merit stars (PV Max, Dégâts) stay cleanly clear of the fixed top-left header
+  // Reset Tesseract slightly north-west in world space (shifts projected West Wing stars downward on screen)
+  // so Cadence/Amplitude and other Merit stars stay clear of the fixed top-left header on open
   useEffect(() => {
     if (avatarRef.current) {
-      avatarRef.current.x = -2.0;
-      avatarRef.current.z = 2.0;
+      avatarRef.current.x = -4.5;
+      avatarRef.current.z = -1.0;
       avatarRef.current.vx = 0;
       avatarRef.current.vz = 0;
       avatarRef.current.heading = 0;
@@ -969,12 +971,40 @@ export function MeritConstellationModal({
 
       if (projOk) {
         const pts = projectedPxRef.current;
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 720;
+        const headerBottom = headerRef.current
+          ? Math.ceil(headerRef.current.getBoundingClientRect().bottom)
+          : 78;
+        const trayRect = footerTrayRef.current?.getBoundingClientRect();
+        const detailRect = detailBarRef.current?.getBoundingClientRect();
+        const footerRect = footerRef.current?.getBoundingClientRect();
+        const footerTop =
+          trayRect && trayRect.height > 0
+            ? Math.ceil(trayRect.top)
+            : detailRect && detailRect.height > 0
+              ? Math.ceil(detailRect.top)
+              : footerRect && footerRect.height > 0
+                ? Math.ceil(footerRect.top)
+                : vh;
+        const minBannerX = Math.min(96, vw * 0.5);
+        const maxBannerX = Math.max(minBannerX, vw - 96);
+        const minBannerY = headerBottom + 36;
+        const maxBannerY = Math.max(minBannerY, footerTop - 36);
+
         for (let i = 0; i < MERIT_COUNT; i++) {
           const skillId = MERIT_SKILL_ORDER[i];
           const el = nodeWrapperElsRef.current.get(skillId);
           const pt = pts[i];
           if (el && pt) {
             el.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0)`;
+            const hidden =
+              pt.y < headerBottom + 16 ||
+              pt.y > footerTop - 28 ||
+              pt.x < -64 ||
+              pt.x > vw + 64;
+            el.style.opacity = hidden ? '0' : '';
+            el.style.pointerEvents = hidden ? 'none' : '';
           }
         }
 
@@ -984,6 +1014,13 @@ export function MeritConstellationModal({
           const pt = pts[MERIT_COUNT + i];
           if (el && pt) {
             el.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0)`;
+            const hidden =
+              pt.y < headerBottom + 16 ||
+              pt.y > footerTop - 28 ||
+              pt.x < -64 ||
+              pt.x > vw + 64;
+            el.style.opacity = hidden ? '0' : '';
+            el.style.pointerEvents = hidden ? 'none' : '';
           }
         }
 
@@ -991,7 +1028,17 @@ export function MeritConstellationModal({
           const labelEl = wingLabelElsRef.current[w];
           const pt = pts[MERIT_COUNT + WEAPON_COUNT + w];
           if (labelEl && pt) {
-            labelEl.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0)`;
+            const nearViewport =
+              pt.x >= -260 && pt.x <= vw + 260 && pt.y >= -220 && pt.y <= vh + 220;
+            if (!nearViewport) {
+              labelEl.style.opacity = '0';
+              labelEl.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0)`;
+            } else {
+              const clampedX = Math.max(minBannerX, Math.min(maxBannerX, pt.x));
+              const clampedY = Math.max(minBannerY, Math.min(maxBannerY, pt.y));
+              labelEl.style.opacity = '1';
+              labelEl.style.transform = `translate3d(${clampedX}px, ${clampedY}px, 0)`;
+            }
           }
         }
 
@@ -1000,6 +1047,12 @@ export function MeritConstellationModal({
           const pt = pts[MERIT_COUNT + WEAPON_COUNT + 2 + tIdx];
           if (tierEl && pt) {
             tierEl.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0)`;
+            const hidden =
+              pt.y < headerBottom + 16 ||
+              pt.y > footerTop - 16 ||
+              pt.x < -64 ||
+              pt.x > vw + 64;
+            tierEl.style.opacity = hidden ? '0' : '';
           }
         }
 
@@ -1007,6 +1060,13 @@ export function MeritConstellationModal({
         const shrinePt = pts[SHRINE_PROJ_IDX];
         if (shrineEl && shrinePt) {
           shrineEl.style.transform = `translate3d(${shrinePt.x}px, ${shrinePt.y}px, 0)`;
+          const hidden =
+            shrinePt.y < headerBottom + 16 ||
+            shrinePt.y > footerTop - 20 ||
+            shrinePt.x < -64 ||
+            shrinePt.x > vw + 64;
+          shrineEl.style.opacity = hidden ? '0' : '';
+          shrineEl.style.pointerEvents = hidden ? 'none' : '';
         }
 
         // Update West Wing Merit Constellation lines (3D Tesseract edges)
@@ -1823,7 +1883,7 @@ export function MeritConstellationModal({
               className="text-xs sm:text-sm font-extrabold tracking-tight text-[#0E0E10]"
               style={{ textShadow: '0 0 8px rgba(255,255,255,0.98)' }}
             >
-              {lang === 'fr' ? 'Arbre Directionnel des Armes' : 'Directional Weapon Lattice'}
+              {lang === 'fr' ? 'Armes' : 'Weapon Tree'}
             </div>
           </div>
         </div>
@@ -1978,8 +2038,8 @@ export function MeritConstellationModal({
                   }}
                   aria-label={
                     unlocked
-                      ? def.name
-                      : `${def.name} — ${lang === 'fr' ? 'Palier' : 'Tier'} ${getUnlockTierForLevel(reqLevel)}`
+                      ? getMeritSkillText(skillId, lang).name
+                      : `${getMeritSkillText(skillId, lang).name} — ${lang === 'fr' ? 'Palier' : 'Tier'} ${getUnlockTierForLevel(reqLevel)}`
                   }
                   className={`relative z-20 w-14 h-14 rounded-full bg-transparent border-0 flex items-center justify-center transition-transform duration-150 ${
                     isActiveStar ? 'scale-115' : 'hover:scale-110'
@@ -2450,7 +2510,7 @@ export function MeritConstellationModal({
                         } as React.CSSProperties
                       }
                     >
-                      <div className="h-1.5 lg:h-2 w-full prism-spectrum-bar border-b border-[#0E0E10]" />
+                      <div className="h-1.5 lg:h-2 w-full bg-[#0284C7] border-b border-[#0E0E10]" />
                       <div className="p-1.5 sm:p-2 lg:p-3 xl:p-3.5 space-y-1 sm:space-y-1.5 lg:space-y-2">
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1.5 lg:gap-2 min-w-0 flex-1">
@@ -2828,7 +2888,7 @@ export function MeritConstellationModal({
                               </span>
                             ) : esc.escalationAdd > 0 ? (
                               <span className="text-[8.5px] lg:text-[9.5px] font-mono font-bold text-[#92400E] tabular-nums shrink-0">
-                                +{formatCompactKills(esc.escalationAdd)}
+                                +{formatCompactKills(esc.escalationAdd, lang)}
                               </span>
                             ) : (
                               <span />
@@ -2895,7 +2955,11 @@ export function MeritConstellationModal({
               !hVar && !hUlt ? 'hidden sm:flex sm:flex-col' : 'flex flex-col'
             }`}
           >
-            <div className="h-1 sm:h-1.5 w-full prism-spectrum-bar border-b border-[#0E0E10] shrink-0" />
+            <div
+              className={`h-1 sm:h-1.5 w-full border-b border-[#0E0E10] shrink-0 ${
+                hUlt ? 'prism-spectrum-bar' : hVar ? 'bg-[#4338CA]' : 'bg-[#0E0E10]'
+              }`}
+            />
             <div className="p-2 sm:px-4 sm:py-2.5 lg:px-5 lg:py-2.5 flex-1 min-h-0 flex flex-col justify-center overflow-hidden">
               <AnimatePresence mode="wait">
               {(() => {
@@ -3027,7 +3091,7 @@ export function MeritConstellationModal({
                         <div className="pt-0.5 flex items-center justify-between gap-2">
                           {ultEsc.escalationAdd > 0 ? (
                             <span className="text-[9.5px] font-mono font-bold text-[#92400E] tabular-nums">
-                              {formatCompactKills(ultEsc.baseCost)} + {formatCompactKills(ultEsc.escalationAdd)}
+                              {formatCompactKills(ultEsc.baseCost, lang)} + {formatCompactKills(ultEsc.escalationAdd, lang)}
                             </span>
                           ) : (
                             <span />
@@ -3186,7 +3250,7 @@ export function MeritConstellationModal({
             >
               <PolygonResourceIcon size={13} animate />
               <span className="text-xs font-mono font-extrabold text-[#0E0E10] tabular-nums">
-                {store.killBank.toLocaleString()}
+                {store.killBank.toLocaleString(lang === 'en' ? 'en-US' : 'fr-FR')}
               </span>
             </div>
             <button
@@ -3267,64 +3331,40 @@ export function MeritConstellationModal({
         )}
 
         {/* Center: Quick-Travel Wing Compass (Glides 3D Tesseract smoothly) */}
-        <div className="pointer-events-auto hidden md:flex items-center bg-[#FFFFFF] border-[3px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] divide-x-2 divide-[#0E0E10] ui-panel-enter">
+        <div className="pointer-events-auto hidden md:flex items-center bg-[#FFFFFF] border-[3px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] divide-x-2 divide-[#0E0E10] ui-panel-enter overflow-hidden">
           <button
             type="button"
             onClick={() => glideTo(-26.5, 1.5)}
-            className={`relative px-3 py-1.5 text-xs font-extrabold transition-colors ${
+            className={`relative px-3 py-1.5 text-xs font-extrabold transition-colors overflow-hidden cursor-pointer ${
               activeWing === 'merits'
-                ? 'text-[#FFFFFF]'
-                : 'hover:bg-[#ECECE8] text-[#0E0E10]'
+                ? 'bg-[#0E0E10] text-[#FFFFFF]'
+                : 'bg-[#FFFFFF] hover:bg-[#ECECE8] text-[#0E0E10]'
             }`}
           >
-            {activeWing === 'merits' && (
-              <motion.span
-                layoutId="sanctuary-wing-active"
-                transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                className="absolute inset-0 bg-[#0E0E10]"
-                aria-hidden="true"
-              />
-            )}
-            <span className="relative z-10">← {t('sanctuaryMeritsWing')}</span>
+            <span>← {t('sanctuaryMeritsWing')}</span>
           </button>
           <button
             type="button"
             onClick={() => glideTo(0, 0)}
-            className={`relative px-2.5 py-1.5 text-xs font-mono font-extrabold transition-colors ${
+            className={`relative px-2.5 py-1.5 text-xs font-mono font-extrabold transition-colors overflow-hidden cursor-pointer ${
               activeWing === 'center'
-                ? 'text-[#FFFFFF]'
-                : 'hover:bg-[#ECECE8] text-[#0E0E10]'
+                ? 'bg-[#0E0E10] text-[#FFFFFF]'
+                : 'bg-[#FFFFFF] hover:bg-[#ECECE8] text-[#0E0E10]'
             }`}
             title="Centre (0, 0)"
           >
-            {activeWing === 'center' && (
-              <motion.span
-                layoutId="sanctuary-wing-active"
-                transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                className="absolute inset-0 bg-[#0E0E10]"
-                aria-hidden="true"
-              />
-            )}
-            <span className="relative z-10">◇</span>
+            <span>◇</span>
           </button>
           <button
             type="button"
             onClick={() => glideTo(44.0, 0)}
-            className={`relative px-3 py-1.5 text-xs font-extrabold transition-colors ${
+            className={`relative px-3 py-1.5 text-xs font-extrabold transition-colors overflow-hidden cursor-pointer ${
               activeWing === 'weapons'
-                ? 'text-[#FFFFFF]'
-                : 'hover:bg-[#ECECE8] text-[#0E0E10]'
+                ? 'bg-[#0369A1] text-[#FFFFFF]'
+                : 'bg-[#FFFFFF] hover:bg-[#ECECE8] text-[#0E0E10]'
             }`}
           >
-            {activeWing === 'weapons' && (
-              <motion.span
-                layoutId="sanctuary-wing-active"
-                transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                className="absolute inset-0 bg-[#0369A1]"
-                aria-hidden="true"
-              />
-            )}
-            <span className="relative z-10">{t('sanctuaryWeaponsWing')} →</span>
+            <span>{t('sanctuaryWeaponsWing')} →</span>
           </button>
         </div>
 
@@ -3394,7 +3434,10 @@ export function MeritConstellationModal({
       {/* ============================================================
           BOTTOM HUD: PROXIMITY ACTION + MERIT TRAY (when on Merits/Center) OR COMPACT CONTROLS BAR
          ============================================================ */}
-      <footer className="relative z-20 safe-footer pt-2 pointer-events-none flex flex-col items-center gap-2">
+      <footer
+        ref={footerRef}
+        className="relative z-20 safe-footer pt-2 pointer-events-none flex flex-col items-center gap-2"
+      >
         {/* Proximity Action Prompt when Tesseract drives close to a Star, Weapon Plinth, or Merit Shrine */}
         <AnimatePresence>
         {nearbyTarget && !selectedWeapon && !pinnedSkill && !forgeOpen && (
@@ -3442,40 +3485,28 @@ export function MeritConstellationModal({
 
         {/* Mobile Wing Switcher (hidden while weapon tree detail dock is open) */}
         {!selectedWeapon && (
-        <div className="pointer-events-auto flex md:hidden items-center bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] divide-x-2 divide-[#0E0E10]">
+        <div className="pointer-events-auto flex md:hidden items-center bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] divide-x-2 divide-[#0E0E10] overflow-hidden">
           <button
             type="button"
             onClick={() => glideTo(-26.5, 0.5)}
-            className={`relative px-3 py-1 text-[11px] font-extrabold transition-colors ${
-              activeWing === 'merits' ? 'text-[#FFFFFF]' : 'text-[#0E0E10]'
+            className={`relative px-3 py-1 text-[11px] font-extrabold transition-colors overflow-hidden ${
+              activeWing === 'merits'
+                ? 'bg-[#0E0E10] text-[#FFFFFF]'
+                : 'bg-[#FFFFFF] hover:bg-[#ECECE8] text-[#0E0E10]'
             }`}
           >
-            {activeWing === 'merits' && (
-              <motion.span
-                layoutId="sanctuary-mobile-wing-active"
-                transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                className="absolute inset-0 bg-[#0E0E10]"
-                aria-hidden="true"
-              />
-            )}
-            <span className="relative z-10">← {t('sanctuaryMeritsWing')}</span>
+            <span>← {t('sanctuaryMeritsWing')}</span>
           </button>
           <button
             type="button"
             onClick={() => glideTo(44.0, 0)}
-            className={`relative px-3 py-1 text-[11px] font-extrabold transition-colors ${
-              activeWing === 'weapons' ? 'text-[#FFFFFF]' : 'text-[#0E0E10]'
+            className={`relative px-3 py-1 text-[11px] font-extrabold transition-colors overflow-hidden ${
+              activeWing === 'weapons'
+                ? 'bg-[#0369A1] text-[#FFFFFF]'
+                : 'bg-[#FFFFFF] hover:bg-[#ECECE8] text-[#0E0E10]'
             }`}
           >
-            {activeWing === 'weapons' && (
-              <motion.span
-                layoutId="sanctuary-mobile-wing-active"
-                transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                className="absolute inset-0 bg-[#0369A1]"
-                aria-hidden="true"
-              />
-            )}
-            <span className="relative z-10">{t('sanctuaryWeaponsWing')} →</span>
+            <span>{t('sanctuaryWeaponsWing')} →</span>
           </button>
         </div>
         )}
@@ -3485,6 +3516,7 @@ export function MeritConstellationModal({
         {!selectedWeapon && (
           <motion.div
             key="sanctuary-reserve-tray"
+            ref={footerTrayRef}
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
@@ -3619,8 +3651,8 @@ export function MeritConstellationModal({
             className="relative w-full max-w-xl lg:max-w-2xl xl:max-w-3xl max-h-[92dvh] sm:max-h-[86dvh] flex flex-col bg-[#FFFFFF] text-[#0E0E10] border-[2.5px] sm:border-[3px] border-[#0E0E10] chromatic-plinth overflow-hidden"
           >
             <div
-              className={`h-2 sm:h-2.5 w-full border-b-2 sm:border-b-[2.5px] border-[#0E0E10] shrink-0 ${
-                isShrineDestroyed ? 'bg-[#3F3F46]' : 'prism-spectrum-bar'
+              className={`h-1.5 sm:h-2 w-full border-b-2 sm:border-b-[2.5px] border-[#0E0E10] shrink-0 ${
+                isShrineDestroyed ? 'bg-[#3F3F46]' : 'bg-[#0E0E10]'
               }`}
             />
             <ScrollArea
@@ -3637,7 +3669,7 @@ export function MeritConstellationModal({
                         : 'Obsidian Ruin · Permanently Exhausted'
                       : `Transmutation · ×${MERIT_TIER_WEIGHT.normal} · ×${MERIT_TIER_WEIGHT.powerful} · ×${MERIT_TIER_WEIGHT.ultimate}`}
                   </div>
-                  <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0E0E10] chromatic-title">
+                  <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0E0E10] leading-snug py-0.5">
                     {isShrineDestroyed
                       ? lang === 'fr'
                         ? 'Sanctuaire Détruit'
@@ -3703,8 +3735,8 @@ export function MeritConstellationModal({
                       tier: 'normal' as MeritTier,
                       dataTier: 'common',
                       title: `Normal · ×${MERIT_TIER_WEIGHT.normal}`,
-                      unitCostLabel: `${MERIT_KILLS_COST.toLocaleString()} ${t('miniTesseractsUnit')}`,
-                      haveLabel: `${store.killBank.toLocaleString()}`,
+                      unitCostLabel: `${MERIT_KILLS_COST.toLocaleString(lang === 'en' ? 'en-US' : 'fr-FR')} ${t('miniTesseractsUnit')}`,
+                      haveLabel: `${store.killBank.toLocaleString(lang === 'en' ? 'en-US' : 'fr-FR')}`,
                       costPerUnit: MERIT_KILLS_COST,
                       maxCraftable: readyNormals,
                       capped: normalCapped,
@@ -3864,7 +3896,7 @@ export function MeritConstellationModal({
                             </span>
                             {canCraft && (
                               <span className="font-mono text-[10.5px] opacity-85 inline-flex items-center gap-0.5 tabular-nums">
-                                ({totalCost.toLocaleString()}
+                                ({totalCost.toLocaleString(lang === 'en' ? 'en-US' : 'fr-FR')}
                                 {row.usePolyIcon && <PolygonResourceIcon size={10} animate={false} />}
                                 )
                               </span>

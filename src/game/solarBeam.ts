@@ -8,10 +8,10 @@ export interface SolarBeamInstance {
   angle: number;
   baseAngle: number;
   phase: 'charging' | 'firing' | 'cooldown';
-  chargeTimer: number;   // 2.0s
-  fireTimer: number;     // 3.0s
+  chargeTimer: number;   // 1.1s
+  fireTimer: number;     // 3.2s
   cooldownTimer: number; // 5.0s
-  width: number;         // Base 4.0 units
+  width: number;         // Base 4.8 units
   length: number;        // 96.0 units (3x extended range)
   tickInterval: number;  // 0.12s
   damage: number;
@@ -58,14 +58,14 @@ export class SolarBeamSystem {
     isPlayer = true,
     isVisualOnly = false
   ): boolean {
-    // Width: base 4.0 units, expanded by areaMult, variant, or ultimate
-    let beamWidth = 4.0 * Math.max(0.8, Math.min(2.8, areaMult));
+    // Width: base 4.8 units, expanded by areaMult, variant, or ultimate
+    let beamWidth = 4.8 * Math.max(0.8, Math.min(2.8, areaMult));
     if (branch === 'solar_beam_var_focal') beamWidth *= 1.35;
-    if (ult === 'solar_beam_ult_bifrost') beamWidth *= 1.5; // up to 6.0 units
+    if (ult === 'solar_beam_ult_bifrost') beamWidth *= 1.5; // up to 7.2 units
 
-    // Damage scaling (doubled base Solar Ray punch)
+    // Damage scaling (tuned Solar Ray punch)
     const rankMult = 1.0 + (rank - 1) * 0.22;
-    const tickDmg = baseDmg * 0.84 * rankMult;
+    const tickDmg = baseDmg * 1.15 * rankMult;
 
     this.beams.push({
       id: this.nextId++,
@@ -74,8 +74,8 @@ export class SolarBeamSystem {
       angle,
       baseAngle: angle,
       phase: 'charging',
-      chargeTimer: 2.0,
-      fireTimer: 3.0,
+      chargeTimer: 1.1,
+      fireTimer: 3.2,
       cooldownTimer: 5.0,
       width: beamWidth,
       length: 96.0 * (branch === 'solar_beam_var_focal' ? 1.15 : 1.0) * Math.max(0.9, 1 + (areaMult - 1) * 0.28),

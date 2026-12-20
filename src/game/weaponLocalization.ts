@@ -275,9 +275,9 @@ const WEAPON_BASE_LOCALE: Record<WeaponId, { fr?: LocalizedWeaponBase; en: Local
   },
   solar_beam: {
     fr: {
-      shortName: 'Solar',
-      title: 'Solar Concentration',
-      description: 'Ancré dans l’espace, crée un trou de lumière jaune-orange qui accumule l’énergie en 2 s puis libère un faisceau solaire violent pendant 3 s avec ondes de choc et embrasement du sol (CD 10 s).',
+      shortName: 'Solaire',
+      title: 'Concentration solaire',
+      description: 'Ancré dans l’espace, crée un trou de lumière jaune-orange qui accumule l’énergie en 2 s puis libère un faisceau solaire violent pendant 3 s avec ondes de choc et embrasement du sol (recharge 10 s).',
     },
     en: {
       shortName: 'Solar',
@@ -289,7 +289,7 @@ const WEAPON_BASE_LOCALE: Record<WeaponId, { fr?: LocalizedWeaponBase; en: Local
     fr: {
       shortName: 'KaléideoD',
       title: 'KaléideoD',
-      description: '13 à 15 fragments de verre brisé instables tombant du ciel et se téléportant fréquemment, tirant des rayons prismatiques changeant de cible à chaque tir pendant 5 s (ralentit avec récupération 1 s, +18 % DÉG & -0,22 s CD/niv).',
+      description: '13 à 15 fragments de verre brisé instables tombant du ciel et se téléportant fréquemment, tirant des rayons prismatiques changeant de cible à chaque tir pendant 5 s (ralentit avec récupération 1 s, +18 % DÉG & -0,22 s recharge/niv).',
     },
     en: {
       shortName: 'KaleideoD',
@@ -481,7 +481,7 @@ const VARIANT_LOCALE: Record<WeaponVariantId, { fr: LocalizedBranchText; en: Loc
     en: { name: 'Surgical Verdict', tagline: '+30% center DMG · Armor shred', description: 'Focuses blade power along the core axis to split elites.' },
   },
   minkowski_var_trail: {
-    fr: { name: 'Essaim Miroir', tagline: 'Spawn rapide · +22% aggro', description: 'Invoque vos doubles plus vite pour capter la foule.' },
+    fr: { name: 'Essaim Miroir', tagline: 'Invocation rapide · +22% aggro', description: 'Invoque vos doubles plus vite pour capter la foule.' },
     en: { name: 'Mirror Swarm', tagline: 'Fast summon · +22% taunt', description: 'Spawns doubles faster to pull agro off your core.' },
   },
   minkowski_var_paradox: {
@@ -509,7 +509,7 @@ const VARIANT_LOCALE: Record<WeaponVariantId, { fr: LocalizedBranchText; en: Loc
     en: { name: 'Orthogonal Press', tagline: 'Dual X+Z fold · Heavy crush', description: 'Claps orthogonal planes on both X and Z axes simultaneously.' },
   },
   hyperfold_var_origami: {
-    fr: { name: 'Pliage en Cascade', tagline: 'Kill réduit le CD · Pli adjacent', description: 'Chaque kill accélère la recharge et déclenche un pli voisin.' },
+    fr: { name: 'Pliage en Cascade', tagline: 'Élimination réduit la recharge · Pli adjacent', description: 'Chaque élimination accélère la recharge et déclenche un pli voisin.' },
     en: { name: 'Cascade Fold', tagline: 'Kill refunds CD · Adjacent fold', description: 'Crush kills refund cooldown and chain an adjacent spatial fold.' },
   },
   solar_beam_var_focal: {
@@ -517,7 +517,7 @@ const VARIANT_LOCALE: Record<WeaponVariantId, { fr: LocalizedBranchText; en: Loc
     en: { name: 'Dual Focal Lens', tagline: '+35% width · Converging beams', description: 'Splits optical aperture to sweep a broader thermal corridor with amplified focal convergence.' },
   },
   solar_beam_var_corona: {
-    fr: { name: 'Éruption Coronaire', tagline: 'Sol en fusion persistant 4,5 s · Novae au kill', description: 'Le rayon laisse une traînée de roche en fusion pendant 4,5 s et les ennemis calcinés explosent en novae solaires.' },
+    fr: { name: 'Éruption Coronaire', tagline: 'Sol en fusion 4,5 s · Novae à l’élimination', description: 'Le rayon laisse une traînée de roche en fusion pendant 4,5 s et les ennemis calcinés explosent en novae solaires.' },
     en: { name: 'Coronal Blast', tagline: 'Molten ground for 4.5s · Novae on kill', description: 'The solar beam sears persistent molten magma ground for 4.5s and incinerated targets detonate in solar novae.' },
   },
   kaleideod_var_prism_chime: {
@@ -548,7 +548,7 @@ const VARIANT_LOCALE: Record<WeaponVariantId, { fr: LocalizedBranchText; en: Loc
 
 const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: LocalizedBranchText }> = {
   lance_hypersonic: {
-    fr: { name: 'Lance Hypersonique', tagline: 'Perce infini · Onde au kill · -18% largeur', description: 'Aiguille fine traversant toute la vague avec une onde à chaque kill.' },
+    fr: { name: 'Lance Hypersonique', tagline: 'Perce infini · Onde à l’élimination · -18% largeur', description: 'Aiguille fine traversant toute la vague avec une onde à chaque élimination.' },
     en: { name: 'Hypersonic Lance', tagline: 'Infinite pierce · Kill wave · -18% width', description: 'Razor-thin lance slicing through infinite ranks and bursting on kills.' },
   },
   lance_fan: {
@@ -628,7 +628,7 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: 
     en: { name: 'Vortex Saw', tagline: 'Locks onto packs & grinds', description: 'Hovers in rapid spin directly atop dense clusters.' },
   },
   arc_storm: {
-    fr: { name: 'Orage Résonant', tagline: '12 sauts · Stun 0,6 s · Escalade +6%', description: 'Double arc foudroyant qui escalade de +6 % en dégâts à chaque saut.' },
+    fr: { name: 'Orage Résonant', tagline: '12 sauts · Étourdit 0,6 s · Escalade +6%', description: 'Double arc foudroyant qui escalade de +6 % en dégâts à chaque saut.' },
     en: { name: 'Resonant Storm', tagline: '12 jumps · 0.6s stun · +6% ramp', description: 'Twin lightning arcs chaining 12 foes with +6% rising damage per jump.' },
   },
   arc_overdrive: {
@@ -652,11 +652,11 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: 
     en: { name: 'Lattice Grid', tagline: 'Closed Tesla polygon · 2.4s', description: 'Weaves an electrified polygon trapping and pulsing foes.' },
   },
   quake_triple: {
-    fr: { name: 'Implosion Sismique', tagline: 'Attraction + 0,8 s stun + double dôme 3D', description: 'Attire la vague, étourdit les survivants et écrase les boss sous un double dôme 3D.' },
+    fr: { name: 'Implosion Sismique', tagline: 'Attraction + étourdissement 0,8 s + double dôme 3D', description: 'Attire la vague, étourdit les survivants et écrase les boss sous un double dôme 3D.' },
     en: { name: 'Seismic Implosion', tagline: 'Pull-in + 0.8s stun + twin 3D domes', description: 'Draws the pack tight, stuns for 0.8s, and crushes bosses with twin 3D domes.' },
   },
   quake_collapse: {
-    fr: { name: 'Effondrement Tectonique', tagline: 'Étau brutal · 0,8 s stun · +45% boss', description: 'Écrase la nuée vers le centre avec bonus contre les colosses.' },
+    fr: { name: 'Effondrement Tectonique', tagline: 'Étau brutal · étourdissement 0,8 s · +45% boss', description: 'Écrase la nuée vers le centre avec bonus contre les colosses.' },
     en: { name: 'Tectonic Collapse', tagline: 'Inward slam · 0.8s stun · +45% boss', description: 'Crushes targets inward with amplified anti-colossus impact.' },
   },
   quake_echo: {
@@ -728,7 +728,7 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: 
     en: { name: 'Voracious Supernova', tagline: '0.7s pulse rings · Absorbs shots → 3D nova', description: 'Radiates shock rings while devouring shots and foes before a massive 3D supernova.' },
   },
   vortex_wormhole: {
-    fr: { name: 'Catapulte Trou de Ver', tagline: '2 portails liés · Chocs d’éjection AoE', description: 'Aspire par un portail et catapulte les cibles par le second dans une déflagration de zone.' },
+    fr: { name: 'Catapulte Trou de Ver', tagline: '2 portails liés · Chocs de zone', description: 'Aspire par un portail et catapulte les cibles par le second dans une déflagration de zone.' },
     en: { name: 'Wormhole Catapult', tagline: '2 linked portals · Explosive slam AoE', description: 'Sucks enemies into one rift and hurls them out the linked portal in shockwave crashes.' },
   },
   vortex_hawking: {
@@ -820,7 +820,7 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: 
     en: { name: 'Major Chord', tagline: '3 targets · Energy triangle', description: 'Stretches vibrating laser strings between 3 marked targets.' },
   },
   diapason_silence: {
-    fr: { name: 'Silence Absolu', tagline: 'Brise-armure + dôme 3D stun 1 s', description: 'Fissure l’armure à chaque tic et déclenche un dôme étourdissant à chaque rupture.' },
+    fr: { name: 'Silence Absolu', tagline: 'Brise-armure + dôme 3D étourdissant 1 s', description: 'Fissure l’armure à chaque tic et déclenche un dôme étourdissant à chaque rupture.' },
     en: { name: 'Absolute Silence', tagline: 'Armor shred + 1s 3D stun dome', description: 'Fractures armor on every tick and detonates a 3D silence dome on rupture.' },
   },
   diapason_requiem: {
@@ -832,7 +832,7 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: 
     en: { name: 'Execution Grid', tagline: 'Dual orthogonal blades', description: 'Slices an entire sector across both axes simultaneously.' },
   },
   guillotine_execute: {
-    fr: { name: 'Exécution 4D', tagline: 'Focus Boss · ×2,35 crit · Achève <38% PV', description: 'Verrouille le plus gros ennemi avec un critique massif et brise net sous 38% PV.' },
+    fr: { name: 'Exécution 4D', tagline: 'Cible le boss · ×2,35 crit · Achève <38% PV', description: 'Verrouille le plus gros ennemi avec un critique massif et brise net sous 38% PV.' },
     en: { name: '4D Execution', tagline: 'Boss lock · ×2.35 crit · Executes <38% HP', description: 'Locks onto the biggest colossus for ×2.35 crit and shatters foes below 38% HP.' },
   },
   guillotine_cross: {
@@ -896,7 +896,7 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: 
     en: { name: 'Chronos Vise', tagline: 'Freeze 1.2s · Fracture +30% DMG taken', description: 'Freezes compressed packs for 1.2s and applies +30% armor fracture.' },
   },
   hyperfold_origami: {
-    fr: { name: 'Origami Infini', tagline: '3 plis en cascade qui grandissent par kill', description: 'Déclenche jusqu’à 3 plis en chaîne dont la taille croît à chaque kill.' },
+    fr: { name: 'Origami Infini', tagline: '3 plis en cascade amplifiés par élimination', description: 'Déclenche jusqu’à 3 plis en chaîne dont la taille croît à chaque élimination.' },
     en: { name: 'Infinite Origami', tagline: '3 cascading folds growing on kills', description: 'Chains up to 3 cascading folds that expand larger with every kill.' },
   },
   solar_beam_ult_bifrost: {
@@ -912,7 +912,7 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: 
     en: { name: 'Glass Cathedral', tagline: 'Polygonal laser dome · Continuous interior shredding', description: 'Plates weave an aerial geometric laser dome; all enemies trapped beneath take continuous cutting damage.' },
   },
   kaleideod_ult_supernova: {
-    fr: { name: 'Supernova Kaléidoscopique', tagline: 'Éclatement en 6 miroirs traqueurs à la mort des cibles', description: 'Chaque ennemi déréglé qui périt explose en 6 éclats de verre homing qui fondent sur les formes adjacentes.' },
+    fr: { name: 'Supernova Kaléidoscopique', tagline: 'Éclatement en 6 miroirs traqueurs à la mort des cibles', description: 'Chaque ennemi déréglé qui périt explose en 6 éclats de verre traqueurs qui fondent sur les formes adjacentes.' },
     en: { name: 'Kaleidoscopic Supernova', tagline: '6 homing mirror shards on disrupted kills', description: 'Disrupted targets violently shatter on death into 6 homing prism shards cascading through the swarm.' },
   },
   barrier_ult_fortress: {

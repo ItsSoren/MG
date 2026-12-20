@@ -30,6 +30,7 @@ import {
 import {
   applyMissionRunBudget,
   claimMissionTiers,
+  countWeaponTreeNodes,
   createDefaultMissionStore,
   evaluateObjective,
   MISSION_TIERS,
@@ -56,12 +57,14 @@ import {
   getMasteryStepWeight,
   getTotalProgressionPolygonCost,
   getUltimateCost,
+  getVariantCost,
   getWeaponMasteryRankCost,
   getWeaponMaxMasteryRank,
   WEAPON_MASTERY_MAX_RANK,
   WEAPON_MASTERY_POWER_MULTIPLIER,
 } from '../src/game/weaponTree.ts';
 import {
+  colossalHoleFieldAndGrad,
   colossalTerrainSDF,
   constrainToArena,
   getArenaMonolithsAround,
@@ -226,7 +229,7 @@ eq(b.starLock, 0.2);
   assert.equal(x.xpToNext, 49);
   x.crystals.push({ id: 901, x: x.playerX, z: x.playerZ, vx: 0, vz: 0, suckProgress: 1, value: 4, tier: 1, magnetized: true, visualScale: 1, phase: 0 });
   x.step(1 / 60, 16 / 9);
-  eq(x.xp, 4 * 0.4028 * x.config.dimension.xpMult * x.merit.xpMult);
+  eq(x.xp, 4 * 0.725 * x.config.dimension.xpMult * x.merit.xpMult);
   x.debugIncrementLevel();
   assert.equal(x.xpToNext, 63);
   x.debugIncrementLevel();
@@ -320,7 +323,7 @@ for (const id of ['trail', 'vortex', 'prism_array', 'scythe', 'hyperfold', 'star
   fire(eLong, 'trail', 5);
   const zLong = eLong.zones.find((zz) => zz.kind === 'trail_tile');
   assert.ok(zLong.maxLife > 7.5 * 1.5, 'expected upgrades to lengthen Sillage trail duration');
-  eq(zLong.radius, 2.15);
+  eq(zLong.radius, 1.75);
   console.log('Trail: joined endpoints, 7.5 s (+50%), upgrades lengthen instead of widening');
   // Cage Cristalline (trail_inferno): 2.5s persistent prism cage + pull + implosion
   const cage = make();
@@ -370,7 +373,7 @@ for (const id of ['trail', 'vortex', 'prism_array', 'scythe', 'hyperfold', 'star
   e.grid.insert({ id: 76, x: -8, z: 0, hp: 10000, maxHp: 10000, radius: 0.5 });
   fire(e, 'scythe');
   eq(e.projectiles.find(p => p.kind === 'scythe_wave').spin, 0);
-  eq(e.weaponCooldowns.scythe, 3.26);
+  eq(e.weaponCooldowns.scythe, 2.20);
   const p = e.projectiles.find((p) => p.kind === 'scythe_wave');
   for (let i = 0; i < 8; i++) e.updateProjectiles(1 / 60, 1);
   assert.equal(p.spikePhase, 'extend');
@@ -449,7 +452,7 @@ for (const id of ['trail', 'vortex', 'prism_array', 'scythe', 'hyperfold', 'star
   e.elapsedSec = 0;
   const targetEarly = { id: 42, hp: 1000, maxHp: 1000, x: 8, z: 0, radius: 1 };
   e.damageEnemy(targetEarly, 300, false, true);
-  eq(targetEarly.hp, 745); // Light -15% nerf at 0:00 (0.85x)
+  eq(targetEarly.hp, 715); // Light -5% nerf at 0:00 (0.95x)
 
   e.elapsedSec = 180;
   const target = { id: 43, hp: 1000, maxHp: 1000, x: 8, z: 0, radius: 1 };
@@ -465,7 +468,7 @@ for (const id of ['trail', 'vortex', 'prism_array', 'scythe', 'hyperfold', 'star
   assert.equal(frame.snapped, false);
   e.updateZones(0.02);
   assert.equal(frame.snapped, true);
-  console.log('Damage: early-minutes light nerf (0.85->1.0); Guillotine: lock timing and cooldown');
+  console.log('Damage: early-minutes light nerf (0.95->1.0); Guillotine: lock timing and cooldown');
 }
 
 {
@@ -507,10 +510,12 @@ console.log('Aegis: four single-blade ultimates, moving pivot and turn smoothing
   const e = make();
   fire(e,'vortex');
   const v=e.zones.find(z=>z.kind==='vortex_rift');
-  eq(e.weaponCooldowns.vortex,6.5*1.33);
-  eq(v.maxRadius,6.58*0.67*e.computeStats().areaMult);
+  eq(e.weaponCooldowns.vortex,5.4);
+  eq(v.maxRadius,6.58*0.85*e.computeStats().areaMult);
   fire(e,'vortex');
-  assert.equal(e.zones.filter(z=>z.kind==='vortex_rift').length,1);
+  assert.equal(e.zones.filter(z=>z.kind==='vortex_rift').length,2);
+  fire(e,'vortex');
+  assert.equal(e.zones.filter(z=>z.kind==='vortex_rift').length,2);
   v.life=0.01;
   e.updateZones(0.02);
   const x=v.x, z=v.z;
@@ -554,10 +559,10 @@ console.log('Aegis: four single-blade ultimates, moving pivot and turn smoothing
   const enemy={id:402,x:6,z:0,hp:10000,maxHp:10000,radius:0.5,kind:'tetra_dart'};
   e.grid.insert(enemy);
   fire(e,'tesseract_mines');
-  assert.equal(e.projectiles.length,1);
+  assert.equal(e.projectiles.length,2);
   const mine=e.projectiles[0];
-  eq(mine.x,e.playerX); eq(mine.z,e.playerZ);
-  for(let i=0;i<44;i++) e.updateProjectiles(1/60,1);
+  eq(Math.hypot(mine.x-e.playerX,mine.z-e.playerZ),2.6);
+  for(let i=0;i<23;i++) e.updateProjectiles(1/60,1);
   assert.equal(mine.armed,false);
   e.updateProjectiles(1/60,1);
   assert.equal(mine.armed,true);
@@ -572,7 +577,7 @@ console.log('Aegis: four single-blade ultimates, moving pivot and turn smoothing
     eq(ring.expandSpeed,0.6*0.88*ring.maxRadius/ring.maxLife);
   }
   assert.ok(e.rings.some(r=>r.expandSpeed));
-  for(const [rank,n] of [[1,1],[2,2],[3,3],[4,3],[5,4]]){
+  for(const [rank,n] of [[1,2],[2,2],[3,3],[4,3],[5,4]]){
     const t=make();fire(t,'tesseract_mines',rank);
     assert.equal(t.projectiles.filter(p=>p.kind==='tesseract_mine').length,n);
   }
@@ -664,7 +669,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   console.log('Level Roadmap Polygon rewards OK');
 }
 
-// Orbits reworked stats: 0.75x speed, 1.33x scale, 1.25x radius + upgrade scaling
+// Orbits reworked stats: 0.62x speed, 1.33x scale, 1.12x radius + upgrade scaling
 {
   const e = make();
   e.weaponRanks = { orbit: 1 };
@@ -672,7 +677,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(e.orbitVisuals.length >= 2);
   const o0 = e.orbitVisuals[0];
   const r1 = Math.hypot(o0.x - e.playerX, o0.z - e.playerZ);
-  assert.ok(r1 > 4.8 && r1 < 6.2, 'expected reworked orbit radius ~5.59, got ' + r1);
+  assert.ok(r1 > 4.5 && r1 < 5.6, 'expected reworked orbit radius ~5.05, got ' + r1);
   assert.ok(o0.scale > 0.72, 'expected reworked orbit scale >0.72, got ' + o0.scale);
   e.weaponRanks = { orbit: 4 };
   const nearThreat = { id: 612, x: 7.5, z: 0, hp: 5000, maxHp: 5000, radius: 0.6 };
@@ -716,22 +721,22 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(e1.solarBeam.beams.length, 1);
   const b = e1.solarBeam.beams[0];
   assert.equal(b.phase, 'charging');
-  assert.equal(b.chargeTimer, 2.0);
-  assert.equal(b.fireTimer, 3.0);
-  assert.ok(b.width >= 4.0 && b.width <= 4.3, 'expected base width ~4.0, got ' + b.width);
+  assert.equal(b.chargeTimer, 1.1);
+  assert.equal(b.fireTimer, 3.2);
+  assert.ok(b.width >= 4.8 && b.width <= 5.2, 'expected base width ~4.8 * areaMult, got ' + b.width);
   eq(b.length, 96.0 * (1 + (e1.computeStats().areaMult - 1) * 0.28));
   const spawnOx = b.ox;
   const spawnOz = b.oz;
-  assert.ok(e1.weaponCooldowns.solar_beam >= 9.6, `expected doubled solar_beam CD >= 9.6, got ${e1.weaponCooldowns.solar_beam}`);
+  assert.ok(e1.weaponCooldowns.solar_beam >= 7.2, `expected solar_beam CD >= 7.2, got ${e1.weaponCooldowns.solar_beam}`);
 
   // Move player away during charge and fire: Solar Concentration must stay anchored in world space
   e1.playerX = 24;
   e1.playerZ = -18;
   e1.grid.insert({ id: 991, x: spawnOx + 3, z: spawnOz, hp: 1000, maxHp: 1000, radius: 0.8 });
-  tick(e1, 60);
+  tick(e1, 40);
   eq(b.ox, spawnOx);
   eq(b.oz, spawnOz);
-  tick(e1, 70);
+  tick(e1, 45);
   assert.equal(b.phase, 'firing');
   eq(b.ox, spawnOx);
   eq(b.oz, spawnOz);
@@ -749,7 +754,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     e1Ult.solarBeam.update(1 / 60, 0, 0, 0, e1Ult.grid, () => {}, () => {});
   }
   assert.ok(e1Ult.solarBeam.scorches.length >= 25, 'expected 3x denser solar ground marks (>= 25 active), got ' + e1Ult.solarBeam.scorches.length);
-  console.log('Solar Concentration (solar_beam): charge 2s, width 4u, fire 3s, 3x ground marks & Bifrost OK');
+  console.log('Solar Concentration (solar_beam): charge 1.1s, width 4.8u, fire 3.2s, 3x ground marks & Bifrost OK');
 
   // 2. KaléideoD (kaleideod)
   const e2 = make();
@@ -914,24 +919,34 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   const pd = Math.hypot(pylon.x, pylon.z);
   assert.ok(pd >= 3.4 && pd <= 14.0, 'expected pylon within zone around player, got ' + pd);
 
-  // Vortex launches in random directions around player
+  // Vortex uses targeted cluster aim toward nearby threats (boss in range), falling back to random directions when clear
+  e.zones.length = 0;
+  fire(e, 'vortex');
+  const aimedVortex = e.zones.find((z) => z.kind === 'vortex_rift');
+  assert.ok(aimedVortex);
+  const bossAngle = Math.atan2(boss.z, boss.x);
+  const vortexAngle = Math.atan2(aimedVortex.tz, aimedVortex.tx);
+  const angDiff = Math.abs(Math.atan2(Math.sin(vortexAngle - bossAngle), Math.cos(vortexAngle - bossAngle)));
+  assert.ok(angDiff < 0.15, `expected vortex to aim toward nearby boss, got angle diff ${angDiff.toFixed(3)}`);
+
+  const eEmpty = make();
   const vortexDirs = [];
   for (let i = 0; i < 4; i++) {
-    e.zones.length = 0;
-    fire(e, 'vortex');
-    const vortex = e.zones.find((z) => z.kind === 'vortex_rift');
+    eEmpty.zones.length = 0;
+    fire(eEmpty, 'vortex');
+    const vortex = eEmpty.zones.find((z) => z.kind === 'vortex_rift');
     assert.ok(vortex);
     vortexDirs.push(`${vortex.tx.toFixed(2)},${vortex.tz.toFixed(2)}`);
   }
-  assert.ok(new Set(vortexDirs).size >= 3, 'expected vortex directions to vary randomly around player');
-  console.log('Random zone targeting around player (Monolithe, Guillotine, Pylône, Vortex): OK');
+  assert.ok(new Set(vortexDirs).size >= 3, 'expected vortex directions to vary randomly when no enemies are in range');
+  console.log('Zone targeting (Monolithe/Guillotine/Pylône random, Vortex targeted cluster aim w/ random fallback): OK');
 }
 
 // Barrière 3D (barrier_3d): polygonal octagon wall segments rising around player, blocking enemies, ricocheting shots, shuriken-gated CD
 {
   const e = make();
   fire(e, 'barrier_3d', 1);
-  assert.equal(e.barrier3d.walls.length, 1, 'expected 1 wall segment at rank 1');
+  assert.equal(e.barrier3d.walls.length, 2, 'expected 2 wall segments at rank 1');
   const w = e.barrier3d.walls[0];
   eq(w.riseDuration, 1.0);
   eq(w.maxLife, 6.0); // 1s rise + 5s active at rank 1
@@ -1002,7 +1017,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   e.step(1 / 60, 16 / 9);
   eq(e.weaponCooldowns.barrier_3d, 1.5);
 
-  // Rank 6 spawns 6 segments lasting 11s (1s rise + 10s hold); prism cage spawns 8 segments + links
+  // Rank 6 spawns 7 segments lasting 11s (1s rise + 10s hold); prism cage spawns 8 segments + links
   const eMax = make();
   eMax.weaponUltimates.barrier_3d = 'barrier_ult_prism_cage';
   fire(eMax, 'barrier_3d', 6);
@@ -1012,9 +1027,9 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 
   const e6 = make();
   fire(e6, 'barrier_3d', 6);
-  assert.equal(e6.barrier3d.walls.length, 6);
+  assert.equal(e6.barrier3d.walls.length, 7);
   eq(e6.barrier3d.walls[0].maxLife, 11.0);
-  console.log('Barrière 3D (barrier_3d): 1..6/8 octagon segments, 1s rise + 5..10s hold, physical blocking, ricochet & gated CD OK');
+  console.log('Barrière 3D (barrier_3d): 2..7/8 octagon segments, 1s rise + 5..10s hold, physical blocking, ricochet & gated CD OK');
 }
 
 // 6 Starter Weapons Unlock Order + New Weapon: Salve Cubique (cube_volley)
@@ -1307,7 +1322,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(getAbilityStatsLine('prism_array', 1).includes('Track 2s'));
   assert.ok(getAbilityStatsLine('prism_array', 1).includes('Follow beam 1.1s'));
   assert.ok(getAbilityStatsLine('kaleideod', 1).includes('13 glass shards'));
-  assert.ok(getAbilityStatsLine('solar_beam', 1).includes('Charge 2s'));
+  assert.ok(getAbilityStatsLine('solar_beam', 1).includes('Charge 1.1s'));
   for (const wid of ['scythe', 'vortex', 'trail', 'star_boomerang', 'prism_array']) {
     const fr = getWeaponBaseText(WEAPON_DEFS[wid], 'fr');
     const en = getWeaponBaseText(WEAPON_DEFS[wid], 'en');
@@ -1320,11 +1335,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 // White Tesseract 45m / 50% HP, per-weapon archetype mastery, Green Tesseract 25%, Yellow Tesseract x3 + CD lock override
 {
   const progCost = getTotalProgressionPolygonCost();
-  assert.equal(progCost.merits, 300050, `expected merits=300050, got ${progCost.merits}`);
+  assert.equal(progCost.merits, 68000, `expected merits=68000, got ${progCost.merits}`);
   assert.equal(progCost.variants, 60000, `expected variants=60000, got ${progCost.variants}`);
-  assert.equal(progCost.ultimates, 264740, `expected ultimates=264740, got ${progCost.ultimates}`);
-  assert.equal(progCost.mastery, 30035180, `expected mastery=30035180, got ${progCost.mastery}`);
-  assert.equal(progCost.total, 30659970, `expected total progression=30659970, got ${progCost.total}`);
+  assert.equal(progCost.ultimates, 278040, `expected ultimates=278040, got ${progCost.ultimates}`);
+  assert.equal(progCost.mastery, 1885760, `expected mastery=1885760, got ${progCost.mastery}`);
+  assert.equal(progCost.total, 2291800, `expected total progression=2291800, got ${progCost.total}`);
 
   // 30-Tier Mission progression rewards escalate monotonically and span all categories + 5 arenas
   assert.equal(MISSION_TIERS.length, 30, `expected 30 mission tiers, got ${MISSION_TIERS.length}`);
@@ -1359,7 +1374,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     sb.weaponUltimates = { solar_beam: 'solar_beam_ult_bifrost' };
     sb.solarBeam.cast(0, 0, 0, 6, 100, 1.0, undefined, 'solar_beam_ult_bifrost', true, false);
     const beam = sb.solarBeam.beams[0];
-    assert.equal(beam.damage, 100 * 0.84 * (1 + 5 * 0.22), 'Solar Ray base tick damage must be doubled (0.84)');
+    assert.equal(beam.damage, 100 * 1.15 * (1 + 5 * 0.22), 'Solar Ray base tick damage must match rebalanced 1.15');
     beam.phase = 'firing';
     beam.chargeTimer = 0;
     assert.equal(sb.solarBeam.blocksPoint(10, 0, 0.4), true, 'Firing Solar Ray blocks hostile projectile on centerline');
@@ -1415,7 +1430,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   for (const wid of Object.keys(WEAPON_DEFS)) {
     assert.equal(getWeaponMaxMasteryRank(wid), 15);
   }
-  assert.equal(getWeaponMasteryRankCost('laser', 0), 400); // 2x of old 200
+  assert.equal(getWeaponMasteryRankCost('laser', 0), 200);
   assert.ok(getWeaponMasteryRankCost('laser', 14) > getWeaponMasteryRankCost('laser', 7));
   assert.ok(getMasteryStepWeight(2) > getMasteryStepWeight(1));
   assert.ok(getMasteryStepWeight(5) > getMasteryStepWeight(4));
@@ -1425,7 +1440,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(lanceMax.critChanceBonus > 0 && lanceMax.bonusProjectiles >= 1 && lanceMax.bonusPierce >= 2);
   const solarMax = computeWeaponMasteryBonusAtRank('solar_beam', 15);
   assert.ok(solarMax.critDamageBonus > 0 && solarMax.durationBonus > 0);
-  eq(getPlayerDamageMultiplier(0), 0.85);
+  eq(getPlayerDamageMultiplier(0), 0.95);
   eq(getPlayerDamageMultiplier(180), 1.0);
 
   // Solar Ray 2x CD tag
@@ -1554,25 +1569,25 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   console.log(`Pure rarity draft odds OK: passive_renaissance=${renCount}, kaleideod=${kalCount} (ratio ${ratio.toFixed(2)})`);
 }
 
-// Barrier 3D destructible HP (100 + 100/lv), shattering into shards, and upgraded variants/ultimates
+// Barrier 3D destructible HP (140/rk), shattering into shards, and upgraded variants/ultimates
 {
   const eb = make();
   fire(eb, 'barrier_3d', 1);
-  assert.equal(eb.barrier3d.walls.length, 1);
-  eq(eb.barrier3d.walls[0].maxHp, 100);
-  eq(eb.barrier3d.walls[0].hp, 100);
+  assert.equal(eb.barrier3d.walls.length, 2);
+  eq(eb.barrier3d.walls[0].maxHp, 140);
+  eq(eb.barrier3d.walls[0].hp, 140);
 
   const eb6 = make();
   fire(eb6, 'barrier_3d', 6);
-  assert.equal(eb6.barrier3d.walls.length, 6);
-  eq(eb6.barrier3d.walls[0].maxHp, 600);
+  assert.equal(eb6.barrier3d.walls.length, 7);
+  eq(eb6.barrier3d.walls[0].maxHp, 840);
 
-  // Citadel +35% wall HP (810 HP at rank 6) + Fortress knockback
+  // Citadel +35% wall HP (1134 HP at rank 6) + Fortress knockback
   const ecit = make();
   ecit.weaponVariants.barrier_3d = 'barrier_var_citadel';
   ecit.weaponUltimates.barrier_3d = 'barrier_ult_fortress';
   fire(ecit, 'barrier_3d', 6);
-  eq(ecit.barrier3d.walls[0].maxHp, 810);
+  eq(ecit.barrier3d.walls[0].maxHp, 1134);
   const w0 = ecit.barrier3d.walls[0];
   w0.life = w0.maxLife - w0.riseDuration - 0.1;
   w0.phase = 'active';
@@ -1627,7 +1642,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(em.projectiles.some((p) => p.kind === 'lance' && p.isMini), 'Mirror Prism must spawn reflected counter-lance');
   assert.ok(mw.hp < wallHpBefore, 'Enemy orb impact must damage the barrier wall');
 
-  console.log('Barrier 3D HP (100+100/lv), shattering shards, Citadel/Fortress/Prism Cage/Mirror OK');
+  console.log('Barrier 3D HP (140/rk), shattering shards, Citadel/Fortress/Prism Cage/Mirror OK');
 }
 
 // Ultimate power & bugfix regressions (v02.19.009 audit across all 25 weapons / 78 ultimates)
@@ -1834,7 +1849,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 
 // Refonte Complète v02.20.000: Orbits -33%, selective ult projectile destruction, 5 open faction arenas, bestiary projectiles, 15 faction bosses & 20 Mission Tiers
 {
-  // 1. Orbits rotation speed reduced by 33%
+  // 1. Orbits rotation speed updated to 0.62x multiplier (~2.50 rad/s at rank 1)
   const eOrb = make();
   eOrb.weaponRanks = { orbit: 1 };
   eOrb.step(1 / 60, 16 / 9);
@@ -1842,8 +1857,8 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   for (let i = 0; i < 60; i++) eOrb.step(1 / 60, 16 / 9);
   const deltaAngle = eOrb.orbitAngle - a0;
   assert.ok(
-    deltaAngle > 1.8 && deltaAngle < 2.25,
-    `Orbit rank-1 angular speed must be ~2.02 rad/s (-33%), got ${deltaAngle.toFixed(3)}`
+    deltaAngle > 2.3 && deltaAngle < 2.75,
+    `Orbit rank-1 angular speed must be ~2.50 rad/s (0.62x), got ${deltaAngle.toFixed(3)}`
   );
 
   // 2. Selective enemy projectile destruction (defensive ultimates only)
@@ -1872,10 +1887,10 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   eDefOrbit.step(1 / 60, 16 / 9);
   assert.ok(!eDefOrbit.projectiles.some((p) => p.id === 94001), 'orbit_fortress (defensive) MUST destroy hostile enemy_orb');
 
-  // 3. 6 Faction Arenas: Arenas 1-5 sequential unlocks (1,5,10,15,20; tier 0..4; 3 bosses each) + Arena 6 Hourglass Sanctum (unlocked immediately, high difficulty, 2 dedicated bosses)
+  // 3. 6 Faction Arenas: Arenas 1-6 sequential unlocks (1,5,10,15,20,25; tier 0..5)
   assert.equal(SPAWN_ARENAS.length, 6);
-  const expectedUnlockLevels = [1, 5, 10, 15, 20, 1];
-  const expectedUnlockTiers = [0, 1, 2, 3, 4, 0];
+  const expectedUnlockLevels = [1, 5, 10, 15, 20, 25];
+  const expectedUnlockTiers = [0, 1, 2, 3, 4, 5];
   for (let i = 0; i < SPAWN_ARENAS.length; i++) {
     assert.equal(
       SPAWN_ARENAS[i].unlockLevel,
@@ -1996,7 +2011,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     tree
   );
   ms = run1.nextStore;
-  assert.equal(ms.completedTier, 1, 'Mission Tier 1 must complete after 600+ Cube Realm kills, 1 boss & 45 structures');
+  assert.equal(ms.completedTier, 1, 'Mission Tier 1 must complete after 600+ Cube Realm kills, 1 boss & 18 structures');
   assert.deepEqual(run1.outcome.completedTiersInRun, [1]);
   assert.deepEqual(run1.outcome.unlockedArenas, ['fog_desert'], 'Completing Tier 1 must unlock Arena 2 (fog_desert)');
   const claimed = claimMissionTiers(ms, [1]);
@@ -2209,7 +2224,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     ea.enemies.length = 0;
     for (let s = 0; s < 40; s++) ea.step(1 / 30, 16 / 9);
     if (arenaId === 'hourglass_sanctum') {
-      assert.ok(ea.enemies.length >= 3 && ea.enemies.length <= 5, `hourglass_sanctum must keep 3-5 active Time Guardians, got ${ea.enemies.length}`);
+      assert.ok(ea.enemies.length >= 4 && ea.enemies.length <= 8, `hourglass_sanctum must keep 4-8 active Time Guardians, got ${ea.enemies.length}`);
     } else {
       assert.ok(ea.enemies.length >= 6, `expected enemies spawned in ${arenaId}, got ${ea.enemies.length}`);
     }
@@ -2756,11 +2771,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     'chrono_echo',
   ]);
 
-  // 1. Immediate unlock (unlockLevel 1, unlockTier 0) + High difficulty + 100% Elite Pacing (3-5 Guardians, zero hordes)
+  // 1. Gated unlock (unlockLevel 25, unlockTier 5) + High difficulty + 100% Elite Pacing (4-8 Guardians, zero hordes)
   const hgDef = SPAWN_ARENAS.find((a) => a.id === 'hourglass_sanctum');
   assert.ok(hgDef, 'hourglass_sanctum must exist in SPAWN_ARENAS');
-  assert.equal(hgDef.unlockLevel, 1, 'hourglass_sanctum must be unlocked immediately (unlockLevel 1)');
-  assert.equal(hgDef.unlockTier, 0, 'hourglass_sanctum must be unlocked immediately (unlockTier 0)');
+  assert.equal(hgDef.unlockLevel, 25, 'hourglass_sanctum must be gated at unlockLevel 25');
+  assert.equal(hgDef.unlockTier, 5, 'hourglass_sanctum must be gated at unlockTier 5');
   assert.ok(hgDef.difficultyMult >= 2.2, `hourglass_sanctum must have high difficultyMult (>= 2.2), got ${hgDef.difficultyMult}`);
 
   const eHg = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
@@ -2770,11 +2785,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(eHg.enemies.length, 3, 'Opening ring in hourglass_sanctum must spawn exactly 3 Time Guardians');
   assert.ok(eHg.enemies.every((g) => GUARDIAN_KINDS.has(g.kind)), 'Opening ring must contain strictly Time Guardians');
 
-  // Verify 3-5 active cap across early (t=20s), mid (t=90s), and late (t=200s) with zero hordes
+  // Verify 4-8 active cap across early (t=20s), mid (t=90s), and late (t=200s) with zero hordes
   for (const [tSec, minG, maxG] of [
-    [20, 3, 3],
-    [90, 3, 4],
-    [200, 3, 5],
+    [20, 4, 4],
+    [90, 4, 6],
+    [200, 4, 8],
   ]) {
     eHg.elapsedSec = tSec;
     eHg.hordeWaveTimer = 0.01;
@@ -2821,8 +2836,8 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   });
   const wMax = warden.maxHp;
   const distBeforeRewind = Math.hypot(warden.x - eRew.playerX, warden.z - eRew.playerZ);
-  // At elapsedSec=0 early damage multiplier is 0.85 -> dealing ~0.65 * wMax deals ~55% of maxHp, dropping HP to ~45% (<50%)
-  eRew.damageEnemy(warden, wMax * 0.65, false, 'lance');
+  // At elapsedSec=0 early damage multiplier is 0.95 -> dealing ~0.58 * wMax deals ~55% of maxHp, dropping HP to ~45% (<50%)
+  eRew.damageEnemy(warden, wMax * 0.58, false, 'lance');
   assert.equal(warden.rewindCharges, 1, 'Rewind must consume 1 temporal charge (2 -> 1)');
   assert.ok((warden.temporalGlitchTimer ?? 0) > 0.2, 'Rewind must trigger glitch animation timer');
   assert.ok(warden.hp >= wMax * 0.65 && warden.hp <= wMax * 0.85, `Rewind must restore +25% maxHp (to ~70-75%), got ${(warden.hp / wMax * 100).toFixed(1)}%`);
@@ -3151,3 +3166,124 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   console.log('Sculpted enemy_orb Star-Darts + Tapered Wake Shader, Dedicated Hourglass Decor & Brutalist GameOverKillShowcase OK');
 }
 
+// Regression guards for fixed economy, attribution, and analytical gradient bugs
+{
+  // 1. countWeaponTreeNodes must ignore the 50 default starter variants/ultimates on a fresh save
+  const freshTree = createDefaultWeaponTreeStore();
+  assert.equal(
+    countWeaponTreeNodes(freshTree),
+    0,
+    `countWeaponTreeNodes on a fresh save must return 0 (got ${countWeaponTreeNodes(freshTree)})`
+  );
+  const paidVarId = WEAPON_DEFS.lance.variants.find((v) => getVariantCost('lance', v.id) > 0).id;
+  const paidUltId = WEAPON_DEFS.lance.ultimates.find((u) => getUltimateCost('lance', u.id, freshTree) > 0).id;
+  const progressedTree = {
+    ...freshTree,
+    unlockedVariants: [...freshTree.unlockedVariants, paidVarId],
+    unlockedUltimates: [...freshTree.unlockedUltimates, paidUltId],
+    weaponRanks: { ...freshTree.weaponRanks, lance: 1 },
+  };
+  assert.equal(countWeaponTreeNodes(progressedTree), 3, 'countWeaponTreeNodes must count only purchased nodes + ranks');
+
+  // 2. Mythic Ultimate base cost strictly exceeds Mythic Variant cost (at 0 escalations), and every rarity respects ult > var
+  for (const rarity of ['common', 'rare', 'epic', 'mythic']) {
+    const sampleWid = Object.keys(WEAPON_DEFS).find((wid) => WEAPON_DEFS[wid].rarity === rarity);
+    assert.ok(sampleWid, `expected at least one weapon for rarity ${rarity}`);
+    const vPaid = WEAPON_DEFS[sampleWid].variants.find((v) => getVariantCost(sampleWid, v.id) > 0);
+    const uPaid = WEAPON_DEFS[sampleWid].ultimates.find((u) => getUltimateCost(sampleWid, u.id, freshTree) > 0);
+    assert.ok(vPaid && uPaid, `expected paid variant and ultimate for ${sampleWid}`);
+    const vCost = getVariantCost(sampleWid, vPaid.id);
+    const uCost = getUltimateCost(sampleWid, uPaid.id, freshTree);
+    assert.ok(
+      uCost > vCost,
+      `unescalated ${rarity} ultimate cost (${uCost}) must strictly exceed variant cost (${vCost})`
+    );
+  }
+
+  // 3. colossalHoleFieldAndGrad analytical gradient matches central finite differences (< 1e-6)
+  const eps = 1e-5;
+  const samplePts = [
+    [0, 0],
+    [5, -4],
+    [18.2, -11.7],
+    [-34.5, 22.1],
+    [47.8, 39.3],
+    [-61.4, -28.9],
+    [25.6, 54.2],
+  ];
+  for (const seed of [1337, 4242]) {
+    for (const [sx, sz] of samplePts) {
+      const gradOut = { f: 0, gx: 0, gz: 0 };
+      const tmp = { f: 0, gx: 0, gz: 0 };
+      colossalHoleFieldAndGrad(sx, sz, seed, gradOut);
+      const fxPlus = colossalHoleFieldAndGrad(sx + eps, sz, seed, tmp).f;
+      const fxMinus = colossalHoleFieldAndGrad(sx - eps, sz, seed, tmp).f;
+      const fzPlus = colossalHoleFieldAndGrad(sx, sz + eps, seed, tmp).f;
+      const fzMinus = colossalHoleFieldAndGrad(sx, sz - eps, seed, tmp).f;
+      const numGx = (fxPlus - fxMinus) / (2 * eps);
+      const numGz = (fzPlus - fzMinus) / (2 * eps);
+      assert.ok(
+        Math.abs(gradOut.gx - numGx) < 1e-6 && Math.abs(gradOut.gz - numGz) < 1e-6,
+        `colossalHoleFieldAndGrad mismatch at seed=${seed} (${sx},${sz}): analytic=(${gradOut.gx},${gradOut.gz}) numeric=(${numGx},${numGz})`
+      );
+    }
+  }
+
+  // 4. Damage attribution: diapason resonance pulse, quake echo reverb, and minkowski bolts attribute to their own weapon IDs
+  {
+    const eAttr = make();
+    eAttr.godMode = true;
+    eAttr.weaponRanks = {};
+    eAttr.enemies.length = 0;
+    const dummy = eAttr.spawnEnemyAt('cube_heavy', 8, 0, false, false, { disableRandomModifier: true });
+    dummy.hp = 50000;
+    dummy.maxHp = 50000;
+    dummy.resonanceTimer = 2.0;
+    dummy.resonanceTickTimer = 0.01;
+    dummy.resonanceDamage = 25;
+    eAttr.activeDamageWeapon = 'lance';
+    eAttr.step(1 / 30, 16 / 9);
+    const diapDmg = eAttr.getRunMissionTelemetry().damageByWeapon.diapason ?? 0;
+    assert.ok(diapDmg > 0, `diapason resonance pulse must attribute damage to 'diapason', got ${diapDmg}`);
+  }
+  {
+    const eQuake = make();
+    eQuake.godMode = true;
+    eQuake.weaponRanks = {};
+    eQuake.enemies.length = 0;
+    const victim = eQuake.spawnEnemyAt('cube_heavy', 6, 0, false, false, { disableRandomModifier: true });
+    victim.hp = 50000;
+    victim.maxHp = 50000;
+    victim.reverbChargeTimer = 0.01;
+    victim.reverbDamage = 60;
+    eQuake.activeDamageWeapon = 'lance';
+    eQuake.step(1 / 30, 16 / 9);
+    const quakeDmg = eQuake.getRunMissionTelemetry().damageByWeapon.quake ?? 0;
+    assert.ok(quakeDmg > 0, `quake echo reverb must attribute damage to 'quake', got ${quakeDmg}`);
+  }
+  {
+    const eMink = new MonolithEngine(buildRunConfig('QUARTZ', 'minkowski', 'chaos', undefined, { arenaId: 'base' }));
+    eMink.godMode = true;
+    eMink.weaponRanks = { minkowski: 1 };
+    eMink.enemies.length = 0;
+    const target = eMink.spawnEnemyAt('cube_heavy', 10, 0, false, false, { disableRandomModifier: true });
+    target.hp = 50000;
+    target.maxHp = 50000;
+    target.speed = 0;
+    eMink.grid.clear();
+    eMink.grid.insert(target);
+    let sawMinkowskiBolt = false;
+    for (let s = 0; s < 150; s++) {
+      target.x = eMink.playerX + 10;
+      target.z = eMink.playerZ;
+      eMink.step(1 / 30, 16 / 9);
+      if (eMink.projectiles.some((p) => p.kind === 'familiar_bolt')) sawMinkowskiBolt = true;
+    }
+    const tel = eMink.getRunMissionTelemetry().damageByWeapon;
+    assert.ok(sawMinkowskiBolt, 'expected minkowski clone to fire familiar_bolt projectile');
+    assert.ok((tel.minkowski ?? 0) > 0, `minkowski bolts must attribute damage to 'minkowski', got ${tel.minkowski ?? 0}`);
+    assert.equal(tel.familiar ?? 0, 0, `minkowski bolts must NOT leak damage to 'familiar', got ${tel.familiar}`);
+  }
+
+  console.log('Regression guards (fresh countWeaponTreeNodes=0, ult>var all rarities, colossalHoleFieldAndGrad, diapason/quake/minkowski attribution) OK');
+}

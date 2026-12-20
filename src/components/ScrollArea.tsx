@@ -48,13 +48,6 @@ export function ScrollArea({
     };
   }, [elRef, measure, children]);
 
-  const scrollStep = (dir: -1 | 1) => {
-    const el = elRef.current;
-    if (!el) return;
-    const step = Math.max(140, Math.round(el.clientHeight * 0.65));
-    el.scrollBy({ top: dir * step, behavior: 'smooth' });
-  };
-
   return (
     <div className={`relative flex flex-col min-h-0 ${className}`}>
       <div
@@ -65,60 +58,26 @@ export function ScrollArea({
         {children}
       </div>
 
-      {/* Top fade gradient + subtle up arrow */}
+      {/* Subtle non-overlapping top fade hint */}
       {canUp && (
-        <>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-8 z-10"
-            style={{
-              background: `linear-gradient(to bottom, ${fadeColor} 0%, ${fadeColor}CC 45%, transparent 100%)`,
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => scrollStep(-1)}
-            aria-label="Scroll up"
-            className="absolute top-1.5 right-3 z-20 w-7 h-7 bg-[#FFFFFF]/95 hover:bg-[#0E0E10] hover:text-[#FFFFFF] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] flex items-center justify-center transition-colors"
-          >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-              <path
-                d="M2.5 7.5L6 4L9.5 7.5"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="square"
-              />
-            </svg>
-          </button>
-        </>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-6 z-10"
+          style={{
+            background: `linear-gradient(to bottom, ${fadeColor} 0%, ${fadeColor}B8 42%, transparent 100%)`,
+          }}
+        />
       )}
 
-      {/* Bottom fade gradient + subtle down arrow */}
+      {/* Subtle non-overlapping bottom fade hint */}
       {canDown && (
-        <>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-9 z-10"
-            style={{
-              background: `linear-gradient(to top, ${fadeColor} 0%, ${fadeColor}CC 45%, transparent 100%)`,
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => scrollStep(1)}
-            aria-label="Scroll down"
-            className="absolute bottom-2 right-3 z-20 w-7 h-7 bg-[#FFFFFF]/95 hover:bg-[#0E0E10] hover:text-[#FFFFFF] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] flex items-center justify-center transition-colors"
-          >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-              <path
-                d="M2.5 4.5L6 8L9.5 4.5"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="square"
-              />
-            </svg>
-          </button>
-        </>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-8 z-10"
+          style={{
+            background: `linear-gradient(to top, ${fadeColor} 0%, ${fadeColor}B8 45%, transparent 100%)`,
+          }}
+        />
       )}
     </div>
   );
@@ -189,18 +148,18 @@ export function HorizontalScrollArea({
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 w-9 z-10"
+            className="pointer-events-none absolute inset-y-0 left-0 w-7 z-10"
             style={{
-              background: `linear-gradient(to right, ${fadeColor} 0%, ${fadeColor}D8 45%, transparent 100%)`,
+              background: `linear-gradient(to right, ${fadeColor} 0%, ${fadeColor}D0 45%, transparent 100%)`,
             }}
           />
           <button
             type="button"
             onClick={() => scrollStep(-1)}
             aria-label="Scroll left"
-            className="absolute left-1.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 bg-[#FFFFFF]/95 hover:bg-[#0E0E10] hover:text-[#FFFFFF] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] flex items-center justify-center transition-colors"
+            className="absolute left-1 top-1/2 -translate-y-1/2 z-20 w-6 h-6 bg-[#FFFFFF]/95 hover:bg-[#0E0E10] hover:text-[#FFFFFF] text-[#0E0E10] border-[1.5px] border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] flex items-center justify-center transition-colors cursor-pointer"
           >
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
               <path
                 d="M7.5 2.5L4 6L7.5 9.5"
                 stroke="currentColor"
@@ -216,18 +175,18 @@ export function HorizontalScrollArea({
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 w-9 z-10"
+            className="pointer-events-none absolute inset-y-0 right-0 w-7 z-10"
             style={{
-              background: `linear-gradient(to left, ${fadeColor} 0%, ${fadeColor}D8 45%, transparent 100%)`,
+              background: `linear-gradient(to left, ${fadeColor} 0%, ${fadeColor}D0 45%, transparent 100%)`,
             }}
           />
           <button
             type="button"
             onClick={() => scrollStep(1)}
             aria-label="Scroll right"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 bg-[#FFFFFF]/95 hover:bg-[#0E0E10] hover:text-[#FFFFFF] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] flex items-center justify-center transition-colors"
+            className="absolute right-1 top-1/2 -translate-y-1/2 z-20 w-6 h-6 bg-[#FFFFFF]/95 hover:bg-[#0E0E10] hover:text-[#FFFFFF] text-[#0E0E10] border-[1.5px] border-[#0E0E10] shadow-[0_1.5px_0_#0E0E10] flex items-center justify-center transition-colors cursor-pointer"
           >
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
               <path
                 d="M4.5 2.5L8 6L4.5 9.5"
                 stroke="currentColor"

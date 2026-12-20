@@ -49,6 +49,7 @@ import {
   computeRunPolygons,
   getSkillPowerUnits,
   getTotalMeritCounts,
+  getMeritSkillText,
   loadMeritStore,
   saveMeritStore,
 } from '../game/merits';
@@ -1541,7 +1542,12 @@ export function GameView() {
 
   const handleSyncCloudNow = useCallback(async () => {
     if (isDebugSandboxActive()) {
-      showTimedToast('Synchronisation désactivée en mode Debug (F5 pour rejouer normalement).', 2800);
+      showTimedToast(
+        lang === 'fr'
+          ? 'Synchronisation désactivée en mode Debug (F5 pour rejouer normalement).'
+          : 'Cloud sync disabled in Debug mode (press F5 to play normally).',
+        2800
+      );
       return;
     }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -1719,8 +1725,8 @@ export function GameView() {
       setProgression(nextProg);
       showTimedToast(
         lang === 'fr'
-          ? `Cadeau réclamé : +${rewardPolygons.toLocaleString()} ◆ · Style Noël · Tesseract Rouge`
-          : `Gift claimed: +${rewardPolygons.toLocaleString()} ◆ · Christmas Style · Red Tesseract`,
+          ? `Cadeau réclamé : +${rewardPolygons.toLocaleString('fr-FR')} ◆ · Style Noël · Tesseract Rouge`
+          : `Gift claimed: +${rewardPolygons.toLocaleString('en-US')} ◆ · Christmas Style · Red Tesseract`,
         4200
       );
     },
@@ -3954,12 +3960,13 @@ export function GameView() {
           const vp = renderer.getCachedViewportSize();
           const aspect = vp.h > 0 ? vp.w / vp.h : 16 / 9;
 
-          // Support custom debug game speed (0.5x..4x) using safe sub-steps so physics never tunnel
-          const spd = engine.config.coop ? 1 : Math.max(0.25, Math.min(5, gameSpeedRef.current));
+          // Support custom debug game speed (0.5x..10x) using safe sub-steps so physics never tunnel
+          const spd = engine.config.coop ? 1 : Math.max(0.25, Math.min(10, gameSpeedRef.current));
           let remainingStep = dt * spd;
           let outcome = { leveledUp: false, levelsGained: 0, gameOver: false };
           let subGuard = 0;
-          while (remainingStep > 0.0001 && subGuard < 6) {
+          const maxSub = Math.min(16, Math.max(6, Math.ceil(spd * 2)));
+          while (remainingStep > 0.0001 && subGuard < maxSub) {
             const subDt = Math.min(0.034, remainingStep);
             remainingStep -= subDt;
             subGuard++;
@@ -4864,16 +4871,18 @@ export function GameView() {
 
       {/* Ephemeral Debug Sandbox Warning Banner */}
       {debugSandbox && (
-        <div className="fixed top-[max(0.5rem,env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-[105] flex items-center gap-2 bg-[#FEF3C7] text-[#78350F] border-2 border-[#D97706] shadow-[0_3px_0_#92400E] px-3 py-1 text-[11px] font-mono font-extrabold max-w-[94vw]">
-          <span className="truncate">
-            MODE DEBUG · Compte déconnecté & anonymisé · Recharger (F5) pour rejouer normalement
+        <div className="fixed bottom-2 left-1/2 -translate-x-1/2 z-[105] flex flex-wrap items-center justify-center gap-2 bg-[#FEF3C7] text-[#78350F] border-2 border-[#D97706] shadow-[0_3px_0_#92400E] px-2.5 py-0.5 text-[10px] sm:text-[11px] font-mono font-extrabold max-w-[94vw] leading-snug text-center">
+          <span>
+            {lang === 'fr' ? 'MODE DEBUG · Hors classement' : 'DEBUG MODE · Unranked'}
           </span>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="px-2 py-0.5 bg-[#D97706] hover:bg-[#B45309] text-[#FFFFFF] border border-[#0E0E10] text-[10px] font-extrabold shrink-0 cursor-pointer"
+            title={lang === 'fr' ? 'Recharger la page (F5)' : 'Reload page (F5)'}
+            aria-label={lang === 'fr' ? 'Recharger la page (F5)' : 'Reload page (F5)'}
+            className="px-1.5 py-0.5 bg-[#D97706] hover:bg-[#B45309] text-[#FFFFFF] border border-[#0E0E10] text-[10px] font-extrabold shrink-0 cursor-pointer leading-none"
           >
-            F5 · Recharger
+            F5
           </button>
         </div>
       )}
@@ -4882,15 +4891,11 @@ export function GameView() {
       {devToast && (
         <motion.div
           key={devToast}
-          initial={{ opacity: 0, y: -12, scale: 0.95 }}
+          initial={{ opacity: 0, y: 12, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -10, scale: 0.96 }}
+          exit={{ opacity: 0, y: 10, scale: 0.96 }}
           transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className={`fixed ${
-            debugSandbox
-              ? 'top-[max(3rem,calc(env(safe-area-inset-top,0px)+2.5rem))]'
-              : 'top-[max(1rem,calc(env(safe-area-inset-top,0px)+0.5rem))]'
-          } left-1/2 -translate-x-1/2 z-50 bg-[#0E0E10] text-[#FFFFFF] border-[2.5px] border-[#FFFFFF] shadow-[0_4px_0_#0E0E10] px-4 py-1.5 text-xs font-mono font-extrabold pointer-events-none whitespace-nowrap`}
+          className="fixed bottom-[max(5.5rem,calc(env(safe-area-inset-bottom,0px)+5rem))] left-1/2 -translate-x-1/2 z-50 max-w-[min(92vw,420px)] whitespace-normal text-center bg-[#0E0E10] text-[#FFFFFF] border-[2.5px] border-[#FFFFFF] shadow-[0_4px_0_#0E0E10] px-4 py-1.5 text-xs font-mono font-extrabold pointer-events-none leading-snug"
         >
           {devToast}
         </motion.div>
@@ -5771,11 +5776,11 @@ export function GameView() {
               </AnimatePresence>
 
               <div className="w-full flex items-end justify-center xl:grid xl:grid-cols-[1fr_auto_1fr] xl:items-end gap-4">
-                {/* Quiet unboxed personal best */}
-                <div className="hidden xl:flex items-center gap-2 text-[11px] font-mono font-bold text-[#F4F4F5]/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] tabular-nums shrink-0 whitespace-nowrap justify-self-start">
+                {/* Quiet personal best */}
+                <div className="hidden xl:flex items-center gap-2 text-[11px] font-mono font-bold text-[#0E0E10] bg-[#ECECE8]/85 px-2 py-0.5 border border-[#0E0E10]/20 tabular-nums shrink-0 whitespace-nowrap justify-self-start">
                   <span>{formatClock(career.bestTimeSec)}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{career.bestKills} {t('kills').toLowerCase()}</span>
+                  <span>{career.bestKills.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} {t('kills').toLowerCase()}</span>
                   <span aria-hidden="true">·</span>
                   <span>{career.bestBosses} boss</span>
                 </div>
@@ -5879,7 +5884,7 @@ export function GameView() {
                     setSettingsOpenCredits(true);
                     setSettingsOpen(true);
                   }}
-                  className="hidden xl:inline-block text-[11px] font-mono font-bold text-[#F4F4F5]/85 hover:text-[#FFFFFF] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] underline-offset-4 hover:underline transition-colors cursor-pointer shrink-0 whitespace-nowrap justify-self-end"
+                  className="hidden xl:inline-block text-[11px] font-mono font-bold text-[#0E0E10] bg-[#ECECE8]/85 hover:bg-[#FFFFFF] px-2 py-0.5 border border-[#0E0E10]/20 underline-offset-4 hover:underline transition-colors cursor-pointer shrink-0 whitespace-nowrap justify-self-end"
                 >
                   {t('creditsLink')}
                 </button>
@@ -6107,7 +6112,7 @@ export function GameView() {
                     <div className="space-y-0.5 sm:space-y-1">
                       <div className="w-full h-1.5 sm:h-2.5 bg-[#FFFFFF] border sm:border-2 border-[#0E0E10] overflow-hidden">
                         <div
-                          className="h-full prism-spectrum-bar transition-all duration-300 ease-out"
+                          className="h-full bg-[#0284C7] transition-all duration-300 ease-out"
                           style={{ width: `${xpPct}%` }}
                         />
                       </div>
@@ -6327,7 +6332,7 @@ export function GameView() {
                                             ? 'bg-[#7C3AED]'
                                             : hud.atmosphericEvent.kind === 'chrono_drift'
                                               ? 'bg-[#D4AF37]'
-                                              : 'prism-spectrum-bar'
+                                              : 'bg-[#4F46E5]'
                               }`}
                             />
                             {hud.atmosphericEvent.kind === 'katnys'
@@ -6411,7 +6416,7 @@ export function GameView() {
                               hud.atmosphericEvent.kind === 'katnys'
                                 ? 'h-full bg-[#EC4899]'
                                 : hud.atmosphericEvent.kind === 'prismatic_storm'
-                                ? 'h-full prism-spectrum-bar'
+                                ? 'h-full bg-[#4F46E5]'
                                 : hud.atmosphericEvent.kind === 'eclipse'
                                   ? 'h-full bg-[#312E81]'
                                   : hud.atmosphericEvent.kind === 'sand_gust'
@@ -6937,7 +6942,7 @@ export function GameView() {
                         <div className="text-[10px] sm:text-[11px] font-mono font-extrabold uppercase tracking-[0.14em] text-[#4338CA]">
                           {lang === 'fr' ? 'Branche Variante' : 'Variant Branch'} · {wDef.shortName} Lv. {wDef.variantRank}/{wDef.maxRank}
                         </div>
-                        <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#0E0E10] chromatic-title mt-0.5">
+                        <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight leading-snug text-[#0E0E10] mt-0.5">
                           {lang === 'fr' ? 'Choisir une Variante' : 'Choose Structural Variant'}
                         </h2>
                       </div>
@@ -6979,7 +6984,7 @@ export function GameView() {
                                   <span className="px-1.5 py-0.5 border border-[#52525B] bg-[#18181B] text-[#A1A1AA]">
                                     {t('lockedBadge')}
                                   </span>
-                                  <span>{unlockCost.toLocaleString()} △</span>
+                                  <span>{unlockCost.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} △</span>
                                 </div>
 
                                 <span className="w-16 h-16 sm:w-24 sm:h-24 [@media(max-height:520px)]:w-14 [@media(max-height:520px)]:h-14 bg-[#18181B] border-2 sm:border-[3px] border-[#3F3F46] flex items-center justify-center shrink-0 opacity-60">
@@ -6997,7 +7002,7 @@ export function GameView() {
                                     {vText.description}
                                   </p>
                                   <div className="pt-1.5 border-t border-white/10 text-[10px] font-mono font-extrabold text-[#A1A1AA]">
-                                    {t('weaponTreeLockedHint')} · {unlockCost.toLocaleString()} △
+                                    {t('weaponTreeLockedHint')} · {unlockCost.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} △
                                   </div>
                                 </div>
                               </div>
@@ -7109,7 +7114,7 @@ export function GameView() {
                           ★ {lang === 'fr' ? 'ÉVEIL ULTIME' : 'ULTIMATE AWAKENING'} · {getWeaponBaseText(wDef, lang).shortName} Lv. {wDef.maxRank}/{wDef.maxRank}
                           {activeVar ? ` · ${getWeaponVariantText(activeVar, lang).name}` : ''}
                         </div>
-                        <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight text-[#0E0E10] chromatic-title mt-0.5">
+                        <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight leading-snug text-[#0E0E10] mt-0.5">
                           {lang === 'fr' ? 'Choisir la Forme Ultime' : 'Select Final Ultimate'}
                         </h2>
                       </div>
@@ -7152,7 +7157,7 @@ export function GameView() {
                                         ? 'AUTRE BRANCHE'
                                         : 'OTHER BRANCH'}
                                   </span>
-                                  {!unlockedInTree && <span>{unlockCost.toLocaleString()} △</span>}
+                                  {!unlockedInTree && <span>{unlockCost.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} △</span>}
                                 </div>
 
                                 <span className="w-16 h-16 sm:w-20 sm:h-20 [@media(max-height:520px)]:w-14 [@media(max-height:520px)]:h-14 bg-[#18181B] border-2 border-[#3F3F46] flex items-center justify-center shrink-0 opacity-55">
@@ -7173,9 +7178,9 @@ export function GameView() {
                                     {!unlockedInTree
                                       ? !prereqMet
                                         ? lang === 'fr'
-                                          ? `Requiert sa variante · ${unlockCost.toLocaleString()} △`
-                                          : `Requires parent variant · ${unlockCost.toLocaleString()} △`
-                                        : `${t('weaponTreeLockedHint')} · ${unlockCost.toLocaleString()} △`
+                                          ? `Requiert sa variante · ${unlockCost.toLocaleString('fr-FR')} △`
+                                          : `Requires parent variant · ${unlockCost.toLocaleString('en-US')} △`
+                                        : `${t('weaponTreeLockedHint')} · ${unlockCost.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} △`
                                       : lang === 'fr'
                                         ? 'Requiert une autre variante'
                                         : 'Requires another variant branch'}
@@ -7258,7 +7263,7 @@ export function GameView() {
                       </span>
                     )}
                   </div>
-                  <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#0E0E10] chromatic-title leading-tight mt-0.5">
+                  <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#0E0E10] leading-snug mt-0.5">
                     {t('selectEvolution')}
                   </h2>
                 </div>
@@ -7306,7 +7311,7 @@ export function GameView() {
                       <div
                         className={`w-2 sm:w-full shrink-0 border-r sm:border-r-0 sm:border-b-2 border-[#0E0E10] ${
                           choice.isAwakening
-                            ? 'sm:h-3 prism-spectrum-bar'
+                            ? 'sm:h-3 bg-[#D97706]'
                             : cardTier === 'mythic' ? 'sm:h-2.5 bg-gradient-to-r from-lime-500 to-yellow-300' : cardTier === 'epic'
                               ? 'sm:h-2.5 bg-gradient-to-r from-[#6D28D9] via-[#9333EA] to-[#EC4899]'
                               : cardTier === 'rare'
@@ -7464,7 +7469,7 @@ export function GameView() {
                 >
                   {activeConfig.dimensionWord} · {localizeRegimeLabel(activeConfig.dimension.regime, lang)}
                 </div>
-                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight chromatic-title">
+                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">
                   {t('pauseTitle')}
                 </h2>
                 <p className="text-xs text-[#383A40]">
@@ -7484,8 +7489,8 @@ export function GameView() {
                 <button
                   type="button"
                   onClick={handleTogglePause}
-                  style={{ backgroundColor: activeConfig.biome.uiAccent }}
-                  className="min-h-[38px] px-4 text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[2px] active:shadow-none text-xs font-extrabold transition-all"
+                  style={{ borderBottomColor: activeConfig.biome.uiAccent }}
+                  className="min-h-[38px] px-4 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-2 border-b-4 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[2px] active:shadow-none text-xs font-extrabold transition-all"
                 >
                   {t('resume')} [P]
                 </button>
@@ -7510,7 +7515,9 @@ export function GameView() {
               </div>
               <div>
                 <div className="text-[10px] font-bold uppercase text-[#52545A]">{t('kills')}</div>
-                <div className="text-sm font-extrabold text-[#BE123C]">{hud.kills}</div>
+                <div className="text-sm font-extrabold text-[#BE123C]">
+                  {hud.kills.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}
+                </div>
               </div>
               <div className="col-span-2 sm:col-span-1">
                 <div className="text-[10px] font-bold uppercase text-[#52545A]">{t('colossiSlainLabel')}</div>
@@ -7836,7 +7843,7 @@ export function GameView() {
             transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
             className="w-full max-w-lg max-h-full flex flex-col bg-[#F7F7F5] text-[#0E0E10] border-[2.5px] sm:border-[3px] border-[#0E0E10] chromatic-plinth overflow-hidden"
           >
-            <ScrollArea className="flex-1 min-h-0" contentClassName="p-4 sm:p-7 space-y-3.5 sm:space-y-5" fadeColor="#F7F7F5">
+            <ScrollArea className="flex-1 min-h-0" contentClassName="p-4 sm:p-5 space-y-3 sm:space-y-4" fadeColor="#F7F7F5">
             <div className="space-y-1">
                 <div
                 className="text-[10px] sm:text-[11px] font-mono font-extrabold uppercase tracking-[0.14em]"
@@ -7844,7 +7851,7 @@ export function GameView() {
               >
                 {t('tesseractFractured')} {activeConfig.dimensionWord}
               </div>
-              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight chromatic-title">
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight leading-snug">
                 {t('runTerminatedTitle')}
               </h2>
               <p className="text-xs text-[#383A40]">
@@ -7877,7 +7884,9 @@ export function GameView() {
               </div>
               <div>
                 <div className="text-[10px] font-bold uppercase text-[#52545A]">{t('kills')}</div>
-                <div className="text-base font-extrabold text-[#BE123C]">{hud.kills}</div>
+                <div className="text-base font-extrabold text-[#BE123C]">
+                  {hud.kills.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}
+                </div>
               </div>
               <div>
                 <div className="text-[10px] font-bold uppercase text-[#52545A]">{t('colossiSlainLabel')}</div>
@@ -7892,7 +7901,7 @@ export function GameView() {
                   <span>{lang === 'fr' ? 'Graine de la partie' : 'Run Seed'}</span>
                   <span>·</span>
                   <span className="text-[#0E0E10] font-extrabold">
-                    {getSpawnArenaDef(activeConfig.arenaId).name}
+                    {localizeArenaLabel(activeConfig.arenaId, lang)}
                   </span>
                 </div>
                 <div className="text-sm sm:text-base font-mono font-black tracking-[0.1em] text-[#0E0E10] select-all break-all leading-snug">
@@ -8037,7 +8046,7 @@ export function GameView() {
                           <div className="w-full h-2 bg-[#E4E4E7] border border-[#0E0E10] overflow-hidden">
                             <div
                               className={`h-full transition-all duration-300 ${
-                                obj.completed ? 'bg-[#10B981]' : 'prism-spectrum-bar'
+                                obj.completed ? 'bg-[#10B981]' : 'bg-[#D97706]'
                               }`}
                               style={{ width: `${pct}%` }}
                             />
@@ -8082,7 +8091,7 @@ export function GameView() {
                           className="px-2 py-0.5 bg-[#DCFCE7] text-[#14532D] border border-[#16A34A]"
                         >
                           {lang === 'fr' ? 'Arène débloquée :' : 'Arena Unlocked:'}{' '}
-                          {getSpawnArenaDef(aId).name}
+                          {localizeArenaLabel(aId, lang)}
                         </span>
                       ))}
                       {runMissionOutcome.unlockedStarters.map((w) => (
@@ -8131,7 +8140,7 @@ export function GameView() {
                           key={c}
                           className="px-2 py-0.5 bg-[#F3E8FF] text-[#6B21A8] border border-[#9333EA]"
                         >
-                          {lang === 'fr' ? 'Amélioration :' : 'Upgrade:'} {MERIT_SKILLS[c].shortName}
+                          {lang === 'fr' ? 'Amélioration :' : 'Upgrade:'} {getMeritSkillText(c, lang).shortName}
                         </span>
                       ))}
                     </div>
@@ -8184,7 +8193,9 @@ export function GameView() {
               )}
             </div>
 
-            <div className="space-y-2 pt-1">
+            </ScrollArea>
+
+            <div className="shrink-0 border-t-[2.5px] border-[#0E0E10] bg-[#ECECE8] px-4 py-3 sm:px-6 space-y-2">
               {(lastCoopRoom || hud.coopActive) ? (
                 <>
                   <button
@@ -8243,8 +8254,8 @@ export function GameView() {
                           activeConfig.regimeOverride
                         )
                       }
-                      style={{ backgroundColor: activeConfig.biome.uiAccent }}
-                      className="min-h-[44px] px-2 text-[#FFFFFF] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer"
+                      style={{ borderBottomColor: activeConfig.biome.uiAccent }}
+                      className="min-h-[44px] px-2 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-[3px] border-b-[5px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer"
                     >
                       <UiIcon kind="dice" size={15} />
                       <span>{lang === 'fr' ? 'Nouvelle graine' : 'New Random Run'}</span>
@@ -8300,7 +8311,6 @@ export function GameView() {
                 </>
               )}
             </div>
-            </ScrollArea>
           </motion.div>
         </motion.div>
       )}

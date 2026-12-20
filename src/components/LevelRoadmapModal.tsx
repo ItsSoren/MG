@@ -10,6 +10,7 @@ import {
   getTierUnlocks,
   type EvaluatedMissionObjective,
 } from '../game/missions';
+import { getMeritSkillText } from '../game/merits';
 import {
   BOSS_CAREER_KILL_BONUS,
   CONSTELLATION_UNLOCK_LEVELS,
@@ -27,10 +28,10 @@ import {
   getKillTierForTotalKills,
   getKillTierProgress,
   getUnlockKey,
+  localizeArenaName,
 } from '../game/progression';
 import { MAP_STYLES } from '../game/mapStyles';
 import type {
-  MeritSkillId,
   MeritStore,
   MissionProgressStore,
   SpawnArenaId,
@@ -40,7 +41,7 @@ import type {
 import { useTranslation } from '../game/i18n';
 import { gameAudio } from '../game/sound';
 import { ArenaPreviewGlyph } from './ArenaSelectorModal';
-import { MeritOrbVisual } from './AstralIcons';
+import { MeritOrbVisual, PolygonResourceIcon } from './AstralIcons';
 import { MissionCategoryGlyph, MissionGlyph, MissionObjectiveIcon } from './MissionGlyphs';
 import { UiIcon, WeaponIcon } from './MonolithIcons';
 import { LOCKED_HATCH_STYLE, PolygonBadge } from './PolygonUi';
@@ -97,18 +98,10 @@ const STARTER_DISPLAY_NAMES: Record<WeaponId, { fr: string; en: string }> = {
   barrier_3d: { fr: 'Barrière 3D', en: '3D Barrier' },
 };
 
-const CONSTELLATION_DISPLAY_NAMES: Record<MeritSkillId, string> = {
-  vitality: 'Châssis Intégral',
-  might: 'Vecteur de Rupture',
-  haste: 'Métronome 4D',
-  velocity: 'Élan Géodésique',
-  amplitude: 'Horizon Étendu',
-  compression: 'Noyau Compact',
-  siphon: 'Puits d’Attraction',
-  pact_swarm: 'Loi de Prolifération',
-  pact_ascension: 'Décret des Anomalies',
-  pact_void: 'Serment du Monolithe',
-};
+function formatObjectiveMetric(raw: string, isFr: boolean): string {
+  if (isFr) return raw;
+  return raw.replace(/(\d)[\u00a0\u202f ](\d{3})(?!\d)/g, '$1,$2').replace(/(\d)[\u00a0\u202f ](\d{3})(?!\d)/g, '$1,$2');
+}
 
 function getRankTitle(completedTier: number, isFr: boolean): string {
   if (completedTier >= 30) return isFr ? 'Grand Maître de la Géométrie' : 'Grandmaster of Geometry';
@@ -142,17 +135,19 @@ function getObjectiveScopeTag(obj: EvaluatedMissionObjective, isFr: boolean): st
 }
 
 function buildTierRewardChips(tier: number, isFr: boolean): RewardChipInfo[] {
+  const lang = isFr ? 'fr' : 'en';
   const u = getTierUnlocks(tier);
   const out: RewardChipInfo[] = [];
 
   for (const arenaId of u.arenas) {
     const def = SPAWN_ARENAS.find((a) => a.id === arenaId);
     if (def) {
+      const arenaName = localizeArenaName(def.id, lang);
       out.push({
         unlockKey: getUnlockKey('arena', def.id),
         kind: 'arena',
         id: def.id,
-        title: isFr ? `Arène : ${def.name}` : `Arena: ${def.name}`,
+        title: isFr ? `Arène : ${arenaName}` : `Arena: ${arenaName}`,
         accentCss: def.accentCss,
       });
     }
@@ -170,7 +165,7 @@ function buildTierRewardChips(tier: number, isFr: boolean): RewardChipInfo[] {
       unlockKey: getUnlockKey('constellation', skill),
       kind: 'constellation',
       id: skill,
-      title: CONSTELLATION_DISPLAY_NAMES[skill],
+      title: getMeritSkillText(skill, lang).name,
       accentCss: skill.startsWith('pact_') ? '#7C3AED' : '#0284C7',
     });
   }
@@ -522,10 +517,10 @@ export function LevelRoadmapModal({
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
         className="w-full max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col bg-[#F7F7F5] text-[#0E0E10] border-[3px] border-[#0E0E10] chromatic-plinth overflow-hidden"
       >
-        <div className="h-1.5 w-full border-b-2 border-[#0E0E10] prism-spectrum-bar shrink-0" />
+        <div className="h-1.5 w-full bg-[#0E0E10] shrink-0" />
 
         {/* Compact Unified Header */}
-        <div className="px-3 py-2 sm:px-5 sm:py-3 bg-[#FFFFFF] border-b-[2.5px] border-[#0E0E10] space-y-2 shrink-0">
+        <div className="px-3 py-3 sm:px-5 sm:py-3.5 bg-[#FFFFFF] border-b-[2.5px] border-[#0E0E10] space-y-2 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex items-center gap-2">
               <div className="min-w-[46px] px-1 h-9 sm:h-10 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#0E0E10] flex flex-col items-center justify-center shrink-0 font-mono leading-none tabular-nums">
@@ -537,13 +532,13 @@ export function LevelRoadmapModal({
                 </span>
               </div>
               <div className="min-w-0">
-                <h2 className="text-xs sm:text-base font-extrabold tracking-tight text-[#0E0E10] flex items-center gap-1.5 leading-tight truncate">
+                <h2 className="min-h-[1.5em] text-xs sm:text-base font-extrabold tracking-tight text-[#0E0E10] flex items-center gap-1.5 leading-snug pt-0.5">
                   {activeTierDef && <MissionGlyph kind={activeTierDef.icon} size={16} />}
-                  <span className="truncate">
+                  <span className="truncate py-[1px]">
                     {isFr ? `30 Paliers · ${rankTitle}` : `30 Tiers · ${rankTitle}`}
                   </span>
                 </h2>
-                <div className="text-[9.5px] sm:text-[10.5px] font-mono font-bold text-[#52525B] tabular-nums leading-tight truncate">
+                <div className="text-[9.5px] sm:text-[10.5px] font-mono font-bold text-[#52525B] tabular-nums leading-snug truncate">
                   {isFr
                     ? `Missions ${completedTier}/${MAX_MISSION_TIER} · Kills Carrière ${totalCareerKills.toLocaleString('fr-FR')} (Palier ${currentKillTier}/${MAX_KILL_TIER})`
                     : `Missions ${completedTier}/${MAX_MISSION_TIER} · Career Kills ${totalCareerKills.toLocaleString('en-US')} (Tier ${currentKillTier}/${MAX_KILL_TIER})`}
@@ -584,7 +579,9 @@ export function LevelRoadmapModal({
               >
                 <UiIcon kind="target" size={12} />
                 <span className="hidden sm:inline">
-                  {activeTierNum ? `P.${activeTierNum}` : `P.${MAX_MISSION_TIER}`}
+                  {activeTierNum
+                    ? `${isFr ? 'P.' : 'T.'}${activeTierNum}`
+                    : `${isFr ? 'P.' : 'T.'}${MAX_MISSION_TIER}`}
                 </span>
               </button>
               <button
@@ -611,7 +608,7 @@ export function LevelRoadmapModal({
               </div>
               <div className="w-full h-1.5 bg-[#E4E4E7] border border-[#0E0E10]/40 overflow-hidden">
                 <div
-                  className="h-full prism-spectrum-bar transition-all duration-300"
+                  className="h-full bg-[#D97706] transition-all duration-300"
                   style={{ width: `${summary.pct}%` }}
                 />
               </div>
@@ -662,7 +659,7 @@ export function LevelRoadmapModal({
                       gameAudio.playUiClick();
                       setFilter(tab.id);
                     }}
-                    className={`relative h-7 px-2 text-[10px] font-mono font-extrabold border-[1.5px] flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    className={`relative overflow-hidden h-7 px-2 text-[10px] font-mono font-extrabold border-[1.5px] flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       active
                         ? 'text-[#FFFFFF] border-[#0E0E10]'
                         : isAccent
@@ -696,13 +693,14 @@ export function LevelRoadmapModal({
                 +{(killTierBonuses.damageMultBonus * 100).toFixed(0)}% {isFr ? 'Dég.' : 'Dmg'}
               </span>
               <span className="px-1.5 py-0.5 bg-[#F4F4F5] border border-[#0E0E10]/20">
-                +{(killTierBonuses.maxHpMultBonus * 100).toFixed(0)}% PV
+                +{(killTierBonuses.maxHpMultBonus * 100).toFixed(0)}% {isFr ? 'PV' : 'HP'}
               </span>
               <span className="px-1.5 py-0.5 bg-[#F4F4F5] border border-[#0E0E10]/20">
                 +{(killTierBonuses.critChanceBonus * 100).toFixed(0)}% Crit
               </span>
-              <span className="px-1.5 py-0.5 bg-[#F4F4F5] border border-[#0E0E10]/20">
-                +{(killTierBonuses.polygonMultBonus * 100).toFixed(0)}% ◆
+              <span className="px-1.5 py-0.5 bg-[#F4F4F5] border border-[#0E0E10]/20 inline-flex items-center gap-1">
+                <span>+{(killTierBonuses.polygonMultBonus * 100).toFixed(0)}%</span>
+                <PolygonResourceIcon size={10} animate={false} />
               </span>
             </div>
           </div>
@@ -754,19 +752,20 @@ export function LevelRoadmapModal({
               >
                 <div className="sm:hidden flex flex-wrap items-center gap-1 text-[9px] font-mono font-bold text-[#0E0E10] pb-0.5">
                   <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20">
-                    +{(killTierBonuses.damageMultBonus * 100).toFixed(0)}% Dég.
+                    +{(killTierBonuses.damageMultBonus * 100).toFixed(0)}% {isFr ? 'Dég.' : 'Dmg'}
                   </span>
                   <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20">
-                    +{(killTierBonuses.maxHpMultBonus * 100).toFixed(0)}% PV
+                    +{(killTierBonuses.maxHpMultBonus * 100).toFixed(0)}% {isFr ? 'PV' : 'HP'}
                   </span>
                   <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20">
-                    +{(killTierBonuses.speedMultBonus * 100).toFixed(1)}% Vit.
+                    +{(killTierBonuses.speedMultBonus * 100).toFixed(1)}% {isFr ? 'Vit.' : 'Spd'}
                   </span>
                   <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20">
                     +{(killTierBonuses.critChanceBonus * 100).toFixed(0)}% Crit
                   </span>
-                  <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20">
-                    +{(killTierBonuses.polygonMultBonus * 100).toFixed(0)}% ◆
+                  <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20 inline-flex items-center gap-1">
+                    <span>+{(killTierBonuses.polygonMultBonus * 100).toFixed(0)}%</span>
+                    <PolygonResourceIcon size={9} animate={false} />
                   </span>
                 </div>
 
@@ -782,7 +781,7 @@ export function LevelRoadmapModal({
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] text-[#52525B] tabular-nums">
                     <span>Cubes {(missionStore.cumulativeArenaKills.base ?? 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
                     <span aria-hidden="true">·</span>
-                    <span>Triangles {(missionStore.cumulativeArenaKills.fog_desert ?? 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
+                    <span>{isFr ? 'Tétraèdres' : 'Tetrahedra'} {(missionStore.cumulativeArenaKills.fog_desert ?? 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
                     <span aria-hidden="true">·</span>
                     <span>{isFr ? 'Tores' : 'Toruses'} {(missionStore.cumulativeArenaKills.abyss ?? 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
                     <span aria-hidden="true">·</span>
@@ -824,7 +823,7 @@ export function LevelRoadmapModal({
                                   : 'bg-[#E4E4E7] text-[#71717A] border-[#A1A1AA]'
                           }`}
                         >
-                          P{tier.tier}
+                          {isFr ? 'P' : 'T'}{tier.tier}
                         </div>
                         {!isLast && (
                           <div
@@ -874,7 +873,7 @@ export function LevelRoadmapModal({
                                   </span>
                                 )}
                               </div>
-                              <h3 className="text-xs sm:text-sm font-extrabold text-[#0E0E10] leading-tight mt-0.5 truncate">
+                              <h3 className="text-xs sm:text-sm font-extrabold text-[#0E0E10] leading-snug mt-0.5 py-[1px] truncate">
                                 {isFr ? tier.titleFr : tier.titleEn}
                               </h3>
                             </div>
@@ -948,7 +947,7 @@ export function LevelRoadmapModal({
                                     </span>
                                   </div>
                                   <span className="tabular-nums font-extrabold text-[#0E0E10] shrink-0">
-                                    {obj.displayCurrent}/{obj.displayTarget}
+                                    {formatObjectiveMetric(obj.displayCurrent, isFr)}/{formatObjectiveMetric(obj.displayTarget, isFr)}
                                   </span>
                                 </div>
 
@@ -971,7 +970,7 @@ export function LevelRoadmapModal({
                                             </span>
                                           </span>
                                           <span className="text-[#0E0E10] font-extrabold shrink-0">
-                                            {opt.displayCurrent}/{opt.displayTarget}
+                                            {formatObjectiveMetric(opt.displayCurrent, isFr)}/{formatObjectiveMetric(opt.displayTarget, isFr)}
                                           </span>
                                         </div>
                                         <div className="w-full h-[3px] bg-[#E4E4E7] overflow-hidden">
@@ -1041,15 +1040,23 @@ export function LevelRoadmapModal({
                                     >
                                       <span>{isFr ? 'Réclamer' : 'Claim'}</span>
                                       <span className="tabular-nums">+{tier.killDef.polygonReward.toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
+                                      <PolygonResourceIcon size={10} animate={false} />
                                     </button>
                                   ) : tier.killClaimed ? (
-                                    <span className="text-[#14532D] font-black text-[9.5px]">
-                                      ✓ +{tier.killDef.polygonReward.toLocaleString(isFr ? 'fr-FR' : 'en-US')} ◆
-                                    </span>
+                                    <PolygonBadge
+                                      amount={tier.killDef.polygonReward}
+                                      variant="claimed"
+                                      size="xs"
+                                      lang={lang}
+                                    />
                                   ) : (
-                                    <span className="text-[#52525B] font-extrabold text-[9.5px] tabular-nums">
-                                      +{tier.killDef.polygonReward.toLocaleString(isFr ? 'fr-FR' : 'en-US')} ◆
-                                    </span>
+                                    <PolygonBadge
+                                      amount={tier.killDef.polygonReward}
+                                      variant="locked"
+                                      prefix="+"
+                                      size="xs"
+                                      lang={lang}
+                                    />
                                   )}
                                 </div>
                               </div>

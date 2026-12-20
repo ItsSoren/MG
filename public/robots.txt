@@ -1,5 +1,5 @@
+# Allow crawling all HTML, scripts, styles, images, and WebGL assets
 User-agent: *
 Allow: /
 
-# Sitemap
 Sitemap: https://itssoren.github.io/MG/sitemap.xml

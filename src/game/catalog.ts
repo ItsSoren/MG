@@ -97,33 +97,33 @@ export const WEAPON_POWER_RATINGS: Record<WeaponId, WeaponPowerRating> = {
   lance: { score: 48, damageScale: 1.15, cooldownScale: 1.0, ratingTitle: 'Core Projectile' },
   cube_volley: { score: 54, damageScale: 1.22, cooldownScale: 1.0, ratingTitle: 'Multi-Spread' },
   disc: { score: 58, damageScale: 1.32, cooldownScale: 1.0, ratingTitle: 'Kinetic Ricochet' },
-  trail: { score: 52, damageScale: 1.05, cooldownScale: 1.0, ratingTitle: 'Ground Vector' },
+  trail: { score: 52, damageScale: 0.85, cooldownScale: 1.0, ratingTitle: 'Ground Vector' },
   whip: { score: 55, damageScale: 1.12, cooldownScale: 1.0, ratingTitle: 'Directional Cleave' },
 
   // Rare (Tactical, sustained, multi-angle coverage)
-  laser: { score: 65, damageScale: 0.98, cooldownScale: 1.0, ratingTitle: 'Continuous Beam' },
+  laser: { score: 65, damageScale: 0.80, cooldownScale: 1.0, ratingTitle: 'Continuous Beam' },
   orbit: { score: 68, damageScale: 0.95, cooldownScale: 1.0, ratingTitle: 'Orbital Ward' },
   familiar: { score: 66, damageScale: 0.96, cooldownScale: 1.0, ratingTitle: 'Autonomous Drone' },
-  star_boomerang: { score: 67, damageScale: 1.04, cooldownScale: 1.0, ratingTitle: 'Recurve Projectile' },
+  star_boomerang: { score: 67, damageScale: 1.20, cooldownScale: 1.0, ratingTitle: 'Recurve Projectile' },
   tesseract_mines: { score: 70, damageScale: 1.02, cooldownScale: 1.05, ratingTitle: 'Spatial Traps' },
   arc: { score: 72, damageScale: 0.92, cooldownScale: 1.05, ratingTitle: 'Chain Conduction' },
 
   // Epic (Devastating area control, heavy crowd management, fortified)
-  quake: { score: 82, damageScale: 0.82, cooldownScale: 1.25, ratingTitle: 'Seismic Shockwave' },
-  mortar: { score: 80, damageScale: 0.88, cooldownScale: 1.15, ratingTitle: 'Vertical Bombardment' },
+  quake: { score: 82, damageScale: 0.96, cooldownScale: 1.25, ratingTitle: 'Seismic Shockwave' },
+  mortar: { score: 80, damageScale: 1.00, cooldownScale: 1.15, ratingTitle: 'Vertical Bombardment' },
   pylon: { score: 84, damageScale: 0.86, cooldownScale: 1.10, ratingTitle: 'Tesla Node Grid' },
   pendulum: { score: 83, damageScale: 0.92, cooldownScale: 1.12, ratingTitle: 'Kinetic Resonator' },
-  diapason: { score: 85, damageScale: 0.90, cooldownScale: 1.08, ratingTitle: 'Harmonic Pulse' },
-  guillotine: { score: 86, damageScale: 1.18, cooldownScale: 1.20, ratingTitle: 'Orthogonal Execution' },
-  barrier_3d: { score: 87, damageScale: 0.88, cooldownScale: 1.15, ratingTitle: 'Geometric Fortification' },
+  diapason: { score: 85, damageScale: 0.70, cooldownScale: 1.08, ratingTitle: 'Harmonic Pulse' },
+  guillotine: { score: 86, damageScale: 1.32, cooldownScale: 1.20, ratingTitle: 'Orthogonal Execution' },
+  barrier_3d: { score: 87, damageScale: 1.02, cooldownScale: 1.15, ratingTitle: 'Geometric Fortification' },
 
   // Mythic (Reality-bending anomalies, spacetime manipulation, apex survival)
-  scythe: { score: 94, damageScale: 0.92, cooldownScale: 1.10, ratingTitle: 'Reactive Aegis' },
-  vortex: { score: 95, damageScale: 0.85, cooldownScale: 1.20, ratingTitle: 'Gravitational Singularity' },
-  prism_array: { score: 93, damageScale: 0.88, cooldownScale: 1.15, ratingTitle: 'Bifrost Refractor' },
+  scythe: { score: 94, damageScale: 1.06, cooldownScale: 1.10, ratingTitle: 'Reactive Aegis' },
+  vortex: { score: 95, damageScale: 0.98, cooldownScale: 1.20, ratingTitle: 'Gravitational Singularity' },
+  prism_array: { score: 93, damageScale: 1.00, cooldownScale: 1.15, ratingTitle: 'Bifrost Refractor' },
   minkowski: { score: 96, damageScale: 0.90, cooldownScale: 1.10, ratingTitle: 'Spacetime Mirror' },
   hyperfold: { score: 98, damageScale: 0.94, cooldownScale: 1.15, ratingTitle: '4D Spatial Fold' },
-  solar_beam: { score: 97, damageScale: 0.86, cooldownScale: 1.20, ratingTitle: 'Celestial Ray' },
+  solar_beam: { score: 97, damageScale: 0.98, cooldownScale: 1.20, ratingTitle: 'Celestial Ray' },
   kaleideod: { score: 99, damageScale: 0.92, cooldownScale: 1.15, ratingTitle: 'Hyperdimensional Matrix' },
 };
 
@@ -668,7 +668,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
     category: 'weapon',
     rarity: 'mythic',
     shortName: 'Égide',
-    title: 'Spike Losange',
+    title: 'Pointe de diamant',
     description: 'Fait apparaître un spike de losange allongé qui s’étend rapidement en 0,16 s puis tranche violemment sur 180° en 0,25 s.',
     awakenedDescription: 'Variante Niv. 4 · Ultime Niv. 6.',
     maxRank: 6,
@@ -705,7 +705,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
       {
         id: 'scythe_phantom',
         weaponId: 'scythe',
-        name: 'Boomerang Aegis',
+        name: 'Égide Boomerang',
         tagline: 'Double sweep',
         description: 'One blade sweeps 90° and strikes again on return.',
         tags: ['Single blade', 'Round-trip', 'Full pierce'],
@@ -721,7 +721,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
       {
         id: 'scythe_shatter',
         weaponId: 'scythe',
-        name: 'Shatter Aegis',
+        name: 'Égide Éclatée',
         tagline: 'Triggers a local crystal shockwave on kill',
         description: 'Each sweeping kill triggers a local crystal shockwave that slices nearby survivors.',
         tags: ['Kill shockwave', 'AoE burst', 'Crowd shatter'],
@@ -1141,7 +1141,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
     category: 'weapon',
     rarity: 'epic',
     shortName: 'Guillotine',
-    title: 'Obsidian execution arch',
+    title: 'Arche d’exécution',
     description: 'Slams a heavy obsidian blade straight through dense clusters.',
     awakenedDescription: 'Variant at Lv. 5, Ultimate at Lv. 6.',
     maxRank: 6,
@@ -1377,8 +1377,8 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
     category: 'weapon',
     rarity: 'mythic',
     shortName: 'Solar',
-    title: 'Solar Concentration',
-    description: 'Ancré dans l’espace, crée un trou de lumière jaune-orange qui accumule l’énergie en 2 s puis libère un faisceau solaire violent pendant 3 s (dégâts doublés, bloque tirs et lasers ennemis au centre, CD 10 s).',
+    title: 'Concentration solaire',
+    description: 'Ancré dans l’espace, crée un trou de lumière jaune-orange qui accumule l’énergie en 1,1 s puis libère un faisceau solaire violent pendant 3,2 s (bloque tirs et lasers ennemis au centre, CD 7,2 s).',
     awakenedDescription: 'Rayonnement coronal bifrost (+50% largeur, balayage 90°, blocage tirs/lasers, embrasement total).',
     maxRank: 6,
     variantRank: 4,
@@ -2796,7 +2796,7 @@ export function evaluateSynergies(
       id: 'syn_survival',
       rarity: 'common',
       description: 'Vital Bastion',
-      weaponHint: 'Hull + Aegis',
+      weaponHint: 'Hull + Shield',
       bonusText: '+40% max HP · -10% move speed',
       active: has('passive_hull') && has('passive_thorns'),
     },
@@ -2804,7 +2804,7 @@ export function evaluateSynergies(
       id: 'syn_armor',
       rarity: 'epic',
       description: 'Absolute Plating',
-      weaponHint: 'Aegis + Plating',
+      weaponHint: 'Shield + Plating',
       bonusText: '-20% damage taken · -15% global fire rate',
       active: has('passive_thorns') && has('passive_reactive_armor'),
     },
@@ -2932,7 +2932,7 @@ export function getNormalizedWeaponRank(id: WeaponId, rank: number): number {
 
 export const PLAYER_DAMAGE_MULTIPLIER = 1.0;
 export const EARLY_NERF_DURATION_SEC = 180;
-export const EARLY_NERF_START_MULTIPLIER = 0.85;
+export const EARLY_NERF_START_MULTIPLIER = 0.95;
 
 export function getPlayerDamageMultiplier(elapsedSec = 0): number {
   if (!Number.isFinite(elapsedSec) || elapsedSec <= 0) return EARLY_NERF_START_MULTIPLIER;
@@ -2947,22 +2947,22 @@ export const AEGIS_START_DISTANCE = 2.15;
 export const AEGIS_SWEEP_DISTANCE = 5.45;
 
 export function mineCount(rank: number, saturation = false, cluster = false) {
-  if (rank <= 1) return Math.max(0,rank);
+  if (rank <= 0) return 0;
   return (cluster ? 5 : rank >= 5 ? 4 : rank >= 3 ? 3 : 2) + (saturation ? 1 : 0);
 }
 
 export function mineCooldown(rank: number, awakened: boolean, cluster = false) {
-  return cluster ? 0.90 : awakened ? 1.02 : Math.max(1.05, 1.68-rank*0.14);
+  return cluster ? 0.90 : awakened ? 0.90 : Math.max(0.90, 1.45 - rank * 0.12);
 }
 
 export function getVortexCooldown(rank: number, fold = false) {
-  return Math.max(3.05, (6.5 - (rank - 1) * 0.85) * 1.33) * (fold ? 0.82 : 1);
+  return Math.max(2.6, 5.4 - (rank - 1) * 0.65) * (fold ? 0.82 : 1);
 }
 
 export function getAegisCooldown(effectiveRank: number, awakened: boolean, variant?: UltimateVariantId): number {
-  if (variant === 'scythe_whirl') return 2.2;
-  if (variant === 'scythe_phantom') return 2.12;
-  return awakened ? 2.56 : Math.max(2.68, 3.44 - effectiveRank * 0.18);
+  if (variant === 'scythe_whirl') return 1.45;
+  if (variant === 'scythe_phantom') return 1.40;
+  return awakened ? 1.55 : Math.max(1.65, 2.35 - effectiveRank * 0.15);
 }
 
 export function getPrismCooldown(rank: number, awakened: boolean, variant?: UltimateVariantId): number {
@@ -3064,8 +3064,8 @@ export function getAbilityStatsLine(
     }
     case 'orbit': {
       const count = isAwakened ? 5 : Math.min(6, Math.max(2, 1 + Math.ceil(effRank * 0.92)));
-      const radiusM = ((3.95 + effRank * 0.42) * 1.25 * Math.min(2.6, areaScale)).toFixed(1);
-      const speedPct = Math.round(50 * ((3.45 + effRank * 0.36) / 3.45) * reloadScale);
+      const radiusM = ((3.95 + effRank * 0.42) * 1.12 * Math.min(2.6, areaScale)).toFixed(1);
+      const speedPct = Math.round(62 * ((3.45 + effRank * 0.36) / 3.45) * reloadScale);
       return isFr
         ? `DÉG ${Math.round(dmg * 1.8)} · Sat. ×${count} · Orbite ${radiusM} m · Vit. ${speedPct}%`
         : `DMG ${Math.round(dmg * 1.8)} · Sat. ×${count} · Orbit ${radiusM} m · Spd ${speedPct}%`;
@@ -3092,11 +3092,11 @@ export function getAbilityStatsLine(
         : `DMG ${Math.round(dmg * 1.02)} · ${jumps} jumps · Stuns · ${fmtCd(cd)}`;
     }
     case 'quake': {
-      const radiusM = ((8.8 + effRank * 1.32 + (isAwakened ? 2.2 : 0)) * areaScale).toFixed(1);
-      const cd = isAwakened ? 0.96 : Math.max(0.98, 1.38 - effRank * 0.09);
+      const radiusM = ((6.8 + effRank * 0.95 + (isAwakened ? 1.0 : 0)) * Math.min(2.1, areaScale)).toFixed(1);
+      const cd = isAwakened ? 1.2 : Math.max(1.3, 1.85 - effRank * 0.11);
       return isFr
-        ? `DÉG ${Math.round(dmg * 1.85)} · Rayon ${radiusM} m · Fracture · ${fmtCd(cd)}`
-        : `DMG ${Math.round(dmg * 1.85)} · Radius ${radiusM} m · Fracture · ${fmtCd(cd)}`;
+        ? `DÉG ${Math.round(dmg * 1.55)} · Rayon ${radiusM} m · Fracture · ${fmtCd(cd)}`
+        : `DMG ${Math.round(dmg * 1.55)} · Radius ${radiusM} m · Fracture · ${fmtCd(cd)}`;
     }
     case 'mortar': {
       const drops = 1;
@@ -3116,11 +3116,11 @@ export function getAbilityStatsLine(
       const blades = 1;
       const cd = getAegisCooldown(effRank, isAwakened);
       return isFr
-        ? `DÉG ${Math.round(dmg * 2.15)} · Balayage 180° ×${blades} · +14%/niv · ${fmtCd(cd)}`
-        : `DMG ${Math.round(dmg * 2.15)} · 180° sweep ×${blades} · +14%/lv · ${fmtCd(cd)}`;
+        ? `DÉG ${Math.round(dmg * 2.75)} · Balayage 180° ×${blades} · +14%/niv · ${fmtCd(cd)}`
+        : `DMG ${Math.round(dmg * 2.75)} · 180° sweep ×${blades} · +14%/lv · ${fmtCd(cd)}`;
     }
     case 'vortex': {
-      const radiusM = ((5.8 + effRank * 0.78 + (isAwakened ? 1.6 : 0)) * 0.67 * areaScale).toFixed(1);
+      const radiusM = ((5.8 + effRank * 0.78 + (isAwakened ? 1.6 : 0)) * 0.85 * Math.min(2.6, areaScale)).toFixed(1);
       const cd = getVortexCooldown(effRank);
       return isFr
         ? `Zone ${radiusM} m · Attraction 4,8 s · Effondrement 1,5 s · ${fmtCd(cd)}`
@@ -3136,8 +3136,8 @@ export function getAbilityStatsLine(
     case 'trail': {
       const lengthSec = (7.5 * (1 + Math.max(0, effRank - 1) * 0.18 + (isAwakened ? 0.18 : 0)) * Math.max(1.0, Math.min(2.8, areaScale))).toFixed(1);
       return isFr
-        ? `DÉG ${Math.round(dmg * 1.28)}/tick · Longueur ${lengthSec} s · Largeur 2,15 m`
-        : `DMG ${Math.round(dmg * 1.28)}/tick · Length ${lengthSec} s · Width 2.15 m`;
+        ? `DÉG ${Math.round(dmg * 0.85)}/tick · Longueur ${lengthSec} s · Largeur 1,75 m`
+        : `DMG ${Math.round(dmg * 0.85)}/tick · Length ${lengthSec} s · Width 1.75 m`;
     }
     case 'star_boomerang': {
       const count = isAwakened ? 3 : effRank >= 3 ? 3 : 2;
@@ -3149,8 +3149,8 @@ export function getAbilityStatsLine(
       const count = mineCount(rank);
       const cd = mineCooldown(effRank,isAwakened);
       return isFr
-        ? `DÉG ${Math.round(dmg * 2.2)} · Mines ×${count} · Amorçage 0,75 s · Chaîne · ${fmtCd(cd)}`
-        : `DMG ${Math.round(dmg * 2.2)} · Mines ×${count} · Arm 0.75s · Chain blast · ${fmtCd(cd)}`;
+        ? `DÉG ${Math.round(dmg * 3.45)} · Mines ×${count} · Amorçage 0,40 s · Chaîne · ${fmtCd(cd)}`
+        : `DMG ${Math.round(dmg * 3.45)} · Mines ×${count} · Arm 0.40s · Chain blast · ${fmtCd(cd)}`;
     }
     case 'pendulum': {
       const bobs = isAwakened ? 3 : effRank >= 1.5 ? 2 : 1;
@@ -3195,11 +3195,11 @@ export function getAbilityStatsLine(
         : `DMG ${Math.round(dmg * 2.2)} · ${polyCount} homing truncated octahedra · Focus 1s · ${fmtCd(cd)}`;
     }
     case 'solar_beam': {
-      const beamW = (4.0 * areaScale).toFixed(1);
-      const cd = Math.max(7.6, 10.0 - (rank - 1) * 0.4);
+      const beamW = (4.8 * areaScale).toFixed(1);
+      const cd = Math.max(5.4, 7.2 - (rank - 1) * 0.35);
       return isFr
-        ? `DÉG ${Math.round(dmg * 0.84 * (1 + (effRank - 1) * 0.22))}/tick · Faisceau ${beamW} m · Charge 2s · Tir 3s · ${fmtCd(cd)}`
-        : `DMG ${Math.round(dmg * 0.84 * (1 + (effRank - 1) * 0.22))}/tick · Beam ${beamW} m · Charge 2s · Fire 3s · ${fmtCd(cd)}`;
+        ? `DÉG ${Math.round(dmg * 1.15 * (1 + (effRank - 1) * 0.22))}/tick · Faisceau ${beamW} m · Charge 1.1s · Tir 3.2s · ${fmtCd(cd)}`
+        : `DMG ${Math.round(dmg * 1.15 * (1 + (effRank - 1) * 0.22))}/tick · Beam ${beamW} m · Charge 1.1s · Fire 3.2s · ${fmtCd(cd)}`;
     }
     case 'kaleideod': {
       const shards = Math.min(15, 13 + (effRank >= 3 ? 1 : 0) + (effRank >= 5 ? 1 : 0));
@@ -3210,11 +3210,11 @@ export function getAbilityStatsLine(
         : `DMG ${rayDmg}/beam · ${shards} glass shards · Slow (1s recovery) · ${fmtCd(cd)}`;
     }
     case 'barrier_3d': {
-      const segs = Math.min(8, Math.round(effRank) + (effRank >= 4 ? 1 : 0));
+      const segs = Math.min(8, Math.max(1, Math.round(effRank) + 1));
       const holdSec = Math.round(5 + (effRank - 1));
-      const wallHp = Math.round(effRank) * 100;
-      const cd = Math.max(2.0, 3.2 - (effRank - 1) * 0.22);
-      const contactDmg = Math.round(dmg * (1.85 + (effRank - 1) * 0.25) * 0.42);
+      const wallHp = Math.round(effRank) * 140;
+      const cd = Math.max(1.6, 2.5 - (effRank - 1) * 0.18);
+      const contactDmg = Math.round(dmg * (1.85 + (effRank - 1) * 0.25) * 0.95);
       return isFr
         ? `Mur ${wallHp} PV · Contact ${contactDmg} · ${segs} seg. · ${holdSec} s · ${fmtCd(cd)}`
         : `Wall ${wallHp} HP · Contact ${contactDmg} · ${segs} seg. · ${holdSec} s · ${fmtCd(cd)}`;
@@ -3388,7 +3388,7 @@ export function getUpgradeTags(id: AbilityId, currRank: number, nextRank: number
       const tags: string[] = [];
       if (isNew) tags.push('+weapon');
       pushTierTag(tags);
-      tags.push('0.75s arming mines');
+      tags.push('0.40s arming mines');
       if (nextCount > prevCount) tags.push(`+${nextCount - prevCount} mine`);
       else tags.push('+blast radius');
       return tags;
@@ -3999,7 +3999,7 @@ export function localizePassiveDef(
       description: 'Chance for every active weapon to immediately replay its attack in echo (+15% per rank, 75% cap).',
     },
     passive_thorns: {
-      shortName: 'Aegis',
+      shortName: 'Shield',
       title: 'Blocks 1 hit + heavy repulse wave',
       description: 'Rechargeable shield that negates one hit and violently knocks back enemies.',
     },

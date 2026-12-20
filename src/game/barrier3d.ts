@@ -152,13 +152,13 @@ export class Barrier3DSystem {
     const isPerimeter = branch === 'barrier_var_perimeter';
     const isPrismCage = ult === 'barrier_ult_prism_cage';
 
-    let segmentCount = effRank; // 1..6 across ranks
+    let segmentCount = Math.min(OCTAGON_SIDES, effRank + 1); // 2..7 across ranks before modifiers
     if (isCitadel || isPerimeter) segmentCount += 1;
     if (isPrismCage) segmentCount = OCTAGON_SIDES;
     segmentCount = Math.max(1, Math.min(OCTAGON_SIDES, segmentCount));
 
-    // Destructible barrier HP: 100 HP at rank 1 + 100 HP per rank (Citadel reinforces wall HP by +35%)
-    const wallMaxHp = Math.round(effRank * 100 * (isCitadel ? 1.35 : 1.0));
+    // Destructible barrier HP: 140 HP at rank 1 + 140 HP per rank (Citadel reinforces wall HP by +35%)
+    const wallMaxHp = Math.round(effRank * 140 * (isCitadel ? 1.35 : 1.0));
     const isMirror = ult === 'barrier_ult_mirror';
     const eruptionDmg =
       baseDmg *
@@ -424,12 +424,12 @@ export class Barrier3DSystem {
           let dealtContact = false;
           if (w.phase === 'rising' && !w.hitIds.has(e.id)) {
             w.hitIds.add(e.id);
-            this.contactCooldowns.set(e.id, 0.42);
-            onHit(e, w.damage * 0.42, false);
+            this.contactCooldowns.set(e.id, 0.32);
+            onHit(e, w.damage * 0.95, false);
             dealtContact = true;
           } else if (!this.contactCooldowns.has(e.id)) {
-            this.contactCooldowns.set(e.id, 0.42);
-            onHit(e, w.damage * 0.22, false);
+            this.contactCooldowns.set(e.id, 0.32);
+            onHit(e, w.damage * 0.52, false);
             dealtContact = true;
           }
 

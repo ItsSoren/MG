@@ -109,7 +109,7 @@ export function ActiveMissionCard({
                     ? `MISSION #${activeDef.tier}`
                     : `TIER #${activeDef.tier}`}
               </span>
-              <span className="text-[11px] font-extrabold text-[#0E0E10] leading-tight">
+              <span className="text-[11px] font-extrabold text-[#0E0E10] leading-snug py-[1px]">
                 {isFr ? activeDef.titleFr : activeDef.titleEn}
               </span>
             </div>
@@ -171,7 +171,7 @@ export function ActiveMissionCard({
           <div className="w-full h-1 bg-[#E4E4E7] border border-[#0E0E10]/50 overflow-hidden">
             <div
               className={`h-full transition-all duration-300 ${
-                allDone ? 'bg-[#10B981]' : 'prism-spectrum-bar'
+                allDone ? 'bg-[#059669]' : 'bg-[#D97706]'
               }`}
               style={{ width: `${overallPct}%` }}
             />
@@ -247,8 +247,8 @@ export function ActiveMissionCard({
       className="group w-full max-w-[332px] bg-[#F7F7F5]/95 hover:bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] text-left cursor-pointer transition-colors overflow-hidden"
     >
       <div
-        className={`h-1 w-full border-b border-[#0E0E10] ${
-          allDone ? 'bg-[#10B981]' : claimableTiers.length > 0 ? 'bg-[#FACC15]' : 'prism-spectrum-bar'
+        className={`h-[3px] w-full ${
+          allDone ? 'bg-[#059669]' : claimableTiers.length > 0 ? 'bg-[#D97706]' : 'bg-[#0E0E10]'
         }`}
       />
       <div className="px-3 py-2.5 space-y-2">
@@ -274,7 +274,7 @@ export function ActiveMissionCard({
                       : 'Active'}
                 </span>
               </div>
-              <div className="text-[12.5px] font-extrabold text-[#0E0E10] leading-tight truncate mt-0.5">
+              <div className="text-[12.5px] font-extrabold text-[#0E0E10] leading-snug py-[1px] truncate mt-0.5">
                 {isFr ? activeDef.titleFr : activeDef.titleEn}
               </div>
             </div>

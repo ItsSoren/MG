@@ -74,16 +74,16 @@ export const NEWS_ENTRIES: NewsEntry[] = [
     titleFr: '8 Styles de Map & Boîte des News',
     titleEn: '8 Map Styles & News Inbox',
     summaryFr:
-      'Une nouvelle section du Studio permet de transformer visuellement toutes vos arènes avec palettes complètes, lumières, brouillard et décors 3D sur mesure.',
+      'Une nouvelle section du Studio permet de changer la palette, l’éclairage, le brouillard et les décors 3D de chaque arène.',
     summaryEn:
-      'A new Studio section lets you transform every arena with custom palettes, lighting, fog depth, and bespoke 3D decorations.',
+      'A new Studio section lets you change every arena’s palette, lighting, fog, and 3D props.',
     highlightsFr: [
-      '8 styles déblocables à 50 000 Polygones (purement visuels)',
+      '8 styles déblocables à 15 000 Polygones (purement visuels)',
       'Noël, Sakura, Aurore, Obsidienne, Synthwave, Marbre & Or, Bio-Nébuleuse, Blueprint',
       'Nouvelle Boîte des News pour suivre les mises à jour et récupérer vos cadeaux',
     ],
     highlightsEn: [
-      '8 unlockable styles at 50,000 Polygons each (cosmetic only)',
+      '8 unlockable styles at 15,000 Polygons each (cosmetic only)',
       'Christmas, Sakura, Aurora, Obsidian, Synthwave, Gilded, Bio Nebula, Blueprint',
       'New News Inbox to follow game updates and claim gifts',
     ],
@@ -148,16 +148,16 @@ export const NEWS_ENTRIES: NewsEntry[] = [
     titleFr: 'Tesseract Blanc & Effets de dépense',
     titleEn: 'White Tesseract & Spend VFX',
     summaryFr:
-      'Les reliques blanches deviennent de véritables cataclysmes et chaque amélioration déclenche une envolée cinématique de Polygones.',
+      'Les reliques blanches gagnent une onde de choc plus large et chaque achat anime les Polygones dépensés.',
     summaryEn:
-      'White Tesseract relics now unleash massive shockwaves and every upgrade fires a cinematic stream of flying Polygons.',
+      'White Tesseract relics now trigger a much wider shockwave, and each upgrade animates spent Polygons flying outward.',
     highlightsFr: [
       'Explosion du Tesseract Blanc ×3 en portée (45 m) : réduit les ennemis à 50 % PV',
-      'Animation cinématique de Polygones envolés lors des achats (coût ÷ 10)',
+      'Animation des Polygones dépensés à chaque achat (coût ÷ 10)',
     ],
     highlightsEn: [
       'White Tesseract nova range ×3 (45 m), cutting enemies inside to 50% max HP',
-      'Cinematic flying Polygon spend animation on every upgrade (cost ÷ 10)',
+      'Flying Polygon spend animation on every upgrade (cost ÷ 10)',
     ],
   },
   {
@@ -249,12 +249,12 @@ export const NEWS_ENTRIES: NewsEntry[] = [
       'Three major geometric weapons join the arsenal with dedicated variants and ultimate evolutions.',
     highlightsFr: [
       'Barrière 3D octogonale bloquant et ricochant les tirs ennemis',
-      'KaléideoD à téléportations organiques et rayons prismatiques rapides',
+      'KaléideoD avec téléportations rapides et rayons prismatiques',
       'Salve Cubique ajoutée à la progression des armes de départ',
     ],
     highlightsEn: [
       'Octagonal 3D Barrier physically blocking and ricocheting enemy shots',
-      'KaleideoD with organic teleports and crisp prismatic beams',
+      'KaleideoD with fast teleports and sharp prismatic beams',
       'Cubic Volley added to the starter weapon unlock track',
     ],
   },

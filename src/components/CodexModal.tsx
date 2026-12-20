@@ -212,7 +212,7 @@ export function CodexModal({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 12, scale: 0.975 }}
         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-3xl max-h-[94dvh] sm:max-h-[88dvh] flex flex-col bg-[#F5F5F3] text-[#0E0E10] border-[2.5px] sm:border-[3px] border-[#0E0E10] chromatic-plinth rounded-sm overflow-hidden"
+        className="w-full max-w-3xl max-h-[94dvh] sm:max-h-[88dvh] flex flex-col bg-[#F5F5F3] text-[#0E0E10] border-[2.5px] sm:border-[3px] border-[#0E0E10] chromatic-plinth overflow-hidden"
       >
         {/* Header */}
         <div className="px-3.5 py-3 sm:px-6 sm:pt-5 sm:pb-4 flex items-center justify-between gap-3 sm:gap-4 bg-[#E6E6E3] border-b-[2.5px] sm:border-b-[3px] border-[#0E0E10] shrink-0">
@@ -221,10 +221,10 @@ export function CodexModal({
               <UiIcon kind="codex" size={16} />
             </span>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E0E10] chromatic-title truncate">
+              <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E0E10] leading-snug py-0.5">
                 {isFr ? 'Codex Polyédrique' : 'Polyhedral Codex'}
               </h2>
-              <p className="text-[11px] sm:text-xs text-[#4C4E54] truncate tabular-nums">
+              <p className="text-[11px] sm:text-xs text-[#4C4E54] leading-snug whitespace-normal tabular-nums">
                 <span className="text-[#18181B] font-bold">
                   {codex.discoveredEnemies.length}/{ENEMY_ORDER.length}
                 </span>{' '}
@@ -382,7 +382,7 @@ export function CodexModal({
                     </div>
                     <div className="min-w-0 space-y-1 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="text-sm font-bold text-[#0E0E10] leading-snug truncate">
+                        <div className="text-sm font-bold text-[#0E0E10] leading-snug py-[1px] truncate">
                           {unlocked
                             ? locEntry.description
                             : boss
@@ -488,7 +488,7 @@ export function CodexModal({
                           </span>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
-                              <div className="text-sm font-extrabold text-[#0E0E10] leading-snug truncate">
+                              <div className="text-sm font-extrabold text-[#0E0E10] leading-snug py-[1px] truncate">
                                 {baseTxt.shortName}
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">

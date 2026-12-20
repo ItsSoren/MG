@@ -3,15 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Magic Geometry — Jeu Roguelite 3D &amp; Survie Géométrique 4D</title>
+    <title>Magic Geometry — Roguelite 3D de survie géométrique</title>
     <meta
       name="description"
-      content="Magic Geometry : jeu roguelite 3D gratuit sur navigateur. Pilotez un tesseract 4D contre des hordes géométriques, débloquez 19 armes et des arènes infinies."
+      content="Jeu roguelite 3D gratuit sur navigateur. Pilotez un tesseract 4D en solo ou co-op jusqu'à 9 joueurs : 25 armes, 6 arènes, 17 boss et 30 paliers."
     />
-    <meta
-      name="keywords"
-      content="Magic Geometry, Magie Géométrique, jeu roguelite 3D, survie géométrique, jeu cube 4D, tesseract survivor, hypercube roguelike, jeu navigateur gratuit, Magic Survival 3D, Vampire Survivors géométrique, polyèdres 3D, WebGL indie game, browser roguelite"
-    />
+    <meta name="author" content="Soren (ItsSoren)" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta name="theme-color" content="#0E0E10" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -24,6 +21,9 @@
     <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="./favicon-192.png" />
     <link rel="canonical" href="https://itssoren.github.io/MG/" />
+    <link rel="alternate" hreflang="fr" href="https://itssoren.github.io/MG/" />
+    <link rel="alternate" hreflang="en" href="https://itssoren.github.io/MG/" />
+    <link rel="alternate" hreflang="x-default" href="https://itssoren.github.io/MG/" />
 
     <!-- OpenGraph Social Cards -->
     <meta property="og:type" content="website" />
@@ -31,65 +31,134 @@
     <meta property="og:site_name" content="Magic Geometry" />
     <meta property="og:locale" content="fr_FR" />
     <meta property="og:locale:alternate" content="en_US" />
-    <meta property="og:title" content="Magic Geometry — Jeu Roguelite 3D &amp; Survie Géométrique 4D" />
+    <meta property="og:title" content="Magic Geometry — Roguelite 3D de survie géométrique" />
     <meta
       property="og:description"
-      content="Pilotez un tesseract 4D contre des hordes de polyèdres, générez des dimensions par mot-clé et forgez votre Constellation des Mérites — gratuit sur navigateur."
+      content="Jeu d'action roguelite 3D gratuit sur navigateur, en solo ou co-op jusqu'à 9 joueurs. 25 armes à branches, 6 arènes, 17 boss et 30 paliers."
     />
-    <meta property="og:image" content="./logo.png" />
-    <meta property="og:image:alt" content="Magic Geometry — Tesseract 4D sur arène géométrique en argile mate" />
+    <meta property="og:image" content="https://itssoren.github.io/MG/logo.png" />
+    <meta property="og:image:secure_url" content="https://itssoren.github.io/MG/logo.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:image:alt" content="Logo de Magic Geometry : hypercube tesseract 4D en fil de fer lumineux sur fond sombre" />
 
-    <!-- Twitter / X Cards -->
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Magic Geometry — Jeu Roguelite 3D &amp; Survie Géométrique 4D" />
+    <!-- Twitter / X Cards (summary fits 1:1 512x512 logo without cropping) -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Magic Geometry — Roguelite 3D de survie géométrique" />
     <meta
       name="twitter:description"
-      content="Pilotez un tesseract 4D contre des hordes de polyèdres, débloquez 19 armes évolutives et affrontez des colosses dans ce roguelite 3D gratuit sur navigateur."
+      content="Action et survie 3D gratuites sur navigateur, solo ou co-op jusqu'à 9 joueurs : 25 armes évolutives, 6 arènes et 30 paliers."
     />
-    <meta name="twitter:image" content="./logo.png" />
+    <meta name="twitter:image" content="https://itssoren.github.io/MG/logo.png" />
+    <meta name="twitter:image:alt" content="Logo de Magic Geometry : hypercube tesseract 4D en fil de fer lumineux sur fond sombre" />
 
-    <!-- Schema.org Structured Data (VideoGame & WebApplication) -->
+    <!-- Schema.org Structured Data -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": ["VideoGame", "WebApplication"],
-        "name": "Magic Geometry",
-        "alternateName": [
-          "Magie Géométrique",
-          "Magic Geometry 4D",
-          "Magic Geometry Roguelite",
-          "Tesseract Survivor",
-          "Jeu Survie Géométrique"
-        ],
-        "description": "Jeu roguelite d'action et de survie 3D jouable gratuitement sur navigateur PC et mobile. Pilotez un hypercube tesseract 4D, combinez 19 armes évolutives à branches d'ultimes, explorez des arènes générées par mot-clé et affrontez des colosses géométriques.",
-        "applicationCategory": "GameApplication",
-        "genre": [
-          "Roguelite",
-          "Action",
-          "Survival",
-          "Bullet Heaven",
-          "Arcade 3D"
-        ],
-        "gamePlatform": [
-          "Web Browser",
-          "Desktop Web",
-          "Mobile Web"
-        ],
-        "operatingSystem": "All",
-        "playMode": "SinglePlayer",
-        "inLanguage": ["fr", "en"],
-        "isAccessibleForFree": true,
-        "keywords": "Magic Geometry, roguelite 3D, survie géométrique, tesseract 4D, jeu navigateur gratuit, Magic Survival 3D, polyèdres, WebGL",
-        "image": "./logo.png",
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "EUR"
-        },
-        "author": {
-          "@type": "Person",
-          "name": "Créateur indépendant — Magic Geometry"
-        }
+        "@graph": [
+          {
+            "@type": "Person",
+            "@id": "https://itssoren.github.io/MG/#author",
+            "name": "Soren",
+            "alternateName": "ItsSoren",
+            "url": "https://github.com/ItsSoren"
+          },
+          {
+            "@type": ["VideoGame", "WebApplication"],
+            "@id": "https://itssoren.github.io/MG/#game",
+            "name": "Magic Geometry",
+            "alternateName": [
+              "Magie Géométrique",
+              "Magic Geometry 4D"
+            ],
+            "url": "https://itssoren.github.io/MG/",
+            "sameAs": "https://github.com/ItsSoren/MG",
+            "description": "Jeu roguelite d'action et de survie 3D gratuit sur navigateur PC et mobile, jouable en solo ou en co-op jusqu'à 9 joueurs. Pilotez un tesseract 4D avec 25 armes évolutives (53 variantes, 78 ultimes), 15 modules passifs, 9 synergies, 6 arènes dont Les Gardiens du Temps, 48 ennemis (dont 17 boss) et 30 paliers de progression jusqu'au niveau 100.",
+            "applicationCategory": "GameApplication",
+            "genre": [
+              "Roguelite",
+              "Action",
+              "Survival",
+              "Bullet Heaven"
+            ],
+            "gamePlatform": [
+              "Web Browser",
+              "Desktop Web",
+              "Mobile Web"
+            ],
+            "operatingSystem": "All",
+            "playMode": [
+              "SinglePlayer",
+              "CoOp",
+              "MultiPlayer"
+            ],
+            "numberOfPlayers": {
+              "@type": "QuantitativeValue",
+              "minValue": 1,
+              "maxValue": 9
+            },
+            "softwareVersion": "v02.20.010",
+            "dateModified": "2026-12-20",
+            "inLanguage": ["fr", "en"],
+            "isAccessibleForFree": true,
+            "image": {
+              "@type": "ImageObject",
+              "url": "https://itssoren.github.io/MG/logo.png",
+              "width": 512,
+              "height": 512
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "EUR",
+              "availability": "https://schema.org/InStock",
+              "url": "https://itssoren.github.io/MG/"
+            },
+            "author": {
+              "@id": "https://itssoren.github.io/MG/#author"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://itssoren.github.io/MG/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Magic Geometry est-il gratuit et sans téléchargement ?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Oui. Le jeu tourne directement dans votre navigateur WebGL sur ordinateur et mobile, sans installation ni paiement."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Peut-on jouer en coopération en ligne ?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Oui. Magic Geometry est jouable en solo ou en co-op en ligne jusqu'à 9 joueurs via un salon public ou un code privé à 6 chiffres, avec chaîne de résonance (+25% max) et mode fantôme avant réapparition."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Quel contenu propose le jeu ?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Le jeu rassemble 25 armes (53 variantes et 78 ultimes), 15 modules passifs, 9 synergies automatiques, 6 arènes dont Les Gardiens du Temps (100% élite), 48 types d'ennemis dont 17 boss, 30 paliers de missions et un niveau de compte jusqu'à 100."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Quelles sont les commandes sur PC et mobile ?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Le tir est automatique. Déplacez-vous avec ZQSD, WASD, les flèches ou en maintenant le clic vers votre direction sur PC, et en glissant le doigt à l'écran sur mobile. Appuyez sur P ou Échap pour mettre en pause, M pour couper le son et les touches 1 à 4 pour choisir une amélioration."
+                }
+              }
+            ]
+          }
+        ]
       }
     </script>
 
@@ -117,7 +186,7 @@
       }
       #mg-boot-cube {
         width: 34px; height: 34px; border: 3px solid #0E0E10;
-        box-shadow: -2px 0 0 rgba(239,68,68,.35), 2px 0 0 rgba(56,189,248,.35), 0 4px 0 #0E0E10;
+        box-shadow: 0 4px 0 #0E0E10;
         animation: mgBootSpin 1.4s linear infinite;
       }
       #mg-boot-label {
@@ -133,17 +202,53 @@
       </div>
     </div>
     <noscript>
-      <main style="max-width:720px;margin:40px auto;padding:24px;font-family:sans-serif;line-height:1.6;color:#0E0E10;background:#F5F5F3;border:2px solid #0E0E10;">
-        <h1>Magic Geometry — Jeu Roguelite 3D &amp; Survie Géométrique 4D</h1>
+      <main style="max-width:740px;margin:32px auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#0E0E10;background:#F5F5F3;border:2px solid #0E0E10;box-shadow:4px 4px 0 #0E0E10;">
+        <h1>Magic Geometry — Roguelite 3D de survie géométrique</h1>
         <p>
-          <strong>Magic Geometry</strong> est un jeu roguelite d'action et de survie 3D gratuit jouable directement dans votre navigateur (PC et mobile).
-          Pilotez un tesseract 4D face à des vagues de polyèdres euclidiens, combinez 19 armes évolutives avec variantes et ultimes,
-          générez des dimensions procédurales à partir d'un simple mot-clé et affrontez des colosses géométriques dans 5 arènes uniques.
+          <strong>Magic Geometry</strong> est un jeu roguelite d’action et de survie 3D gratuit jouable directement dans votre navigateur (PC et mobile).
+          Pilotez un tesseract 4D en solo ou en coopération jusqu’à 9 joueurs face à des vagues de polyèdres, faites évoluer votre arsenal entre chaque partie et grimpez au classement mondial.
         </p>
+
+        <h2>Contenu et mécaniques</h2>
+        <ul>
+          <li><strong>Arsenal évolutif :</strong> 25 armes avec 53 variantes croisées et 78 ultimes, complétées par 15 modules passifs et 9 synergies automatiques.</li>
+          <li><strong>6 arènes distinctes :</strong> Royaume des Cubes, Cité des Tétraèdres, Arène des Tores, Citadelle des Octaèdres, Les Pylônes et Les Gardiens du Temps (100% élite, sans horde).</li>
+          <li><strong>Ennemis et boss :</strong> 48 types de créatures géométriques, dont 17 boss répartis dans les arènes.</li>
+          <li><strong>Progression :</strong> 30 paliers de missions, niveau de compte jusqu’à 100, Arbre des Armes, Constellation des Mérites, Codex et dimensions générées par mot-clé.</li>
+          <li><strong>Solo et co-op 9 joueurs :</strong> salons publics ou privés avec code à 6 chiffres, chaîne de résonance et mode fantôme avant réapparition.</li>
+          <li><strong>Personnalisation :</strong> Studio du Tesseract pour changer pigments, matériaux et finitions.</li>
+        </ul>
+
+        <h2>Commandes</h2>
+        <ul>
+          <li><strong>PC :</strong> <code>ZQSD</code> / <code>WASD</code> / Flèches directionnelles, ou clic maintenu vers le curseur. Le tir est automatique.</li>
+          <li><strong>Mobile :</strong> glissez le doigt n’importe où sur l’écran pour vous déplacer.</li>
+          <li><strong>Raccourcis :</strong> <code>P</code> ou <code>Échap</code> pour mettre en pause, <code>M</code> pour couper le son, <code>1</code> à <code>4</code> pour choisir une amélioration.</li>
+        </ul>
+
+        <h2>Questions fréquentes</h2>
+        <section>
+          <h3>Magic Geometry est-il gratuit et sans téléchargement ?</h3>
+          <p>Oui. Le jeu tourne directement dans votre navigateur WebGL sur ordinateur et mobile, sans installation ni paiement.</p>
+
+          <h3>Peut-on jouer en coopération en ligne ?</h3>
+          <p>Oui. Magic Geometry est jouable en solo ou en co-op en ligne jusqu'à 9 joueurs via un salon public ou un code privé à 6 chiffres, avec chaîne de résonance (+25% max) et mode fantôme avant réapparition.</p>
+
+          <h3>Quel contenu propose le jeu ?</h3>
+          <p>Le jeu rassemble 25 armes (53 variantes et 78 ultimes), 15 modules passifs, 9 synergies automatiques, 6 arènes dont Les Gardiens du Temps (100% élite), 48 types d'ennemis dont 17 boss, 30 paliers de missions et un niveau de compte jusqu'à 100.</p>
+
+          <h3>Quelles sont les commandes sur PC et mobile ?</h3>
+          <p>Le tir est automatique. Déplacez-vous avec ZQSD, WASD, les flèches ou en maintenant le clic vers votre direction sur PC, et en glissant le doigt à l'écran sur mobile. Appuyez sur P ou Échap pour mettre en pause, M pour couper le son et les touches 1 à 4 pour choisir une amélioration.</p>
+        </section>
+
+        <h2>About Magic Geometry (English)</h2>
         <p>
-          <em>Magic Geometry is a free 3D geometric survival roguelite in the browser. Pilot a 4D tesseract hypercube, unlock 19 branching weapons, procedural word-seeded dimensions, colossal bosses, and the Constellation of Merits.</em>
+          Magic Geometry is a free 3D geometric survival roguelite playable in desktop and mobile browsers, solo or in online co-op for up to 9 players (public rooms or 6-digit private codes).
+          It features 25 weapons (53 branching variants, 78 ultimates), 15 passive modules, 9 automatic synergies, 6 arenas including Time Guardians, 48 enemy types (17 bosses), 30 mission tiers, account level 100, word-seeded dimensions, Codex, Tesseract Studio, and a global leaderboard.
         </p>
-        <p>Activez JavaScript pour jouer à Magic Geometry.</p>
+        <p>Controls: auto-fire; move with WASD / Arrows, hold click, or drag on touch screens; P / Esc to pause; M to mute; 1–4 to pick upgrades.</p>
+
+        <p><strong>Activez JavaScript pour jouer à Magic Geometry.</strong></p>
       </main>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>

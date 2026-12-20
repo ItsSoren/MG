@@ -4,7 +4,7 @@ import type { MeritBonuses, MeritSkillDef, MeritSkillId, MeritStore, MeritTier }
 
 const MERIT_STORAGE_KEY = 'hyperplan_merits_v1';
 
-export const MERIT_KILLS_COST = 1765;
+export const MERIT_KILLS_COST = 400;
 export const MERIT_POWERFUL_COST = 6;
 export const MERIT_ULTIMATE_COST = 2;
 
@@ -511,7 +511,7 @@ export function addKillsToMeritBank(store: MeritStore, kills: number): MeritStor
 
 /**
  * Converts raw run kills into banked Polygons with diminishing returns on massive Swarm runs
- * so Orbs (34k) and Weapon Tree (237k) pace smoothly alongside Lv.1 -> 100 progression (~50-100 runs)
+ * so Orbs (68k) and core Weapon Tree R1–R8 (~418k) pace smoothly alongside Lv.1 -> 100 progression (~50-100 runs)
  * while keeping early 500-2,000 kill runs rewarding for casual players.
  */
 export function computeRunPolygons(params: {

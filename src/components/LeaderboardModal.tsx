@@ -35,6 +35,7 @@ import {
   getSpawnArenaDef,
   getTesseractColorDef,
   loadProgressionStore,
+  localizeArenaName,
 } from '../game/progression';
 import { gameAudio } from '../game/sound';
 import {
@@ -1013,32 +1014,33 @@ export function LeaderboardModal({
   }, [isOpen, handleCloseModal]);
 
   const formatMetricValue = (entry: LeaderboardEntry, key: LeaderboardSortKey): string => {
+    const numLoc = isFr ? 'fr-FR' : 'en-US';
     if (arenaFilter !== 'all') {
       const ab = entry.arenaBest?.[arenaFilter];
       if (!ab) return '—';
       switch (key) {
         case 'totalKills':
-          return ab.bestKills.toLocaleString();
+          return ab.bestKills.toLocaleString(numLoc);
         case 'bestTimeSec':
         case 'totalPlayTimeSec':
           return formatDurationClock(ab.bestTimeSec);
         case 'totalRuns':
-          return `${ab.bestBosses.toLocaleString()} boss`;
+          return `${ab.bestBosses.toLocaleString(numLoc)} boss`;
         case 'totalXp':
-          return `Niv. ${ab.bestLevel}`;
+          return isFr ? `Niv. ${ab.bestLevel}` : `Lv. ${ab.bestLevel}`;
       }
     }
     switch (key) {
       case 'totalKills':
-        return entry.totalKills.toLocaleString();
+        return entry.totalKills.toLocaleString(numLoc);
       case 'totalPlayTimeSec':
         return formatDurationClock(entry.totalPlayTimeSec);
       case 'totalRuns':
-        return entry.totalRuns.toLocaleString();
+        return entry.totalRuns.toLocaleString(numLoc);
       case 'bestTimeSec':
         return formatDurationClock(entry.bestTimeSec);
       case 'totalXp':
-        return entry.totalXp.toLocaleString();
+        return entry.totalXp.toLocaleString(numLoc);
     }
   };
 
@@ -1338,7 +1340,7 @@ export function LeaderboardModal({
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-4xl max-h-[94dvh] sm:max-h-[90dvh] flex flex-col bg-[#F5F5F3] text-[#0E0E10] border-[3px] border-[#0E0E10] chromatic-plinth overflow-hidden"
           >
-        <div className="h-2 w-full border-b-[2.5px] border-[#0E0E10] prism-spectrum-bar shrink-0" />
+        <div className="h-1.5 w-full bg-[#0E0E10] shrink-0" />
 
         {/* Header */}
         <div className="px-4 py-3 sm:px-6 sm:py-4 bg-[#E6E6E3] border-b-[2.5px] border-[#0E0E10] flex items-center justify-between gap-3 shrink-0">
@@ -1350,21 +1352,42 @@ export function LeaderboardModal({
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm sm:text-xl font-extrabold tracking-tight chromatic-title leading-tight">
+                <h2 className="text-sm sm:text-xl font-extrabold tracking-tight leading-snug py-0.5">
                   {activeTab === 'v2_relay' ? t('coopTab') : t('leaderboardTitle')}
                 </h2>
                 <span
-                  className={`px-1.5 py-0.5 border border-[#0E0E10] text-[9px] font-mono font-extrabold uppercase shrink-0 ${
+                  className={`px-1.5 py-0.5 border border-[#0E0E10] text-[9px] font-mono font-extrabold uppercase shrink-0 inline-flex items-center gap-1 ${
                     twSnap.status === 'connected'
                       ? 'bg-[#ECFDF5] text-[#065F46]'
                       : 'bg-[#FFFFFF] text-[#52525B]'
                   }`}
                 >
-                  TurboWarp · {twSnap.status === 'connected' ? 'LIVE' : twSnap.status}
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      twSnap.status === 'connected'
+                        ? 'bg-[#10B981]'
+                        : twSnap.status === 'connecting' || twSnap.status === 'reconnecting'
+                          ? 'bg-[#F59E0B] animate-pulse'
+                          : 'bg-[#A1A1AA]'
+                    }`}
+                  />
+                  <span>
+                    {twSnap.status === 'connected'
+                      ? isFr
+                        ? 'En direct'
+                        : 'LIVE'
+                      : twSnap.status === 'connecting' || twSnap.status === 'reconnecting'
+                        ? isFr
+                          ? 'Synchro'
+                          : 'Sync'
+                        : isFr
+                          ? 'Hors ligne'
+                          : 'Offline'}
+                  </span>
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-[#4C4E54] leading-snug">
-                {t('leaderboardSubtitle')}
+                {activeTab === 'v2_relay' ? t('coopTabSubtitle') : t('leaderboardSubtitle')}
               </p>
             </div>
           </div>
@@ -1388,7 +1411,7 @@ export function LeaderboardModal({
                 gameAudio.playUiClick();
                 setActiveTab('global');
               }}
-              className={`relative min-h-[36px] px-3 py-1.5 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-xs font-mono font-extrabold uppercase cursor-pointer transition-colors ${
+              className={`relative overflow-hidden min-h-[36px] px-3 py-1.5 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-xs font-mono font-extrabold uppercase cursor-pointer transition-colors ${
                 activeTab === 'global'
                   ? 'text-[#FFFFFF]'
                   : 'bg-[#FFFFFF] text-[#0E0E10] hover:bg-[#E4E4E7]'
@@ -1410,7 +1433,7 @@ export function LeaderboardModal({
                 gameAudio.playUiClick();
                 setActiveTab('v2_relay');
               }}
-              className={`relative min-h-[36px] px-3 py-1.5 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-xs font-mono font-extrabold uppercase cursor-pointer transition-colors flex items-center gap-1.5 ${
+              className={`relative overflow-hidden min-h-[36px] px-3 py-1.5 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-xs font-mono font-extrabold uppercase cursor-pointer transition-colors flex items-center gap-1.5 ${
                 activeTab === 'v2_relay'
                   ? 'text-[#FFFFFF]'
                   : 'bg-[#FFFFFF] text-[#0E0E10] hover:bg-[#E4E4E7]'
@@ -1432,7 +1455,7 @@ export function LeaderboardModal({
           {cloudUser && activeTab === 'global' && (
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-mono font-bold text-[#52525B] uppercase">
-                {fromCache ? 'Cache 5m · Top 50' : 'Firestore · Top 50'}
+                Top 50
               </span>
               <button
                 type="button"
@@ -1475,10 +1498,18 @@ export function LeaderboardModal({
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-base sm:text-lg font-extrabold text-[#0E0E10]">
-                  {t('leaderboardNeedAuthTitle')}
+                  {activeTab === 'v2_relay'
+                    ? isFr
+                      ? 'Liez votre compte Google pour jouer en Co-op'
+                      : 'Link your Google account to play Co-op'
+                    : t('leaderboardNeedAuthTitle')}
                 </h3>
                 <p className="text-xs text-[#4C4E54] leading-relaxed">
-                  {t('leaderboardNeedAuthDesc')}
+                  {activeTab === 'v2_relay'
+                    ? isFr
+                      ? 'Créez ou rejoignez des salons Co-op jusqu’à 9 joueurs avec un code à 6 chiffres et votre progression synchronisée.'
+                      : 'Create or join Co-op rooms for up to 9 players using a 6-digit code with synced progression.'
+                    : t('leaderboardNeedAuthDesc')}
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
@@ -1622,7 +1653,7 @@ export function LeaderboardModal({
                         className="w-2 h-2 border border-current shrink-0"
                         style={{ backgroundColor: ar.accentCss }}
                       />
-                      <span>{ar.name}</span>
+                      <span>{localizeArenaName(ar.id, lang)}</span>
                     </button>
                   );
                 })}
@@ -1809,7 +1840,7 @@ export function LeaderboardModal({
                                       sortKey === 'totalKills' ? 'text-[#BE123C] font-black' : ''
                                     }`}
                                   >
-                                    {entry.totalKills.toLocaleString()}
+                                    {entry.totalKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
                                   </td>
                                   <td
                                     className={`py-2 px-2.5 sm:px-3 text-right whitespace-nowrap ${
@@ -1823,7 +1854,7 @@ export function LeaderboardModal({
                                       sortKey === 'totalRuns' ? 'text-[#0E0E10] font-black' : ''
                                     }`}
                                   >
-                                    {entry.totalRuns.toLocaleString()}
+                                    {entry.totalRuns.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
                                   </td>
                                   <td
                                     className={`py-2 px-3 text-right ${
@@ -1837,7 +1868,7 @@ export function LeaderboardModal({
                                       sortKey === 'totalXp' ? 'text-[#7C3AED] font-black' : ''
                                     }`}
                                   >
-                                    {entry.totalXp.toLocaleString()}
+                                    {entry.totalXp.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
                                   </td>
                                 </>
                               ) : (
@@ -1847,7 +1878,7 @@ export function LeaderboardModal({
                                       sortKey === 'totalKills' ? 'text-[#BE123C] font-black' : ''
                                     }`}
                                   >
-                                    {ab ? ab.bestKills.toLocaleString() : '—'}
+                                    {ab ? ab.bestKills.toLocaleString(isFr ? 'fr-FR' : 'en-US') : '—'}
                                   </td>
                                   <td
                                     className={`py-2 px-3 text-right ${
@@ -1861,14 +1892,14 @@ export function LeaderboardModal({
                                       sortKey === 'totalRuns' ? 'text-[#0E0E10] font-black' : ''
                                     }`}
                                   >
-                                    {ab ? ab.bestBosses.toLocaleString() : '—'}
+                                    {ab ? ab.bestBosses.toLocaleString(isFr ? 'fr-FR' : 'en-US') : '—'}
                                   </td>
                                   <td
                                     className={`py-2 px-3 text-right ${
                                       sortKey === 'totalXp' ? 'text-[#7C3AED] font-black' : ''
                                     }`}
                                   >
-                                    {ab ? `Lv.${ab.bestLevel}` : '—'}
+                                    {ab ? `${isFr ? 'Niv.' : 'Lv.'} ${ab.bestLevel}` : '—'}
                                   </td>
                                 </>
                               )}
@@ -1986,7 +2017,7 @@ export function LeaderboardModal({
                         </span>
                         <span>·</span>
                         <span className="font-bold text-[#0E0E10]">
-                          {getSpawnArenaDef(activeRoom.arenaId).name}
+                          {localizeArenaName(activeRoom.arenaId, lang)}
                         </span>
                         <span className="px-1.5 py-0.5 bg-[#DCFCE7] text-[#166534] border border-[#16A34A] text-[10px] font-extrabold">
                           ×{getSpawnArenaDef(activeRoom.arenaId).difficultyMult}
@@ -2009,7 +2040,7 @@ export function LeaderboardModal({
                           className="h-6 px-1.5 bg-[#F5F5F3] hover:bg-[#E4E4E7] border border-[#0E0E10] text-[9px] font-mono font-extrabold uppercase inline-flex items-center gap-1 cursor-pointer"
                         >
                           {copiedLobbySeed ? <Check size={10} /> : <Copy size={10} />}
-                          <span>{copiedLobbySeed ? (isFr ? 'Copié' : 'Copied') : 'Seed'}</span>
+                          <span>{copiedLobbySeed ? (isFr ? 'Copié' : 'Copied') : isFr ? 'Graine' : 'Seed'}</span>
                         </button>
                         <span>·</span>
                         <span className="px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706] font-extrabold">
@@ -2024,12 +2055,18 @@ export function LeaderboardModal({
                                 : 'bg-[#F4F4F5] text-[#52525B]'
                           }`}
                         >
-                          {isFr ? 'Relais Salon' : 'Room Relay'} ·{' '}
+                          {isFr ? 'Salon' : 'Room'} ·{' '}
                           {lobbyTwStatus === 'connected'
-                            ? 'LIVE'
+                            ? isFr
+                              ? 'En direct'
+                              : 'LIVE'
                             : lobbyTwStatus === 'connecting' || lobbyTwStatus === 'reconnecting'
-                              ? 'SYNC...'
-                              : 'OFF'}
+                              ? isFr
+                                ? 'Synchro...'
+                                : 'SYNC...'
+                              : isFr
+                                ? 'Hors ligne'
+                                : 'OFF'}
                         </span>
                       </div>
                     </div>
@@ -2068,11 +2105,11 @@ export function LeaderboardModal({
                           {isFr ? 'Carte & Graine de la partie (Hôte)' : 'Match Map & Seed (Host)'}
                         </span>
                         <span className="text-[10px] font-mono text-[#52525B]">
-                          {isFr ? 'Déblocage Paliers 1–4' : 'Unlocks Tiers 1–4'}
+                          {isFr ? 'Déblocage Paliers 1–5' : 'Unlocks Tiers 1–5'}
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-6 gap-1.5">
                         {SPAWN_ARENAS.map((arena) => {
                           const locked = accountLevel < arena.unlockLevel;
                           const selected = activeRoom.arenaId === arena.id;
@@ -2107,7 +2144,7 @@ export function LeaderboardModal({
                                 {locked ? (
                                   <span className="text-[9px] font-mono font-extrabold text-[#52525B] inline-flex items-center gap-0.5">
                                     <Lock size={9} strokeWidth={2.5} />
-                                    P.{arena.unlockTier}
+                                    {isFr ? 'P.' : 'T.'}{arena.unlockTier}
                                   </span>
                                 ) : (
                                   <span
@@ -2119,8 +2156,8 @@ export function LeaderboardModal({
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[10px] font-extrabold truncate mt-1">
-                                {arena.name}
+                              <div className="text-[10px] font-extrabold leading-snug mt-1">
+                                {localizeArenaName(arena.id, lang)}
                               </div>
                             </button>
                           );
@@ -2382,7 +2419,7 @@ export function LeaderboardModal({
                                   {locked ? (
                                     <span className="text-[9px] font-mono font-extrabold text-[#52525B] inline-flex items-center gap-0.5">
                                       <Lock size={9} strokeWidth={2.5} />
-                                      P.{arena.unlockTier}
+                                      {isFr ? 'P.' : 'T.'}{arena.unlockTier}
                                     </span>
                                   ) : (
                                     <span
@@ -2394,8 +2431,8 @@ export function LeaderboardModal({
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[10px] font-extrabold truncate mt-0.5">
-                                  {arena.name}
+                                <div className="text-[10px] font-extrabold leading-snug mt-0.5">
+                                  {localizeArenaName(arena.id, lang)}
                                 </div>
                               </button>
                             );
@@ -2485,7 +2522,7 @@ export function LeaderboardModal({
                     </div>
                   </div>
 
-                  {/* Public Rooms List & Live TurboWarp Feed */}
+                  {/* Public Rooms List & Live Runs Feed */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] p-3.5 space-y-2.5">
                       <div className="text-[11px] font-mono font-extrabold uppercase text-[#0E0E10] flex items-center justify-between">
@@ -2520,7 +2557,7 @@ export function LeaderboardModal({
                                   </div>
                                   <div className="text-[10px] text-[#52525B] leading-snug break-words">
                                     <span className="font-bold text-[#3F3F46]">
-                                      {getSpawnArenaDef(rm.arenaId).name}
+                                      {localizeArenaName(rm.arenaId, lang)}
                                     </span>{' '}
                                     · <span>{rm.dimensionWord}</span>
                                   </div>
@@ -2543,13 +2580,16 @@ export function LeaderboardModal({
                     <div className="bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] p-3.5 space-y-2.5">
                       <div className="text-[11px] font-mono font-extrabold uppercase text-[#0E0E10] flex items-center justify-between">
                         <span>{t('v2LivePulsesTitle')}</span>
-                        <span className="text-[10px] text-[#059669]">TurboWarp Live</span>
+                        <span className="text-[10px] text-[#059669] inline-flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+                          {isFr ? 'En direct' : 'Live'}
+                        </span>
                       </div>
                       {twSnap.activeBeacons.length === 0 ? (
                         <div className="text-xs font-mono text-[#71717A] py-4 text-center">
                           {isFr
-                            ? 'En attente de pulsations TurboWarp en direct...'
-                            : 'Waiting for live TurboWarp pulses...'}
+                            ? 'Aucune partie en cours pour le moment...'
+                            : 'No live runs right now...'}
                         </div>
                       ) : (
                         <div className="space-y-1.5">
@@ -2561,14 +2601,14 @@ export function LeaderboardModal({
                               <div className="min-w-0">
                                 <div className="font-bold text-[#0E0E10] truncate">{pulse.tag}</div>
                                 <div className="text-[10px] text-[#52525B]">
-                                  {getSpawnArenaDef(pulse.arenaId).name} · Lv.{pulse.level}
+                                  {localizeArenaName(pulse.arenaId, lang)} · {isFr ? 'Niv.' : 'Lv.'} {pulse.level}
                                 </div>
                               </div>
                               <div className="text-right shrink-0">
-                                <div className="font-extrabold text-[#BE123C]">
-                                  {pulse.kills.toLocaleString()} {isFr ? 'élim.' : 'kills'}
+                                <div className="font-extrabold text-[#BE123C] tabular-nums">
+                                  {pulse.kills.toLocaleString(isFr ? 'fr-FR' : 'en-US')} {isFr ? 'élim.' : 'kills'}
                                 </div>
-                                <div className="text-[10px] text-[#52525B]">
+                                <div className="text-[10px] text-[#52525B] tabular-nums">
                                   {formatDurationClock(pulse.durationSec)}
                                 </div>
                               </div>

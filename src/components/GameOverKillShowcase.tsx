@@ -555,7 +555,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
             <span className="text-[#0E0E10] font-extrabold">
               {displayedCareerKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
             </span>{' '}
-            / 1 000 000
+            / {(1_000_000).toLocaleString(isFr ? 'fr-FR' : 'en-US')}
           </div>
         </div>
 

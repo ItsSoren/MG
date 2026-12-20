@@ -8479,7 +8479,7 @@ export class MonolithSceneRenderer {
     });
     this.playerDiscMat = new THREE.MeshToonMaterial({ color: 0xe4e4e7, gradientMap: this.toonGradient });
     this.starBoomerangMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.toonGradient });
-    this.tesseractMineMat = new THREE.MeshToonMaterial({ color: 0xf4f4f5, gradientMap: this.toonGradient });
+    this.tesseractMineMat = new THREE.MeshToonMaterial({ color: 0x7c3aed, emissive: 0x7c3aed, emissiveIntensity: 0.28, gradientMap: this.toonGradient });
     this.playerOrbitMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.toonGradient });
 
     injectChromaticRefraction(this.playerLanceMat);
@@ -8794,7 +8794,7 @@ export class MonolithSceneRenderer {
       mineGeo,
       this.tesseractMineMat,
       MAX_TESSERACT_MINES,
-      0.042,
+      0.072,
       true
     );
 
@@ -12611,6 +12611,27 @@ export class MonolithSceneRenderer {
     }
   }
 
+  private syncTesseractPlayerLightLevels(): void {
+    const hasTint = this.tesseractLightHaloMat
+      ? this.tesseractLightHaloMat.uniforms.uHasTint.value > 0.5
+      : (this.lastEnergyColorArgs?.energyColorId ?? 'prism_classic') !== 'prism_classic';
+    const isDarkArena =
+      this.currentArenaId === 'hourglass_sanctum' || this.currentArenaId === 'abyss';
+    if (this.tesseractEnergyLight) {
+      const baseIntensity = hasTint ? 0.72 : 0.52;
+      this.tesseractEnergyLight.intensity = isDarkArena ? baseIntensity * 1.8 : baseIntensity;
+    }
+    if (this.tesseractLightHaloMat) {
+      this.tesseractLightHaloMat.uniforms.uStrength.value = isDarkArena
+        ? hasTint
+          ? 0.30
+          : 0.24
+        : hasTint
+          ? 0.14
+          : 0.09;
+    }
+  }
+
   private applyEnergyColor(
     energyColorId: EnergyColorId,
     tesseractColorId?: TesseractColorId,
@@ -12648,15 +12669,14 @@ export class MonolithSceneRenderer {
       this.tesseractEnergyLight.color.copy(
         hasTint > 0.5 ? primaryCol : _energyNeutralLight
       );
-      this.tesseractEnergyLight.intensity = hasTint > 0.5 ? 0.72 : 0.52;
     }
     if (this.tesseractLightHaloMat) {
       this.tesseractLightHaloMat.uniforms.uColor.value.copy(
         hasTint > 0.5 ? primaryCol : _energyNeutralLight
       );
       this.tesseractLightHaloMat.uniforms.uHasTint.value = hasTint;
-      this.tesseractLightHaloMat.uniforms.uStrength.value = hasTint > 0.5 ? 0.14 : 0.09;
     }
+    this.syncTesseractPlayerLightLevels();
 
     if (this.bootStage < 3) return;
 
@@ -12716,7 +12736,9 @@ export class MonolithSceneRenderer {
       this.scytheSlashMat.uniforms.uAccentColor.value.setHex(0xe0f2fe);
       this.playerDiscMat.color.setHex(0xe4e4e7);
       this.starBoomerangMat.color.setHex(0xffffff);
-      this.tesseractMineMat.color.setHex(0xf4f4f5);
+      this.tesseractMineMat.color.setHex(0x7c3aed);
+      this.tesseractMineMat.emissive.setHex(0x7c3aed);
+      this.tesseractMineMat.emissiveIntensity = 0.28;
       this.playerOrbitMat.color.setHex(0xffffff);
       this.playerFamiliarMat.color.setHex(0xf4f4f2);
       this.playerFamiliarBoltMat.color.setHex(0xffffff);
@@ -12737,7 +12759,9 @@ export class MonolithSceneRenderer {
       this.scytheSlashMat.uniforms.uAccentColor.value.copy(primaryCol).lerp(new THREE.Color(0xffffff), 0.35);
       this.playerDiscMat.color.copy(secondaryCol).lerp(new THREE.Color(0xd4d5d8), 0.35);
       this.starBoomerangMat.color.copy(primaryCol).lerp(new THREE.Color(0xffffff), 0.35);
-      this.tesseractMineMat.color.copy(secondaryCol).lerp(new THREE.Color(0xf4f4f5), 0.42);
+      this.tesseractMineMat.color.copy(secondaryCol).lerp(_energyTintTmp.setHex(0x7c3aed), 0.55);
+      this.tesseractMineMat.emissive.copy(this.tesseractMineMat.color);
+      this.tesseractMineMat.emissiveIntensity = 0.28;
       this.playerOrbitMat.color.copy(primaryCol).lerp(new THREE.Color(0xffffff), 0.30);
       this.playerFamiliarMat.color.copy(secondaryCol).lerp(new THREE.Color(0xf4f4f2), 0.45);
       this.playerFamiliarBoltMat.color.copy(primaryCol);
@@ -12803,6 +12827,7 @@ export class MonolithSceneRenderer {
     if (this.currentBiomeId === biome.id && this.currentArenaId === arenaId) return;
     this.currentBiomeId = biome.id;
     this.currentArenaId = arenaId;
+    this.abyssLight.color.setHex(0xdbeafe);
 
     if (arenaId === 'abyss') {
       // Torus Arena: Luminous indigo-cobalt twilight sanctuary with legible concentric ring floor & annular props
@@ -12923,7 +12948,8 @@ export class MonolithSceneRenderer {
       this.hemiLight.groundColor.setHex(0x1e293b);
       this.hemiLight.intensity = 0.92;
       this.keyLight.intensity = 1.62;
-      this.abyssLight.intensity = 0;
+      this.abyssLight.color.setHex(0xfde68a);
+      this.abyssLight.intensity = 9.5;
       this.floorMesh.visible = true;
       this.floorHoleUniforms.uHolesEnabled.value = 0;
       this.fogOverlayMesh.visible = true;
@@ -12966,6 +12992,7 @@ export class MonolithSceneRenderer {
       this.baseHemiIntensity = 0.86;
       this.baseKeyIntensity = 1.56;
     }
+    this.syncTesseractPlayerLightLevels();
     this.hadAtmosphericEvent = false;
     this.applyFogBlend(this.fogBlend);
 
@@ -16290,8 +16317,9 @@ export class MonolithSceneRenderer {
     if (now > 0 && !this.benchmarkingFpsSuppress) {
       if (this.lastPresentMs > 0) {
         const frameDelta = now - this.lastPresentMs;
-        if (frameDelta > 0.5 && frameDelta < 250) {
-          this.measuredFrameMs = this.measuredFrameMs * 0.88 + frameDelta * 0.12;
+        if (frameDelta > 0.5 && frameDelta < 5000) {
+          const alpha = frameDelta >= 250 ? 0.5 : 0.12;
+          this.measuredFrameMs = this.measuredFrameMs * (1 - alpha) + frameDelta * alpha;
         }
       }
       this.lastPresentMs = now;
@@ -21252,27 +21280,38 @@ export class MonolithSceneRenderer {
         if (!this.isWorldVisible(p.x, p.z, 1.8, 2.0)) continue;
         // Crisp tactical hypercube (2.5x smaller than old giant cubes, independent of blast radius)
         const age = Math.max(0, p.maxLife - p.life);
+        const isArmed = p.armed !== undefined ? p.armed : age >= 0.40;
         const emerge = THREE.MathUtils.smoothstep(age, 0.12, 0.75);
         const bob = Math.sin(engine.elapsedSec * 4.2 + p.id) * 0.08;
-        _pos.set(p.x, p.y + bob, p.z);
-        if (age < 0.75 && flareIdx < MAX_FLARES) {
+        if (!isArmed && age < 0.75 && flareIdx < MAX_FLARES) {
+          _pos.set(p.x, p.y + bob, p.z);
           _quat.identity();
-          const glow = THREE.MathUtils.smoothstep(age,0,0.12) * (1-emerge);
-          _scale.setScalar(2.7*glow);
-          _mat4.compose(_pos,_quat,_scale);
-          this.beamFlarePool.setMatrixAt(flareIdx,_mat4);
-          this.beamFlarePool.setColorAt(flareIdx++,_color.setRGB(0.58,0.88,1));
+          const glow = THREE.MathUtils.smoothstep(age, 0, 0.12) * (1 - emerge);
+          _scale.setScalar(2.7 * glow);
+          _mat4.compose(_pos, _quat, _scale);
+          this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
+          this.beamFlarePool.setColorAt(flareIdx++, _color.setRGB(0.58, 0.88, 1));
         }
         if (emerge < 0.001) continue;
-        _euler.set(0.45 + 0.15*Math.sin(p.spin), p.spin, 0.32);
+        _pos.set(p.x, p.y + bob, p.z);
+        _euler.set(0.45 + 0.15 * Math.sin(p.spin), p.spin, 0.32);
         _quat.setFromEuler(_euler);
         const pulse = 1.0 + Math.sin(p.spin * 2) * 0.04 * emerge;
-        const mineS = (p.variant === 'mine_supernova' ? 1.08 : p.isAwakened ? 0.94 : 0.78) * emerge * pulse;
+        const mineS = (p.variant === 'mine_supernova' ? 1.48 : p.isAwakened ? 1.32 : 1.15) * emerge * pulse;
         _scale.setScalar(mineS);
         _mat4.compose(_pos, _quat, _scale);
         this.tesseractMinePool.main.setMatrixAt(tesseractMineIdx, _mat4);
         this.tesseractMinePool.outline.setMatrixAt(tesseractMineIdx, _mat4);
         tesseractMineIdx++;
+        if (isArmed && flareIdx < MAX_FLARES) {
+          const armedPulse = 0.84 + 0.16 * Math.sin(engine.elapsedSec * 7.5 + p.id);
+          _pos.set(p.x, 0.08, p.z);
+          _quat.identity();
+          _scale.setScalar(mineS * 2.1 * armedPulse);
+          _mat4.compose(_pos, _quat, _scale);
+          this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
+          this.beamFlarePool.setColorAt(flareIdx++, _color.setRGB(0.28, 0.72, 1.0));
+        }
       }
     }
 
