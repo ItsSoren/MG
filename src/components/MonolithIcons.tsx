@@ -75,27 +75,6 @@ export function WeaponIcon({
   detailed = false,
   className = '',
 }: WeaponIconProps) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  if (!imgFailed) {
-    return (
-      <img
-        src={`${ICON_BASE}weapon_${id}.png${ICON_VER}`}
-        alt=""
-        aria-hidden="true"
-        width={size}
-        height={size}
-        draggable={false}
-        referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
-        className={`inline-block shrink-0 object-contain select-none pointer-events-none ${
-          isAwakened ? 'drop-shadow-[0_0_6px_rgba(250,204,21,0.75)]' : ''
-        } ${className}`}
-        style={{ width: size, height: size }}
-      />
-    );
-  }
-
   return (
     <AbilityVectorIcon
       id={id}
