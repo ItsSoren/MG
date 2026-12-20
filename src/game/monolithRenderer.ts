@@ -948,6 +948,73 @@ function createEnemyArrowGeometry(): THREE.BufferGeometry {
 }
 
 /**
+ * Sculpted dark-outlined astral dart-cage for hostile enemy_orb projectiles:
+ * Forward diamond spearhead + open equatorial swept crystal fins + tail spike, pointing along +Z.
+ */
+function createEnemyOrbGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+
+  // Forward beveled spearhead (+Z)
+  const nose = new THREE.ConeGeometry(0.24, 0.58, 4);
+  nose.rotateY(Math.PI / 4);
+  nose.rotateX(Math.PI / 2);
+  nose.translate(0, 0, 0.36);
+  parts.push(nose);
+
+  // Rear tapered spike (-Z)
+  const tail = new THREE.ConeGeometry(0.18, 0.4, 4);
+  tail.rotateY(Math.PI / 4);
+  tail.rotateX(-Math.PI / 2);
+  tail.translate(0, 0, -0.42);
+  parts.push(tail);
+
+  // Swept lateral delta wings forming an open waist cradle around the luminous core
+  for (const side of [-1, 1]) {
+    const wing = new THREE.OctahedronGeometry(0.26, 0);
+    wing.scale(1.52, 0.24, 0.88);
+    wing.rotateY(side * -0.46);
+    wing.translate(side * 0.26, 0, -0.04);
+    parts.push(wing);
+  }
+
+  // Dorsal & ventral stabilizer keels (keeps dramatic silhouette under barrel-roll spin)
+  for (const vert of [-1, 1]) {
+    const keel = new THREE.OctahedronGeometry(0.21, 0);
+    keel.scale(0.26, 1.38, 0.82);
+    keel.rotateX(vert * 0.38);
+    keel.translate(0, vert * 0.21, -0.05);
+    parts.push(keel);
+  }
+
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Luminous spinning diamond core nestled inside the enemy_orb open frame.
+ */
+function createEnemyOrbCoreGeometry(): THREE.BufferGeometry {
+  const core = new THREE.OctahedronGeometry(0.21, 0);
+  const flat = toFlatGeometry(core);
+  core.dispose();
+  flat.scale(0.92, 0.92, 1.48);
+  flat.translate(0, 0, 0.02);
+  flat.computeVertexNormals();
+  return flat;
+}
+
+/**
+ * Sleek 4-faceted tapered needle wake aligned along +Z (head at +0.5, sharp tip at -0.5).
+ */
+function createEnemyWakeGeometry(): THREE.BufferGeometry {
+  const cone = new THREE.ConeGeometry(0.32, 1.0, 4);
+  cone.rotateY(Math.PI / 4);
+  cone.rotateX(-Math.PI / 2);
+  const flat = toFlatGeometry(cone);
+  cone.dispose();
+  return flat;
+}
+
+/**
  * Fortified cube with a single recessed front hangar hole (+X) from which mini-cubes deploy (cube_fort).
  */
 function createCubeFortGeometry(): THREE.BufferGeometry {
@@ -6293,6 +6360,59 @@ function createPostDistortionMaterial(): THREE.ShaderMaterial {
   });
 }
 
+function createEnemyProjWakeMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    fog: false,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec3 vColor;
+      varying float vLocalZ;
+      varying float vCoreDist;
+
+      void main() {
+        #ifdef USE_INSTANCING_COLOR
+          vColor = instanceColor;
+        #else
+          vColor = vec3(1.0);
+        #endif
+        vLocalZ = clamp(position.z + 0.5, 0.0, 1.0);
+        vCoreDist = length(position.xy);
+
+        #ifdef USE_INSTANCING
+          vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        #endif
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vLocalZ;
+      varying float vCoreDist;
+      uniform float uTime;
+
+      void main() {
+        float tailFade = pow(vLocalZ, 1.75);
+        float headTaper = smoothstep(1.0, 0.78, vLocalZ);
+        float pulse = 0.88 + 0.12 * sin(vLocalZ * 16.0 - uTime * 24.0);
+        float coreGlow = smoothstep(0.28, 0.0, vCoreDist);
+        vec3 col = mix(vColor, vec3(1.0), 0.36 * coreGlow + 0.42 * smoothstep(0.58, 1.0, vLocalZ));
+        float alpha = clamp(tailFade * (0.38 + 0.62 * headTaper) * pulse * 0.74, 0.0, 0.86);
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
 interface OutlinedInstancedPool {
   main: THREE.InstancedMesh;
   outline: THREE.InstancedMesh;
@@ -6577,10 +6697,12 @@ export class MonolithSceneRenderer {
   private mortarPool!: OutlinedInstancedPool;
   private starBoomerangMat!: THREE.MeshToonMaterial;
   private tesseractMineMat!: THREE.MeshToonMaterial;
-  private enemyOrbPool!: THREE.InstancedMesh;
+  private enemyOrbPool!: OutlinedInstancedPool;
+  private enemyOrbCorePool!: THREE.InstancedMesh;
   private enemyLobPool!: OutlinedInstancedPool;
   private enemyArrowPool!: OutlinedInstancedPool;
   private enemyProjTrailPool!: THREE.InstancedMesh;
+  private enemyProjWakeMat!: THREE.ShaderMaterial;
   private enemyChargeMotePool!: THREE.InstancedMesh;
   private modifierAuraRingPool!: THREE.InstancedMesh;
   private aegisDomeMesh!: THREE.Group;
@@ -8631,14 +8753,28 @@ export class MonolithSceneRenderer {
     const mortarGeo = new THREE.BoxGeometry(1.05, 2.8, 0.82);
     this.mortarPool = this.createOutlinedPool(mortarGeo, darkGraphiteMat, MAX_MORTARS, 0.14, true);
 
-    // Stylized luminous cube of light for enemy projectiles (faction-tinted, crisp above fog!)
-    const enemyLightCubeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
-    const enemyOrbGeo = createChamferedCubeGeometry(0.72);
-    this.enemyOrbPool = this.createSimplePool(enemyOrbGeo, enemyLightCubeMat, MAX_ENEMY_ORBS);
-    this.enemyOrbPool.castShadow = false;
-    this.enemyOrbPool.renderOrder = 16;
-    this.enemyOrbPool.setColorAt(0, new THREE.Color(0x38bdf8));
-    this.disposableMats.push(enemyLightCubeMat);
+    // Sculpted dark-outlined geometric star-dart + luminous inner core for enemy_orb projectiles
+    const enemyOrbMat = new THREE.MeshToonMaterial({
+      color: 0xffffff,
+      gradientMap: this.toonGradient,
+      emissive: 0x18181b,
+      emissiveIntensity: 0.24,
+      fog: false,
+    });
+    const enemyOrbGeo = createEnemyOrbGeometry();
+    this.enemyOrbPool = this.createOutlinedPool(enemyOrbGeo, enemyOrbMat, MAX_ENEMY_ORBS, 0.068, false);
+    this.enemyOrbPool.main.renderOrder = 16;
+    this.enemyOrbPool.outline.renderOrder = 16;
+    this.enemyOrbPool.main.setColorAt(0, new THREE.Color(0x38bdf8));
+
+    const enemyOrbCoreGeo = createEnemyOrbCoreGeometry();
+    const enemyOrbCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    this.enemyOrbCorePool = this.createSimplePool(enemyOrbCoreGeo, enemyOrbCoreMat, MAX_ENEMY_ORBS);
+    this.enemyOrbCorePool.castShadow = false;
+    this.enemyOrbCorePool.renderOrder = 17;
+    this.enemyOrbCorePool.setColorAt(0, new THREE.Color(0xf8fafc));
+    this.disposableGeos.push(enemyOrbCoreGeo);
+    this.disposableMats.push(enemyOrbMat, enemyOrbCoreMat);
 
     // Solid glossy/chrome mortar cube with crisp thin dark outline and subtle red hostile glow!
     const enemyLobMat = new THREE.MeshStandardMaterial({
@@ -8662,19 +8798,14 @@ export class MonolithSceneRenderer {
     this.enemyArrowPool.main.setColorAt(0, new THREE.Color(0xf59e0b));
     this.disposableMats.push(enemyArrowMat);
 
-    // Sleek luminous trails behind hostile projectiles
-    const enemyTrailGeo = new THREE.BoxGeometry(0.32, 0.32, 1.0);
-    const enemyTrailMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.56,
-      depthWrite: false,
-      fog: false,
-    });
-    this.enemyProjTrailPool = this.createSimplePool(enemyTrailGeo, enemyTrailMat, MAX_ENEMY_PROJ_TRAILS);
+    // Sleek tapered feathered geometric energy wake behind hostile projectiles
+    const enemyWakeGeo = createEnemyWakeGeometry();
+    this.enemyProjWakeMat = createEnemyProjWakeMaterial();
+    this.enemyProjTrailPool = this.createSimplePool(enemyWakeGeo, this.enemyProjWakeMat, MAX_ENEMY_PROJ_TRAILS);
     this.enemyProjTrailPool.renderOrder = 15;
     this.enemyProjTrailPool.setColorAt(0, new THREE.Color(0x38bdf8));
-    this.disposableMats.push(enemyTrailMat);
+    this.disposableGeos.push(enemyWakeGeo);
+    this.disposableMats.push(this.enemyProjWakeMat);
 
     // Spiraling energy motes drawn inside hollow enemy cages during ~1.0s telegraph charge
     const chargeMoteGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
@@ -16261,7 +16392,8 @@ export class MonolithSceneRenderer {
       this.sphereWavePool.count = 0;
       this.beamFlarePool.count = 0;
       this.pylonOrbPool.count = 0;
-      this.enemyOrbPool.count = 0;
+      this.syncPoolCounts(this.enemyOrbPool, 0);
+      this.enemyOrbCorePool.count = 0;
       this.enemyProjTrailPool.count = 0;
       this.enemyChargeMotePool.count = 0;
       this.modifierAuraRingPool.count = 0;
@@ -20913,33 +21045,41 @@ export class MonolithSceneRenderer {
       } else if (p.kind === 'enemy_orb' && enemyOrbIdx < MAX_ENEMY_ORBS) {
         if (!this.isWorldVisible(p.x, p.z, p.radius + 1.4, 2.2)) continue;
         const projHex = p.visualColorHex ?? 0x38bdf8;
+        const pSpd = Math.hypot(p.vx, p.vz);
+        const orbYaw = pSpd > 0.05 ? Math.atan2(p.vx, p.vz) : p.spin;
+        const orbS = Math.max(0.9, p.radius * 1.72);
         _pos.set(p.x, p.y, p.z);
-        _euler.set(p.spin * 0.45, p.spin * 0.72, p.spin * 0.25);
+        _euler.set(0, orbYaw, p.spin * 1.45);
         _quat.setFromEuler(_euler);
-        const orbS = Math.max(0.88, p.radius * 1.75);
         _scale.setScalar(orbS);
         _mat4.compose(_pos, _quat, _scale);
-        this.enemyOrbPool.setMatrixAt(enemyOrbIdx, _mat4);
+        this.enemyOrbPool.main.setMatrixAt(enemyOrbIdx, _mat4);
         _color.setHex(projHex);
-        this.enemyOrbPool.setColorAt(enemyOrbIdx++, _color);
+        this.enemyOrbPool.main.setColorAt(enemyOrbIdx, _color);
+        this.enemyOrbPool.outline.setMatrixAt(enemyOrbIdx, _mat4);
 
-        // Luminous tapering 3-segment cube-of-light trail
-        const pSpd = Math.hypot(p.vx, p.vz);
-        if (pSpd > 0.2) {
+        // Counter-rotating luminous inner crystal core inside the open cage
+        _euler.set(0, orbYaw, -p.spin * 2.6);
+        _quat.setFromEuler(_euler);
+        _scale.setScalar(orbS * (0.94 + 0.14 * Math.sin(p.spin * 4.0)));
+        _mat4.compose(_pos, _quat, _scale);
+        this.enemyOrbCorePool.setMatrixAt(enemyOrbIdx, _mat4);
+        _color.lerp(RELIC_WHITE, 0.62);
+        this.enemyOrbCorePool.setColorAt(enemyOrbIdx, _color);
+        enemyOrbIdx++;
+
+        // Single sleek tapered geometric wake feathered cleanly behind the dart
+        if (pSpd > 0.2 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS) {
           const dirX = p.vx / pSpd;
           const dirZ = p.vz / pSpd;
-          const trailYaw = Math.atan2(dirX, dirZ);
-          for (let ts = 1; ts <= 3 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS; ts++) {
-            const back = ts * orbS * 0.62;
-            const fade = 1 - ts * 0.24;
-            _pos.set(p.x - dirX * back, p.y, p.z - dirZ * back);
-            _euler.set(0, trailYaw, 0);
-            _quat.setFromEuler(_euler);
-            _scale.set(orbS * 0.9 * fade, orbS * 0.9 * fade, orbS * 0.95 * fade);
-            _mat4.compose(_pos, _quat, _scale);
-            this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
-            this.enemyProjTrailPool.setColorAt(enemyProjTrailIdx++, _color);
-          }
+          _pos.set(p.x - dirX * orbS * 0.88, p.y, p.z - dirZ * orbS * 0.88);
+          _euler.set(0, orbYaw, 0);
+          _quat.setFromEuler(_euler);
+          _scale.set(orbS * 0.84, orbS * 0.5, orbS * 1.85);
+          _mat4.compose(_pos, _quat, _scale);
+          this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
+          _color.setHex(projHex);
+          this.enemyProjTrailPool.setColorAt(enemyProjTrailIdx++, _color);
         }
       } else if (p.kind === 'enemy_lob' && enemyLobIdx < MAX_ENEMY_LOBS) {
         const lVis = this.isWorldVisible(p.x, p.z, 2.2, p.y + 3.0, Math.max(0, p.y - 2.0));
@@ -20968,21 +21108,18 @@ export class MonolithSceneRenderer {
           }
 
           const lSpd = Math.hypot(p.vx, p.vy, p.vz);
-          if (lSpd > 0.4) {
+          if (lSpd > 0.4 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS) {
             const ndx = p.vx / lSpd;
             const ndy = p.vy / lSpd;
             const ndz = p.vz / lSpd;
+            _pos.set(p.x - ndx * lobS * 0.85, Math.max(0.15, p.y - ndy * lobS * 0.85), p.z - ndz * lobS * 0.85);
+            _dir.set(ndx, ndy, ndz);
+            _quat.setFromUnitVectors(_forward, _dir);
+            _scale.set(lobS * 0.72, lobS * 0.72, lobS * 1.75);
+            _mat4.compose(_pos, _quat, _scale);
+            this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
             _color.setHex(0xef4444);
-            for (let ts = 1; ts <= 2 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS; ts++) {
-              const back = ts * lobS * 0.72;
-              const fade = 1 - ts * 0.3;
-              _pos.set(p.x - ndx * back, Math.max(0.15, p.y - ndy * back), p.z - ndz * back);
-              _quat.identity();
-              _scale.setScalar(lobS * 0.62 * fade);
-              _mat4.compose(_pos, _quat, _scale);
-              this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
-              this.enemyProjTrailPool.setColorAt(enemyProjTrailIdx++, _color);
-            }
+            this.enemyProjTrailPool.setColorAt(enemyProjTrailIdx++, _color);
           }
         }
         if (
@@ -21024,17 +21161,13 @@ export class MonolithSceneRenderer {
         if (aSpd > 0.2 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS) {
           const dirX = p.vx / aSpd;
           const dirZ = p.vz / aSpd;
-          for (let ts = 1; ts <= 2 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS; ts++) {
-            const back = ts * arrowS * 0.58;
-            const fade = 1 - ts * 0.28;
-            _pos.set(p.x - dirX * back, p.y, p.z - dirZ * back);
-            _euler.set(0, yaw, 0);
-            _quat.setFromEuler(_euler);
-            _scale.set(arrowS * 0.45 * fade, arrowS * 0.45 * fade, arrowS * 0.85 * fade);
-            _mat4.compose(_pos, _quat, _scale);
-            this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
-            this.enemyProjTrailPool.setColorAt(enemyProjTrailIdx++, _color);
-          }
+          _pos.set(p.x - dirX * arrowS * 1.12, p.y, p.z - dirZ * arrowS * 1.12);
+          _euler.set(0, yaw, 0);
+          _quat.setFromEuler(_euler);
+          _scale.set(arrowS * 0.56, arrowS * 0.44, arrowS * 1.75);
+          _mat4.compose(_pos, _quat, _scale);
+          this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
+          this.enemyProjTrailPool.setColorAt(enemyProjTrailIdx++, _color);
         }
       } else if (p.kind === 'star_boomerang' && starBoomerangIdx < MAX_STAR_BOOMERANGS) {
         if (!this.isWorldVisible(p.x, p.z, p.radius + 1.2, 2.0)) continue;
@@ -21121,16 +21254,22 @@ export class MonolithSceneRenderer {
                 ? 1.22 * s + Math.sin(engine.elapsedSec * 3.4 + e.id) * 0.14
                 : 1.12 * s + Math.sin(engine.elapsedSec * 2.4 + e.id) * 0.08;
 
-        // Growing spinning luminous core cube right inside the hollow cage
+        // Growing spinning sculpted cage & luminous core right inside the hollow enemy
         _pos.set(e.x, yBob, e.z);
         _euler.set(engine.elapsedSec * (4.0 + charge * 6.0), engine.elapsedSec * (5.2 + charge * 7.0), 0);
         _quat.setFromEuler(_euler);
         const coreScale = (0.22 + charge * 0.92) * (e.projectileScaleMult ?? 1.0);
         _scale.setScalar(coreScale);
         _mat4.compose(_pos, _quat, _scale);
-        this.enemyOrbPool.setMatrixAt(enemyOrbIdx, _mat4);
-        _color.setHex(arenaChargeHex).lerp(RELIC_WHITE, charge * 0.55);
-        this.enemyOrbPool.setColorAt(enemyOrbIdx++, _color);
+        this.enemyOrbPool.main.setMatrixAt(enemyOrbIdx, _mat4);
+        _color.setHex(arenaChargeHex).lerp(RELIC_WHITE, charge * 0.35);
+        this.enemyOrbPool.main.setColorAt(enemyOrbIdx, _color);
+        this.enemyOrbPool.outline.setMatrixAt(enemyOrbIdx, _mat4);
+
+        this.enemyOrbCorePool.setMatrixAt(enemyOrbIdx, _mat4);
+        _color.lerp(RELIC_WHITE, 0.65);
+        this.enemyOrbCorePool.setColorAt(enemyOrbIdx, _color);
+        enemyOrbIdx++;
 
         // 4 spiraling energy motes converging into the hollow core
         const spiralR = (1 - charge) * Math.max(0.9, e.radius * 1.45) + 0.14;
@@ -21186,7 +21325,8 @@ export class MonolithSceneRenderer {
     this.syncPoolCounts(this.starBoomerangPool, starBoomerangIdx);
     this.syncInstancedMesh(this.starMeteorFirePool, starMeteorFireIdx);
     this.syncPoolCounts(this.tesseractMinePool, tesseractMineIdx);
-    this.syncInstancedMesh(this.enemyOrbPool, enemyOrbIdx, true);
+    this.syncPoolCounts(this.enemyOrbPool, enemyOrbIdx, true);
+    this.syncInstancedMesh(this.enemyOrbCorePool, enemyOrbIdx, true);
     this.syncPoolCounts(this.enemyLobPool, enemyLobIdx);
     if (enemyLobIdx > 0 && this.enemyLobPool.main.instanceColor) {
       this.enemyLobPool.main.instanceColor.needsUpdate = true;
@@ -21195,6 +21335,7 @@ export class MonolithSceneRenderer {
     if (enemyArrowIdx > 0 && this.enemyArrowPool.main.instanceColor) {
       this.enemyArrowPool.main.instanceColor.needsUpdate = true;
     }
+    this.enemyProjWakeMat.uniforms.uTime.value = engine.elapsedSec;
     this.syncInstancedMesh(this.enemyProjTrailPool, enemyProjTrailIdx, true);
     this.syncInstancedMesh(this.enemyChargeMotePool, chargeMoteIdx, true);
     this.syncInstancedMesh(this.modifierAuraRingPool, 0, true);

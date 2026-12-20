@@ -23,7 +23,14 @@ export interface GameOverKillShowcaseProps {
   onOpenRoadmap?: () => void;
 }
 
-type ShowcaseShapeKind = 'cube' | 'tetrahedron' | 'torus' | 'octahedron' | 'pylon' | 'hourglass' | 'boss';
+type ShowcaseShapeKind =
+  | 'cube'
+  | 'tetrahedron'
+  | 'torus'
+  | 'octahedron'
+  | 'pylon'
+  | 'hourglass'
+  | 'boss';
 
 function getShowcaseShape(kind: string): ShowcaseShapeKind {
   if (kind.startsWith('cube')) return 'cube';
@@ -37,8 +44,7 @@ function getShowcaseShape(kind: string): ShowcaseShapeKind {
 }
 
 interface ParticleTrack {
-  mesh: THREE.Mesh;
-  trails: THREE.Mesh[];
+  group: THREE.Group;
   kind: ShowcaseShapeKind;
   startPos: THREE.Vector3;
   controlPos: THREE.Vector3;
@@ -48,15 +54,31 @@ interface ParticleTrack {
   idleDurationSec: number;
   flightDurationSec: number;
   rotSpeed: THREE.Vector3;
-  phase: 'waiting' | 'spawning' | 'idling' | 'flying' | 'impacted';
-  elapsedSec: number;
   baseScale: number;
   impacted: boolean;
+  isAmbientGuard: boolean;
+  orbitAngle: number;
+  orbitSpeed: number;
+  orbitSide: number;
 }
 
 // Reusable math scratchpads outside render loop for zero GC
 const _tempPos = new THREE.Vector3();
-const _tempPoint = new THREE.Vector3();
+
+function buildOutlinedTrophyGroup(
+  geom: THREE.BufferGeometry,
+  edgeGeom: THREE.EdgesGeometry,
+  fillMat: THREE.Material,
+  edgeMat: THREE.LineBasicMaterial
+): THREE.Group {
+  const group = new THREE.Group();
+  const fill = new THREE.Mesh(geom, fillMat);
+  const edges = new THREE.LineSegments(edgeGeom, edgeMat);
+  edges.scale.setScalar(1.015);
+  group.add(fill);
+  group.add(edges);
+  return group;
+}
 
 export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
   runKills,
@@ -73,30 +95,24 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
 
-  // Initial career kills before this run's bank
   const prevCareerKills = Math.max(0, previousCareerKills ?? Math.max(0, totalCareerKills - runKills));
 
-  // Visual counter states
-  const [displayedRunKills, setDisplayedRunKills] = useState<number>(0);
+  const [displayedRunKills, setDisplayedRunKills] = useState<number>(runKills);
   const [displayedCareerKills, setDisplayedCareerKills] = useState<number>(prevCareerKills);
   const [activeTierBanner, setActiveTierBanner] = useState<KillProgressionTierDef | null>(null);
   const [impactFlash, setImpactFlash] = useState<boolean>(false);
 
-  // Check prefers-reduced-motion
   const prefersReducedMotion = useMemo(() => {
     if (typeof window === 'undefined') return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }, []);
 
-  // Compute live tier progress for displayed career kills
   const currentTierProgress = useMemo(() => {
     return getKillTierProgress(displayedCareerKills);
   }, [displayedCareerKills]);
 
-  // Audio trigger ref to avoid duplicate sound chimes
   const playedTierAudioRef = useRef<Set<number>>(new Set());
 
-  // Setup Three.js scene & animation
   useEffect(() => {
     const container = containerRef.current;
     const mount = canvasMountRef.current;
@@ -112,13 +128,13 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       return;
     }
 
-    const width = container.clientWidth || 460;
-    const height = 240;
+    const initialW = Math.max(240, container.clientWidth || 440);
+    const initialH = Math.max(220, container.clientHeight || 256);
 
-    // Detect software WebGL
     const isSoftwareGl = (() => {
       try {
-        const gl = document.createElement('canvas').getContext('webgl2');
+        const probe = document.createElement('canvas');
+        const gl = probe.getContext('webgl2') || probe.getContext('webgl');
         if (!gl) return true;
         const ext = gl.getExtension('WEBGL_debug_renderer_info');
         const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
@@ -130,110 +146,77 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       }
     })();
 
-    // Scene & Renderer
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 100);
-    camera.position.set(0, 0, 11);
+    const camera = new THREE.PerspectiveCamera(44, initialW / initialH, 0.1, 100);
+    camera.position.set(0, 0, 11.5);
 
     const renderer = new THREE.WebGLRenderer({
       alpha: true,
       antialias: !isSoftwareGl,
       powerPreference: 'high-performance',
     });
-    renderer.setSize(width, height);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(initialW, initialH);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
     mount.appendChild(renderer.domElement);
 
-    // Lights
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.4);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.55);
     scene.add(ambientLight);
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, 2.2);
-    dirLight.position.set(4, 8, 8);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.9);
+    dirLight.position.set(4, 7, 9);
     scene.add(dirLight);
 
-    const counterGlowLight = new THREE.PointLight(0xf43f5e, 2.5, 12);
-    counterGlowLight.position.set(0, 0.5, 2);
-    scene.add(counterGlowLight);
+    const rimLight = new THREE.DirectionalLight(0xe4e4e7, 0.9);
+    rimLight.position.set(-5, -4, 4);
+    scene.add(rimLight);
 
-    // Shared Geometries
-    const geometries: Record<string, THREE.BufferGeometry> = {
-      cube: new THREE.BoxGeometry(0.38, 0.38, 0.38),
-      tetrahedron: new THREE.TetrahedronGeometry(0.32),
-      torus: new THREE.TorusGeometry(0.24, 0.08, 8, 16),
-      octahedron: new THREE.OctahedronGeometry(0.3),
-      pylon: new THREE.CylinderGeometry(0.12, 0.22, 0.48, 6),
-      hourglass: new THREE.OctahedronGeometry(0.34, 0),
-      boss: new THREE.DodecahedronGeometry(0.48),
-      trail: new THREE.SphereGeometry(0.08, 6, 6),
+    const geometries: Record<ShowcaseShapeKind, THREE.BufferGeometry> = {
+      cube: new THREE.BoxGeometry(0.42, 0.42, 0.42),
+      tetrahedron: new THREE.TetrahedronGeometry(0.36),
+      torus: new THREE.TorusGeometry(0.26, 0.095, 6, 12),
+      octahedron: new THREE.OctahedronGeometry(0.34),
+      pylon: new THREE.CylinderGeometry(0.14, 0.25, 0.52, 6),
+      hourglass: new THREE.OctahedronGeometry(0.36, 0),
+      boss: new THREE.DodecahedronGeometry(0.46),
     };
 
-    // Shared Materials
-    const materials: Record<string, THREE.Material> = {
-      cube: new THREE.MeshStandardMaterial({
-        color: 0xf43f5e,
-        emissive: 0x881337,
-        emissiveIntensity: 0.6,
-        roughness: 0.25,
-        metalness: 0.3,
-      }),
-      tetrahedron: new THREE.MeshStandardMaterial({
-        color: 0xf59e0b,
-        emissive: 0x78350f,
-        emissiveIntensity: 0.6,
-        roughness: 0.25,
-        metalness: 0.3,
-      }),
-      torus: new THREE.MeshStandardMaterial({
-        color: 0xa855f7,
-        emissive: 0x581c87,
-        emissiveIntensity: 0.6,
-        roughness: 0.25,
-        metalness: 0.3,
-      }),
-      octahedron: new THREE.MeshStandardMaterial({
-        color: 0x06b6d4,
-        emissive: 0x164e63,
-        emissiveIntensity: 0.6,
-        roughness: 0.25,
-        metalness: 0.3,
-      }),
-      pylon: new THREE.MeshStandardMaterial({
-        color: 0x10b981,
-        emissive: 0x064e3b,
-        emissiveIntensity: 0.6,
-        roughness: 0.25,
-        metalness: 0.3,
-      }),
-      hourglass: new THREE.MeshStandardMaterial({
-        color: 0xd4af37,
-        emissive: 0x1e3a8a,
-        emissiveIntensity: 0.7,
-        roughness: 0.2,
-        metalness: 0.75,
-      }),
-      boss: new THREE.MeshStandardMaterial({
-        color: 0xfbbf24,
-        emissive: 0xb45309,
-        emissiveIntensity: 0.8,
-        roughness: 0.15,
-        metalness: 0.8,
-      }),
-      trail: new THREE.MeshBasicMaterial({
-        color: 0xfecdd3,
-        transparent: true,
-        opacity: 0.5,
-      }),
+    const edgeGeometries: Record<ShowcaseShapeKind, THREE.EdgesGeometry> = {
+      cube: new THREE.EdgesGeometry(geometries.cube, 20),
+      tetrahedron: new THREE.EdgesGeometry(geometries.tetrahedron, 20),
+      torus: new THREE.EdgesGeometry(geometries.torus, 24),
+      octahedron: new THREE.EdgesGeometry(geometries.octahedron, 20),
+      pylon: new THREE.EdgesGeometry(geometries.pylon, 20),
+      hourglass: new THREE.EdgesGeometry(geometries.hourglass, 20),
+      boss: new THREE.EdgesGeometry(geometries.boss, 20),
     };
 
-    // Determine enemy shape distribution from killsByKind
+    // High-contrast brutalist ink-and-pigment materials tailored to light #FFFFFF drafting paper
+    const materials: Record<ShowcaseShapeKind, THREE.Material> = {
+      cube: new THREE.MeshToonMaterial({ color: 0xe11d48 }),
+      tetrahedron: new THREE.MeshToonMaterial({ color: 0xd97706 }),
+      torus: new THREE.MeshToonMaterial({ color: 0x7c3aed }),
+      octahedron: new THREE.MeshToonMaterial({ color: 0x0284c7 }),
+      pylon: new THREE.MeshToonMaterial({ color: 0x059669 }),
+      hourglass: new THREE.MeshToonMaterial({ color: 0xb45309 }),
+      boss: new THREE.MeshToonMaterial({ color: 0xf59e0b }),
+    };
+
+    const inkEdgeMat = new THREE.LineBasicMaterial({
+      color: 0x0e0e10,
+      transparent: true,
+      opacity: 0.85,
+    });
+
     const enemyDistribution: ShowcaseShapeKind[] = [];
     if (killsByKind && Object.keys(killsByKind).length > 0) {
       for (const [k, count] of Object.entries(killsByKind)) {
         if (count && count > 0) {
           const shape = getShowcaseShape(k);
-          const weight = Math.max(1, Math.min(30, Math.round(count / 10)));
+          const weight = Math.max(1, Math.min(20, Math.round(count / 5)));
           for (let w = 0; w < weight; w++) {
             enemyDistribution.push(shape);
           }
@@ -241,63 +224,56 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       }
     }
     if (enemyDistribution.length === 0) {
-      enemyDistribution.push('cube');
+      enemyDistribution.push('cube', 'tetrahedron', 'octahedron', 'hourglass');
     }
 
-    // Number of particles: ~1 per 10 kills, clamped between 1 and 120 (or 0 if 0 kills)
-    const particleCount =
-      runKills === 0
+    // Always render visible perimeter specimens (6–72 burst trophies + 4 continuous ambient guards)
+    const burstCount =
+      runKills <= 0
         ? 0
-        : Math.max(1, Math.min(isSoftwareGl ? 36 : 120, Math.round(runKills / 10)));
+        : Math.max(6, Math.min(isSoftwareGl ? 24 : 64, Math.round(runKills / 4)));
+    const ambientCount = 4;
+    const totalMeshes = burstCount + ambientCount;
 
     const particles: ParticleTrack[] = [];
-    const animationTotalSec = 2.4;
+    const animationTotalSec = 2.0;
 
-    for (let i = 0; i < particleCount; i++) {
+    for (let i = 0; i < totalMeshes; i++) {
+      const isAmbientGuard = i >= burstCount;
       const kind = enemyDistribution[i % enemyDistribution.length] || 'cube';
-      const geom = geometries[kind] || geometries.cube;
-      const mat = materials[kind] || materials.cube;
+      const group = buildOutlinedTrophyGroup(
+        geometries[kind],
+        edgeGeometries[kind],
+        materials[kind],
+        inkEdgeMat
+      );
+      group.scale.setScalar(isAmbientGuard ? 0.86 : 0);
+      scene.add(group);
 
-      const mesh = new THREE.Mesh(geom, mat);
-      mesh.scale.setScalar(0);
-      scene.add(mesh);
+      // Frame the outer left/right perimeter so center typography remains unobstructed
+      const side = i % 2 === 0 ? -1 : 1;
+      const laneProgress = isAmbientGuard
+        ? ((i - burstCount) / ambientCount) * Math.PI * 2
+        : (i / Math.max(1, burstCount)) * Math.PI * 2;
+      const startX = side * (2.65 + (i % 3) * 0.65 + Math.random() * 0.45);
+      const startY = 1.65 - (i % 4) * 0.55 + (Math.random() - 0.5) * 0.4;
+      const startZ = (Math.random() - 0.5) * 0.9;
 
-      // Trailing sparkles
-      const trails: THREE.Mesh[] = [];
-      const trailCount = isSoftwareGl ? 1 : 3;
-      for (let t = 0; t < trailCount; t++) {
-        const trMesh = new THREE.Mesh(geometries.trail, materials.trail.clone());
-        trMesh.scale.setScalar(0);
-        scene.add(trMesh);
-        trails.push(trMesh);
-      }
+      const controlX = startX * 1.12 + side * 0.45;
+      const controlY = startY + 0.95 + Math.random() * 0.65;
+      const controlZ = startZ + 0.8;
 
-      // Position around the central counter: y is approx +0.6 in Three.js space
-      const angle = (i / Math.max(1, particleCount)) * Math.PI * 2 + (Math.random() - 0.5) * 0.6;
-      const radius = 1.0 + Math.random() * 2.2;
-      const startX = Math.cos(angle) * radius * 1.6;
-      const startY = 0.5 + Math.sin(angle) * (radius * 0.85);
-      const startZ = (Math.random() - 0.5) * 1.2;
+      const barX = -2.6 + ((i + 0.5) / Math.max(1, burstCount || 1)) * 5.2;
+      const barY = -1.65;
+      const barZ = 0.2;
 
-      // Curved control point arching outwards
-      const controlX = startX * 1.35 + (Math.random() - 0.5) * 1.8;
-      const controlY = startY + 1.2 + Math.random() * 1.4;
-      const controlZ = startZ + 1.2;
-
-      // Target bar at the bottom: Y approx -2.9, spread along X
-      const barX = -3.8 + ((i + 0.5) / Math.max(1, particleCount)) * 7.6;
-      const barY = -2.85;
-      const barZ = 0.1;
-
-      // Timings staggered across the animation duration
-      const delaySec = (i / Math.max(1, particleCount)) * 1.5 + Math.random() * 0.15;
-      const spawnDurationSec = 0.18;
-      const idleDurationSec = 0.22 + Math.random() * 0.28;
-      const flightDurationSec = 0.55 + Math.random() * 0.2;
+      const delaySec = isAmbientGuard ? 0 : (i / Math.max(1, burstCount)) * 1.15;
+      const spawnDurationSec = 0.16;
+      const idleDurationSec = 0.18 + Math.random() * 0.22;
+      const flightDurationSec = 0.5 + Math.random() * 0.18;
 
       particles.push({
-        mesh,
-        trails,
+        group,
         kind,
         startPos: new THREE.Vector3(startX, startY, startZ),
         controlPos: new THREE.Vector3(controlX, controlY, controlZ),
@@ -307,43 +283,74 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         idleDurationSec,
         flightDurationSec,
         rotSpeed: new THREE.Vector3(
-          (Math.random() - 0.5) * 5.0,
-          (Math.random() - 0.5) * 5.0,
-          (Math.random() - 0.5) * 5.0
+          (Math.random() - 0.5) * 3.4,
+          (Math.random() - 0.5) * 3.8,
+          (Math.random() - 0.5) * 3.0
         ),
-        phase: 'waiting',
-        elapsedSec: 0,
-        baseScale: kind === 'boss' ? 1.35 : 0.95 + (Math.random() - 0.5) * 0.2,
+        baseScale: kind === 'boss' ? 1.18 : 0.92 + (Math.random() - 0.5) * 0.16,
         impacted: false,
+        isAmbientGuard,
+        orbitAngle: laneProgress,
+        orbitSpeed: side * (0.42 + (i % 2) * 0.14),
+        orbitSide: side,
       });
     }
 
-    // Animation Loop
     let animId = 0;
-    let clock = new THREE.Clock();
+    let isDisposed = false;
+    let flashTimeoutId: number | null = null;
+    let lastFlashAtMs = 0;
+    let lastShownRun = -1;
+    let lastShownCareer = -1;
     let totalElapsedSec = 0;
     let impactsCount = 0;
+    let lastFrameMs = performance.now();
+    let softGlAccum = 0;
 
-    const animate = () => {
-      const dt = Math.min(clock.getDelta(), 0.1);
-      totalElapsedSec += dt;
+    setDisplayedRunKills(0);
+    setDisplayedCareerKills(prevCareerKills);
 
-      // Interpolate run kills counter smoothly
+    const animate = (nowMs: number) => {
+      if (isDisposed) return;
+      const rawDt = Math.min((nowMs - lastFrameMs) / 1000, 0.1);
+      lastFrameMs = nowMs;
+
+      if (isSoftwareGl) {
+        softGlAccum += rawDt;
+        if (softGlAccum < 1 / 28) {
+          animId = requestAnimationFrame(animate);
+          return;
+        }
+        totalElapsedSec += softGlAccum;
+        softGlAccum = 0;
+      } else {
+        totalElapsedSec += rawDt;
+      }
+
+      const dt = Math.max(0.001, rawDt);
       const counterProgress = Math.min(1, totalElapsedSec / animationTotalSec);
-      // Smooth ease-out cubic
       const easedProgress = 1 - Math.pow(1 - counterProgress, 3);
-      const currentRunKills = Math.round(runKills * easedProgress);
-      setDisplayedRunKills(currentRunKills);
+      const currentRunKills =
+        counterProgress >= 1 ? runKills : Math.round(runKills * easedProgress);
+      const currentCareerKills =
+        counterProgress >= 1
+          ? totalCareerKills
+          : Math.round(prevCareerKills + (totalCareerKills - prevCareerKills) * easedProgress);
 
-      // Interpolate career kills smoothly
-      const currentCareerKills = Math.round(
-        prevCareerKills + (totalCareerKills - prevCareerKills) * easedProgress
-      );
-      setDisplayedCareerKills(currentCareerKills);
+      if (currentRunKills !== lastShownRun) {
+        lastShownRun = currentRunKills;
+        setDisplayedRunKills(currentRunKills);
+      }
+      if (currentCareerKills !== lastShownCareer) {
+        lastShownCareer = currentCareerKills;
+        setDisplayedCareerKills(currentCareerKills);
+      }
 
-      // Check newly reached kill tier banners
       const reachedTier = getKillTierForTotalKills(currentCareerKills);
-      if (newlyReachedKillTiers.includes(reachedTier) && !playedTierAudioRef.current.has(reachedTier)) {
+      if (
+        newlyReachedKillTiers.includes(reachedTier) &&
+        !playedTierAudioRef.current.has(reachedTier)
+      ) {
         playedTierAudioRef.current.add(reachedTier);
         const def = KILL_PROGRESSION_TIERS[reachedTier - 1];
         if (def) {
@@ -352,112 +359,95 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         }
       }
 
-      // Update particles
+      // Compute visible horizontal spread based on current camera aspect so shapes frame mobile & desktop cleanly
+      const halfFrustumH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * camera.position.z;
+      const halfFrustumW = halfFrustumH * camera.aspect;
+      const marginX = Math.max(2.1, halfFrustumW * 0.78);
+
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
-        p.elapsedSec += dt;
 
-        if (p.elapsedSec < p.delaySec) {
-          p.phase = 'waiting';
-          p.mesh.scale.setScalar(0);
+        if (p.isAmbientGuard) {
+          const phase = totalElapsedSec * p.orbitSpeed + p.orbitAngle;
+          const x = p.orbitSide * (marginX + Math.sin(phase) * 0.28);
+          const y = Math.cos(phase * 1.15) * 1.45 + 0.55;
+          const z = Math.sin(phase * 0.7) * 0.6;
+          p.group.position.set(x, y, z);
+          p.group.scale.setScalar(0.84);
+          p.group.rotation.x += dt * 0.85;
+          p.group.rotation.y += dt * 1.15;
           continue;
         }
 
-        const localTime = p.elapsedSec - p.delaySec;
+        if (totalElapsedSec < p.delaySec) {
+          p.group.scale.setScalar(0);
+          continue;
+        }
 
-        // Phase 1: Spawn
+        const localTime = totalElapsedSec - p.delaySec;
         if (localTime < p.spawnDurationSec) {
-          p.phase = 'spawning';
           const t = localTime / p.spawnDurationSec;
-          // Pop with overshoot
-          const scale = Math.sin(t * Math.PI * 0.5) * (1.15 * p.baseScale);
-          p.mesh.scale.setScalar(scale);
-          p.mesh.position.copy(p.startPos);
-          p.mesh.rotation.x += p.rotSpeed.x * dt;
-          p.mesh.rotation.y += p.rotSpeed.y * dt;
+          const s = Math.sin(t * Math.PI * 0.5) * (1.12 * p.baseScale);
+          p.group.scale.setScalar(s);
+          p.group.position.set(
+            p.orbitSide * Math.min(marginX, Math.abs(p.startPos.x)),
+            p.startPos.y,
+            p.startPos.z
+          );
+          p.group.rotation.x += p.rotSpeed.x * dt;
+          p.group.rotation.y += p.rotSpeed.y * dt;
           continue;
         }
 
-        // Phase 2: Idle float
         const idleTime = localTime - p.spawnDurationSec;
         if (idleTime < p.idleDurationSec) {
-          p.phase = 'idling';
           const idleRatio = idleTime / p.idleDurationSec;
-          p.mesh.scale.setScalar(p.baseScale * (1 + 0.08 * Math.sin(idleRatio * Math.PI * 2)));
-          p.mesh.position.copy(p.startPos);
-          p.mesh.position.y += Math.sin(idleRatio * Math.PI * 4) * 0.12;
-          p.mesh.rotation.x += p.rotSpeed.x * dt;
-          p.mesh.rotation.y += p.rotSpeed.y * dt;
+          p.group.scale.setScalar(p.baseScale * (1 + 0.08 * Math.sin(idleRatio * Math.PI * 2)));
+          p.group.position.set(
+            p.orbitSide * Math.min(marginX, Math.abs(p.startPos.x)),
+            p.startPos.y + Math.sin(idleRatio * Math.PI * 4) * 0.1,
+            p.startPos.z
+          );
+          p.group.rotation.x += p.rotSpeed.x * dt;
+          p.group.rotation.y += p.rotSpeed.y * dt;
           continue;
         }
 
-        // Phase 3: Flight along quadratic Bezier curve
         const flightTime = idleTime - p.idleDurationSec;
         if (flightTime < p.flightDurationSec) {
-          p.phase = 'flying';
           const t = flightTime / p.flightDurationSec;
-          // Smooth ease-in quadratic for acceleration towards bar
           const tEased = t * t;
-
-          // Quadratic Bezier formula: (1-t)^2 * P0 + 2(1-t)t * P1 + t^2 * P2
           const invT = 1 - tEased;
           const w0 = invT * invT;
           const w1 = 2 * invT * tEased;
           const w2 = tEased * tEased;
 
-          _tempPos.x = w0 * p.startPos.x + w1 * p.controlPos.x + w2 * p.targetPos.x;
-          _tempPos.y = w0 * p.startPos.y + w1 * p.controlPos.y + w2 * p.targetPos.y;
-          _tempPos.z = w0 * p.startPos.z + w1 * p.controlPos.z + w2 * p.targetPos.z;
-
-          p.mesh.position.copy(_tempPos);
-          p.mesh.scale.setScalar(p.baseScale * (1 - t * 0.2));
-          p.mesh.rotation.x += p.rotSpeed.x * dt * 2;
-          p.mesh.rotation.y += p.rotSpeed.y * dt * 2;
-
-          // Update trailing sparkles
-          for (let trIdx = 0; trIdx < p.trails.length; trIdx++) {
-            const tr = p.trails[trIdx];
-            const lag = (trIdx + 1) * 0.06;
-            const tLag = Math.max(0, t - lag);
-            const tLagEased = tLag * tLag;
-            const invTLag = 1 - tLagEased;
-
-            _tempPoint.x =
-              invTLag * invTLag * p.startPos.x +
-              2 * invTLag * tLagEased * p.controlPos.x +
-              tLagEased * tLagEased * p.targetPos.x;
-            _tempPoint.y =
-              invTLag * invTLag * p.startPos.y +
-              2 * invTLag * tLagEased * p.controlPos.y +
-              tLagEased * tLagEased * p.targetPos.y;
-            _tempPoint.z =
-              invTLag * invTLag * p.startPos.z +
-              2 * invTLag * tLagEased * p.controlPos.z +
-              tLagEased * tLagEased * p.targetPos.z;
-
-            tr.position.copy(_tempPoint);
-            const trScale = p.baseScale * 0.35 * (1 - trIdx * 0.25) * (1 - tLag);
-            tr.scale.setScalar(Math.max(0, trScale));
-            const trMat = tr.material as THREE.MeshBasicMaterial;
-            if (trMat) trMat.opacity = Math.max(0, 0.6 * (1 - tLag));
-          }
+          const sx = p.orbitSide * Math.min(marginX, Math.abs(p.startPos.x));
+          const cx = p.orbitSide * Math.min(marginX * 1.08, Math.abs(p.controlPos.x));
+          _tempPos.set(
+            w0 * sx + w1 * cx + w2 * p.targetPos.x,
+            w0 * p.startPos.y + w1 * p.controlPos.y + w2 * p.targetPos.y,
+            w0 * p.startPos.z + w1 * p.controlPos.z + w2 * p.targetPos.z
+          );
+          p.group.position.copy(_tempPos);
+          p.group.scale.setScalar(p.baseScale * (1 - t * 0.25));
+          p.group.rotation.x += p.rotSpeed.x * dt * 2;
+          p.group.rotation.y += p.rotSpeed.y * dt * 2;
           continue;
         }
 
-        // Phase 4: Impacted
         if (!p.impacted) {
           p.impacted = true;
-          p.phase = 'impacted';
-          p.mesh.scale.setScalar(0);
-          for (const tr of p.trails) {
-            tr.scale.setScalar(0);
-          }
+          p.group.scale.setScalar(0);
           impactsCount++;
-          // Trigger visual impact flash on bar
-          setImpactFlash(true);
-          setTimeout(() => setImpactFlash(false), 80);
-
-          // Subtle audio cue every few impacts
+          if (nowMs - lastFlashAtMs > 120) {
+            lastFlashAtMs = nowMs;
+            setImpactFlash(true);
+            if (flashTimeoutId !== null) window.clearTimeout(flashTimeoutId);
+            flashTimeoutId = window.setTimeout(() => {
+              if (!isDisposed) setImpactFlash(false);
+            }, 90);
+          }
           if (impactsCount % 8 === 1) {
             gameAudio.playPickup(Math.min(5, Math.floor(impactsCount / 8)));
           }
@@ -465,51 +455,45 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       }
 
       renderer.render(scene, camera);
-
-      if (totalElapsedSec < animationTotalSec + 1.2) {
-        animId = requestAnimationFrame(animate);
-      } else {
-        // Animation finished: ensure final target values
-        setDisplayedRunKills(runKills);
-        setDisplayedCareerKills(totalCareerKills);
-      }
+      animId = requestAnimationFrame(animate);
     };
 
     animId = requestAnimationFrame(animate);
 
-    // Resize handling
     const handleResize = () => {
-      if (!container || !renderer) return;
-      const w = container.clientWidth || 460;
-      camera.aspect = w / height;
+      if (isDisposed || !container) return;
+      const w = Math.max(240, container.clientWidth);
+      const h = Math.max(220, container.clientHeight);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, height);
+      renderer.setSize(w, h);
     };
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+    resizeObserver?.observe(container);
     window.addEventListener('resize', handleResize);
 
     return () => {
+      isDisposed = true;
       cancelAnimationFrame(animId);
+      if (flashTimeoutId !== null) window.clearTimeout(flashTimeoutId);
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', handleResize);
 
-      // Clean disposal
       for (const p of particles) {
-        scene.remove(p.mesh);
-        for (const tr of p.trails) {
-          scene.remove(tr);
-          tr.geometry.dispose();
-          if (Array.isArray(tr.material)) {
-            tr.material.forEach((m) => m.dispose());
-          } else {
-            tr.material.dispose();
-          }
-        }
+        scene.remove(p.group);
       }
       for (const geom of Object.values(geometries)) {
         geom.dispose();
       }
+      for (const edgeGeom of Object.values(edgeGeometries)) {
+        edgeGeom.dispose();
+      }
       for (const mat of Object.values(materials)) {
         mat.dispose();
       }
+      inkEdgeMat.dispose();
       renderer.dispose();
       if (mount.contains(renderer.domElement)) {
         mount.removeChild(renderer.domElement);
@@ -539,39 +523,36 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative w-full rounded-none bg-[#090A0F] border-[2.5px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] text-[#FFFFFF] overflow-hidden select-none"
+      className="relative w-full rounded-none bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] text-[#0E0E10] overflow-hidden select-none"
     >
-      {/* 3D Canvas Mount (Pointer events disabled so UI underneath is clickable) */}
+      {/* Crisp architectural top hairline */}
+      <div className="h-[3px] w-full bg-[#0E0E10] flex pointer-events-none" aria-hidden="true">
+        <div className="w-16 h-full bg-[#BE123C]" />
+        <div className="w-8 h-full bg-[#D97706]" />
+      </div>
+
+      {/* Responsive 3D Specimen Canvas */}
       <div
         ref={canvasMountRef}
         className="absolute inset-0 z-0 pointer-events-none overflow-hidden"
         aria-hidden="true"
       />
 
-      {/* Decorative ambient top glow */}
-      <div
-        className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#BE123C] via-[#F43F5E] to-[#FB7185] pointer-events-none"
-        aria-hidden="true"
-      />
-
       {/* Content Layer */}
-      <div className="relative z-10 p-4 sm:p-5 flex flex-col items-center justify-between min-h-[240px] space-y-3">
+      <div className="relative z-10 p-4 sm:p-5 flex flex-col items-center justify-between space-y-3.5">
         {/* Top Header: Counter & Run Statistics */}
         <div className="flex flex-col items-center text-center space-y-1">
-          <div className="text-[10px] sm:text-[11px] font-mono font-extrabold uppercase tracking-[0.16em] text-[#FDA4AF] flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#F43F5E]" />
-            <span>{isFr ? 'Éliminations de la partie' : 'Run Enemies Slain'}</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-[#F43F5E]" />
+          <div className="text-[10px] sm:text-[11px] font-mono font-extrabold uppercase tracking-[0.14em] text-[#52545A]">
+            {isFr ? 'Éliminations de la partie' : 'Run Enemies Slain'}
           </div>
 
-          {/* Hero Counter */}
-          <div className="font-mono text-4xl sm:text-5xl font-black tabular-nums tracking-tight text-[#FFFFFF] drop-shadow-[0_0_12px_rgba(244,63,94,0.45)]">
+          <div className="font-mono text-4xl sm:text-5xl font-black tabular-nums tracking-tight text-[#0E0E10]">
             {displayedRunKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
           </div>
 
-          <div className="text-[11px] font-mono text-[#94A3B8] tabular-nums">
+          <div className="text-[11px] font-mono text-[#52545A] tabular-nums">
             {isFr ? 'Carrière (toutes cités + Boss) :' : 'Career (all realms + Bosses):'}{' '}
-            <span className="text-[#F1F5F9] font-bold">
+            <span className="text-[#0E0E10] font-extrabold">
               {displayedCareerKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
             </span>{' '}
             / 1 000 000
@@ -580,16 +561,15 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
 
         {/* Celebratory Tier-Up Banner */}
         {activeTierBanner && (
-          <div className="w-full max-w-md px-3 py-1.5 bg-[#BE123C]/90 border border-[#F43F5E] shadow-[0_2px_8px_rgba(244,63,94,0.35)] flex items-center justify-between gap-2 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-base">★</span>
-              <div className="min-w-0">
-                <div className="text-[9.5px] font-mono font-black uppercase tracking-wider text-[#FFE4E6]">
-                  {isFr ? 'NOUVEAU PALIER ATTEINT !' : 'NEW KILL TIER REACHED!'}
-                </div>
-                <div className="text-xs font-black text-[#FFFFFF] truncate">
-                  {isFr ? `Palier ${activeTierBanner.tier} : ${activeTierBanner.titleFr}` : `Tier ${activeTierBanner.tier}: ${activeTierBanner.titleEn}`}
-                </div>
+          <div className="w-full px-3 py-2 bg-[#FEFCE8] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[9.5px] font-mono font-black uppercase tracking-wider text-[#B45309]">
+                {isFr ? 'NOUVEAU PALIER ATTEINT' : 'NEW KILL TIER REACHED'}
+              </div>
+              <div className="text-xs font-extrabold text-[#0E0E10] truncate">
+                {isFr
+                  ? `Palier ${activeTierBanner.tier} : ${activeTierBanner.titleFr}`
+                  : `Tier ${activeTierBanner.tier}: ${activeTierBanner.titleEn}`}
               </div>
             </div>
             <PolygonBadge
@@ -602,46 +582,50 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
           </div>
         )}
 
-        {/* 30-Tier Kill Progression Bar */}
-        <div className="w-full max-w-md space-y-1.5 bg-[#0F172A]/75 backdrop-blur-sm border border-[#334155] p-2.5">
-          <div className="flex items-center justify-between text-xs font-mono font-bold tabular-nums">
-            <span className="text-[#E2E8F0] flex items-center gap-1.5 min-w-0 flex-wrap">
-              <span className="px-1.5 py-0.5 bg-[#BE123C] text-[#FFFFFF] font-black text-[10px] shrink-0">
+        {/* 30-Tier Kill Progression Sub-Card */}
+        <div className="w-full space-y-2 bg-[#F7F7F5] border-2 border-[#0E0E10] p-3">
+          <div className="flex items-center justify-between text-xs font-mono font-bold tabular-nums gap-2">
+            <span className="text-[#0E0E10] flex items-center gap-2 min-w-0 flex-wrap">
+              <span className="px-1.5 py-0.5 bg-[#0E0E10] text-[#FFFFFF] font-black text-[10px] shrink-0">
                 {isFr
                   ? `RANG CARRIÈRE · ${currentTier}/${MAX_KILL_TIER}`
                   : `CAREER RANK · ${currentTier}/${MAX_KILL_TIER}`}
               </span>
-              <span className="text-[11px] text-[#CBD5E1] leading-tight">
-                {currentTierDef ? (isFr ? currentTierDef.titleFr : currentTierDef.titleEn) : isFr ? 'Initié' : 'Initiate'}
+              <span className="text-[11px] font-bold text-[#18181B] leading-tight">
+                {currentTierDef
+                  ? isFr
+                    ? currentTierDef.titleFr
+                    : currentTierDef.titleEn
+                  : isFr
+                    ? 'Initié'
+                    : 'Initiate'}
               </span>
             </span>
-            <span className="text-[#94A3B8] text-[10.5px] shrink-0 font-extrabold">
+            <span className="text-[#BE123C] text-[11px] shrink-0 font-black">
               {isMaxTier
                 ? isFr
-                  ? 'RANG MAX (100%)'
-                  : 'MAX RANK (100%)'
+                  ? '100%'
+                  : '100%'
                 : `${Number(progressPct).toFixed(1)}%`}
             </span>
           </div>
 
-          {/* Progress bar container */}
+          {/* Brutalist Progress Bar */}
           <div
-            className={`w-full h-3 bg-[#1E293B] border border-[#475569] overflow-hidden transition-all duration-100 ${
-              impactFlash ? 'border-[#F43F5E] shadow-[0_0_8px_#F43F5E]' : ''
+            className={`w-full h-3 bg-[#E4E4E7] border-2 border-[#0E0E10] overflow-hidden transition-colors duration-100 ${
+              impactFlash ? 'bg-[#FEF08A]' : ''
             }`}
           >
             <div
-              className={`h-full transition-all duration-200 ${
-                impactFlash
-                  ? 'bg-gradient-to-r from-[#F43F5E] to-[#FDE047]'
-                  : 'bg-gradient-to-r from-[#BE123C] via-[#E11D48] to-[#FB7185]'
+              className={`h-full transition-all duration-150 ${
+                impactFlash ? 'bg-[#F59E0B]' : 'bg-[#BE123C]'
               }`}
               style={{ width: `${Math.max(0, Math.min(100, Number(progressPct) || 0)).toFixed(1)}%` }}
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] font-mono text-[#94A3B8] tabular-nums">
-            <span>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-mono text-[#52545A] tabular-nums">
+            <span className="font-semibold">
               {isMaxTier
                 ? isFr
                   ? '1 000 000 kills atteints'
@@ -651,15 +635,15 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
                   )} kills`}
             </span>
             {nextTierDef && (
-              <span className="text-[#CBD5E1] leading-snug">
+              <span className="text-[#0E0E10] font-bold leading-snug">
                 {isFr ? `Suivant : ${nextTierDef.bonusLabelFr}` : `Next: ${nextTierDef.bonusLabelEn}`}
               </span>
             )}
           </div>
         </div>
 
-        {/* Footer Actions (Claim & Roadmap) */}
-        <div className="flex items-center justify-between w-full max-w-md pt-0.5 gap-2">
+        {/* Footer Actions */}
+        <div className="flex flex-wrap items-center justify-between w-full pt-0.5 gap-2">
           {claimableKillTiers.length > 0 && onClaimKillTiers ? (
             <button
               type="button"
@@ -667,15 +651,15 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
                 gameAudio.playForge();
                 onClaimKillTiers(claimableKillTiers);
               }}
-              className="h-8 px-3 bg-[#FEF08A] hover:bg-[#FACC15] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] font-mono text-[11px] font-black uppercase flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="h-8 px-3 bg-[#FEF08A] hover:bg-[#FACC15] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] active:shadow-none font-mono text-[11px] font-black uppercase flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <span>{isFr ? 'Réclamer Paliers Kills' : 'Claim Kill Tiers'}</span>
-              <span className="px-1.5 py-0.2 bg-[#0E0E10] text-[#FEF08A] rounded-xs font-black">
+              <span className="px-1.5 py-0.5 bg-[#0E0E10] text-[#FEF08A] font-black">
                 +{claimableKillTiers.length}
               </span>
             </button>
           ) : (
-            <div className="text-[10px] font-mono text-[#64748B]">
+            <div className="text-[10.5px] font-mono font-semibold text-[#52545A]">
               {isFr ? 'Progression permanente active' : 'Permanent bonuses active'}
             </div>
           )}
@@ -687,7 +671,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
                 gameAudio.playUiSelect();
                 onOpenRoadmap();
               }}
-              className="h-8 px-2.5 bg-[#1E293B] hover:bg-[#334155] text-[#F8FAFC] border border-[#475569] font-mono text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors ml-auto"
+              className="h-8 px-3 bg-[#F5F5F3] hover:bg-[#18181B] hover:text-[#FFFFFF] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] active:shadow-none font-mono text-[10.5px] font-extrabold uppercase flex items-center gap-1.5 cursor-pointer transition-colors ml-auto shrink-0"
             >
               <span>{isFr ? 'Feuille de route (30 Paliers)' : 'View 30 Tiers'}</span>
               <span>→</span>

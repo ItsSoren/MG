@@ -3092,3 +3092,34 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 
   console.log('Solid Pylônes Columns + Energy X-Ray Overlay & No Modifier/Mini-Boss Circles or Names OK');
 }
+
+// Sculpted enemy_orb projectiles + tapered wake shader & Brutalist GameOverKillShowcase DA
+{
+  const rendererSrc = fs.readFileSync(new URL('../src/game/monolithRenderer.ts', import.meta.url), 'utf8');
+  const showcaseSrc = fs.readFileSync(new URL('../src/components/GameOverKillShowcase.tsx', import.meta.url), 'utf8');
+
+  assert.ok(
+    rendererSrc.includes('function createEnemyOrbGeometry') &&
+      rendererSrc.includes('this.enemyOrbPool = this.createOutlinedPool(enemyOrbGeo') &&
+      rendererSrc.includes('this.enemyOrbCorePool = this.createSimplePool('),
+    'enemy_orb projectiles must use sculpted OutlinedInstancedPool geometry with an inner luminous core pool'
+  );
+  assert.ok(
+    rendererSrc.includes('function createEnemyProjWakeMaterial') &&
+      rendererSrc.includes('this.enemyProjTrailPool = this.createSimplePool(enemyWakeGeo, this.enemyProjWakeMat'),
+    'Hostile projectile wakes must use tapered diamond geometry and feathered wake shader'
+  );
+
+  assert.ok(
+    showcaseSrc.includes('bg-[#FFFFFF]') &&
+      showcaseSrc.includes('border-[2.5px] border-[#0E0E10]') &&
+      showcaseSrc.includes('ResizeObserver') &&
+      !showcaseSrc.includes('bg-[#090A0F]') &&
+      !showcaseSrc.includes('rounded-full') &&
+      !showcaseSrc.includes('backdrop-blur-sm'),
+    'GameOverKillShowcase must match brutalist paper-and-ink DA and use ResizeObserver without dark void/dots/blur'
+  );
+
+  console.log('Sculpted enemy_orb Star-Darts + Tapered Wake Shader & Brutalist GameOverKillShowcase OK');
+}
+
