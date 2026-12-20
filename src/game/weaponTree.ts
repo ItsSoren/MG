@@ -22,7 +22,7 @@ import type {
 export const WEAPON_TREE_STORAGE_KEY = 'magic_geometry_weapon_tree_v1';
 
 export const WEAPON_MASTERY_MAX_RANK = 15;
-export const WEAPON_MASTERY_POWER_MULTIPLIER = 3.5;
+export const WEAPON_MASTERY_POWER_MULTIPLIER = 2.5;
 
 /**
  * Unified max mastery rank across all weapons (Lv. 15).

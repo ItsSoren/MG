@@ -1409,9 +1409,9 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(getUltimateCost('lance', lanceAlt2, t1), baseLance2 + 1080);
   assert.equal(getUltimateCost('solar_beam', solarAlt, t1), baseSolar + 80);
 
-  // Max mastery Lv.15 across all weapons, 2x costs, escalating step weights & 3.5x mastery power
+  // Max mastery Lv.15 across all weapons, 2x costs, escalating step weights & 2.5x mastery power
   assert.equal(WEAPON_MASTERY_MAX_RANK, 15);
-  assert.equal(WEAPON_MASTERY_POWER_MULTIPLIER, 3.5);
+  assert.equal(WEAPON_MASTERY_POWER_MULTIPLIER, 2.5);
   for (const wid of Object.keys(WEAPON_DEFS)) {
     assert.equal(getWeaponMaxMasteryRank(wid), 15);
   }
@@ -1420,7 +1420,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(getMasteryStepWeight(2) > getMasteryStepWeight(1));
   assert.ok(getMasteryStepWeight(5) > getMasteryStepWeight(4));
   const lanceLv1 = computeWeaponMasteryBonusAtRank('lance', 1);
-  eq(lanceLv1.damageMult - 1, 0.032 * 3.5);
+  eq(lanceLv1.damageMult - 1, 0.032 * 2.5);
   const lanceMax = computeWeaponMasteryBonusAtRank('lance', 15);
   assert.ok(lanceMax.critChanceBonus > 0 && lanceMax.bonusProjectiles >= 1 && lanceMax.bonusPierce >= 2);
   const solarMax = computeWeaponMasteryBonusAtRank('solar_beam', 15);
