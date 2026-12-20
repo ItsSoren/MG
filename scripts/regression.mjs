@@ -3113,13 +3113,22 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(
     showcaseSrc.includes('bg-[#FFFFFF]') &&
       showcaseSrc.includes('border-[2.5px] border-[#0E0E10]') &&
+      showcaseSrc.includes('z-20 pointer-events-none') &&
       showcaseSrc.includes('ResizeObserver') &&
       !showcaseSrc.includes('bg-[#090A0F]') &&
       !showcaseSrc.includes('rounded-full') &&
       !showcaseSrc.includes('backdrop-blur-sm'),
-    'GameOverKillShowcase must match brutalist paper-and-ink DA and use ResizeObserver without dark void/dots/blur'
+    'GameOverKillShowcase must match brutalist paper-and-ink DA, mount 3D kills above panels (z-20), and use ResizeObserver without dark void/dots/blur'
   );
 
-  console.log('Sculpted enemy_orb Star-Darts + Tapered Wake Shader & Brutalist GameOverKillShowcase OK');
+  assert.ok(
+    rendererSrc.includes('function createHourglassPropGeometry') &&
+      rendererSrc.includes('this.hourglassPropPool = this.createOutlinedPool(') &&
+      rendererSrc.includes("} else if (arenaId === 'hourglass_sanctum' && hourglassIdx < MAX_PROPS)") &&
+      !rendererSrc.includes("} else if (arenaId === 'hourglass_sanctum' && torusIdx < MAX_PROPS)"),
+    'Les Gardiens du Temps (hourglass_sanctum) must use dedicated Hourglass stele decor instead of Torus rings'
+  );
+
+  console.log('Sculpted enemy_orb Star-Darts + Tapered Wake Shader, Dedicated Hourglass Decor & Brutalist GameOverKillShowcase OK');
 }
 

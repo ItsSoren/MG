@@ -1352,6 +1352,46 @@ function createHourglassEchoGeometry(): THREE.BufferGeometry {
 }
 
 /**
+ * Hourglass Sanctum: Architectural monumental sandglass stele (zero torus rings!)
+ * Octagonal stepped plinth, twin hourglass chambers, central nexus diamond, 4 bronze columns, and spire apex.
+ */
+function createHourglassPropGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const basePlinth = new THREE.CylinderGeometry(0.84, 0.96, 0.22, 8);
+  basePlinth.translate(0, 0.11, 0);
+  parts.push(basePlinth);
+
+  const lowerChamber = new THREE.CylinderGeometry(0.14, 0.68, 0.86, 6);
+  lowerChamber.translate(0, 0.65, 0);
+  parts.push(lowerChamber);
+
+  const waistNexus = new THREE.OctahedronGeometry(0.24, 0);
+  waistNexus.translate(0, 1.13, 0);
+  parts.push(waistNexus);
+
+  const upperChamber = new THREE.CylinderGeometry(0.68, 0.14, 0.86, 6);
+  upperChamber.translate(0, 1.61, 0);
+  parts.push(upperChamber);
+
+  const topCornice = new THREE.CylinderGeometry(0.86, 0.84, 0.18, 8);
+  topCornice.translate(0, 2.13, 0);
+  parts.push(topCornice);
+
+  const apexSpire = new THREE.ConeGeometry(0.22, 0.52, 4);
+  apexSpire.rotateY(Math.PI / 4);
+  apexSpire.translate(0, 2.48, 0);
+  parts.push(apexSpire);
+
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const strut = new THREE.CylinderGeometry(0.065, 0.065, 1.92, 5);
+    strut.translate(Math.cos(a) * 0.68, 1.14, Math.sin(a) * 0.68);
+    parts.push(strut);
+  }
+  return mergeFlatGeometries(parts);
+}
+
+/**
  * 6-sided faceted elongated crystal gem shaped like a spear/lance pointing along +Z.
  */
 function createHexGemLanceGeometry(): THREE.BufferGeometry {
@@ -6514,6 +6554,7 @@ export class MonolithSceneRenderer {
   private anchorPool: OutlinedInstancedPool;
   private tetraPropPool: OutlinedInstancedPool;
   private torusPropPool: OutlinedInstancedPool;
+  private hourglassPropPool: OutlinedInstancedPool;
   private anchorMat: THREE.MeshToonMaterial;
 
   // Arena-specific pools, procedural floor holes & fog layer
@@ -7349,6 +7390,13 @@ export class MonolithSceneRenderer {
     this.tetraPropPool = this.createOutlinedPool(tetraPropGeo, spireMat, MAX_PROPS, 0.14, true);
     const torusPropGeo = toFlatGeometry(new THREE.TorusGeometry(1.12, 0.25, 6, 14));
     this.torusPropPool = this.createOutlinedPool(torusPropGeo, this.anchorMat, MAX_PROPS, 0.12, true);
+    const hourglassPropGeo = createHourglassPropGeometry();
+    const hourglassPropMat = new THREE.MeshToonMaterial({
+      color: 0xc28a2e,
+      gradientMap: this.toonGradient,
+    });
+    this.hourglassPropPool = this.createOutlinedPool(hourglassPropGeo, hourglassPropMat, MAX_PROPS, 0.13, true);
+    this.disposableMats.push(hourglassPropMat);
     this.currentBiomeId = initialBiome.id;
 
     // Arena-specific architectural pools (Tall solid obstacles mark Stencil=1 so X-ray reveals the tesseract behind them)
@@ -12955,6 +13003,7 @@ export class MonolithSceneRenderer {
     const spMat = this.solidPyramidPool.main.material as THREE.MeshToonMaterial;
     const stMat = this.solidTorusPool.main.material as THREE.MeshToonMaterial;
     const soMat = this.solidOctaPool.main.material as THREE.MeshToonMaterial;
+    const hgMat = this.hourglassPropPool.main.material as THREE.MeshToonMaterial;
 
     const mapStyle = getMapStyleDef(activeStyleId);
     const refFloorHex =
@@ -13012,6 +13061,7 @@ export class MonolithSceneRenderer {
       spMat.color.setHex(mapStyle.spireHex);
       stMat.color.setHex(mapStyle.tallColHex);
       soMat.color.setHex(mapStyle.anchorHex);
+      hgMat.color.setHex(mapStyle.anchorHex);
       this.anchorMat.color.setHex(mapStyle.anchorHex);
       this.bossAccentMat.color.setHex(mapStyle.anchorHex);
       this.trailTileMat.uniforms.uSlabColor.value.setHex(mapStyle.trailSlabHex);
@@ -13035,6 +13085,7 @@ export class MonolithSceneRenderer {
       spMat.color.setHex(0xb45309);
       stMat.color.setHex(0x4338ca);
       soMat.color.setHex(0x059669);
+      hgMat.color.setHex(0xc28a2e);
       this.anchorMat.color.setHex(biome.accentHex);
       this.bossAccentMat.color.setHex(biome.accentHex);
       this.trailTileMat.uniforms.uSlabColor.value
@@ -16687,6 +16738,7 @@ export class MonolithSceneRenderer {
     this.syncPoolCounts(this.anchorPool, 0);
     this.syncPoolCounts(this.tetraPropPool, 0);
     this.syncPoolCounts(this.torusPropPool, 0);
+    this.syncPoolCounts(this.hourglassPropPool, 0);
     this.syncPoolCounts(this.tallColumnPool, 0);
     this.syncPoolCounts(this.solidPyramidPool, 0);
     this.syncPoolCounts(this.solidTorusPool, 0);
@@ -17489,6 +17541,7 @@ export class MonolithSceneRenderer {
     this.syncPoolCounts(this.anchorPool, 0);
     this.syncPoolCounts(this.tetraPropPool, 0);
     this.syncPoolCounts(this.torusPropPool, 0);
+    this.syncPoolCounts(this.hourglassPropPool, 0);
     this.syncPoolCounts(this.tallColumnPool, 0);
     this.syncPoolCounts(this.solidPyramidPool, 0);
     this.syncPoolCounts(this.solidTorusPool, 0);
@@ -18262,6 +18315,7 @@ export class MonolithSceneRenderer {
     this.syncPoolCounts(this.anchorPool, 0);
     this.syncPoolCounts(this.tetraPropPool, 0);
     this.syncPoolCounts(this.torusPropPool, 0);
+    this.syncPoolCounts(this.hourglassPropPool, 0);
     this.syncPoolCounts(this.tallColumnPool, 0);
     this.syncPoolCounts(this.solidPyramidPool, 0);
     this.syncPoolCounts(this.solidTorusPool, 0);
@@ -18420,6 +18474,7 @@ export class MonolithSceneRenderer {
       this.syncPoolCounts(this.anchorPool, 0);
       this.syncPoolCounts(this.tetraPropPool, 0);
       this.syncPoolCounts(this.torusPropPool, 0);
+      this.syncPoolCounts(this.hourglassPropPool, 0);
       this.syncPoolCounts(this.tallColumnPool, 0);
       this.syncPoolCounts(this.solidPyramidPool, 0);
       this.syncPoolCounts(this.solidTorusPool, 0);
@@ -23880,6 +23935,7 @@ export class MonolithSceneRenderer {
     let anchorIdx = 0;
     let tetraIdx = 0;
     let torusIdx = 0;
+    let hourglassIdx = 0;
     const propMode = this.qualityConfig.decorativeProps;
     const drawOutlines = this.qualityConfig.enemyOutlines;
 
@@ -23972,18 +24028,19 @@ export class MonolithSceneRenderer {
               this.spirePool.outline.setMatrixAt(spireIdx, _mat4);
             }
             spireIdx++;
-          } else if (arenaId === 'hourglass_sanctum' && torusIdx < MAX_PROPS) {
-            // Les Sabliers: Tilted hovering astrolabe brass rings & subtle temporal monument anchors
-            _pos.set(wx, 1.35 + (hash % 3) * 0.65, wz);
-            _euler.set(0.55, yaw, 0.32);
+          } else if (arenaId === 'hourglass_sanctum' && hourglassIdx < MAX_PROPS) {
+            // Les Gardiens du Temps: Monumental bronze/gold Hourglass steles anchored on the astrolabe floor
+            const hgScale = 0.72 + rSx * 0.56;
+            _pos.set(wx, 0, wz);
+            _euler.set(0, yaw, 0);
             _quat.setFromEuler(_euler);
-            _scale.setScalar(sx * 1.15);
+            _scale.set(hgScale, hgScale * (0.88 + rSy * 0.42), hgScale);
             _mat4.compose(_pos, _quat, _scale);
-            this.torusPropPool.main.setMatrixAt(torusIdx, _mat4);
+            this.hourglassPropPool.main.setMatrixAt(hourglassIdx, _mat4);
             if (drawOutlines) {
-              this.torusPropPool.outline.setMatrixAt(torusIdx, _mat4);
+              this.hourglassPropPool.outline.setMatrixAt(hourglassIdx, _mat4);
             }
-            torusIdx++;
+            hourglassIdx++;
           }
 
           if (propMode === 'full' && hash >= 8) {
@@ -24031,6 +24088,19 @@ export class MonolithSceneRenderer {
                 this.torusPropPool.outline.setMatrixAt(torusIdx, _mat4);
               }
               torusIdx++;
+            } else if (arenaId === 'hourglass_sanctum' && anchorIdx < MAX_PROPS) {
+              // Les Gardiens du Temps: Floating temporal chronometer diamond hovering above hourglass steles
+              const hgAnchorS = 0.78 + rSpireW * 0.65;
+              _pos.set(wx, 2.95 + rSpireH * 0.85, wz);
+              _euler.set(0.28, rSpireRot * Math.PI * 2, 0.22);
+              _quat.setFromEuler(_euler);
+              _scale.set(hgAnchorS * 0.85, hgAnchorS * 1.45, hgAnchorS * 0.85);
+              _mat4.compose(_pos, _quat, _scale);
+              this.anchorPool.main.setMatrixAt(anchorIdx, _mat4);
+              if (drawOutlines) {
+                this.anchorPool.outline.setMatrixAt(anchorIdx, _mat4);
+              }
+              anchorIdx++;
             } else if (spireIdx < MAX_PROPS) {
               // Octahedron Citadel / The Pylons: Tapered spires + Octahedron crystal anchors
               _pos.set(wx, 1.52 * spireH + 0.14 * sy, wz);
@@ -24074,6 +24144,8 @@ export class MonolithSceneRenderer {
     this.syncInstancedMesh(this.tetraPropPool.outline, drawOutlines ? tetraIdx : 0);
     this.syncInstancedMesh(this.torusPropPool.main, torusIdx);
     this.syncInstancedMesh(this.torusPropPool.outline, drawOutlines ? torusIdx : 0);
+    this.syncInstancedMesh(this.hourglassPropPool.main, hourglassIdx);
+    this.syncInstancedMesh(this.hourglassPropPool.outline, drawOutlines ? hourglassIdx : 0);
 
     // Tall Monumental Column Clusters (Columns Zone — keep pillars 100% solid & stenciled so X-ray reveals the Tesseract behind them)
     if (arenaId === 'columns_zone') {

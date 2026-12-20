@@ -250,22 +250,22 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       group.scale.setScalar(isAmbientGuard ? 0.86 : 0);
       scene.add(group);
 
-      // Frame the outer left/right perimeter so center typography remains unobstructed
+      // Frame the outer left/right upper perimeter so center counter and sub-panels remain unobstructed
       const side = i % 2 === 0 ? -1 : 1;
       const laneProgress = isAmbientGuard
         ? ((i - burstCount) / ambientCount) * Math.PI * 2
         : (i / Math.max(1, burstCount)) * Math.PI * 2;
-      const startX = side * (2.65 + (i % 3) * 0.65 + Math.random() * 0.45);
-      const startY = 1.65 - (i % 4) * 0.55 + (Math.random() - 0.5) * 0.4;
-      const startZ = (Math.random() - 0.5) * 0.9;
+      const startX = side * (2.55 + (i % 3) * 0.55 + Math.random() * 0.35);
+      const startY = 1.85 + (i % 3) * 0.52 + (Math.random() - 0.5) * 0.3;
+      const startZ = 0.25 + (Math.random() - 0.5) * 0.4;
 
-      const controlX = startX * 1.12 + side * 0.45;
-      const controlY = startY + 0.95 + Math.random() * 0.65;
-      const controlZ = startZ + 0.8;
+      const controlX = startX * 0.85 + side * 0.35;
+      const controlY = startY + 0.75 + Math.random() * 0.45;
+      const controlZ = 1.65;
 
-      const barX = -2.6 + ((i + 0.5) / Math.max(1, burstCount || 1)) * 5.2;
-      const barY = -1.65;
-      const barZ = 0.2;
+      const barX = -2.2 + ((i + 0.5) / Math.max(1, burstCount || 1)) * 4.4;
+      const barY = -0.85;
+      const barZ = 0.55;
 
       const delaySec = isAmbientGuard ? 0 : (i / Math.max(1, burstCount)) * 1.15;
       const spawnDurationSec = 0.16;
@@ -362,16 +362,16 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       // Compute visible horizontal spread based on current camera aspect so shapes frame mobile & desktop cleanly
       const halfFrustumH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * camera.position.z;
       const halfFrustumW = halfFrustumH * camera.aspect;
-      const marginX = Math.max(2.1, halfFrustumW * 0.78);
+      const marginX = Math.max(2.35, halfFrustumW * 0.76);
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
 
         if (p.isAmbientGuard) {
           const phase = totalElapsedSec * p.orbitSpeed + p.orbitAngle;
-          const x = p.orbitSide * (marginX + Math.sin(phase) * 0.28);
-          const y = Math.cos(phase * 1.15) * 1.45 + 0.55;
-          const z = Math.sin(phase * 0.7) * 0.6;
+          const x = p.orbitSide * (marginX + Math.sin(phase) * 0.24);
+          const y = 2.35 + Math.cos(phase * 1.1) * 0.75;
+          const z = 0.3 + Math.sin(phase * 0.7) * 0.35;
           p.group.position.set(x, y, z);
           p.group.scale.setScalar(0.84);
           p.group.rotation.x += dt * 0.85;
@@ -531,10 +531,10 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         <div className="w-8 h-full bg-[#D97706]" />
       </div>
 
-      {/* Responsive 3D Specimen Canvas */}
+      {/* Responsive 3D Specimen Canvas (rendered above sub-panels with pointer-events disabled so 3D kills are never hidden behind UI cards) */}
       <div
         ref={canvasMountRef}
-        className="absolute inset-0 z-0 pointer-events-none overflow-hidden"
+        className="absolute inset-0 z-20 pointer-events-none overflow-hidden"
         aria-hidden="true"
       />
 
