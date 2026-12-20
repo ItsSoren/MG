@@ -79,6 +79,14 @@ export function getCategoryMissionIcon(category: MissionCategory): MissionIconKi
   }
 }
 
+const ARENA_ICON_FILE: Record<SpawnArenaId, string> = {
+  base: 'arena_cubes.png',
+  fog_desert: 'arena_tetra.png',
+  abyss: 'arena_torus.png',
+  colossal_island: 'arena_octa.png',
+  columns_zone: 'arena_pylon.png',
+};
+
 export function ArenaEmblemIcon({
   arenaId,
   size = 24,
@@ -88,6 +96,24 @@ export function ArenaEmblemIcon({
   size?: number;
   className?: string;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const file = ARENA_ICON_FILE[arenaId];
+  if (!imgFailed && file) {
+    return (
+      <img
+        src={`${ICON_BASE}${file}${ICON_VER}`}
+        alt=""
+        aria-hidden="true"
+        width={size}
+        height={size}
+        draggable={false}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   return <ArenaVectorIcon arenaId={arenaId} size={size} className={className} />;
 }
 
@@ -108,7 +134,7 @@ export function MissionGlyph({ kind, weaponId, size = 15, className = '' }: Miss
   }
   const arenaId = ICON_TO_ARENA[kind];
   if (arenaId) {
-    return <ArenaVectorIcon arenaId={arenaId} size={size} className={className} />;
+    return <ArenaEmblemIcon arenaId={arenaId} size={size} className={className} />;
   }
   const file = MISSION_ICON_FILE[kind];
   if (!imgFailed && file) {

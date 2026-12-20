@@ -9,34 +9,125 @@ type Consumer = {
 };
 
 const OFFSCREEN_SIZE = 128;
-const STATIC_ROT_X = 0.42;
-const STATIC_ROT_Y = 0.62;
-const STATIC_ROT_Z = 0.14;
+const STATIC_TIME = 0.82;
 
-// True 3D mathematical fallback (exact regular tetrahedron vertices & faces)
-// used only if WebGL is unavailable or context is lost.
-const FALLBACK_VERTS: ReadonlyArray<readonly [number, number, number]> = [
-  [1, 1, 1],
-  [-1, -1, 1],
-  [-1, 1, -1],
-  [1, -1, -1],
-];
-const FALLBACK_FACES: ReadonlyArray<readonly [number, number, number]> = [
-  [0, 2, 1],
-  [0, 1, 3],
-  [0, 3, 2],
-  [1, 2, 3],
-];
+type Vec3 = [number, number, number];
+type TriFace = {
+  pts: Array<[number, number]>;
+  depth: number;
+  fill: string;
+};
 
-function drawFallbackTetrahedron(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
+interface MeshData {
+  verts: Vec3[];
+  faces: Array<[number, number, number]>;
+  palette: (shade: number) => string;
+}
+
+// 1. Regular Tetrahedron (warm golden yellow)
+const TETRA_DATA: MeshData = {
+  verts: [
+    [1, 1, 1],
+    [-1, -1, 1],
+    [-1, 1, -1],
+    [1, -1, -1],
+  ],
+  faces: [
+    [0, 2, 1],
+    [0, 1, 3],
+    [0, 3, 2],
+    [1, 2, 3],
+  ],
+  palette: (s) => {
+    const r = Math.round(188 + s * 67);
+    const g = Math.round(118 + s * 124);
+    const b = Math.round(12 + s * 116);
+    return `rgb(${r},${g},${b})`;
+  },
+};
+
+// 2. Crisp Cube (vibrant sky-cyan / slate-blue facets)
+const CUBE_DATA: MeshData = {
+  verts: [
+    [-1, -1, -1],
+    [1, -1, -1],
+    [1, 1, -1],
+    [-1, 1, -1],
+    [-1, -1, 1],
+    [1, -1, 1],
+    [1, 1, 1],
+    [-1, 1, 1],
+  ],
+  faces: [
+    [4, 5, 6], [4, 6, 7], // front
+    [1, 0, 3], [1, 3, 2], // back
+    [3, 7, 6], [3, 6, 2], // top
+    [0, 1, 5], [0, 5, 4], // bottom
+    [5, 1, 2], [5, 2, 6], // right
+    [0, 4, 7], [0, 7, 3], // left
+  ],
+  palette: (s) => {
+    const r = Math.round(28 + s * 130);
+    const g = Math.round(118 + s * 122);
+    const b = Math.round(185 + s * 70);
+    return `rgb(${r},${g},${b})`;
+  },
+};
+
+// 3. Low-poly 3D Torus (warm amber-coral facets)
+function buildTorusData(majorR = 0.92, minorR = 0.34, majSeg = 10, minSeg = 6): MeshData {
+  const verts: Vec3[] = [];
+  const faces: Array<[number, number, number]> = [];
+  for (let i = 0; i < majSeg; i++) {
+    const u = (i / majSeg) * Math.PI * 2;
+    const cu = Math.cos(u);
+    const su = Math.sin(u);
+    for (let j = 0; j < minSeg; j++) {
+      const v = (j / minSeg) * Math.PI * 2;
+      const cv = Math.cos(v);
+      const sv = Math.sin(v);
+      const r = majorR + minorR * cv;
+      verts.push([r * cu, r * su, minorR * sv]);
+    }
+  }
+  for (let i = 0; i < majSeg; i++) {
+    const ni = (i + 1) % majSeg;
+    for (let j = 0; j < minSeg; j++) {
+      const nj = (j + 1) % minSeg;
+      const a = i * minSeg + j;
+      const b = ni * minSeg + j;
+      const c = ni * minSeg + nj;
+      const d = i * minSeg + nj;
+      faces.push([a, b, c]);
+      faces.push([a, c, d]);
+    }
+  }
+  return {
+    verts,
+    faces,
+    palette: (s) => {
+      const r = Math.round(190 + s * 65);
+      const g = Math.round(62 + s * 128);
+      const b = Math.round(32 + s * 112);
+      return `rgb(${r},${g},${b})`;
+    },
+  };
+}
+
+const TORUS_DATA = buildTorusData(0.95, 0.34, 10, 6);
+
+function appendTransformedFaces(
+  out: TriFace[],
+  data: MeshData,
+  offset: Vec3,
+  localScale: number,
   rotX: number,
   rotY: number,
-  rotZ: number
+  rotZ: number,
+  halfW: number,
+  halfH: number,
+  projScale: number
 ) {
-  ctx.clearRect(0, 0, w, h);
   const cx = Math.cos(rotX);
   const sx = Math.sin(rotX);
   const cy = Math.cos(rotY);
@@ -44,11 +135,17 @@ function drawFallbackTetrahedron(
   const cz = Math.cos(rotZ);
   const sz = Math.sin(rotZ);
 
-  const transformed: Array<[number, number, number]> = FALLBACK_VERTS.map(([vx, vy, vz]) => {
+  const transformed: Vec3[] = new Array(data.verts.length);
+  for (let i = 0; i < data.verts.length; i++) {
+    const [vx, vy, vz] = data.verts[i];
+    const x0 = vx * localScale;
+    const y0 = vy * localScale;
+    const z0 = vz * localScale;
+
     // Rotate Y -> X -> Z
-    const x1 = vx * cy + vz * sy;
-    const y1 = vy;
-    const z1 = -vx * sy + vz * cy;
+    const x1 = x0 * cy + z0 * sy;
+    const y1 = y0;
+    const z1 = -x0 * sy + z0 * cy;
 
     const x2 = x1;
     const y2 = y1 * cx - z1 * sx;
@@ -57,27 +154,17 @@ function drawFallbackTetrahedron(
     const x3 = x2 * cz - y2 * sz;
     const y3 = x2 * sz + y2 * cz;
     const z3 = z2;
-    return [x3, y3, z3];
-  });
 
-  const camDist = 4.2;
-  const scale = Math.min(w, h) * 0.42;
-  const halfW = w * 0.5;
-  const halfH = h * 0.5;
+    transformed[i] = [x3 + offset[0], y3 + offset[1], z3 + offset[2]];
+  }
 
-  // Light direction (normalized key light top-left-front)
+  const camDist = 4.6;
   const lx = -0.45;
   const ly = 0.72;
   const lz = 0.53;
 
-  const drawable: Array<{
-    pts: Array<[number, number]>;
-    depth: number;
-    fill: string;
-  }> = [];
-
-  for (let i = 0; i < FALLBACK_FACES.length; i++) {
-    const [ia, ib, ic] = FALLBACK_FACES[i];
+  for (let i = 0; i < data.faces.length; i++) {
+    const [ia, ib, ic] = data.faces[i];
     const a = transformed[ia];
     const b = transformed[ib];
     const c = transformed[ic];
@@ -97,32 +184,101 @@ function drawFallbackTetrahedron(
     ny /= nLen;
     nz /= nLen;
 
-    // Back-face culling (camera sits at +Z looking toward origin)
     if (nz <= 0) continue;
 
     const ndl = Math.max(0, nx * lx + ny * ly + nz * lz);
-    const rim = Math.max(0, -nx * 0.5 + ny * 0.35 + nz * 0.4) * 0.25;
-    const shade = Math.min(1, 0.36 + ndl * 0.72 + rim);
+    const rim = Math.max(0, -nx * 0.5 + ny * 0.35 + nz * 0.4) * 0.24;
+    const shade = Math.min(1, 0.34 + ndl * 0.72 + rim);
 
-    // Rich golden yellow enemy palette (#B45309 -> #FACC15 -> #FEF08A)
-    const r = Math.round(188 + shade * 67);
-    const g = Math.round(112 + shade * 128);
-    const bCol = Math.round(12 + shade * 114);
+    const pA = camDist / (camDist - a[2]);
+    const pB = camDist / (camDist - b[2]);
+    const pC = camDist / (camDist - c[2]);
 
-    const project = (p: [number, number, number]): [number, number] => {
-      const f = camDist / (camDist - p[2]);
-      return [halfW + p[0] * scale * f * 0.62, halfH - p[1] * scale * f * 0.62];
-    };
-
-    drawable.push({
-      pts: [project(a), project(b), project(c)],
+    out.push({
+      pts: [
+        [halfW + a[0] * projScale * pA, halfH - a[1] * projScale * pA],
+        [halfW + b[0] * projScale * pB, halfH - b[1] * projScale * pB],
+        [halfW + c[0] * projScale * pC, halfH - c[1] * projScale * pC],
+      ],
       depth: (a[2] + b[2] + c[2]) / 3,
-      fill: `rgb(${r},${g},${bCol})`,
+      fill: data.palette(shade),
     });
   }
+}
 
-  drawable.sort((u, v) => u.depth - v.depth);
-  for (const face of drawable) {
+function getTriadPositions(t: number): [Vec3, Vec3, Vec3] {
+  const orbitR = 0.62;
+  const speed = t * 1.15;
+  const tilt = 0.46;
+  const ct = Math.cos(tilt);
+  const st = Math.sin(tilt);
+
+  const place = (phase: number, verticalWave: number): Vec3 => {
+    const a = speed + phase;
+    const ox = Math.cos(a) * orbitR;
+    const oz = Math.sin(a) * orbitR;
+    const oy = Math.sin(t * 1.6 + verticalWave) * 0.14;
+    return [ox, oy * ct - oz * st, oy * st + oz * ct];
+  };
+
+  return [
+    place(0, 0),
+    place((Math.PI * 2) / 3, 2.1),
+    place((Math.PI * 4) / 3, 4.2),
+  ];
+}
+
+function drawFallbackTriad(ctx: CanvasRenderingContext2D, w: number, h: number, t: number) {
+  ctx.clearRect(0, 0, w, h);
+  const halfW = w * 0.5;
+  const halfH = h * 0.5;
+  const projScale = Math.min(w, h) * 0.34;
+  const [pTetra, pCube, pTorus] = getTriadPositions(t);
+
+  const faces: TriFace[] = [];
+
+  appendTransformedFaces(
+    faces,
+    TETRA_DATA,
+    pTetra,
+    0.46,
+    0.35 + t * 1.4,
+    t * 1.9,
+    t * 0.7,
+    halfW,
+    halfH,
+    projScale
+  );
+
+  appendTransformedFaces(
+    faces,
+    CUBE_DATA,
+    pCube,
+    0.31,
+    t * 1.25 + 0.5,
+    -t * 1.55,
+    0.3 + t * 0.6,
+    halfW,
+    halfH,
+    projScale
+  );
+
+  appendTransformedFaces(
+    faces,
+    TORUS_DATA,
+    pTorus,
+    0.34,
+    0.75 + t * 1.7,
+    t * 1.15,
+    -t * 1.35,
+    halfW,
+    halfH,
+    projScale
+  );
+
+  faces.sort((u, v) => u.depth - v.depth);
+  for (let i = 0; i < faces.length; i++) {
+    const face = faces[i];
     ctx.beginPath();
     ctx.moveTo(face.pts[0][0], face.pts[0][1]);
     ctx.lineTo(face.pts[1][0], face.pts[1][1]);
@@ -137,7 +293,9 @@ class SharedPolygon3DEngine {
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
-  private mesh: THREE.Mesh | null = null;
+  private tetraMesh: THREE.Mesh | null = null;
+  private cubeMesh: THREE.Mesh | null = null;
+  private torusMesh: THREE.Mesh | null = null;
   private webglFailed = false;
   private contextLost = false;
   private consumers = new Set<Consumer>();
@@ -146,7 +304,9 @@ class SharedPolygon3DEngine {
 
   private ensureWebGL(): boolean {
     if (this.webglFailed || this.contextLost) return false;
-    if (this.renderer && this.scene && this.camera && this.mesh) return true;
+    if (this.renderer && this.scene && this.camera && this.tetraMesh && this.cubeMesh && this.torusMesh) {
+      return true;
+    }
 
     try {
       const canvas = document.createElement('canvas');
@@ -164,7 +324,7 @@ class SharedPolygon3DEngine {
       renderer.setSize(OFFSCREEN_SIZE, OFFSCREEN_SIZE, false);
       renderer.setClearColor(0x000000, 0);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.1;
 
       canvas.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
@@ -176,43 +336,75 @@ class SharedPolygon3DEngine {
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 20);
-      camera.position.set(0, 0.12, 3.05);
+      camera.position.set(0, 0.1, 3.65);
       camera.lookAt(0, 0, 0);
 
-      // Three-point studio lighting so every facet reads as crisp 3D golden crystal
-      const hemi = new THREE.HemisphereLight(0xfef9c3, 0x78350f, 1.15);
+      // Three-point studio lighting so every facet reads as crisp 3D geometry
+      const hemi = new THREE.HemisphereLight(0xfef9c3, 0x334155, 1.18);
       scene.add(hemi);
 
       const keyLight = new THREE.DirectionalLight(0xfffbeb, 2.35);
-      keyLight.position.set(-2.2, 3.2, 2.8);
+      keyLight.position.set(-2.4, 3.2, 2.8);
       scene.add(keyLight);
 
-      const rimLight = new THREE.DirectionalLight(0xfde047, 1.35);
+      const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.3);
       rimLight.position.set(2.8, -1.2, -2.0);
       scene.add(rimLight);
 
-      // Real 3D flat-shaded TetrahedronGeometry (same geometry family as yellow enemies, zero border)
-      const rawGeo = new THREE.TetrahedronGeometry(0.95, 0);
-      const flatGeo = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo;
-      if (flatGeo !== rawGeo) rawGeo.dispose();
-      flatGeo.computeVertexNormals();
-
-      const mat = new THREE.MeshStandardMaterial({
+      // 1. Golden Tetrahedron
+      const rawTetra = new THREE.TetrahedronGeometry(0.56, 0);
+      const flatTetra = rawTetra.index ? rawTetra.toNonIndexed() : rawTetra;
+      if (flatTetra !== rawTetra) rawTetra.dispose();
+      flatTetra.computeVertexNormals();
+      const tetraMat = new THREE.MeshStandardMaterial({
         color: 0xfacc15,
         emissive: 0xca8a04,
-        emissiveIntensity: 0.16,
-        roughness: 0.3,
+        emissiveIntensity: 0.18,
+        roughness: 0.28,
         metalness: 0.24,
         flatShading: true,
       });
+      const tetraMesh = new THREE.Mesh(flatTetra, tetraMat);
+      scene.add(tetraMesh);
 
-      const mesh = new THREE.Mesh(flatGeo, mat);
-      scene.add(mesh);
+      // 2. Cyan-Blue Cube
+      const rawCube = new THREE.BoxGeometry(0.56, 0.56, 0.56);
+      const flatCube = rawCube.index ? rawCube.toNonIndexed() : rawCube;
+      if (flatCube !== rawCube) rawCube.dispose();
+      flatCube.computeVertexNormals();
+      const cubeMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.18,
+        roughness: 0.26,
+        metalness: 0.28,
+        flatShading: true,
+      });
+      const cubeMesh = new THREE.Mesh(flatCube, cubeMat);
+      scene.add(cubeMesh);
+
+      // 3. Coral-Amber Torus
+      const rawTorus = new THREE.TorusGeometry(0.32, 0.12, 8, 14);
+      const flatTorus = rawTorus.index ? rawTorus.toNonIndexed() : rawTorus;
+      if (flatTorus !== rawTorus) rawTorus.dispose();
+      flatTorus.computeVertexNormals();
+      const torusMat = new THREE.MeshStandardMaterial({
+        color: 0xfb7185,
+        emissive: 0xe11d48,
+        emissiveIntensity: 0.18,
+        roughness: 0.28,
+        metalness: 0.25,
+        flatShading: true,
+      });
+      const torusMesh = new THREE.Mesh(flatTorus, torusMat);
+      scene.add(torusMesh);
 
       this.renderer = renderer;
       this.scene = scene;
       this.camera = camera;
-      this.mesh = mesh;
+      this.tetraMesh = tetraMesh;
+      this.cubeMesh = cubeMesh;
+      this.torusMesh = torusMesh;
       return true;
     } catch {
       this.webglFailed = true;
@@ -220,11 +412,28 @@ class SharedPolygon3DEngine {
     }
   }
 
-  private renderAtPose(rotX: number, rotY: number, rotZ: number): HTMLCanvasElement | null {
-    if (!this.ensureWebGL() || !this.renderer || !this.scene || !this.camera || !this.mesh) {
+  private renderAtTime(t: number): HTMLCanvasElement | null {
+    if (
+      !this.ensureWebGL() ||
+      !this.renderer ||
+      !this.scene ||
+      !this.camera ||
+      !this.tetraMesh ||
+      !this.cubeMesh ||
+      !this.torusMesh
+    ) {
       return null;
     }
-    this.mesh.rotation.set(rotX, rotY, rotZ);
+    const [pTetra, pCube, pTorus] = getTriadPositions(t);
+    this.tetraMesh.position.set(pTetra[0] * 0.96, pTetra[1] * 0.96, pTetra[2] * 0.96);
+    this.tetraMesh.rotation.set(0.35 + t * 1.4, t * 1.9, t * 0.7);
+
+    this.cubeMesh.position.set(pCube[0] * 0.96, pCube[1] * 0.96, pCube[2] * 0.96);
+    this.cubeMesh.rotation.set(t * 1.25 + 0.5, -t * 1.55, 0.3 + t * 0.6);
+
+    this.torusMesh.position.set(pTorus[0] * 0.96, pTorus[1] * 0.96, pTorus[2] * 0.96);
+    this.torusMesh.rotation.set(0.75 + t * 1.7, t * 1.15, -t * 1.35);
+
     this.renderer.render(this.scene, this.camera);
     return this.renderer.domElement;
   }
@@ -252,19 +461,12 @@ class SharedPolygon3DEngine {
     if (consumer.animate || consumer.drawnStatic) return;
     const { canvas, ctx } = consumer;
     if (canvas.width <= 0 || canvas.height <= 0) return;
-    const src = this.renderAtPose(STATIC_ROT_X, STATIC_ROT_Y, STATIC_ROT_Z);
+    const src = this.renderAtTime(STATIC_TIME);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (src) {
       ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
     } else {
-      drawFallbackTetrahedron(
-        ctx,
-        canvas.width,
-        canvas.height,
-        STATIC_ROT_X,
-        STATIC_ROT_Y,
-        STATIC_ROT_Z
-      );
+      drawFallbackTriad(ctx, canvas.width, canvas.height, STATIC_TIME);
     }
     consumer.drawnStatic = true;
   }
@@ -296,17 +498,14 @@ class SharedPolygon3DEngine {
 
     if (now - this.lastAnimDrawMs >= 32) {
       this.lastAnimDrawMs = now;
-      const t = (now - this.startTime) * 0.001;
-      const rotY = t * 1.45;
-      const rotX = 0.36 + Math.sin(t * 0.95) * 0.24;
-      const rotZ = Math.cos(t * 0.65) * 0.16;
+      const t = (now - this.startTime) * 0.001 + STATIC_TIME;
 
       // Avoid synchronous WebGL->2D GPU readback stalls during active 3D gameplay
       for (const c of this.consumers) {
         if (!c.animate) continue;
         const { canvas, ctx } = c;
         if (canvas.width <= 0 || canvas.height <= 0) continue;
-        drawFallbackTetrahedron(ctx, canvas.width, canvas.height, rotX, rotY, rotZ);
+        drawFallbackTriad(ctx, canvas.width, canvas.height, t);
       }
     }
 
@@ -323,9 +522,8 @@ function getSharedEngine(): SharedPolygon3DEngine {
 }
 
 /**
- * True 3D rotating borderless yellow Tetrahedron currency model (Polygons).
- * Uses a single shared offscreen Three.js WebGLRenderer blitted to lightweight
- * canvas instances so dozens of icons can animate at 60fps with 1 WebGL context.
+ * True 3D orbiting geometric resource triad (Tetrahedron + Cube + Torus).
+ * All three spin on their own axes while smoothly orbiting one another.
  */
 export const Polygon3DIcon: React.FC<{
   size?: number;
@@ -335,7 +533,7 @@ export const Polygon3DIcon: React.FC<{
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const consumerRef = useRef<Consumer | null>(null);
 
-  const displaySize = Math.max(11, Math.round(size * 1.15));
+  const displaySize = Math.max(15, Math.round(size * 1.28));
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -344,7 +542,7 @@ export const Polygon3DIcon: React.FC<{
     if (!ctx) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const px = Math.max(24, Math.ceil(displaySize * dpr));
+    const px = Math.max(28, Math.ceil(displaySize * dpr));
     if (canvas.width !== px || canvas.height !== px) {
       canvas.width = px;
       canvas.height = px;

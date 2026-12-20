@@ -791,14 +791,14 @@ export function GameView() {
   const cameraModeRef = useRef<DynamicCameraMode>(cameraMode);
   cameraModeRef.current = cameraMode;
   const [resolutionScale, setResolutionScale] = useState<number>(() => {
-    if (typeof window === 'undefined') return 2.0;
+    if (typeof window === 'undefined') return 1.5;
     const saved = localStorage.getItem('magic_geometry_res_scale');
     if (saved) {
       const parsed = parseFloat(saved);
       if (Number.isFinite(parsed)) return Math.max(1.0, Math.min(3.0, parsed));
     }
     const dpr = window.devicePixelRatio || 1;
-    return Number(Math.min(2.5, Math.max(2.0, dpr)).toFixed(1));
+    return Number(Math.min(2.0, Math.max(1.25, dpr)).toFixed(1));
   });
   const resolutionScaleRef = useRef<number>(resolutionScale);
   resolutionScaleRef.current = resolutionScale;
@@ -869,6 +869,10 @@ export function GameView() {
   const coopLobbyRemotesRef = useRef<RemotePlayerState[]>([]);
   coopLobbyRemotesRef.current = coopLobbyRemotes;
   const [coopLobbyTwStatus, setCoopLobbyTwStatus] = useState<TurboWarpStatus>('offline');
+  const coopLobbyTwStatusRef = useRef<TurboWarpStatus>('offline');
+  coopLobbyTwStatusRef.current = coopLobbyTwStatus;
+  const coopLobbyBifrostUntilMsRef = useRef<number>(0);
+  const coopLobbySeenSlotsRef = useRef<Set<number>>(new Set());
   const [coopLobbyReady, setCoopLobbyReady] = useState<boolean>(false);
   const coopLobbyReadyRef = useRef<boolean>(false);
   coopLobbyReadyRef.current = coopLobbyReady;
@@ -3868,13 +3872,32 @@ export function GameView() {
             };
           });
 
+          // Trigger Bifrost arrival pillar when connecting/reconnecting or when a new player arrives
+          const wallNowMs = Date.now();
+          const seenSlots = coopLobbySeenSlotsRef.current;
+          if (!seenSlots.has(sess.mySlot)) {
+            seenSlots.add(sess.mySlot);
+            coopLobbyBifrostUntilMsRef.current = Math.max(coopLobbyBifrostUntilMsRef.current, wallNowMs + 1650);
+          }
+          for (const rp of mappedRemotes) {
+            if (rp.connected && !seenSlots.has(rp.slot)) {
+              seenSlots.add(rp.slot);
+              coopLobbyBifrostUntilMsRef.current = Math.max(coopLobbyBifrostUntilMsRef.current, wallNowMs + 1500);
+            }
+          }
+          const isTwConnecting =
+            coopLobbyTwStatusRef.current === 'connecting' || coopLobbyTwStatusRef.current === 'reconnecting';
+          const remainMs = Math.max(0, coopLobbyBifrostUntilMsRef.current - wallNowMs);
+          const bifrostBurst = isTwConnecting ? 1.0 : Math.min(1, remainMs / 750);
+
           renderer.renderCoopLobbyShowcase(
             (now - titleStart) / 1000,
             dt,
             previewBiomeRef.current,
             localAvatar,
             mappedRemotes,
-            sess.room.arenaId
+            sess.room.arenaId,
+            bifrostBurst
           );
 
           if (now - coopLobbyLastLabelPushMsRef.current >= 32) {

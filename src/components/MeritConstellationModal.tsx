@@ -1202,8 +1202,9 @@ export function MeritConstellationModal({
         if (slots.length === 0) continue;
         const count = slots.length;
         const orbitRadiusX = 33;
-        const orbitRadiusY = 14.5;
-        const tilt = (sIdx % 2 === 0 ? 1 : -1) * 0.24;
+        const orbitRadiusY = 11.5;
+        const orbitCenterY = -16;
+        const tilt = (sIdx % 2 === 0 ? 1 : -1) * 0.22;
         const ct = Math.cos(tilt);
         const st = Math.sin(tilt);
         for (let idx = 0; idx < count; idx++) {
@@ -1214,7 +1215,7 @@ export function MeritConstellationModal({
           const rawX = Math.cos(ang) * orbitRadiusX;
           const rawY = Math.sin(ang) * orbitRadiusY;
           const ox = rawX * ct - rawY * st;
-          const oy = rawX * st + rawY * ct;
+          const oy = rawX * st + rawY * ct + orbitCenterY;
           const zDepth = Math.sin(ang);
           const perspScale = 0.72 + (zDepth + 1) * 0.22;
           const depthOpacity = zDepth < 0 ? 0.52 + (zDepth + 1) * 0.34 : 1;
@@ -1675,28 +1676,7 @@ export function MeritConstellationModal({
               <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="currentColor" fillOpacity="0.55" />
             </marker>
           </defs>
-          {/* West Wing: Merit Constellation Edges */}
-          {CONSTELLATION_EDGES.map(([a, b]) => {
-            const lit = store.sockets[a].length > 0 || store.sockets[b].length > 0;
-            const key = `${a}-${b}`;
-            return (
-              <line
-                key={`merit-edge-${key}`}
-                ref={(el) => {
-                  if (el) lineElsRef.current.set(key, el);
-                  else lineElsRef.current.delete(key);
-                }}
-                x1={0}
-                y1={0}
-                x2={0}
-                y2={0}
-                stroke={lit ? '#0E0E10' : '#3F3F46'}
-                strokeOpacity={lit ? 0.3 : 0.13}
-                strokeWidth={lit ? 1.6 : 1}
-                strokeDasharray={lit ? undefined : '4 5'}
-              />
-            );
-          })}
+          {/* West Wing: Merit Constellation connecting lines removed per visual feedback */}
 
           {/* East Wing: Directional Macro Weapon Tree Conduits */}
           {SANCTUARY_WEAPON_EDGES.map(([a, b]) => {
@@ -2006,43 +1986,26 @@ export function MeritConstellationModal({
                   }`}
                 >
                   {unlocked && (
-                    <>
-                      <svg
-                        viewBox="0 0 64 64"
-                        className={`absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-200 overflow-visible ${
-                          isActiveStar ? 'opacity-100' : 'opacity-95'
-                        }`}
-                        aria-hidden="true"
-                      >
-                        <defs>
-                          <radialGradient id={`star-core-${skillId}`} cx="50%" cy="50%" r="50%">
-                            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
-                            <stop offset="58%" stopColor="#FFFFFF" stopOpacity="0.98" />
-                            <stop offset="78%" stopColor={def.glowHex} stopOpacity="0.34" />
-                            <stop offset="100%" stopColor={def.glowHex} stopOpacity="0" />
-                          </radialGradient>
-                        </defs>
-                        <circle cx="32" cy="32" r="27" fill={`url(#star-core-${skillId})`} />
-                        <circle cx="32" cy="32" r="13.5" fill="#FFFFFF" />
-                        <polygon
-                          points="49,17 52,19 52,23 49,25 46,23 46,19"
-                          fill={def.glowHex}
-                          fillOpacity={isActiveStar ? 0.34 : 0.18}
-                        />
-                      </svg>
-
-                      <span
-                        className={`relative z-10 pointer-events-none transition-all duration-200 ${
-                          isActiveStar
-                            ? 'opacity-95 scale-100'
-                            : powerUnits > 0
-                              ? 'opacity-45 scale-75'
-                              : 'opacity-0 scale-75'
-                        }`}
-                      >
-                        <AstralSkillLogo id={skillId} size={20} accentHex={def.accentHex} />
-                      </span>
-                    </>
+                    <svg
+                      viewBox="0 0 64 64"
+                      className={`absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-200 overflow-visible ${
+                        isActiveStar ? 'opacity-100' : 'opacity-95'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <radialGradient id={`star-core-${skillId}`} cx="50%" cy="50%" r="50%">
+                          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
+                          <stop offset="48%" stopColor="#FFFFFF" stopOpacity="0.98" />
+                          <stop offset="72%" stopColor={def.glowHex} stopOpacity={isActiveStar || powerUnits > 0 ? '0.62' : '0.42'} />
+                          <stop offset="100%" stopColor={def.glowHex} stopOpacity="0" />
+                        </radialGradient>
+                      </defs>
+                      <circle cx="32" cy="32" r={isActiveStar ? '31' : '28'} fill={`url(#star-core-${skillId})`} />
+                      <circle cx="32" cy="32" r="13.5" fill="#FFFFFF" />
+                      <circle cx="32" cy="32" r="8.5" fill={def.glowHex} fillOpacity={isActiveStar ? 0.28 : powerUnits > 0 ? 0.18 : 0.08} />
+                      <circle cx="32" cy="32" r="5.5" fill="#FFFFFF" />
+                    </svg>
                   )}
                 </button>
 
@@ -2173,38 +2136,8 @@ export function MeritConstellationModal({
                         isActiveNode ? 'scale-110' : 'hover:scale-105'
                       }`}
                     >
-                      {/* Clean geometric reticle around the 3D crystal */}
-                      <div className="relative w-14 h-14 flex items-center justify-center">
-                        <svg
-                          viewBox="0 0 64 64"
-                          className="absolute inset-0 w-full h-full pointer-events-none overflow-visible"
-                          aria-hidden="true"
-                        >
-                          <polygon
-                            points="32,4 56,18 56,46 32,60 8,46 8,18"
-                            fill={isActiveNode ? '#FFFFFF' : 'none'}
-                            fillOpacity={isActiveNode ? 0.18 : 0}
-                            stroke={
-                              isFullMax
-                                ? '#D97706'
-                                : isActiveNode
-                                  ? '#0284C7'
-                                  : allUnlocksDone
-                                    ? '#0E0E10'
-                                    : '#27272A'
-                            }
-                            strokeWidth={isActiveNode ? 2.5 : 1.75}
-                            strokeDasharray={allUnlocksDone || isActiveNode ? undefined : '5 3'}
-                          />
-                          <polyline
-                            points="18,10 32,2 46,10"
-                            fill="none"
-                            stroke="#0E0E10"
-                            strokeWidth="1.5"
-                            strokeOpacity={isActiveNode ? 0.9 : 0.35}
-                          />
-                        </svg>
-                      </div>
+                      {/* Invisible click target centered on the 3D crystal (dashed hexagon reticle removed) */}
+                      <div className="relative w-14 h-14 flex items-center justify-center" aria-hidden="true" />
 
                       {/* Compact Logo + x/Y + lvlX strip directly on pylon */}
                       <div

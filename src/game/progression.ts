@@ -649,6 +649,8 @@ export interface EnchantmentColorDef {
   isRainbow?: boolean;
   isBiColor?: boolean;
   secondaryHex?: number;
+  /** 0=diagonal bands, 1=concentric rings, 2=rune lattice, 3=solar rays, 4=double helix, 5=lightning veins, 6=hex crystal, 7=kaleidoscope petals */
+  patternId: number;
   swatchGradient: string;
 }
 
@@ -660,6 +662,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     unlockLevel: 1,
     hex: 0xa855f7,
     css: '#A855F7',
+    patternId: 0,
     swatchGradient: 'linear-gradient(135deg, #4C1D95 0%, #A855F7 50%, #F3E8FF 100%)',
   },
   {
@@ -669,6 +672,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     unlockLevel: 8,
     hex: 0x22d3ee,
     css: '#22D3EE',
+    patternId: 1,
     swatchGradient: 'linear-gradient(135deg, #0E7490 0%, #22D3EE 50%, #ECFEFF 100%)',
   },
   {
@@ -678,6 +682,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     unlockLevel: 19,
     hex: 0x10b981,
     css: '#10B981',
+    patternId: 2,
     swatchGradient: 'linear-gradient(135deg, #065F46 0%, #10B981 50%, #D1FAE5 100%)',
   },
   {
@@ -689,6 +694,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     secondaryHex: 0xfacc15,
     isBiColor: true,
     css: '#8B5CF6',
+    patternId: 4,
     swatchGradient: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 45%, #FACC15 80%, #FEF9C3 100%)',
   },
   {
@@ -698,6 +704,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     unlockLevel: 32,
     hex: 0xfacc15,
     css: '#FACC15',
+    patternId: 3,
     swatchGradient: 'linear-gradient(135deg, #92400E 0%, #FACC15 52%, #FEF9C3 100%)',
   },
   {
@@ -707,6 +714,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     unlockLevel: 46,
     hex: 0xf43f5e,
     css: '#F43F5E',
+    patternId: 5,
     swatchGradient: 'linear-gradient(135deg, #881337 0%, #F43F5E 50%, #FFE4E6 100%)',
   },
   {
@@ -718,6 +726,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     secondaryHex: 0xec4899,
     isBiColor: true,
     css: '#06B6D4',
+    patternId: 4,
     swatchGradient: 'linear-gradient(135deg, #0891B2 0%, #22D3EE 45%, #EC4899 82%, #FCE7F3 100%)',
   },
   {
@@ -727,6 +736,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     unlockLevel: 56,
     hex: 0xec4899,
     css: '#EC4899',
+    patternId: 7,
     swatchGradient: 'linear-gradient(135deg, #831843 0%, #EC4899 50%, #FCE7F3 100%)',
   },
   {
@@ -736,6 +746,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     unlockLevel: 68,
     hex: 0xe2e8f0,
     css: '#E2E8F0',
+    patternId: 6,
     swatchGradient: 'linear-gradient(135deg, #475569 0%, #CBD5E1 50%, #FFFFFF 100%)',
   },
   {
@@ -747,6 +758,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     secondaryHex: 0x2dd4bf,
     isBiColor: true,
     css: '#3B82F6',
+    patternId: 6,
     swatchGradient: 'linear-gradient(135deg, #1D4ED8 0%, #3B82F6 45%, #2DD4BF 80%, #CCFBF1 100%)',
   },
   {
@@ -756,6 +768,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     unlockLevel: 80,
     hex: 0x6366f1,
     css: '#6366F1',
+    patternId: 1,
     swatchGradient: 'linear-gradient(135deg, #1E1B4B 0%, #6366F1 50%, #E0E7FF 100%)',
   },
   {
@@ -767,6 +780,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     secondaryHex: 0xf43f5e,
     isBiColor: true,
     css: '#F59E0B',
+    patternId: 5,
     swatchGradient: 'linear-gradient(135deg, #B45309 0%, #F59E0B 45%, #F43F5E 80%, #FFE4E6 100%)',
   },
   {
@@ -777,6 +791,7 @@ export const ENCHANTMENT_COLORS: EnchantmentColorDef[] = [
     hex: 0xffffff,
     css: '#FFFFFF',
     isRainbow: true,
+    patternId: 7,
     swatchGradient:
       'linear-gradient(135deg, #F43F5E 0%, #FACC15 28%, #10B981 54%, #22D3EE 78%, #A855F7 100%)',
   },
@@ -2119,12 +2134,12 @@ const KILL_TIER_THRESHOLDS: readonly number[] = [
 ];
 
 const KILL_TIER_REWARDS: readonly number[] = [
-  1_500, 1_800, 2_100, 2_400, 3_000,
-  3_200, 3_600, 4_000, 4_500, 5_500,
-  6_000, 6_500, 7_200, 8_000, 9_500,
-  10_000, 11_000, 12_000, 13_500, 15_500,
-  16_500, 18_000, 19_500, 21_500, 24_000,
-  25_500, 27_500, 30_000, 33_000, 50_000,
+  2_500, 3_000, 3_500, 4_200, 5_000,
+  5_600, 6_400, 7_200, 8_200, 9_500,
+  10_500, 11_800, 13_000, 14_500, 16_500,
+  18_000, 20_000, 22_000, 24_500, 28_000,
+  30_000, 32_500, 35_500, 39_000, 43_000,
+  46_500, 50_500, 55_000, 62_000, 85_000,
 ];
 
 const KILL_TIER_TITLES: readonly [string, string][] = [

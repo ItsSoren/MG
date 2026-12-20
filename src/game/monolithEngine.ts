@@ -4646,9 +4646,13 @@ export class MonolithEngine {
         ? 0.94 + (t / 24) * 0.06
         : 1.0;
     const coopDiffMult = this.getCoopDifficultyMult();
+    const coopEarlyRamp =
+      this.config.coop && t < 150
+        ? 0.48 + (t / 150) * 0.52
+        : 1.0;
     const baseRate = guidedEarly
       ? 0.65 + (t / 14) * 0.85
-      : (2.28 + Math.min(14.5, t * 0.021)) * earlyRamp;
+      : (2.28 + Math.min(14.5, t * 0.021)) * earlyRamp * coopEarlyRamp;
     const ratePerSec =
       (guidedEarly
         ? baseRate
@@ -4660,7 +4664,7 @@ export class MonolithEngine {
           0.92,
           (dim.eliteChance + this.merit.eliteChanceBonus + this.adaptivePowerEliteBonus) *
             (t < 40 ? 0.18 : t < 110 ? 0.42 : t < 180 ? 0.7 : 1.0) *
-            (coopDiffMult > 1 ? Math.pow(coopDiffMult, 0.55) : 1)
+            (coopDiffMult > 1 ? Math.pow(coopDiffMult, 0.42) * coopEarlyRamp : 1)
         );
     this.spawnAccumulator += ratePerSec * dt;
 

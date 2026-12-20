@@ -61,8 +61,8 @@ export const GRAPHICS_QUALITY_ORDER: readonly GraphicsQualityPreset[] = [
 export const GRAPHICS_QUALITY_CONFIGS: Record<GraphicsQualityPreset, GraphicsQualityConfig> = {
   ultra_low: {
     id: 'ultra_low',
-    maxDprDesktop: 0.78, // Upgraded clarity thanks to pre-baked optics & pre-compiled shaders
-    maxDprMobile: 0.68,
+    maxDprDesktop: 0.85,
+    maxDprMobile: 0.75,
     shadowsEnabled: false,
     shadowMapSize: 256,
     postProcessing: false,
@@ -89,8 +89,8 @@ export const GRAPHICS_QUALITY_CONFIGS: Record<GraphicsQualityPreset, GraphicsQua
   },
   low: {
     id: 'low',
-    maxDprDesktop: 1.0, // Crisp native 1:1 sharpness on low-end GPUs with baked light halos
-    maxDprMobile: 0.9,
+    maxDprDesktop: 1.0,
+    maxDprMobile: 1.0,
     shadowsEnabled: false,
     shadowMapSize: 256,
     postProcessing: false,
@@ -117,8 +117,8 @@ export const GRAPHICS_QUALITY_CONFIGS: Record<GraphicsQualityPreset, GraphicsQua
   },
   medium: {
     id: 'medium',
-    maxDprDesktop: 1.3, // Sharp high-DPI look with clean post-FX and baked optical halos
-    maxDprMobile: 1.05,
+    maxDprDesktop: 1.5,
+    maxDprMobile: 1.5,
     shadowsEnabled: false,
     shadowMapSize: 512,
     postProcessing: true,
@@ -145,12 +145,12 @@ export const GRAPHICS_QUALITY_CONFIGS: Record<GraphicsQualityPreset, GraphicsQua
   },
   high: {
     id: 'high',
-    maxDprDesktop: 1.65, // Maximum cinematic fidelity without excessive fill-rate overhead
-    maxDprMobile: 1.2,
+    maxDprDesktop: 3.0,
+    maxDprMobile: 3.0,
     shadowsEnabled: true,
     shadowMapSize: 1024,
     postProcessing: true,
-    astigmatism: true, // Optimized anamorphic streaks & starburst halos (desktop)
+    astigmatism: true, // Anamorphic streaks & starburst halos
     bakedOpticalFlares: false, // Full procedural per-pixel optical shaders
     bakedFogNoise: false,
     fogOverlayAllArenas: true,
@@ -268,7 +268,7 @@ export function evaluateGpuBenchmark(metrics: GpuBenchmarkMetrics): GraphicsQual
   if (avg <= 9.5 && p90 <= 14.5 && !metrics.isMobile) {
     return 'high';
   }
-  if (avg <= 8.0 && p90 <= 12.0 && metrics.isMobile) {
+  if (avg <= 7.0 && p90 <= 10.5 && metrics.isMobile) {
     return 'high';
   }
   return 'medium';

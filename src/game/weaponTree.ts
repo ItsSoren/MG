@@ -784,9 +784,9 @@ export const SANCTUARY_WEAPON_TIER_ANCHORS: ReadonlyArray<{
   accentHex: string;
 }> = [
   { stage: 1, worldX: 25.0, worldZ: -29.0, labelFr: 'I · COMMUNES', labelEn: 'I · COMMON', accentHex: '#3F3F46' },
-  { stage: 2, worldX: 46.5, worldZ: -31.5, labelFr: 'II · RARES', labelEn: 'II · RARE', accentHex: '#0284C7' },
-  { stage: 3, worldX: 65.5, worldZ: -29.0, labelFr: 'III · ÉPIQUES', labelEn: 'III · EPIC', accentHex: '#7C3AED' },
-  { stage: 4, worldX: 83.5, worldZ: -24.5, labelFr: 'IV · APEX', labelEn: 'IV · APEX', accentHex: '#D97706' },
+  { stage: 2, worldX: 46.5, worldZ: -38.0, labelFr: 'II · RARES', labelEn: 'II · RARE', accentHex: '#0284C7' },
+  { stage: 3, worldX: 65.5, worldZ: -35.5, labelFr: 'III · ÉPIQUES', labelEn: 'III · EPIC', accentHex: '#7C3AED' },
+  { stage: 4, worldX: 83.5, worldZ: -31.5, labelFr: 'IV · APEX', labelEn: 'IV · APEX', accentHex: '#D97706' },
 ];
 
 export const SANCTUARY_WEAPON_NODE_MAP: Record<WeaponId, SanctuaryWeaponNode> = (() => {

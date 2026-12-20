@@ -3620,9 +3620,9 @@ function createPendulumBreachGroundMaterial(): THREE.ShaderMaterial {
         if (alpha < 0.01) discard;
 
         gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        #include <fog_fragment>
       }
     `,
   });
@@ -3708,9 +3708,9 @@ function createPrismScorchMaterial(): THREE.ShaderMaterial {
         float alpha = clamp(darkMask * 0.30 * lifeFade, 0.0, 0.40);
 
         gl_FragColor = vec4(darkTone, alpha);
+        #include <fog_fragment>
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        #include <fog_fragment>
       }
     `,
   });
@@ -4059,9 +4059,9 @@ function createMonolithCrackMaterial(): THREE.ShaderMaterial {
         if (alpha < 0.01) discard;
 
         gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        #include <fog_fragment>
       }
     `,
   });
@@ -4149,9 +4149,9 @@ function createBossSlamTelegraphMaterial(): THREE.ShaderMaterial {
           + inside * 0.36 + ticks * 0.31 + guide * 0.22, 0.0, 0.56);
         if (alpha < 0.003) discard;
         gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        #include <fog_fragment>
       }
     `,
   });
@@ -4695,9 +4695,9 @@ function createLightningShaderMaterial(): THREE.ShaderMaterial {
         float alpha = clamp((core + corona + contrastHalo) * ends, 0.0, 1.0) * mix(1.0, 0.72, isEchoArc);
 
         gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        #include <fog_fragment>
       }
     `,
   });
@@ -4766,6 +4766,7 @@ function createFlareMaterial(): THREE.ShaderMaterial {
           mask = baked.a;
         } else {
           float r = length(p);
+          if (r >= 1.0) discard;
           float ang = atan(p.y, p.x);
 
           // 1. Controlled core falloff (prevents blinding white pops on kill stacks)
@@ -4807,9 +4808,9 @@ function createFlareMaterial(): THREE.ShaderMaterial {
         float alpha = clamp(luma * mask * mix(0.72, 0.55, isEcho), 0.0, 0.68);
 
         gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        #include <fog_fragment>
       }
     `,
   });
@@ -5050,9 +5051,9 @@ function createPrismaticRingMaterial(): THREE.ShaderMaterial {
         );
 
         gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        #include <fog_fragment>
       }
     `,
   });
@@ -5244,9 +5245,9 @@ function createSphereWaveMaterial(): THREE.ShaderMaterial {
         float alpha = clamp((membraneAlpha + elecAlpha) * baseSoft * mix(1.0, 0.62, isEchoDome), 0.0, 0.46);
 
         gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        #include <fog_fragment>
       }
     `,
   });
@@ -5454,15 +5455,15 @@ function createPostDistortionMaterial(): THREE.ShaderMaterial {
           vec3 aP = texture2D(tDiffuse, clamp(baseUv + anamorphStep, 0.001, 0.999)).rgb;
           vec3 aN = texture2D(tDiffuse, clamp(baseUv - anamorphStep, 0.001, 0.999)).rgb;
 
-          vec3 gP = sP * smoothstep(0.84, 1.0, max(sP.r, max(sP.g, sP.b)));
-          vec3 gN = sN * smoothstep(0.84, 1.0, max(sN.r, max(sN.g, sN.b)));
-          vec3 gaP = aP * smoothstep(0.82, 1.0, max(aP.r, max(aP.g, aP.b)));
-          vec3 gaN = aN * smoothstep(0.82, 1.0, max(aN.r, max(aN.g, aN.b)));
+          vec3 gP = sP * smoothstep(0.95, 1.0, max(sP.r, max(sP.g, sP.b)));
+          vec3 gN = sN * smoothstep(0.95, 1.0, max(sN.r, max(sN.g, sN.b)));
+          vec3 gaP = aP * smoothstep(0.94, 1.0, max(aP.r, max(aP.g, aP.b)));
+          vec3 gaN = aN * smoothstep(0.94, 1.0, max(aN.r, max(aN.g, aN.b)));
 
-          vec3 streakHalo = (gP + gN) * 0.18;
-          vec3 anamorphStreak = (gaP + gaN) * 0.16 * vec3(0.35, 0.72, 0.95);
+          vec3 streakHalo = (gP + gN) * 0.16;
+          vec3 anamorphStreak = (gaP + gaN) * 0.14 * vec3(0.35, 0.72, 0.95);
 
-          col = min(vec3(1.0), col + (streakHalo + anamorphStreak) * (1.0 - col * 0.82) * 0.22);
+          col = min(vec3(1.0), col + (streakHalo + anamorphStreak) * (1.0 - col * 0.88) * 0.18);
         }
 
         // Subtle cool desaturated cyan time-freeze atmosphere & edge vignette during Chronos Stasis
@@ -5647,6 +5648,12 @@ export class MonolithSceneRenderer {
   private weaponPylonHaloPool!: THREE.InstancedMesh;
   private weaponCrystalPool!: OutlinedInstancedPool;
   private deathSpikePool!: THREE.InstancedMesh;
+  private lobbySanctuaryGroup: THREE.Group | null = null;
+  private lobbyBifrostBeamGroup: THREE.Group | null = null;
+  private lobbySanctuaryRingMat: THREE.MeshBasicMaterial | null = null;
+  private lobbyBifrostLayers: THREE.Mesh[] = [];
+  private lobbyBifrostShockRing: THREE.Mesh | null = null;
+  private lobbyBifrostBurstSmooth = 0;
 
   // Hollow Wireframe-Border 4D Tesseract Player + X-Ray Occlusion Silhouette + Enchantment Aura
   private tesseractGroup: THREE.Group;
@@ -5663,6 +5670,7 @@ export class MonolithSceneRenderer {
     uEnchantRainbow: { value: 0 },
     uEnchantIsBiColor: { value: 0 },
     uEnchantSecondaryColor: { value: new THREE.Color(0xffffff) },
+    uEnchantPattern: { value: 0 },
   };
   private tesseractEnchantAuraMat: THREE.ShaderMaterial;
   private tesseractEnvMap: THREE.Texture | null = null;
@@ -5973,6 +5981,7 @@ export class MonolithSceneRenderer {
     uEnchantRainbow: { value: number };
     uEnchantIsBiColor: { value: number };
     uEnchantSecondaryColor: { value: THREE.Color };
+    uEnchantPattern: { value: number };
   }> = [];
   private coopZapTrails = new Map<number, Array<{ t: number; x: number; z: number; heading: number }>>();
   private coopZapWasActive = new Map<number, number>();
@@ -6154,7 +6163,7 @@ export class MonolithSceneRenderer {
         : (initialQuality ?? detectDefaultGraphicsQuality(this.isSoftwareGl, this.isMobileDevice));
     this.qualityPreset = effectiveInitialQuality;
     this.qualityConfig = GRAPHICS_QUALITY_CONFIGS[this.qualityPreset];
-    this.floorHoleUniforms.uFloorDetail.value = this.qualityConfig.simpleFloorShader ? 0 : 1;
+    this.floorHoleUniforms.uFloorDetail.value = !this.qualityConfig.simpleFloorShader ? 1 : 0;
 
     const dpr = this.computeEffectiveDpr();
     this.smoothDpr = dpr;
@@ -6162,9 +6171,9 @@ export class MonolithSceneRenderer {
     this.smoothShadowFactor =
       !this.safeMode && !this.isSoftwareGl && this.qualityConfig.shadowsEnabled ? 1 : 0;
     this.smoothFogQualityFactor =
-      !this.safeMode && !this.isMobileDevice && this.qualityConfig.fogOverlayAllArenas ? 1 : 0;
+      !this.safeMode && this.qualityConfig.fogOverlayAllArenas ? 1 : 0;
     this.smoothAstigmatismFactor =
-      !this.safeMode && !this.isMobileDevice && this.qualityConfig.astigmatism ? 1 : 0;
+      !this.safeMode && this.qualityConfig.astigmatism ? 1 : 0;
     this.smoothEnemyOutlineFactor = this.qualityConfig.enemyOutlines ? 1 : 0;
     this.smoothShardOutlineFactor = !this.safeMode && this.qualityConfig.shardOutlines ? 1 : 0;
 
@@ -6194,8 +6203,9 @@ export class MonolithSceneRenderer {
     container.appendChild(this.overlayCanvas);
     this.overlayCtx = this.overlayCanvas.getContext('2d');
     const initialSize = this.getEffectiveViewportSize();
-    this.overlayCanvas.width = Math.max(1, Math.floor(initialSize.w * dpr));
-    this.overlayCanvas.height = Math.max(1, Math.floor(initialSize.h * dpr));
+    const overlayDpr = this.computeOverlayDpr(dpr);
+    this.overlayCanvas.width = Math.max(1, Math.floor(initialSize.w * overlayDpr));
+    this.overlayCanvas.height = Math.max(1, Math.floor(initialSize.h * overlayDpr));
 
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
@@ -6222,9 +6232,10 @@ export class MonolithSceneRenderer {
 
     // Hardware GPU post-process prismatic chromatic distortion & ripple target.
     if (!this.isSoftwareGl && !this.safeMode) {
+      const postDpr = this.computePostDpr(dpr);
       this.rtScene = new THREE.WebGLRenderTarget(
-        Math.max(1, Math.floor(w * dpr)),
-        Math.max(1, Math.floor(h * dpr)),
+        Math.max(1, Math.floor(w * postDpr)),
+        Math.max(1, Math.floor(h * postDpr)),
         {
           type: THREE.UnsignedByteType,
           minFilter: THREE.LinearFilter,
@@ -6711,13 +6722,11 @@ export class MonolithSceneRenderer {
     }
     if (this.fogOverlayMat) {
       this.fogOverlayMat.uniforms.tFogNoise.value = this.bakedFogNoiseTex;
-      this.fogOverlayMat.uniforms.uUseBakedFog.value =
-        this.qualityConfig.bakedFogNoise || this.isMobileDevice ? 1.0 : 0.0;
+      this.fogOverlayMat.uniforms.uUseBakedFog.value = this.qualityConfig.bakedFogNoise ? 1.0 : 0.0;
     }
     if (this.flareShaderMat) {
       this.flareShaderMat.uniforms.tBakedFlare.value = this.bakedFlareTex;
-      this.flareShaderMat.uniforms.uUseBaked.value =
-        this.qualityConfig.bakedOpticalFlares || this.isMobileDevice ? 1.0 : 0.0;
+      this.flareShaderMat.uniforms.uUseBaked.value = this.qualityConfig.bakedOpticalFlares ? 1.0 : 0.0;
     }
   }
 
@@ -9426,6 +9435,7 @@ export class MonolithSceneRenderer {
       uEnchantRainbow: { value: 0 },
       uEnchantIsBiColor: { value: 0 },
       uEnchantSecondaryColor: { value: new THREE.Color(0xffffff) },
+      uEnchantPattern: { value: 0 },
     };
   }
 
@@ -9438,9 +9448,10 @@ export class MonolithSceneRenderer {
       uEnchantRainbow: { value: number };
       uEnchantIsBiColor: { value: number };
       uEnchantSecondaryColor: { value: THREE.Color };
+      uEnchantPattern: { value: number };
     }
   ): void {
-    mat.customProgramCacheKey = () => 'tesseract_enchant_pbr_v2';
+    mat.customProgramCacheKey = () => 'tesseract_enchant_pbr_v3';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uEnchantActive = uniforms.uEnchantActive;
       shader.uniforms.uEnchantTime = uniforms.uEnchantTime;
@@ -9448,6 +9459,7 @@ export class MonolithSceneRenderer {
       shader.uniforms.uEnchantRainbow = uniforms.uEnchantRainbow;
       shader.uniforms.uEnchantIsBiColor = uniforms.uEnchantIsBiColor;
       shader.uniforms.uEnchantSecondaryColor = uniforms.uEnchantSecondaryColor;
+      shader.uniforms.uEnchantPattern = uniforms.uEnchantPattern;
 
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -9460,6 +9472,7 @@ export class MonolithSceneRenderer {
           uniform float uEnchantRainbow;
           uniform float uEnchantIsBiColor;
           uniform vec3 uEnchantSecondaryColor;
+          uniform float uEnchantPattern;
           `
         )
         .replace(
@@ -9471,22 +9484,95 @@ export class MonolithSceneRenderer {
           float eFresnel = pow(1.0 - eNdotV, 1.75);
           if (uEnchantActive > 0.5) {
             vec2 gCoord = vViewPosition.xy * 1.18 + vec2(vViewPosition.z * 0.42, -vViewPosition.z * 0.31);
-            float bandA = 0.5 + 0.5 * sin(gCoord.x * 5.2 + gCoord.y * 2.8 - uEnchantTime * 3.1);
-            float bandB = 0.5 + 0.5 * sin(gCoord.x * -3.6 + gCoord.y * 5.8 + uEnchantTime * 2.25);
-            float streakA = pow(bandA, 3.8);
-            float streakB = pow(bandB, 4.2);
-            float crossSparkle = pow(clamp(bandA * bandB * 1.15, 0.0, 1.0), 2.8);
-            vec3 rainbowTint = clamp(1.15 * (0.5 + 0.5 * cos(6.28318 * (gCoord.x * 0.35 + gCoord.y * 0.30 - uEnchantTime * 0.35 + vec3(0.0, 0.33, 0.67)))), 0.0, 1.0);
-            float biWave = 0.5 + 0.5 * sin(gCoord.x * 3.4 + gCoord.y * 2.2 - uEnchantTime * 2.2);
-            vec3 biColorHue = mix(uEnchantColor, uEnchantSecondaryColor, smoothstep(0.25, 0.75, biWave));
-            vec3 baseHue = mix(uEnchantColor, biColorHue, uEnchantIsBiColor);
+            float pat = floor(uEnchantPattern + 0.5);
+            float patternVal = 0.0;
+            float sparkleVal = 0.0;
+            float colorPhase = gCoord.x * 0.35 + gCoord.y * 0.30 - uEnchantTime * 0.35;
+            if (pat < 0.5) {
+              // 0: Classic diagonal sweeping bands
+              float bA = 0.5 + 0.5 * sin(gCoord.x * 5.2 + gCoord.y * 2.8 - uEnchantTime * 3.1);
+              float bB = 0.5 + 0.5 * sin(gCoord.x * -3.6 + gCoord.y * 5.8 + uEnchantTime * 2.25);
+              patternVal = pow(bA, 3.6) * 0.65 + pow(bB, 4.0) * 0.55;
+              sparkleVal = pow(clamp(bA * bB * 1.18, 0.0, 1.0), 2.8);
+            } else if (pat < 1.5) {
+              // 1: Concentric expanding pulse rings
+              float rr = length(gCoord);
+              float ringA = 0.5 + 0.5 * cos(rr * 8.5 - uEnchantTime * 4.2);
+              float ringB = 0.5 + 0.5 * cos(rr * 15.0 + uEnchantTime * 2.0);
+              patternVal = pow(ringA, 4.2) * 0.82 + pow(ringB, 5.0) * 0.32;
+              sparkleVal = pow(ringA * ringB, 2.2);
+              colorPhase = rr * 0.45 - uEnchantTime * 0.4;
+            } else if (pat < 2.5) {
+              // 2: Carved geometric diamond rune lattice
+              vec2 rUv = gCoord * 2.6 + vec2(uEnchantTime * 0.35, -uEnchantTime * 0.25);
+              vec2 rf = abs(fract(rUv) - 0.5);
+              float dia = abs((rf.x + rf.y) - 0.42);
+              float edge = smoothstep(0.11, 0.01, dia);
+              float node = smoothstep(0.18, 0.03, length(rf - vec2(0.0, 0.0)));
+              patternVal = edge * 0.85 + node * 0.45;
+              sparkleVal = node * (0.55 + 0.45 * sin(uEnchantTime * 5.0 + floor(rUv.x) * 3.1 + floor(rUv.y) * 5.7));
+              colorPhase = (rUv.x - rUv.y) * 0.28 - uEnchantTime * 0.22;
+            } else if (pat < 3.5) {
+              // 3: Rotating solar prism rays
+              float ang = atan(gCoord.y, gCoord.x) + uEnchantTime * 0.85;
+              float rays = pow(abs(cos(ang * 4.0)), 4.5);
+              float fine = pow(abs(sin(ang * 8.0 - uEnchantTime * 1.4)), 6.0);
+              patternVal = rays * 0.78 + fine * 0.48;
+              sparkleVal = rays * fine * 1.25;
+              colorPhase = ang * 0.32 - uEnchantTime * 0.3;
+            } else if (pat < 4.5) {
+              // 4: Intertwined double-helix ribbons
+              float s1 = abs(sin(gCoord.x * 3.6 - uEnchantTime * 2.4) - (fract(gCoord.y * 0.8 + 0.5) - 0.5) * 2.1);
+              float s2 = abs(sin(gCoord.x * 3.6 - uEnchantTime * 2.4 + 3.14159) - (fract(gCoord.y * 0.8 + 0.5) - 0.5) * 2.1);
+              float h1 = exp(-s1 * 4.2);
+              float h2 = exp(-s2 * 4.2);
+              patternVal = clamp(h1 + h2, 0.0, 1.2) * 0.85;
+              sparkleVal = pow(clamp(h1 * h2 * 3.0, 0.0, 1.0), 1.6);
+              colorPhase = smoothstep(0.0, 1.0, h1 / max(0.01, h1 + h2)) * 0.8 + gCoord.x * 0.15;
+            } else if (pat < 5.5) {
+              // 5: Jagged lightning fracture arcs
+              float warp = sin(gCoord.y * 7.5 + uEnchantTime * 6.0) * 0.25 + sin(gCoord.x * 11.0 - uEnchantTime * 8.0) * 0.14;
+              float bolt = abs(sin((gCoord.x + gCoord.y * 0.65 + warp) * 6.2 - uEnchantTime * 4.5));
+              float core = smoothstep(0.14, 0.01, bolt);
+              float halo = exp(-bolt * 7.5);
+              patternVal = core * 0.92 + halo * 0.38;
+              sparkleVal = core * (0.6 + 0.4 * sin(uEnchantTime * 12.0 + gCoord.y * 9.0));
+              colorPhase = warp * 2.2 + gCoord.y * 0.4 - uEnchantTime * 0.55;
+            } else if (pat < 6.5) {
+              // 6: Crystalline faceted honeycomb / hex grid
+              vec2 hUv = gCoord * 2.3;
+              vec2 hA = fract(hUv) - 0.5;
+              vec2 hB = fract(hUv + 0.5) - 0.5;
+              vec2 hG = dot(hA, hA) < dot(hB, hB) ? hA : hB;
+              float hDist = max(abs(hG.x) * 0.866025 + abs(hG.y) * 0.5, abs(hG.y));
+              float hEdge = smoothstep(0.41, 0.49, hDist);
+              float hPulse = 0.5 + 0.5 * sin(uEnchantTime * 3.0 + dot(floor(hUv), vec2(2.3, 4.1)));
+              patternVal = hEdge * 0.88 + smoothstep(0.28, 0.05, hDist) * hPulse * 0.35;
+              sparkleVal = hEdge * hPulse;
+              colorPhase = hDist * 1.4 + dot(hUv, vec2(0.12, -0.08)) - uEnchantTime * 0.2;
+            } else {
+              // 7: Kaleidoscope lotus petals
+              float pAng = atan(gCoord.y, gCoord.x) - uEnchantTime * 0.65;
+              float pRad = length(gCoord);
+              float petal = 0.5 + 0.5 * cos(pAng * 6.0 + sin(pRad * 5.0 - uEnchantTime * 2.6) * 1.6);
+              float ring = 0.5 + 0.5 * cos(pRad * 6.5 - uEnchantTime * 2.4);
+              patternVal = pow(petal, 2.4) * 0.65 + pow(ring, 3.0) * 0.45;
+              sparkleVal = pow(petal * ring, 2.0) * 1.15;
+              colorPhase = pAng * 0.16 + pRad * 0.38 - uEnchantTime * 0.42;
+            }
+            vec3 rainbowTint = clamp(1.15 * (0.5 + 0.5 * cos(6.28318 * (colorPhase + vec3(0.0, 0.33, 0.67)))), 0.0, 1.0);
+            float biWave = clamp(0.5 + 0.5 * sin(colorPhase * 6.28318), 0.0, 1.0);
+            vec3 biColorHue = mix(uEnchantColor, uEnchantSecondaryColor, smoothstep(0.22, 0.78, biWave));
+            // Subtle harmonic tint shift even on monochrome auras for richer depth
+            vec3 monoShift = mix(uEnchantColor * 0.86, mix(uEnchantColor, vec3(1.0), 0.32), smoothstep(0.2, 0.85, biWave));
+            vec3 baseHue = mix(monoShift, biColorHue, uEnchantIsBiColor);
             vec3 glintHue = mix(baseHue, rainbowTint, uEnchantRainbow);
-            float waveShimmer = streakA * 0.62 + streakB * 0.52 + crossSparkle * 1.1;
+            float waveShimmer = patternVal * 0.92 + sparkleVal * 0.95;
             float rimGlow = 0.28 + eFresnel * 0.95;
             float glintMask = clamp(waveShimmer * 0.88 + rimGlow * 0.52, 0.0, 1.45);
             float surfaceLuma = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
             vec3 baseTinted = mix(gl_FragColor.rgb, glintHue * 0.95, clamp(surfaceLuma * 0.5 * glintMask, 0.0, 0.65));
-            gl_FragColor.rgb = baseTinted + glintHue * (waveShimmer * 0.72 + eFresnel * 0.55) + vec3(1.0) * crossSparkle * 0.32;
+            gl_FragColor.rgb = baseTinted + glintHue * (waveShimmer * 0.72 + eFresnel * 0.55) + vec3(1.0) * sparkleVal * 0.34;
           } else {
             gl_FragColor.rgb += vec3(0.76, 0.8, 0.88) * eFresnel * 0.14;
           }
@@ -9501,6 +9587,7 @@ export class MonolithSceneRenderer {
     uEnchantRainbow: { value: number };
     uEnchantIsBiColor: { value: number };
     uEnchantSecondaryColor: { value: THREE.Color };
+    uEnchantPattern: { value: number };
   }): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       uniforms: {
@@ -9509,12 +9596,39 @@ export class MonolithSceneRenderer {
         uEnchantRainbow: uniforms.uEnchantRainbow,
         uEnchantIsBiColor: uniforms.uEnchantIsBiColor,
         uEnchantSecondaryColor: uniforms.uEnchantSecondaryColor,
+        uEnchantPattern: uniforms.uEnchantPattern,
       },
       vertexShader: `
+        uniform float uEnchantTime;
+        uniform float uEnchantPattern;
         varying vec3 vAuraNormal;
         varying vec3 vAuraViewPos;
+        varying vec3 vAuraLocalPos;
         void main() {
-          vec4 mvPos = vec4(position, 1.0);
+          float pat = floor(uEnchantPattern + 0.5);
+          vec3 displaced = position;
+          // Distinct 3D silhouette modulation per aura pattern
+          float wave = 0.0;
+          if (pat < 0.5) {
+            wave = 0.04 * sin(position.y * 5.0 - uEnchantTime * 3.0);
+          } else if (pat < 1.5) {
+            wave = 0.10 * (0.5 + 0.5 * sin(uEnchantTime * 4.2 + length(position) * 3.0));
+          } else if (pat < 2.5) {
+            wave = 0.08 * abs(sin(position.y * 6.0 + uEnchantTime * 2.2));
+          } else if (pat < 3.5) {
+            wave = 0.12 * pow(abs(cos(position.y * 5.0 - uEnchantTime * 3.2)), 2.0);
+          } else if (pat < 4.5) {
+            wave = 0.11 * sin(position.y * 7.5 - uEnchantTime * 3.8 + position.x * 2.0);
+          } else if (pat < 5.5) {
+            wave = 0.13 * step(0.45, fract(sin(position.y * 19.0 + floor(uEnchantTime * 10.0)) * 43758.5));
+          } else if (pat < 6.5) {
+            wave = 0.06 * cos(position.y * 9.0 + uEnchantTime * 2.0);
+          } else {
+            wave = 0.11 * (0.5 + 0.5 * sin(position.y * 6.0 - uEnchantTime * 2.6) * cos(position.x * 4.0 + uEnchantTime * 2.0));
+          }
+          displaced += normal * wave * 0.35;
+          vAuraLocalPos = displaced;
+          vec4 mvPos = vec4(displaced, 1.0);
           #ifdef USE_INSTANCING
             mvPos = instanceMatrix * mvPos;
             vAuraNormal = normalize(normalMatrix * mat3(instanceMatrix) * normal);
@@ -9532,22 +9646,68 @@ export class MonolithSceneRenderer {
         uniform float uEnchantRainbow;
         uniform float uEnchantIsBiColor;
         uniform vec3 uEnchantSecondaryColor;
+        uniform float uEnchantPattern;
         varying vec3 vAuraNormal;
         varying vec3 vAuraViewPos;
+        varying vec3 vAuraLocalPos;
         void main() {
           vec3 vDir = normalize(vAuraViewPos);
           float ndv = clamp(abs(dot(normalize(vAuraNormal), vDir)), 0.0, 1.0);
           float rim = pow(1.0 - ndv, 1.45);
           vec2 gUv = vAuraViewPos.xy * 1.1 + vec2(vAuraViewPos.z * 0.35, -vAuraViewPos.z * 0.28);
-          float w1 = 0.5 + 0.5 * sin(gUv.x * 5.0 + gUv.y * 2.9 - uEnchantTime * 3.1);
-          float w2 = 0.5 + 0.5 * sin(gUv.x * -3.5 + gUv.y * 5.5 + uEnchantTime * 2.25);
-          float shimmer = pow(w1, 3.5) * 0.65 + pow(w2, 3.8) * 0.55 + 0.25;
-          vec3 rainbow = clamp(1.15 * (0.5 + 0.5 * cos(6.28318 * (gUv.x * 0.32 + gUv.y * 0.28 - uEnchantTime * 0.35 + vec3(0.0, 0.33, 0.67)))), 0.0, 1.0);
-          float biW = 0.5 + 0.5 * sin(gUv.x * 3.4 + gUv.y * 2.2 - uEnchantTime * 2.2);
-          vec3 biHue = mix(uEnchantColor, uEnchantSecondaryColor, smoothstep(0.25, 0.75, biW));
-          vec3 baseH = mix(uEnchantColor, biHue, uEnchantIsBiColor);
+          float pat = floor(uEnchantPattern + 0.5);
+          float shimmer = 0.25;
+          float colorPhase = gUv.x * 0.32 + gUv.y * 0.28 - uEnchantTime * 0.35;
+          if (pat < 0.5) {
+            float w1 = 0.5 + 0.5 * sin(gUv.x * 5.0 + gUv.y * 2.9 - uEnchantTime * 3.1);
+            float w2 = 0.5 + 0.5 * sin(gUv.x * -3.5 + gUv.y * 5.5 + uEnchantTime * 2.25);
+            shimmer = pow(w1, 3.5) * 0.65 + pow(w2, 3.8) * 0.55 + 0.22;
+          } else if (pat < 1.5) {
+            float rr = length(gUv);
+            float ring = 0.5 + 0.5 * cos(rr * 8.5 - uEnchantTime * 4.2);
+            shimmer = pow(ring, 3.2) * 0.95 + 0.18;
+            colorPhase = rr * 0.45 - uEnchantTime * 0.4;
+          } else if (pat < 2.5) {
+            vec2 rf = abs(fract(gUv * 2.6 + vec2(uEnchantTime * 0.3, -uEnchantTime * 0.2)) - 0.5);
+            float dia = smoothstep(0.14, 0.02, abs((rf.x + rf.y) - 0.42));
+            shimmer = dia * 0.98 + 0.18;
+            colorPhase = (gUv.x - gUv.y) * 0.35 - uEnchantTime * 0.22;
+          } else if (pat < 3.5) {
+            float ang = atan(gUv.y, gUv.x) + uEnchantTime * 0.85;
+            shimmer = pow(abs(cos(ang * 4.0)), 3.2) * 0.92 + 0.2;
+            colorPhase = ang * 0.32 - uEnchantTime * 0.3;
+          } else if (pat < 4.5) {
+            float h1 = exp(-abs(sin(gUv.x * 3.6 - uEnchantTime * 2.4) - (fract(gUv.y * 0.8 + 0.5) - 0.5) * 2.1) * 3.8);
+            float h2 = exp(-abs(sin(gUv.x * 3.6 - uEnchantTime * 2.4 + 3.14159) - (fract(gUv.y * 0.8 + 0.5) - 0.5) * 2.1) * 3.8);
+            shimmer = clamp(h1 + h2, 0.0, 1.2) * 0.9 + 0.18;
+            colorPhase = smoothstep(0.0, 1.0, h1 / max(0.01, h1 + h2)) * 0.8 + gUv.x * 0.15;
+          } else if (pat < 5.5) {
+            float warp = sin(gUv.y * 7.5 + uEnchantTime * 6.0) * 0.25;
+            float bolt = smoothstep(0.18, 0.02, abs(sin((gUv.x + gUv.y * 0.65 + warp) * 6.2 - uEnchantTime * 4.5)));
+            shimmer = bolt * 1.05 + 0.16;
+            colorPhase = warp * 2.2 + gUv.y * 0.4 - uEnchantTime * 0.55;
+          } else if (pat < 6.5) {
+            vec2 hUv = gUv * 2.3;
+            vec2 hA = fract(hUv) - 0.5;
+            vec2 hB = fract(hUv + 0.5) - 0.5;
+            vec2 hG = dot(hA, hA) < dot(hB, hB) ? hA : hB;
+            float hDist = max(abs(hG.x) * 0.866025 + abs(hG.y) * 0.5, abs(hG.y));
+            shimmer = smoothstep(0.36, 0.50, hDist) * 0.95 + 0.18;
+            colorPhase = hDist * 1.4 - uEnchantTime * 0.2;
+          } else {
+            float pAng = atan(gUv.y, gUv.x) - uEnchantTime * 0.65;
+            float pRad = length(gUv);
+            float petal = 0.5 + 0.5 * cos(pAng * 6.0 + sin(pRad * 5.0 - uEnchantTime * 2.6) * 1.6);
+            shimmer = pow(petal, 2.2) * 0.92 + 0.22;
+            colorPhase = pAng * 0.16 + pRad * 0.38 - uEnchantTime * 0.42;
+          }
+          vec3 rainbow = clamp(1.15 * (0.5 + 0.5 * cos(6.28318 * (colorPhase + vec3(0.0, 0.33, 0.67)))), 0.0, 1.0);
+          float biW = clamp(0.5 + 0.5 * sin(colorPhase * 6.28318), 0.0, 1.0);
+          vec3 biHue = mix(uEnchantColor, uEnchantSecondaryColor, smoothstep(0.22, 0.78, biW));
+          vec3 monoShift = mix(uEnchantColor * 0.84, mix(uEnchantColor, vec3(1.0), 0.34), smoothstep(0.2, 0.85, biW));
+          vec3 baseH = mix(monoShift, biHue, uEnchantIsBiColor);
           vec3 hue = mix(baseH, rainbow, uEnchantRainbow);
-          float alpha = clamp((0.14 + rim * 0.42) * shimmer, 0.0, 0.60);
+          float alpha = clamp((0.14 + rim * 0.46) * shimmer, 0.0, 0.62);
           gl_FragColor = vec4(hue * (0.95 + shimmer * 0.65), alpha);
         }
       `,
@@ -9623,6 +9783,7 @@ export class MonolithSceneRenderer {
     if (enchDef.secondaryHex) {
       enchUniforms.uEnchantSecondaryColor.value.setHex(enchDef.secondaryHex);
     }
+    enchUniforms.uEnchantPattern.value = enchDef.patternId ?? 0;
 
     const innerPulse = 0.88 + Math.sin(timeSec * 4.0) * 0.12;
     const showStatusOverlay = isShield || isGhost || isDodging || inZapFlash;
@@ -10691,6 +10852,7 @@ export class MonolithSceneRenderer {
     if (enchDef.secondaryHex) {
       this.tesseractEnchantUniforms.uEnchantSecondaryColor.value.setHex(enchDef.secondaryHex);
     }
+    this.tesseractEnchantUniforms.uEnchantPattern.value = enchDef.patternId ?? 0;
 
     if (hitFlashing) {
       this.tesseractInnerMat.color.setHex(0x111115);
@@ -13682,7 +13844,7 @@ export class MonolithSceneRenderer {
     this.targetDpr = this.computeEffectiveDpr();
   }
 
-  private customResScale = 2.0;
+  private customResScale = 1.5;
 
   public setResolutionScale(scale: number): void {
     this.customResScale = Math.max(1.0, Math.min(3.0, scale));
@@ -13696,10 +13858,24 @@ export class MonolithSceneRenderer {
   }
 
   private computeEffectiveDpr(): number {
-    const cap = this.isMobileDevice ? 2.5 : 3.0;
+    const hardCap = 3.0;
+    const presetCap = Math.min(
+      hardCap,
+      this.isMobileDevice ? this.qualityConfig.maxDprMobile : this.qualityConfig.maxDprDesktop
+    );
     const base =
-      this.isSoftwareGl || this.safeMode ? Math.min(1, cap) : Math.min(this.customResScale, cap);
+      this.isSoftwareGl || this.safeMode
+        ? 1.0
+        : Math.min(this.customResScale, presetCap);
     return Math.max(0.75, base * this.dynamicResScale);
+  }
+
+  private computeOverlayDpr(dpr: number): number {
+    return Math.max(1.0, dpr);
+  }
+
+  private computePostDpr(dpr: number): number {
+    return Math.max(0.75, dpr);
   }
 
   public getGraphicsQuality(): GraphicsQualityPreset {
@@ -13718,10 +13894,7 @@ export class MonolithSceneRenderer {
     if (shadowsOn && !this.renderer.shadowMap.enabled) {
       this.renderer.shadowMap.enabled = true;
       this.keyLight.castShadow = true;
-      const targetShadowSize = this.isMobileDevice
-        ? Math.min(512, cfg.shadowMapSize)
-        : cfg.shadowMapSize;
-      this.keyLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
+      this.keyLight.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize);
       this.renderer.shadowMap.autoUpdate = true;
       this.renderer.shadowMap.needsUpdate = true;
     }
@@ -13736,15 +13909,13 @@ export class MonolithSceneRenderer {
     this.fogOverlayMat.uniforms.uLowQuality.value = cfg.fogLowOctave ? 1.0 : 0.0;
     if (this.bakedFogNoiseTex) {
       this.fogOverlayMat.uniforms.tFogNoise.value = this.bakedFogNoiseTex;
-      this.fogOverlayMat.uniforms.uUseBakedFog.value =
-        cfg.bakedFogNoise || this.isMobileDevice ? 1.0 : 0.0;
+      this.fogOverlayMat.uniforms.uUseBakedFog.value = cfg.bakedFogNoise ? 1.0 : 0.0;
     }
     if (this.flareShaderMat && this.bakedFlareTex) {
       this.flareShaderMat.uniforms.tBakedFlare.value = this.bakedFlareTex;
-      this.flareShaderMat.uniforms.uUseBaked.value =
-        cfg.bakedOpticalFlares || this.isMobileDevice ? 1.0 : 0.0;
+      this.flareShaderMat.uniforms.uUseBaked.value = cfg.bakedOpticalFlares ? 1.0 : 0.0;
     }
-    this.floorHoleUniforms.uFloorDetail.value = cfg.simpleFloorShader ? 0 : 1;
+    this.floorHoleUniforms.uFloorDetail.value = !cfg.simpleFloorShader ? 1 : 0;
     this.plinthCacheDirty = true;
     this.mapStyleDecorLastCellKey = '';
     // Note: DPR, shadows, fog, astigmatism, and outlines transition smoothly inside advanceQualitySmoothing()
@@ -13754,17 +13925,27 @@ export class MonolithSceneRenderer {
   private applyCanvasDprForCurrentFrame(dpr: number): void {
     const { w, h } = this.getEffectiveViewportSize();
     if (Math.abs(this.renderer.getPixelRatio() - dpr) > 0.002) {
+      const nextW = Math.max(1, Math.floor(w * dpr));
+      const nextH = Math.max(1, Math.floor(h * dpr));
       this.renderer.setPixelRatio(dpr);
-      this.renderer.setSize(w, h, false);
-      const nextOw = Math.max(1, Math.floor(w * dpr));
-      const nextOh = Math.max(1, Math.floor(h * dpr));
+      if (this.renderer.domElement.width !== nextW || this.renderer.domElement.height !== nextH) {
+        this.renderer.setSize(w, h, false);
+      }
+      const overlayDpr = this.computeOverlayDpr(dpr);
+      const nextOw = Math.max(1, Math.floor(w * overlayDpr));
+      const nextOh = Math.max(1, Math.floor(h * overlayDpr));
       if (this.overlayCanvas.width !== nextOw || this.overlayCanvas.height !== nextOh) {
         this.overlayCanvas.width = nextOw;
         this.overlayCanvas.height = nextOh;
         this.overlayDirty = false;
       }
       if (this.rtScene && this.postMat) {
-        this.rtScene.setSize(nextOw, nextOh);
+        const postDpr = this.computePostDpr(dpr);
+        const nextPw = Math.max(1, Math.floor(w * postDpr));
+        const nextPh = Math.max(1, Math.floor(h * postDpr));
+        if (this.rtScene.width !== nextPw || this.rtScene.height !== nextPh) {
+          this.rtScene.setSize(nextPw, nextPh);
+        }
         this.postMat.uniforms.uAspect.value = w / h;
       }
     }
@@ -13811,10 +13992,9 @@ export class MonolithSceneRenderer {
           this.camFocusX - this.lastShadowCamX,
           this.camFocusZ - this.lastShadowCamZ
         );
-        // Update shadows at half-rate (30Hz) on mobile so main render stays locked at 60 FPS
-        const shadowMod = this.isMobileDevice ? 2 : 1;
+        // Lossless optimization: skip redundant shadow map renders when the camera barely moved
         const shouldRefreshNow =
-          this.shadowSkipCounter % shadowMod === 0 && (dCam > 0.08 || this.shadowSkipCounter % 2 === 0);
+          dCam > 0.08 || this.shadowSkipCounter % 6 === 0;
         if (shouldRefreshNow) {
           this.renderer.shadowMap.needsUpdate = true;
           this.lastShadowCamX = this.camFocusX;
@@ -13823,9 +14003,8 @@ export class MonolithSceneRenderer {
       }
     }
 
-    // 2. Smooth Perlin fog overlay fade (skip full-screen overdraw on non-desert mobile arenas)
-    const targetFogQ =
-      (cfg.fogOverlayAllArenas && !this.isMobileDevice) || arenaId === 'fog_desert' ? 1 : 0;
+    // 2. Smooth Perlin fog overlay fade
+    const targetFogQ = cfg.fogOverlayAllArenas || arenaId === 'fog_desert' ? 1 : 0;
     if (safeDt > 0) {
       this.smoothFogQualityFactor += (targetFogQ - this.smoothFogQualityFactor) * dampSlow;
       if (Math.abs(this.smoothFogQualityFactor - targetFogQ) < 0.01) {
@@ -13835,8 +14014,8 @@ export class MonolithSceneRenderer {
     this.fogOverlayMat.uniforms.uLowQuality.value = cfg.fogLowOctave ? 1.0 : 0.0;
     this.fogOverlayMesh.visible = this.smoothFogQualityFactor > 0.015;
 
-    // 3. Smooth astigmatism post-effect fade (desktop High only to keep mobile fill-rate at 60 FPS)
-    const targetAstig = !this.isMobileDevice && cfg.postProcessing && cfg.astigmatism ? 1 : 0;
+    // 3. Smooth astigmatism post-effect fade (consistent across desktop and mobile High)
+    const targetAstig = cfg.postProcessing && cfg.astigmatism ? 1 : 0;
     if (safeDt > 0) {
       this.smoothAstigmatismFactor += (targetAstig - this.smoothAstigmatismFactor) * dampSlow;
       if (Math.abs(this.smoothAstigmatismFactor - targetAstig) < 0.01) {
@@ -13907,12 +14086,26 @@ export class MonolithSceneRenderer {
     if (Math.abs(this.renderer.getPixelRatio() - dpr) > 0.002) {
       this.renderer.setPixelRatio(dpr);
     }
-    this.renderer.setSize(w, h, false);
-    this.overlayCanvas.width = Math.max(1, Math.floor(w * dpr));
-    this.overlayCanvas.height = Math.max(1, Math.floor(h * dpr));
-    this.overlayDirty = false;
+    const nextW = Math.max(1, Math.floor(w * dpr));
+    const nextH = Math.max(1, Math.floor(h * dpr));
+    if (this.renderer.domElement.width !== nextW || this.renderer.domElement.height !== nextH) {
+      this.renderer.setSize(w, h, false);
+    }
+    const overlayDpr = this.computeOverlayDpr(dpr);
+    const nextOw = Math.max(1, Math.floor(w * overlayDpr));
+    const nextOh = Math.max(1, Math.floor(h * overlayDpr));
+    if (this.overlayCanvas.width !== nextOw || this.overlayCanvas.height !== nextOh) {
+      this.overlayCanvas.width = nextOw;
+      this.overlayCanvas.height = nextOh;
+      this.overlayDirty = false;
+    }
     if (this.rtScene && this.postMat) {
-      this.rtScene.setSize(Math.max(1, Math.floor(w * dpr)), Math.max(1, Math.floor(h * dpr)));
+      const postDpr = this.computePostDpr(dpr);
+      const nextPw = Math.max(1, Math.floor(w * postDpr));
+      const nextPh = Math.max(1, Math.floor(h * postDpr));
+      if (this.rtScene.width !== nextPw || this.rtScene.height !== nextPh) {
+        this.rtScene.setSize(nextPw, nextPh);
+      }
       this.postMat.uniforms.uAspect.value = w / h;
     }
     this.lastFrustumHalfH = -1;
@@ -14420,21 +14613,13 @@ export class MonolithSceneRenderer {
     grainStrength = 0,
     sandevistanStrength = 0
   ): void {
-    // Bypass offscreen WebGLRenderTarget blit when no post-FX effect is active to halve GPU fill-rate
-    const hasDynamicPostFx =
-      distortionPulse > 0.004 ||
-      chronosStrength > 0.005 ||
-      whiteFlash > 0.005 ||
-      grainStrength > 0.005 ||
-      sandevistanStrength > 0.005;
+    // Keep a consistent render target path whenever post-processing is enabled so kills/projectiles
+    // never toggle between direct canvas and rtScene (eliminates micro background brightness flashes).
+    const hasMandatoryPostFx =
+      sandevistanStrength > 0.005 || whiteFlash > 0.005 || grainStrength > 0.005;
     const wantsPost =
       Boolean(this.rtScene && this.postScene && this.postCamera && this.postMat) &&
-      (hasDynamicPostFx
-        ? this.qualityConfig.postProcessing ||
-          sandevistanStrength > 0.005 ||
-          whiteFlash > 0.005 ||
-          grainStrength > 0.005
-        : !this.isMobileDevice && this.smoothAstigmatismFactor > 0.015);
+      (this.qualityConfig.postProcessing || hasMandatoryPostFx);
 
     const now = typeof performance !== 'undefined' ? performance.now() : 0;
     if (wantsPost && this.rtScene && this.postScene && this.postCamera && this.postMat) {
@@ -15579,7 +15764,8 @@ export class MonolithSceneRenderer {
       renderHeading: number;
       pingPulse?: number;
     }>,
-    arenaId: SpawnArenaId = 'base'
+    arenaId: SpawnArenaId = 'base',
+    isConnectingBurst = 0
   ): void {
     if (this.isContextUnavailable()) return;
     this.ensureGameplayPoolsReady();
@@ -15711,6 +15897,142 @@ export class MonolithSceneRenderer {
       columns_zone: 0xe11d48,
     };
     const arenaAccentHex = accentByArena[effectiveArena] ?? 0x38bdf8;
+
+    // 0. Lazy-build Circular Walkable Sanctuary Ring (r = 15.5m) & Prismatic Bifrost Arrival Pillar
+    if (!this.lobbySanctuaryGroup) {
+      const sGroup = new THREE.Group();
+      const ringGeo = new THREE.RingGeometry(15.22, 15.86, 72);
+      ringGeo.rotateX(-Math.PI * 0.5);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: arenaAccentHex,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const outerRing = new THREE.Mesh(ringGeo, ringMat);
+      outerRing.position.y = 0.055;
+      sGroup.add(outerRing);
+
+      // Subtle translucent sanctuary floor tint disc inside the walkable circle
+      const discGeo = new THREE.CircleGeometry(15.22, 72);
+      discGeo.rotateX(-Math.PI * 0.5);
+      const discMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.06,
+        depthWrite: false,
+      });
+      const discMesh = new THREE.Mesh(discGeo, discMat);
+      discMesh.position.y = 0.04;
+      sGroup.add(discMesh);
+
+      // Crisp inner ring connecting the 9 pedestal slots (r = 8.5m)
+      const innerGeo = new THREE.RingGeometry(8.38, 8.62, 64);
+      innerGeo.rotateX(-Math.PI * 0.5);
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: 0x0e0e10,
+        transparent: true,
+        opacity: 0.32,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const innerRing = new THREE.Mesh(innerGeo, innerMat);
+      innerRing.position.y = 0.052;
+      sGroup.add(innerRing);
+
+      // Vertical prismatic Bifrost arrival beam (7 layered translucent rainbow cylinders)
+      const beamGroup = new THREE.Group();
+      const bifrostColors = [
+        0xffffff,
+        0x38bdf8,
+        0x22c55e,
+        0xfacc15,
+        0xf97316,
+        0xef4444,
+        0xa855f7,
+      ];
+      const layers: THREE.Mesh[] = [];
+      for (let b = 0; b < bifrostColors.length; b++) {
+        const radiusTop = 0.55 + b * 0.34;
+        const radiusBot = 0.72 + b * 0.4;
+        const cylGeo = new THREE.CylinderGeometry(radiusTop, radiusBot, 42, 20, 1, true);
+        const cylMat = new THREE.MeshBasicMaterial({
+          color: bifrostColors[b],
+          transparent: true,
+          opacity: b === 0 ? 0.58 : 0.24,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const mesh = new THREE.Mesh(cylGeo, cylMat);
+        mesh.position.y = 21;
+        beamGroup.add(mesh);
+        layers.push(mesh);
+      }
+
+      const shockGeo = new THREE.RingGeometry(1.1, 2.5, 48);
+      shockGeo.rotateX(-Math.PI * 0.5);
+      const shockMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const shockRing = new THREE.Mesh(shockGeo, shockMat);
+      shockRing.position.y = 0.14;
+      beamGroup.add(shockRing);
+
+      sGroup.add(beamGroup);
+      this.scene.add(sGroup);
+      this.lobbySanctuaryGroup = sGroup;
+      this.lobbyBifrostBeamGroup = beamGroup;
+      this.lobbySanctuaryRingMat = ringMat;
+      this.lobbyBifrostLayers = layers;
+      this.lobbyBifrostShockRing = shockRing;
+    }
+
+    this.lobbySanctuaryGroup.visible = true;
+    if (this.lobbySanctuaryRingMat) {
+      this.lobbySanctuaryRingMat.color.setHex(arenaAccentHex);
+      this.lobbySanctuaryRingMat.opacity = 0.58 + Math.sin(timeSec * 2.2) * 0.12;
+    }
+
+    // Smoothly raise/collapse the prismatic Bifrost arrival beam during player connection
+    const targetBurst = THREE.MathUtils.clamp(isConnectingBurst, 0, 1);
+    this.lobbyBifrostBurstSmooth = THREE.MathUtils.damp(
+      this.lobbyBifrostBurstSmooth,
+      targetBurst,
+      targetBurst > this.lobbyBifrostBurstSmooth ? 12.0 : 4.2,
+      safeLobbyDt
+    );
+    if (this.lobbyBifrostBeamGroup) {
+      const bAmt = this.lobbyBifrostBurstSmooth;
+      if (bAmt > 0.015) {
+        this.lobbyBifrostBeamGroup.visible = true;
+        this.lobbyBifrostBeamGroup.position.set(0, 0, 0);
+        this.lobbyBifrostBeamGroup.rotation.y = timeSec * 1.45;
+        for (let i = 0; i < this.lobbyBifrostLayers.length; i++) {
+          const layer = this.lobbyBifrostLayers[i];
+          const shimmer = 1.0 + Math.sin(timeSec * (6.5 + i * 1.3) + i) * 0.12;
+          const xz = (0.25 + bAmt * 0.85) * shimmer;
+          layer.scale.set(xz, 1, xz);
+          const lMat = layer.material as THREE.MeshBasicMaterial;
+          lMat.opacity = (i === 0 ? 0.56 : 0.22) * bAmt;
+        }
+        if (this.lobbyBifrostShockRing) {
+          const wave = (timeSec * 1.8) % 1.0;
+          const rScale = 0.75 + wave * 3.8;
+          this.lobbyBifrostShockRing.scale.set(rScale, 1, rScale);
+          (this.lobbyBifrostShockRing.material as THREE.MeshBasicMaterial).opacity =
+            (1 - wave) * 0.65 * bAmt;
+        }
+      } else {
+        this.lobbyBifrostBeamGroup.visible = false;
+      }
+    }
 
     // 1. Multi-Tiered Central Ceremonial Launch Dais at (0, 0)
     const daisTiers = [
@@ -16200,6 +16522,7 @@ export class MonolithSceneRenderer {
       this.syncInstancedMesh(this.weaponPylonHaloPool, 0);
       this.syncPoolCounts(this.weaponCrystalPool, 0);
       if (this.meritShrineGroup) this.meritShrineGroup.visible = false;
+      if (this.lobbySanctuaryGroup) this.lobbySanctuaryGroup.visible = false;
       if (this.sanctuaryDropPool) this.syncInstancedMesh(this.sanctuaryDropPool, 0);
       if (this.shrineShatterDebrisPool) this.syncPoolCounts(this.shrineShatterDebrisPool, 0);
       if (this.shrineShatterEnergyPool) this.syncInstancedMesh(this.shrineShatterEnergyPool, 0);
@@ -17601,6 +17924,7 @@ export class MonolithSceneRenderer {
     this.syncInstancedMesh(this.weaponPylonHaloPool, 0);
     this.syncPoolCounts(this.weaponCrystalPool, 0);
     if (this.meritShrineGroup) this.meritShrineGroup.visible = false;
+    if (this.lobbySanctuaryGroup) this.lobbySanctuaryGroup.visible = false;
     if (this.sanctuaryDropPool) this.syncInstancedMesh(this.sanctuaryDropPool, 0);
     if (this.shrineShatterDebrisPool) this.syncPoolCounts(this.shrineShatterDebrisPool, 0);
     if (this.shrineShatterEnergyPool) this.syncInstancedMesh(this.shrineShatterEnergyPool, 0);
@@ -21233,7 +21557,7 @@ export class MonolithSceneRenderer {
         const ch = this.overlayCanvas.height;
         ctx.clearRect(0, 0, cw, ch);
         this.overlayDirty = true;
-        const dpr = this.renderer.getPixelRatio();
+        const dpr = this.computeOverlayDpr(this.renderer.getPixelRatio());
         this.camera.updateMatrixWorld();
         ctx.save();
 

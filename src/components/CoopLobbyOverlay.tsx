@@ -1,22 +1,28 @@
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   ChevronUp,
+  Clock,
   Copy,
   Crown,
   Dices,
-  Flame,
+  Frown,
   Hand,
+  Heart,
   LogOut,
   Map as MapIcon,
+  MapPin,
+  MessageCircle,
   Move,
+  Navigation,
   Play,
   ShieldCheck,
+  Smile,
   Users,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   getEnergyColorDef,
@@ -102,10 +108,14 @@ interface MergedRosterEntry {
 }
 
 const EMOTE_DEFS = [
-  { id: 1, label: 'Salut', key: '1', Icon: Hand, accent: '#0284C7' },
-  { id: 2, label: 'Signal', key: '2', Icon: Zap, accent: '#D97706' },
-  { id: 3, label: 'Prêt', key: '3', Icon: ShieldCheck, accent: '#059669' },
-  { id: 4, label: 'Turbo', key: '4', Icon: Flame, accent: '#E11D48' },
+  { id: 1, label: 'Salut !', key: '1', Icon: Hand, accent: '#0284C7', angleDeg: -90 },
+  { id: 2, label: 'Suivez-moi', key: '2', Icon: Navigation, accent: '#7C3AED', angleDeg: -45 },
+  { id: 3, label: 'Attendez', key: '3', Icon: Clock, accent: '#D97706', angleDeg: 0 },
+  { id: 4, label: 'Restez ici', key: '4', Icon: MapPin, accent: '#0891B2', angleDeg: 45 },
+  { id: 5, label: 'Merci !', key: '5', Icon: Heart, accent: '#EC4899', angleDeg: 90 },
+  { id: 6, label: 'Aide !', key: '6', Icon: AlertTriangle, accent: '#E11D48', angleDeg: 135 },
+  { id: 7, label: 'Content', key: '7', Icon: Smile, accent: '#10B981', angleDeg: 180 },
+  { id: 8, label: 'Pas content', key: '8', Icon: Frown, accent: '#F97316', angleDeg: -135 },
 ] as const;
 
 function getEmoteById(id: number) {
@@ -136,6 +146,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
   const [copiedCode, setCopiedCode] = useState(false);
   const [mapDrawerOpen, setMapDrawerOpen] = useState(false);
   const [rosterOpenMobile, setRosterOpenMobile] = useState(false);
+  const [chatWheelOpen, setChatWheelOpen] = useState(false);
   const joystickTouchRef = useRef<{ originX: number; originY: number; curX: number; curY: number } | null>(null);
   const [joystickActive, setJoystickActive] = useState(false);
   const [joystickPos, setJoystickPos] = useState({ x: 0, y: 0 });
@@ -269,10 +280,13 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === '1') onTriggerEmote(1);
-      else if (e.key === '2') onTriggerEmote(2);
-      else if (e.key === '3') onTriggerEmote(3);
-      else if (e.key === '4') onTriggerEmote(4);
+      const num = Number(e.key);
+      if (num >= 1 && num <= 8 && e.key.length === 1) {
+        onTriggerEmote(num);
+        setChatWheelOpen(false);
+      } else if (e.key === 'Escape') {
+        setChatWheelOpen(false);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -558,30 +572,86 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
 
       {/* 4. Bottom Dock */}
       <div className="w-full max-w-6xl mx-auto flex flex-col gap-2">
-        {/* Emotes & Movement Hint Row */}
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div
-            data-lobby-ui="true"
-            className="pointer-events-auto flex items-center gap-1 bg-[#F7F7F5]/95 p-1 border-2 border-[#0E0E10] shadow-[3px_3px_0_#0E0E10]"
-          >
-            {EMOTE_DEFS.map(({ id, label, key, Icon, accent }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  gameAudio.playUiSelect();
-                  onTriggerEmote(id);
-                }}
-                title={`${label} (${key})`}
-                className="px-2 py-1 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] active:translate-y-[1px] text-[#0E0E10] border border-[#0E0E10] font-mono text-[10px] font-extrabold uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer group"
-              >
-                <Icon size={12} style={{ color: accent }} />
-                <span className="hidden sm:inline">{label}</span>
-                <span className="text-[9px] text-[#71717A] group-hover:text-[#A1A1AA] hidden md:inline">
-                  {key}
-                </span>
-              </button>
-            ))}
+        {/* Radial Quick-Chat Wheel & Movement Hint Row */}
+        <div className="flex items-end justify-between gap-2 relative">
+          <div data-lobby-ui="true" className="pointer-events-auto relative">
+            <AnimatePresence>
+              {chatWheelOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-10 pointer-events-auto"
+                    onClick={() => setChatWheelOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.72 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.75 }}
+                    transition={{ type: 'spring', stiffness: 460, damping: 28 }}
+                    className="absolute left-12 sm:left-16 bottom-12 sm:bottom-16 z-20 w-[236px] h-[236px] sm:w-[260px] sm:h-[260px] -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-[#0E0E10] bg-[#0E0E10]/20 backdrop-blur-[2px] flex items-center justify-center pointer-events-auto"
+                  >
+                    <div className="absolute inset-4 rounded-full border border-dashed border-[#FFFFFF]/65 pointer-events-none" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        gameAudio.playUiClick();
+                        setChatWheelOpen(false);
+                      }}
+                      aria-label="Fermer"
+                      className="relative z-10 w-10 h-10 rounded-full bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#FFFFFF] shadow-[0_3px_0_rgba(14,14,16,0.45)] flex items-center justify-center cursor-pointer hover:bg-[#27272A]"
+                    >
+                      <X size={16} />
+                    </button>
+                    {EMOTE_DEFS.map(({ id, label, key, Icon, accent, angleDeg }) => {
+                      const rad = (angleDeg * Math.PI) / 180;
+                      const rPct = 39;
+                      const leftPct = 50 + Math.cos(rad) * rPct;
+                      const topPct = 50 + Math.sin(rad) * rPct;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            gameAudio.playUiSelect();
+                            onTriggerEmote(id);
+                            setChatWheelOpen(false);
+                          }}
+                          title={`${label} (${key})`}
+                          style={{
+                            left: `${leftPct}%`,
+                            top: `${topPct}%`,
+                          }}
+                          className="absolute -translate-x-1/2 -translate-y-1/2 px-2 py-1 min-w-[66px] bg-[#F7F7F5] hover:bg-[#0E0E10] hover:text-[#FFFFFF] active:scale-95 text-[#0E0E10] border-2 border-[#0E0E10] shadow-[2px_2px_0_#0E0E10] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors group"
+                        >
+                          <Icon size={13} style={{ color: accent }} />
+                          <span className="font-mono text-[8.5px] font-extrabold leading-none whitespace-nowrap">
+                            {label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
+
+            <button
+              type="button"
+              onClick={() => {
+                gameAudio.playUiClick();
+                setChatWheelOpen((v) => !v);
+              }}
+              aria-expanded={chatWheelOpen}
+              className={`h-9 px-3 border-2 border-[#0E0E10] shadow-[3px_3px_0_#0E0E10] active:translate-y-[1px] font-mono text-[10.5px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors ${
+                chatWheelOpen
+                  ? 'bg-[#0E0E10] text-[#FFFFFF]'
+                  : 'bg-[#F7F7F5] hover:bg-[#FFFFFF] text-[#0E0E10]'
+              }`}
+            >
+              <MessageCircle size={13} className={chatWheelOpen ? 'text-[#38BDF8]' : 'text-[#0284C7]'} />
+              <span>Messages</span>
+              <span className="text-[9px] opacity-65">8</span>
+            </button>
           </div>
 
           <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 bg-[#F7F7F5]/90 border-2 border-[#0E0E10] font-mono text-[10px] font-bold text-[#52525B]">
