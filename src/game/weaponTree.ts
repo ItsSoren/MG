@@ -21,11 +21,14 @@ import type {
 
 export const WEAPON_TREE_STORAGE_KEY = 'magic_geometry_weapon_tree_v1';
 
+export const WEAPON_MASTERY_MAX_RANK = 15;
+export const WEAPON_MASTERY_POWER_MULTIPLIER = 3.5;
+
 /**
- * Dynamic per-weapon max mastery rank: equals the weapon's in-game maxRank (5..8).
+ * Unified max mastery rank across all weapons (Lv. 15).
  */
-export function getWeaponMaxMasteryRank(weaponId: WeaponId): number {
-  return Math.max(1, WEAPON_DEFS[weaponId]?.maxRank ?? 6);
+export function getWeaponMaxMasteryRank(_weaponId: WeaponId): number {
+  return WEAPON_MASTERY_MAX_RANK;
 }
 
 // Every weapon starts with its 1st (signature) ultimate unlocked AND the matching parent variant
@@ -113,16 +116,23 @@ const ULTIMATE_COST_BY_RARITY: Record<AbilityRarity, number> = {
 export const ULTIMATE_GLOBAL_ESCALATION = 80;
 export const ULTIMATE_WEAPON_ESCALATION = 1000;
 
-// Exponential mastery curve covering ranks 1..8 (weapons use the prefix [0 .. maxRank-1]).
+// Exponential mastery curve covering ranks 1..15 (2x cost on 1..8, smooth apex continuation 9..15).
 const BASE_MASTERY_RANK_COSTS: readonly number[] = [
-  200,
-  420,
-  880,
-  1820,
-  3700,
-  7000,
-  13260,
-  22860,
+  400,
+  840,
+  1760,
+  3640,
+  7400,
+  14000,
+  26520,
+  45720,
+  64000,
+  84000,
+  106000,
+  130000,
+  156000,
+  184000,
+  215000,
 ];
 
 const MASTERY_RARITY_SCALE: Record<AbilityRarity, number> = {
@@ -471,6 +481,8 @@ export function computeWeaponMasteryBonusAtRank(
   const sc = PROFILE_SCALING[profile];
   const cumW = getCumulativeMasteryWeight(rank);
 
+  const scaledCumW = cumW * WEAPON_MASTERY_POWER_MULTIPLIER;
+
   const halfReached = rank >= Math.ceil(maxRank * 0.5);
   const maxReached = rank >= maxRank;
 
@@ -495,13 +507,13 @@ export function computeWeaponMasteryBonusAtRank(
     rank,
     maxRank,
     profile,
-    damageMult: 1 + cumW * sc.dmgPerW,
-    reloadBonus: cumW * sc.reloadPerW,
-    areaMult: 1 + cumW * sc.areaPerW,
-    critChanceBonus: cumW * sc.critChancePerW,
-    critDamageBonus: cumW * sc.critDmgPerW,
-    speedBonus: cumW * sc.speedPerW,
-    durationBonus: cumW * sc.durationPerW,
+    damageMult: 1 + scaledCumW * sc.dmgPerW,
+    reloadBonus: scaledCumW * sc.reloadPerW,
+    areaMult: 1 + scaledCumW * sc.areaPerW,
+    critChanceBonus: scaledCumW * sc.critChancePerW,
+    critDamageBonus: scaledCumW * sc.critDmgPerW,
+    speedBonus: scaledCumW * sc.speedPerW,
+    durationBonus: scaledCumW * sc.durationPerW,
     bonusProjectiles,
     bonusPierce,
     bonusBounce,

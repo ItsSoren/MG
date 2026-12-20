@@ -14,12 +14,11 @@ export const MERIT_MAX_CAPS: Record<MeritTier, number> = {
   ultimate: 5,
 };
 
-// Rebalanced powers-of-two weights (×1 · ×2 · ×4) so endgame 5-Ultimate builds feel
-// meaningfully impactful without breaking combat balance.
+// Powers-of-two weights (×8 · ×16 · ×32) so forged merits make a decisive build impact.
 export const MERIT_TIER_WEIGHT: Record<MeritTier, number> = {
-  normal: 1,
-  powerful: 2,
-  ultimate: 4,
+  normal: 8,
+  powerful: 16,
+  ultimate: 32,
 };
 
 export const MERIT_TIER_META: Record<
@@ -39,7 +38,7 @@ export const MERIT_TIER_META: Record<
     labelFr: 'Mérite Normal',
     shortLabel: 'Normal',
     shortLabelFr: 'Normal',
-    multiplierText: '×1',
+    multiplierText: '×8',
     coreHex: '#2DD4BF',
     glowHex: '#10B981',
   },
@@ -48,7 +47,7 @@ export const MERIT_TIER_META: Record<
     labelFr: 'Mérite Puissant',
     shortLabel: 'Powerful',
     shortLabelFr: 'Puissant',
-    multiplierText: '×2',
+    multiplierText: '×16',
     coreHex: '#38BDF8',
     glowHex: '#0EA5E9',
   },
@@ -57,7 +56,7 @@ export const MERIT_TIER_META: Record<
     labelFr: 'Mérite Ultime',
     shortLabel: 'Ultimate',
     shortLabelFr: 'Ultime',
-    multiplierText: '×4',
+    multiplierText: '×32',
     coreHex: '#D946EF',
     glowHex: '#A855F7',
   },
@@ -87,7 +86,7 @@ export const MERIT_SKILLS: Record<MeritSkillId, MeritSkillDef> = {
     maxSlots: 5,
     unitLabel: '+6% PV Max',
     description: 'Renforce la structure géométrique du tesseract pour encaisser davantage.',
-    perUnitSummary: '+6% PV max / unité (×1 · ×2 · ×4)',
+    perUnitSummary: '+6% PV max / unité (×8 · ×16 · ×32)',
     accentHex: '#16A34A',
     glowHex: '#22C55E',
     posX: 50,
@@ -154,8 +153,8 @@ export const MERIT_SKILLS: Record<MeritSkillId, MeritSkillDef> = {
     category: 'core',
     maxSlots: 4,
     unitLabel: '+0.03 PV/s · +6% Aimant',
-    description: 'Régénération mesurée (cap 0.60 PV/s) et rayon d’aspiration accru.',
-    perUnitSummary: '+0.03 PV/s (cap 0.60) · +6% aimant / unité',
+    description: 'Régénération soutenue (cap 4.80 PV/s) et rayon d’aspiration accru.',
+    perUnitSummary: '+0.03 PV/s (cap 4.80) · +6% aimant / unité',
     accentHex: '#059669',
     glowHex: '#34D399',
     posX: 65,
@@ -260,7 +259,7 @@ const MERIT_SKILLS_EN: Record<
     shortName: 'Integrity',
     unitLabel: '+6% Max HP',
     description: 'Reinforces the tesseract frame to endure heavier waves.',
-    perUnitSummary: '+6% max HP / unit (×1 · ×2 · ×4)',
+    perUnitSummary: '+6% max HP / unit (×8 · ×16 · ×32)',
   },
   might: {
     name: 'Rupture Vector',
@@ -301,8 +300,8 @@ const MERIT_SKILLS_EN: Record<
     name: 'Gravity Well',
     shortName: 'Siphon',
     unitLabel: '+0.03 HP/s · +6% Magnet',
-    description: 'Measured passive regen (cap 0.60 HP/s) and stronger shard pull.',
-    perUnitSummary: '+0.03 HP/s (cap 0.60) · +6% magnet / unit',
+    description: 'Strong passive regen (cap 4.80 HP/s) and stronger shard pull.',
+    perUnitSummary: '+0.03 HP/s (cap 4.80) · +6% magnet / unit',
   },
   pact_swarm: {
     name: 'Law of Proliferation',
@@ -738,11 +737,11 @@ export function formatSkillLiveEffect(
       return lang === 'fr' ? `-${pct}% taille & hitbox` : `-${pct}% scale & hitbox`;
     }
     case 'siphon': {
-      const reg = Math.min(0.6, p * 0.03).toFixed(2).replace(/\.?0+$/, '');
+      const reg = Math.min(4.8, p * 0.03).toFixed(2).replace(/\.?0+$/, '');
       const mag = p * 6;
       return lang === 'fr'
-        ? `+${reg} PV/s (cap 0.60) · +${mag}% aimant`
-        : `+${reg} HP/s (cap 0.60) · +${mag}% magnet`;
+        ? `+${reg} PV/s (cap 4.80) · +${mag}% aimant`
+        : `+${reg} HP/s (cap 4.80) · +${mag}% magnet`;
     }
     case 'pact_swarm':
       return lang === 'fr'
@@ -788,7 +787,7 @@ export function formatSkillShortBadge(
         ? `-${Math.min(35, p * 3)}% Taille`
         : `-${Math.min(35, p * 3)}% Size`;
     case 'siphon': {
-      const regShort = Math.min(0.6, p * 0.03).toFixed(2).replace(/\.?0+$/, '');
+      const regShort = Math.min(4.8, p * 0.03).toFixed(2).replace(/\.?0+$/, '');
       return lang === 'fr' ? `+${regShort} PV/s` : `+${regShort} HP/s`;
     }
     case 'pact_swarm':
@@ -829,7 +828,7 @@ export function computeMeritBonuses(store: MeritStore, accountLevel = 100): Meri
     speedMult: 1 + pVel * 0.03,
     areaMult: 1 + pAmp * 0.04 + pVoid * 0.05,
     playerScale: Math.max(0.65, 1 - Math.min(0.35, pComp * 0.03)),
-    regenPerSec: Math.min(0.6, pSiphon * 0.03),
+    regenPerSec: Math.min(4.8, pSiphon * 0.03),
     magnetMult: 1 + pSiphon * 0.06,
     enemySpawnMult: 1 + pSwarm * 0.06,
     xpMult: 1 + pSwarm * 0.1 + pAsc * 0.08,

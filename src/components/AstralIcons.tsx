@@ -317,10 +317,31 @@ interface MeritOrbVisualProps {
 export function MeritOrbVisual({ tier, size = 24 }: MeritOrbVisualProps) {
   const palette =
     tier === 'ultimate'
-      ? { fill: '#D946EF', shade: '#A21CAF', ink: '#0E0E10' }
+      ? {
+          core: '#F5D0FE',
+          mid: '#D946EF',
+          edge: '#9333EA',
+          halo: 'rgba(217, 70, 239, 0.52)',
+          ink: '#0E0E10',
+        }
       : tier === 'powerful'
-        ? { fill: '#38BDF8', shade: '#0284C7', ink: '#0E0E10' }
-        : { fill: '#2DD4BF', shade: '#0D9488', ink: '#0E0E10' };
+        ? {
+            core: '#E0F2FE',
+            mid: '#38BDF8',
+            edge: '#0284C7',
+            halo: 'rgba(56, 189, 248, 0.48)',
+            ink: '#0E0E10',
+          }
+        : {
+            core: '#CCFBF1',
+            mid: '#2DD4BF',
+            edge: '#0D9488',
+            halo: 'rgba(45, 212, 191, 0.45)',
+            ink: '#0E0E10',
+          };
+
+  const gradId = `merit-orb-sphere-${tier}`;
+  const auraId = `merit-orb-aura-${tier}`;
 
   return (
     <svg
@@ -330,26 +351,58 @@ export function MeritOrbVisual({ tier, size = 24 }: MeritOrbVisualProps) {
       fill="none"
       aria-hidden="true"
       className="inline-block shrink-0"
+      style={{ filter: `drop-shadow(0 0 ${Math.max(2, Math.round(size * 0.18))}px ${palette.halo})` }}
     >
-      <polygon
-        points="12,1.8 21.5,7.2 21.5,16.8 12,22.2 2.5,16.8 2.5,7.2"
-        fill={palette.fill}
+      <defs>
+        <radialGradient id={auraId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={palette.mid} stopOpacity="0.65" />
+          <stop offset="68%" stopColor={palette.mid} stopOpacity="0.22" />
+          <stop offset="100%" stopColor={palette.mid} stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={gradId} cx="36%" cy="32%" r="68%" fx="34%" fy="30%">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="28%" stopColor={palette.core} />
+          <stop offset="72%" stopColor={palette.mid} />
+          <stop offset="100%" stopColor={palette.edge} />
+        </radialGradient>
+      </defs>
+      {/* Soft luminous radial aura */}
+      <circle cx="12" cy="12" r="11.4" fill={`url(#${auraId})`} />
+      {/* Luminous sphere core */}
+      <circle
+        cx="12"
+        cy="12"
+        r="9.2"
+        fill={`url(#${gradId})`}
         stroke={palette.ink}
-        strokeWidth="2"
-        strokeLinejoin="miter"
+        strokeWidth="1.5"
       />
-      <polygon
-        points="12,1.8 21.5,7.2 21.5,16.8 12,22.2"
-        fill={palette.shade}
-        fillOpacity="0.45"
+      {/* Specular gleam */}
+      <ellipse
+        cx="9.2"
+        cy="7.8"
+        rx="3.1"
+        ry="1.55"
+        transform="rotate(-24 9.2 7.8)"
+        fill="#FFFFFF"
+        fillOpacity="0.68"
       />
-      <path
-        d="M7 16V8h1.9L12 13.4 15.1 8H17v8"
-        stroke={palette.ink}
-        strokeWidth="1.9"
-        strokeLinecap="square"
-        strokeLinejoin="miter"
-      />
+      {/* Crisp double-struck "M" emblem matching 3D floor orbs */}
+      <g transform="translate(12 12) scale(0.68) translate(-12 -12)">
+        <path
+          d="M4.5 19V5H6.8L12 14.5L17.2 5H19.5V19"
+          stroke={palette.ink}
+          strokeWidth="2.1"
+          strokeLinecap="square"
+          strokeLinejoin="miter"
+        />
+        <path
+          d="M6.7 19V7.8M17.3 19V7.8M3.3 5H7.5M16.5 5H20.7M3.3 19H7.7M16.3 19H20.7"
+          stroke={palette.ink}
+          strokeWidth="1.55"
+          strokeLinecap="square"
+        />
+      </g>
     </svg>
   );
 }

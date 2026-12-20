@@ -38,7 +38,7 @@ import {
   getGuillotineCooldown,
   getPrismCooldown, getVortexCooldown, mineCount, mineCooldown,
   GUILLOTINE_ATTACK_SPEED,
-  PLAYER_DAMAGE_MULTIPLIER,
+  getPlayerDamageMultiplier,
   PRISM_HOVER_HEIGHT,
   PRISM_SPAWN_HEIGHT,
   getPlayerFormDescription,
@@ -2939,7 +2939,8 @@ export class MonolithEngine {
             spin: ang,
             isAwakened: true,
             homingPlayer: true,
-            homingTurnRate: 1.9,
+            homingTurnRate: 0.62,
+            arrowPassedPlayer: false,
             hitIds: this.acquireHitSet(),
           });
         }
@@ -11448,7 +11449,6 @@ export class MonolithEngine {
             const nextAng = curAng + Math.max(-maxTurn, Math.min(maxTurn, diff));
             p.vx = Math.cos(nextAng) * curSpd;
             p.vz = Math.sin(nextAng) * curSpd;
-            if (p.kind === 'enemy_arrow') p.spin = nextAng;
           }
         }
         const pdx = this.playerX - p.x;
@@ -11538,7 +11538,7 @@ export class MonolithEngine {
             const d = Math.sqrt(dSq) || 0.001;
             const nx = sdx / d;
             const nz = sdz / d;
-            const shieldDmg = Math.max(1, Math.round(p.damage * PLAYER_DAMAGE_MULTIPLIER));
+            const shieldDmg = Math.max(1, Math.round(p.damage * getPlayerDamageMultiplier(this.elapsedSec)));
             this.damageForcefield(sh, shieldDmg);
             const dot = p.vx * nx + p.vz * nz;
             if (dot < 0) {
@@ -12869,7 +12869,7 @@ export class MonolithEngine {
               const willExecute =
                 execThreshold > 0 &&
                 !e.isBoss &&
-                e.hp - dmg * PLAYER_DAMAGE_MULTIPLIER <= e.maxHp * execThreshold;
+                e.hp - dmg * getPlayerDamageMultiplier(this.elapsedSec) <= e.maxHp * execThreshold;
               const wasEliteOrBoss = e.isBoss || e.isElite;
               if (willExecute) {
                 this.damageEnemy(e, Math.max(e.hp, dmg), true, true);
@@ -13185,7 +13185,7 @@ export class MonolithEngine {
           // --- 1.5s DIMENSIONAL GLASS HOLE SINK PHASE ---
           z.vortexCollapseTimer = (z.vortexCollapseTimer ?? 1.5) - dt;
           const cProg = 1.0 - Math.max(0, z.vortexCollapseTimer) / 1.5;
-          const oneShotThreshold = z.damagePerTick * 2.0 * PLAYER_DAMAGE_MULTIPLIER; // enemies that can be devoured / one-shot
+          const oneShotThreshold = z.damagePerTick * 2.0 * getPlayerDamageMultiplier(this.elapsedSec); // enemies that can be devoured / one-shot
           const sinkDoubleDmg = z.damagePerTick * 2.0;
 
           for (let k = 0; k < vTargets.length; k++) {
@@ -14258,7 +14258,8 @@ export class MonolithEngine {
                   spin: ang,
                   isAwakened: true,
                   homingPlayer: true,
-                  homingTurnRate: 1.12,
+                  homingTurnRate: 0.48,
+                  arrowPassedPlayer: false,
                   visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
@@ -16200,7 +16201,7 @@ export class MonolithEngine {
                     spin: fireAng,
                     isAwakened: true,
                     homingPlayer: true,
-                    homingTurnRate: 1.15,
+                    homingTurnRate: 0.58,
                     arrowPassedPlayer: false,
                     visualColorHex: factionHex,
                     hitIds: this.acquireHitSet(),
@@ -16297,14 +16298,15 @@ export class MonolithEngine {
                   spin: ang,
                   isAwakened: true,
                   homingPlayer: true,
-                  homingTurnRate: 1.55 * 0.55,
+                  homingTurnRate: 0.44,
+                  arrowPassedPlayer: false,
                   visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
                 activeHostileProjCount++;
               }
             } else if (e.kind === 'boss_dunespire') {
-              // Tri-spread curving tetrahedron arrows (2x slower, 2x damage)
+              // Tri-spread gently curving tetrahedron arrows (2x slower, 2x damage)
               e.orbCooldown = 3.2;
               for (let k = -1; k <= 1; k++) {
                 if (activeHostileProjCount >= MAX_BOSS_HOSTILE_PROJECTILES) break;
@@ -16328,14 +16330,15 @@ export class MonolithEngine {
                   spin: ang,
                   isAwakened: true,
                   homingPlayer: true,
-                  homingTurnRate: 1.75 * 0.55,
+                  homingTurnRate: 0.48,
+                  arrowPassedPlayer: false,
                   visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
                 activeHostileProjCount++;
               }
             } else if (e.kind === 'boss_sirocco') {
-              // Tangential twin-turbine curving arrow bursts (2x slower, 2x damage)
+              // Tangential twin-turbine gently curving arrow bursts (2x slower, 2x damage)
               e.orbCooldown = 2.9;
               const spin = this.elapsedSec * 1.8;
               for (let k = 0; k < 6; k++) {
@@ -16360,7 +16363,8 @@ export class MonolithEngine {
                   spin: ang,
                   isAwakened: true,
                   homingPlayer: true,
-                  homingTurnRate: 1.25 * 0.55,
+                  homingTurnRate: 0.4,
+                  arrowPassedPlayer: false,
                   visualColorHex: factionHex,
                   hitIds: this.acquireHitSet(),
                 });
@@ -17428,7 +17432,7 @@ export class MonolithEngine {
     }
 
     const damageBeforeBalance = amount * mult;
-    const dmg = Math.max(1, Math.round(damageBeforeBalance * PLAYER_DAMAGE_MULTIPLIER));
+    const dmg = Math.max(1, Math.round(damageBeforeBalance * getPlayerDamageMultiplier(this.elapsedSec)));
 
     // Octahedron Forcefield absorbs 100% of ALL damage intended for any enemy inside it (including itself & piercing/area weapons)!
     if (this.activeForcefields.length > 0) {
@@ -19315,7 +19319,7 @@ export class MonolithEngine {
       passives: this.cachedPassivesSnapshot,
       synergies: stats.synergies,
       stats: {
-        damageMult: stats.damageMult * PLAYER_DAMAGE_MULTIPLIER,
+        damageMult: stats.damageMult * getPlayerDamageMultiplier(this.elapsedSec),
         reloadBonusPct: stats.reloadBonusPct,
         areaBonusPct: stats.areaBonusPct,
         areaMult: stats.areaMult,

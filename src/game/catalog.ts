@@ -2930,7 +2930,16 @@ export function getNormalizedWeaponRank(id: WeaponId, rank: number): number {
   return 1 + t * 4 + apexBonus;
 }
 
-export const PLAYER_DAMAGE_MULTIPLIER = 0.67;
+export const PLAYER_DAMAGE_MULTIPLIER = 1.0;
+export const EARLY_NERF_DURATION_SEC = 180;
+export const EARLY_NERF_START_MULTIPLIER = 0.85;
+
+export function getPlayerDamageMultiplier(elapsedSec = 0): number {
+  if (!Number.isFinite(elapsedSec) || elapsedSec <= 0) return EARLY_NERF_START_MULTIPLIER;
+  if (elapsedSec >= EARLY_NERF_DURATION_SEC) return PLAYER_DAMAGE_MULTIPLIER;
+  const t = elapsedSec / EARLY_NERF_DURATION_SEC;
+  return EARLY_NERF_START_MULTIPLIER + (PLAYER_DAMAGE_MULTIPLIER - EARLY_NERF_START_MULTIPLIER) * t;
+}
 export const PRISM_HOVER_HEIGHT = 17.3;
 export const PRISM_SPAWN_HEIGHT = 34.3;
 export const GUILLOTINE_ATTACK_SPEED = 0.75;

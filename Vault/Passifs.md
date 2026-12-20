@@ -23,3 +23,5 @@ Siphon et Coque n’augmentent pas directement la vitesse. Les neuf duos sont d�
 ## Raretés
 Commun, rare, épique, mythique. Pour une nouvelle rareté, vérifier AbilityRarity, les poids de rollChoices, weaponTree.ts, GameView.tsx, ChromeTiltCard.tsx, MeritConstellationModal.tsx et les scripts de statistiques. Les poids sont relatifs et varient avec les choix disponibles. Renaissance pèse 0,12 à la première offre et Esquive 0,25. Les armes mythiques sont Focus et Minkowski.
 
+## Mérites (`merits.ts`)
+Poids des orbes : Normal `×8`, Puissant `×16`, Ultime `×32` (Siphon capé à `4,80 PV/s`). Visuels UI (`AstralIcons.tsx` `MeritOrbVisual`) et au sol (`monolithRenderer.ts`) en boules lumineuses à emblème double « M ».

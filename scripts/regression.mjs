@@ -7,6 +7,7 @@ import {
   buildRunConfig,
   ENEMY_CATALOG,
   getAbilityStatsLine,
+  getPlayerDamageMultiplier,
   getUpgradeTags,
   getWeaponPowerRating,
   localizeArenaLabel,
@@ -55,7 +56,10 @@ import {
   getMasteryStepWeight,
   getTotalProgressionPolygonCost,
   getUltimateCost,
+  getWeaponMasteryRankCost,
   getWeaponMaxMasteryRank,
+  WEAPON_MASTERY_MAX_RANK,
+  WEAPON_MASTERY_POWER_MULTIPLIER,
 } from '../src/game/weaponTree.ts';
 import {
   colossalTerrainSDF,
@@ -442,9 +446,15 @@ for (const id of ['trail', 'vortex', 'prism_array', 'scythe', 'hyperfold', 'star
 
 {
   const e = make();
-  const target = { id: 42, hp: 1000, maxHp: 1000, x: 8, z: 0, radius: 1 };
+  e.elapsedSec = 0;
+  const targetEarly = { id: 42, hp: 1000, maxHp: 1000, x: 8, z: 0, radius: 1 };
+  e.damageEnemy(targetEarly, 300, false, true);
+  eq(targetEarly.hp, 745); // Light -15% nerf at 0:00 (0.85x)
+
+  e.elapsedSec = 180;
+  const target = { id: 43, hp: 1000, maxHp: 1000, x: 8, z: 0, radius: 1 };
   e.damageEnemy(target, 300, false, true);
-  eq(target.hp, 799);
+  eq(target.hp, 700); // Full 1.0x un-nerfed damage after first 3 minutes
 
   e.grid.insert(target);
   fire(e, 'guillotine');
@@ -455,7 +465,7 @@ for (const id of ['trail', 'vortex', 'prism_array', 'scythe', 'hyperfold', 'star
   assert.equal(frame.snapped, false);
   e.updateZones(0.02);
   assert.equal(frame.snapped, true);
-  console.log('Damage: 0.67 multiplier; Guillotine: lock timing and cooldown');
+  console.log('Damage: early-minutes light nerf (0.85->1.0); Guillotine: lock timing and cooldown');
 }
 
 {
@@ -591,11 +601,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   const meritStore = createDefaultMeritStore();
   meritStore.sockets.haste = ['ultimate', 'ultimate', 'ultimate', 'ultimate', 'ultimate'];
   const bonuses = computeMeritBonuses(meritStore, 100);
-  // Rebalanced weights: 1 / 2 / 4 => 5 ultimate = 20 units * 4% = +80% cadence
-  eq(MERIT_TIER_WEIGHT.normal, 1);
-  eq(MERIT_TIER_WEIGHT.powerful, 2);
-  eq(MERIT_TIER_WEIGHT.ultimate, 4);
-  eq(bonuses.reloadBonus, 0.8);
+  // 8 / 16 / 32 merit weights => 5 ultimate = 160 units * 4% = +640% cadence
+  eq(MERIT_TIER_WEIGHT.normal, 8);
+  eq(MERIT_TIER_WEIGHT.powerful, 16);
+  eq(MERIT_TIER_WEIGHT.ultimate, 32);
+  eq(bonuses.reloadBonus, 6.4);
 
   const e = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', bonuses, { arenaId: 'base' }));
   e.grid.insert({ id: 91, x: 10, z: 0, hp: 1e6, maxHp: 1e6, radius: 0.5 });
@@ -1313,8 +1323,8 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(progCost.merits, 300050, `expected merits=300050, got ${progCost.merits}`);
   assert.equal(progCost.variants, 60000, `expected variants=60000, got ${progCost.variants}`);
   assert.equal(progCost.ultimates, 264740, `expected ultimates=264740, got ${progCost.ultimates}`);
-  assert.equal(progCost.mastery, 591260, `expected mastery=591260, got ${progCost.mastery}`);
-  assert.equal(progCost.total, 1216050, `expected total progression=1216050, got ${progCost.total}`);
+  assert.equal(progCost.mastery, 30035180, `expected mastery=30035180, got ${progCost.mastery}`);
+  assert.equal(progCost.total, 30659970, `expected total progression=30659970, got ${progCost.total}`);
 
   // 30-Tier Mission progression rewards escalate monotonically and span all categories + 5 arenas
   assert.equal(MISSION_TIERS.length, 30, `expected 30 mission tiers, got ${MISSION_TIERS.length}`);
@@ -1399,16 +1409,24 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(getUltimateCost('lance', lanceAlt2, t1), baseLance2 + 1080);
   assert.equal(getUltimateCost('solar_beam', solarAlt, t1), baseSolar + 80);
 
-  // Dynamic per-weapon maxRank mastery & escalating step weights
-  for (const [wid, def] of Object.entries(WEAPON_DEFS)) {
-    assert.equal(getWeaponMaxMasteryRank(wid), def.maxRank);
+  // Max mastery Lv.15 across all weapons, 2x costs, escalating step weights & 3.5x mastery power
+  assert.equal(WEAPON_MASTERY_MAX_RANK, 15);
+  assert.equal(WEAPON_MASTERY_POWER_MULTIPLIER, 3.5);
+  for (const wid of Object.keys(WEAPON_DEFS)) {
+    assert.equal(getWeaponMaxMasteryRank(wid), 15);
   }
+  assert.equal(getWeaponMasteryRankCost('laser', 0), 400); // 2x of old 200
+  assert.ok(getWeaponMasteryRankCost('laser', 14) > getWeaponMasteryRankCost('laser', 7));
   assert.ok(getMasteryStepWeight(2) > getMasteryStepWeight(1));
   assert.ok(getMasteryStepWeight(5) > getMasteryStepWeight(4));
-  const lanceMax = computeWeaponMasteryBonusAtRank('lance', WEAPON_DEFS.lance.maxRank);
+  const lanceLv1 = computeWeaponMasteryBonusAtRank('lance', 1);
+  eq(lanceLv1.damageMult - 1, 0.032 * 3.5);
+  const lanceMax = computeWeaponMasteryBonusAtRank('lance', 15);
   assert.ok(lanceMax.critChanceBonus > 0 && lanceMax.bonusProjectiles >= 1 && lanceMax.bonusPierce >= 2);
-  const solarMax = computeWeaponMasteryBonusAtRank('solar_beam', WEAPON_DEFS.solar_beam.maxRank);
+  const solarMax = computeWeaponMasteryBonusAtRank('solar_beam', 15);
   assert.ok(solarMax.critDamageBonus > 0 && solarMax.durationBonus > 0);
+  eq(getPlayerDamageMultiplier(0), 0.85);
+  eq(getPlayerDamageMultiplier(180), 1.0);
 
   // Solar Ray 2x CD tag
   assert.ok(getUpgradeTags('solar_beam', 1, 2).includes('-0.4s CD'));
@@ -2526,6 +2544,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   for (let s = 0; s < 66; s++) eTri.step(1 / 30, 16 / 9);
   const arrow = eTri.projectiles.find((p) => p.kind === 'enemy_arrow');
   assert.ok(arrow, 'tetra_archer must fire enemy_arrow after ~2s');
+  assert.ok((arrow.homingTurnRate ?? 0) > 0 && (arrow.homingTurnRate ?? 0) <= 0.75, `tetra_archer arrow must turn gently (0 < rate <= 0.75), got ${arrow.homingTurnRate}`);
   const arrowSpeed = Math.hypot(arrow.vx, arrow.vz);
   assert.ok(arrowSpeed >= 12.0, `tetra_archer arrow must be fast (>= 12), got ${arrowSpeed.toFixed(2)}`);
   // Place arrow past the player moving away (-X) and verify it disables homing and never U-turns
@@ -2802,8 +2821,8 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   });
   const wMax = warden.maxHp;
   const distBeforeRewind = Math.hypot(warden.x - eRew.playerX, warden.z - eRew.playerZ);
-  // PLAYER_DAMAGE_MULTIPLIER is 0.67 -> dealing ~0.82 * wMax deals ~55% of maxHp, dropping HP to ~45% (<50%)
-  eRew.damageEnemy(warden, wMax * 0.82, false, 'lance');
+  // At elapsedSec=0 early damage multiplier is 0.85 -> dealing ~0.65 * wMax deals ~55% of maxHp, dropping HP to ~45% (<50%)
+  eRew.damageEnemy(warden, wMax * 0.65, false, 'lance');
   assert.equal(warden.rewindCharges, 1, 'Rewind must consume 1 temporal charge (2 -> 1)');
   assert.ok((warden.temporalGlitchTimer ?? 0) > 0.2, 'Rewind must trigger glitch animation timer');
   assert.ok(warden.hp >= wMax * 0.65 && warden.hp <= wMax * 0.85, `Rewind must restore +25% maxHp (to ~70-75%), got ${(warden.hp / wMax * 100).toFixed(1)}%`);
@@ -2811,7 +2830,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(distAfterRewind >= distBeforeRewind + 9.2, `Rewind must teleport Guardian ~10m back (${distBeforeRewind.toFixed(1)}m -> ${distAfterRewind.toFixed(1)}m)`);
   // Trigger 2nd charge, then confirm 3rd drop does NOT rewind (0 charges left)
   warden.rewindCooldown = 0;
-  eRew.damageEnemy(warden, wMax * 0.48, false, 'lance');
+  eRew.damageEnemy(warden, wMax * 0.36, false, 'lance');
   assert.equal(warden.rewindCharges, 0, 'Second rewind must exhaust final charge');
   const distBeforeZero = Math.hypot(warden.x - eRew.playerX, warden.z - eRew.playerZ);
   warden.rewindCooldown = 0;

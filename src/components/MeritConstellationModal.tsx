@@ -2481,7 +2481,7 @@ export function MeritConstellationModal({
                         </div>
 
                         <div
-                          className="grid gap-0.5"
+                          className="grid gap-px bg-[#0E0E10] border border-[#0E0E10]"
                           style={{
                             gridTemplateColumns: `repeat(${selectedWeaponMastery.maxRank}, minmax(0, 1fr))`,
                           }}
@@ -2489,7 +2489,7 @@ export function MeritConstellationModal({
                           {Array.from({ length: selectedWeaponMastery.maxRank }).map((_, rIdx) => (
                             <div
                               key={rIdx}
-                              className={`h-1 sm:h-1.5 lg:h-2 border border-[#0E0E10] ${
+                              className={`h-1.5 sm:h-2 lg:h-2.5 ${
                                 rIdx < selectedWeaponMastery.rank ? 'bg-[#0284C7]' : 'bg-[#E4E4E7]'
                               }`}
                             />
