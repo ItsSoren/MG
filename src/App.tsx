@@ -63,15 +63,51 @@ export default function App() {
   useEffect(() => {
     try {
       const storedVer = localStorage.getItem('mg_app_version');
-      if (!storedVer) {
+      if (storedVer !== GAME_VERSION) {
         localStorage.setItem('mg_app_version', GAME_VERSION);
-      } else if (storedVer !== GAME_VERSION) {
-        localStorage.setItem('mg_app_version', GAME_VERSION);
-        window.location.reload();
       }
     } catch {
       // ignore storage restrictions
     }
+
+    let cancelled = false;
+    const checkRemoteVersion = async () => {
+      try {
+        const res = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { version?: string };
+        const remoteVer = typeof data?.version === 'string' ? data.version : '';
+        if (!remoteVer || remoteVer === 'unknown' || remoteVer === GAME_VERSION) return;
+        try {
+          if (sessionStorage.getItem('mg_reloaded_for_ver') === remoteVer) return;
+          sessionStorage.setItem('mg_reloaded_for_ver', remoteVer);
+        } catch {
+          // ignore storage restrictions
+        }
+        window.location.reload();
+      } catch {
+        // ignore offline / fetch errors
+      }
+    };
+
+    void checkRemoteVersion();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        void checkRemoteVersion();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    const interval = window.setInterval(() => {
+      void checkRemoteVersion();
+    }, 90_000);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVis);
+      window.clearInterval(interval);
+    };
   }, []);
 
   return (

@@ -750,9 +750,14 @@ export function GameView() {
   const cameraModeRef = useRef<DynamicCameraMode>(cameraMode);
   cameraModeRef.current = cameraMode;
   const [resolutionScale, setResolutionScale] = useState<number>(() => {
-    if (typeof window === 'undefined') return 2.5;
+    if (typeof window === 'undefined') return 2.0;
     const saved = localStorage.getItem('magic_geometry_res_scale');
-    return saved ? Math.max(1.0, Math.min(3.0, parseFloat(saved))) : 2.5;
+    if (saved) {
+      const parsed = parseFloat(saved);
+      if (Number.isFinite(parsed)) return Math.max(1.0, Math.min(3.0, parsed));
+    }
+    const dpr = window.devicePixelRatio || 1;
+    return Number(Math.min(2.5, Math.max(2.0, dpr)).toFixed(1));
   });
   const resolutionScaleRef = useRef<number>(resolutionScale);
   resolutionScaleRef.current = resolutionScale;

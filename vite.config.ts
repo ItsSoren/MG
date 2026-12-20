@@ -29,6 +29,51 @@ export default defineConfig(() => {
           }
         },
       },
+      {
+        name: 'emit-version-json',
+        configureServer(server): void {
+          server.middlewares.use('/version.json', (_req, res) => {
+            try {
+              const versionFile = fs.readFileSync(
+                path.resolve(import.meta.dirname, 'src/game/version.ts'),
+                'utf8'
+              );
+              const match = versionFile.match(/GAME_VERSION\s*=\s*['"]([^'"]+)['"]/);
+              const version = match ? match[1] : 'unknown';
+              res.setHeader('Content-Type', 'application/json');
+              res.setHeader('Cache-Control', 'no-store');
+              res.end(JSON.stringify({version, buildTime: Date.now()}));
+            } catch {
+              res.statusCode = 500;
+              res.end(JSON.stringify({version: 'unknown'}));
+            }
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const rootDir = import.meta.dirname;
+          const distDir = path.resolve(rootDir, 'dist');
+          if (!fs.existsSync(distDir)) {
+            return;
+          }
+          try {
+            const versionFile = fs.readFileSync(
+              path.resolve(rootDir, 'src/game/version.ts'),
+              'utf8'
+            );
+            const match = versionFile.match(/GAME_VERSION\s*=\s*['"]([^'"]+)['"]/);
+            const version = match ? match[1] : 'unknown';
+            fs.writeFileSync(
+              path.resolve(distDir, 'version.json'),
+              JSON.stringify({version, buildTime: Date.now()})
+            );
+          } catch {
+            // ignore version write errors
+          }
+        },
+      },
     ],
     // Pre-bundle core libraries + Three/addons/Motion/Firebase at dev boot so
     // cold loads do not stall on unbundled ESM waterfall crawls with HMR disabled.

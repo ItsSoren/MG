@@ -596,8 +596,8 @@ export function SettingsModal({
               />
               <p className="text-[11px] text-[#4C4E54] leading-snug">
                 {isFr
-                  ? 'Ajuste la résolution de rendu 3D pour un affichage ultra-net (2.5× par défaut).'
-                  : 'Adjusts 3D render resolution for crystal-clear image sharpness (2.5× default).'}
+                  ? 'Ajuste la résolution de rendu 3D pour un affichage net sans pixels (calibrée automatiquement au lancement, modifiable ici).'
+                  : 'Adjusts 3D render resolution for sharp, pixel-free visuals (auto-calibrated at launch, adjustable here).'}
               </p>
             </div>
 

@@ -155,7 +155,7 @@ const TOON_SLATE = new THREE.Color(0x5b616e);
 const TOON_CONCRETE = new THREE.Color(0xe6e8ee);
 const TOON_GRAPHITE = new THREE.Color(0x2f323b);
 const TOON_ELITE = new THREE.Color(0x14151b);
-const TOON_FLASH = new THREE.Color(0xffffff);
+const TOON_FLASH = new THREE.Color(0xcbd0d8);
 // Distinct dark amethyst identity for Torus Weaver (Donut) so it never blends with grey slates/concrete
 const TOON_TORUS_AMETHYST = new THREE.Color(0x6d28d9);
 
@@ -2451,9 +2451,9 @@ float biomeFbm(vec2 p) {
                 abyssAccum += uAbyssLightColors[li] * falloff;
               }
             }
-            abyssAccum = min(abyssAccum, vec3(1.1));
-            vec3 litFloor = gl_FragColor.rgb * (vec3(0.12, 0.14, 0.20) + abyssAccum * 2.1) + abyssAccum * 0.05;
-            litFloor = min(litFloor, vec3(0.80, 0.84, 0.92));
+            abyssAccum = min(abyssAccum, vec3(0.85));
+            vec3 litFloor = gl_FragColor.rgb * (vec3(0.11, 0.13, 0.18) + abyssAccum * 1.55) + abyssAccum * 0.025;
+            litFloor = min(litFloor, vec3(0.56, 0.60, 0.70));
             gl_FragColor.rgb = mix(gl_FragColor.rgb, litFloor, uAbyssMode);
           }
         }
@@ -2633,10 +2633,10 @@ float glassCutRim(vec3 p, vec3 n, float off, float width) {
               abyssAccum += uAbyssLightColors[li] * falloff;
             }
           }
-          abyssAccum = min(abyssAccum, vec3(1.1));
+          abyssAccum = min(abyssAccum, vec3(0.85));
           // Pitch-dark Abyss body illumination: softly clamped and never burns out the screen
-          vec3 abyssLit = gl_FragColor.rgb * (vec3(0.26, 0.28, 0.38) + abyssAccum * 2.2) + abyssAccum * 0.07;
-          abyssLit = min(abyssLit, vec3(0.88, 0.90, 0.96));
+          vec3 abyssLit = gl_FragColor.rgb * (vec3(0.24, 0.26, 0.35) + abyssAccum * 1.55) + abyssAccum * 0.03;
+          abyssLit = min(abyssLit, vec3(0.66, 0.70, 0.80));
           gl_FragColor.rgb = mix(gl_FragColor.rgb, abyssLit, uAbyssMode);
         }
         #include <fog_fragment>
@@ -2838,16 +2838,29 @@ function createCubeTrailMaterial(): THREE.ShaderMaterial {
       uniform float uHasTint;
 
       void main() {
-        float along = 1.0 - vUv.y;
-        float across = abs(vUv.x - 0.5) * 2.0;
-        float body = exp(-across * across * 3.2) * smoothstep(1.0, 0.2, across);
-        float core = exp(-across * across * 12.0) * pow(along, 0.7);
-        float fade = pow(along, 0.85) * smoothstep(0.0, 0.05, vUv.y);
+        // Hard-edged brutalist geometric wake (flat matte facets + crisp #0E0E10 ink border, zero glossy glow)
+        float along = 1.0 - vUv.y; // 1.0 near projectile, 0.0 at tail
+        float across = abs(vUv.x - 0.5) * 2.0; // 0.0 center, 1.0 edge
 
-        vec3 baseCol = mix(vec3(0.92, 0.94, 0.96), uEnergyColor * 1.25, uHasTint);
-        vec3 col = mix(baseCol, vec3(1.0, 1.0, 1.0), core);
+        // Stepped angular wedge silhouette tapering toward the tail
+        float halfWidth = mix(0.14, 0.76, along);
+        float outside = step(halfWidth, across);
+        if (outside > 0.5 || along < 0.06) discard;
 
-        float alpha = clamp(body * fade * 0.92, 0.0, 0.92);
+        // Crisp ink frame along the lateral edges and tail tip
+        float inkBorder = step(halfWidth - 0.14, across) + step(along, 0.16);
+        // Subtle geometric drafting dashes down the wake spine
+        float dashBand = step(0.42, fract(along * 4.5));
+        float innerCore = step(across, halfWidth * 0.38) * step(0.22, along) * dashBand;
+
+        vec3 inkCol = vec3(0.055, 0.055, 0.063); // #0E0E10
+        vec3 bodySlate = mix(vec3(0.76, 0.77, 0.79), uEnergyColor * 0.88, uHasTint * 0.65);
+        vec3 coreTone = mix(vec3(0.26, 0.28, 0.31), uEnergyColor * 0.55, uHasTint * 0.55);
+
+        vec3 col = mix(bodySlate, coreTone, innerCore * 0.85);
+        col = mix(col, inkCol, clamp(inkBorder, 0.0, 1.0));
+
+        float alpha = mix(0.84, 0.92, clamp(inkBorder, 0.0, 1.0)) * smoothstep(0.06, 0.30, along);
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -4754,23 +4767,23 @@ function createFlareMaterial(): THREE.ShaderMaterial {
           float r = length(p);
           float ang = atan(p.y, p.x);
 
-          // 1. Incandescent Core with multi-tier exponential falloff
-          core = exp(-r * r * 22.0) * 1.6 + exp(-r * 5.5) * 0.55;
+          // 1. Controlled core falloff (prevents blinding white pops on kill stacks)
+          core = exp(-r * r * 22.0) * 0.85 + exp(-r * 5.5) * 0.30;
 
           // 2. Volumetric Starburst / Radial God Rays (32 fine beams)
-          float rays1 = pow(abs(cos(ang * 16.0)), 12.0) * 0.75;
-          float rays2 = pow(abs(sin(ang * 32.0)), 16.0) * 0.45;
-          float rays3 = pow(abs(cos(ang * 8.0)), 6.0) * 0.55;
+          float rays1 = pow(abs(cos(ang * 16.0)), 12.0) * 0.45;
+          float rays2 = pow(abs(sin(ang * 32.0)), 16.0) * 0.25;
+          float rays3 = pow(abs(cos(ang * 8.0)), 6.0) * 0.32;
           starburst = (rays1 + rays2 + rays3) * exp(-r * 2.5);
 
           // 3. Sharp Anamorphic Horizontal Streak with chromatic fringes
-          anamorph = exp(-abs(p.y) * 44.0) * exp(-abs(p.x) * 0.55) * 1.35;
+          anamorph = exp(-abs(p.y) * 44.0) * exp(-abs(p.x) * 0.55) * 0.72;
 
           // 4. Prismatic Chromatic Halo Rings & Optical Aperture Ghosts
-          float halo1 = smoothstep(0.05, 0.0, abs(r - 0.44)) * 0.42;
-          float halo2 = smoothstep(0.07, 0.0, abs(r - 0.72)) * 0.22;
-          float ghost1 = smoothstep(0.12, 0.0, length(p - vec2(-0.46, 0.01))) * 0.35;
-          float ghost2 = smoothstep(0.08, 0.0, length(p - vec2(0.56, -0.02))) * 0.25;
+          float halo1 = smoothstep(0.05, 0.0, abs(r - 0.44)) * 0.26;
+          float halo2 = smoothstep(0.07, 0.0, abs(r - 0.72)) * 0.14;
+          float ghost1 = smoothstep(0.12, 0.0, length(p - vec2(-0.46, 0.01))) * 0.20;
+          float ghost2 = smoothstep(0.08, 0.0, length(p - vec2(0.56, -0.02))) * 0.14;
           halos = halo1 + halo2 + ghost1 + ghost2;
           mask = smoothstep(1.0, 0.28, r);
         }
@@ -4779,18 +4792,18 @@ function createFlareMaterial(): THREE.ShaderMaterial {
 
         float isEnemy = step(vColor.g, 0.45) * step(0.6, vColor.r);
         float isEcho = step(0.7, vColor.b) * step(vColor.r, 0.45);
-        vec3 baseTint = mix(vec3(0.95, 0.97, 1.0), uEnergyColor, uHasTint);
+        vec3 baseTint = mix(vec3(0.78, 0.82, 0.88), uEnergyColor, uHasTint);
 
-        // Prismatic palette: bright sapphire/cyan streak transitioning into pure white core
-        vec3 streakTint = mix(vec3(0.22, 0.72, 1.0), vec3(1.0, 1.0, 1.0), exp(-abs(p.y) * 65.0));
-        vec3 prismCol = mix(baseTint, streakTint, clamp(anamorph * 0.6, 0.0, 1.0));
-        prismCol = mix(prismCol, vec3(1.0), clamp(core * 0.88, 0.0, 1.0));
+        // Controlled palette: avoids pure-white screen flashes on overlapping kills
+        vec3 streakTint = mix(vec3(0.22, 0.64, 0.90), vec3(0.84, 0.88, 0.94), exp(-abs(p.y) * 65.0));
+        vec3 prismCol = mix(baseTint, streakTint, clamp(anamorph * 0.55, 0.0, 1.0));
+        prismCol = mix(prismCol, vec3(0.90, 0.92, 0.96), clamp(core * 0.55, 0.0, 0.55));
 
-        vec3 echoCol = mix(vec3(0.24, 0.78, 1.0), vec3(0.85, 0.98, 1.0), clamp(core + anamorph * 0.5, 0.0, 1.0));
-        vec3 enemyCol = mix(vec3(0.95, 0.14, 0.22), vec3(1.0, 0.94, 0.9), clamp(core * 0.8 + starburst * 0.4, 0.0, 1.0));
+        vec3 echoCol = mix(vec3(0.22, 0.70, 0.92), vec3(0.76, 0.88, 0.94), clamp(core + anamorph * 0.4, 0.0, 1.0));
+        vec3 enemyCol = mix(vec3(0.88, 0.14, 0.22), vec3(0.95, 0.76, 0.72), clamp(core * 0.65 + starburst * 0.3, 0.0, 1.0));
         vec3 col = mix(mix(prismCol, echoCol, isEcho), enemyCol, isEnemy);
 
-        float alpha = clamp(luma * mask * mix(1.0, 0.75, isEcho), 0.0, 1.0);
+        float alpha = clamp(luma * mask * mix(0.72, 0.55, isEcho), 0.0, 0.68);
 
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
@@ -5013,8 +5026,8 @@ function createPrismaticRingMaterial(): THREE.ShaderMaterial {
         float causticLobes = pow(abs(cos(ang * 3.0 + uTime * 1.4 + (angN1 - 0.5) * 1.8)), 8.0) * frontCrest;
         vec3 col = mix(
           waveTint,
-          vec3(1.0, 0.99, 0.98),
-          clamp(frontCrest * 0.18 + causticLobes * 0.30 + gArcCore * 0.72, 0.0, 0.82) * (1.0 - isEnemyBlast * 0.34) * (1.0 - isDarkRing * 0.45)
+          vec3(0.88, 0.90, 0.94),
+          clamp(frontCrest * 0.12 + causticLobes * 0.16 + gArcCore * 0.42, 0.0, 0.52) * (1.0 - isEnemyBlast * 0.34) * (1.0 - isDarkRing * 0.45)
         );
         // Crisp dark architectural ink trough & scorched pressure pockets
         vec3 inkRimCol = mix(vec3(0.05, 0.055, 0.09), vec3(0.04, 0.01, 0.02), isEnemyBlast);
@@ -5024,15 +5037,15 @@ function createPrismaticRingMaterial(): THREE.ShaderMaterial {
           inkRimCol,
           clamp(vacuumTrough * mix(0.62, 0.86, max(isEnemyBlast, isDarkRing)) + outerInkRim * mix(0.68, 0.94, max(isEnemyBlast, isDarkRing)) + smokePocket, 0.0, 0.90)
         );
-        col = mix(col, vec3(0.98, 0.99, 1.0), gArcCore * (isDarkRing > 0.5 ? 0.50 : 0.78));
+        col = mix(col, vec3(0.86, 0.89, 0.93), gArcCore * (isDarkRing > 0.5 ? 0.36 : 0.52));
 
         float edgeFade = smoothstep(0.0, 0.08, rNorm) * smoothstep(1.0, 0.93, rNorm);
         float alpha = clamp(
-          ((waveEnvelope * 0.68 + vacuumTrough * 0.34 + outerInkRim * 0.44 + causticLobes * 0.24) * lifeFade * extFade
-            + gArcCore * 0.58 * smoothstep(0.0, 0.20, energy))
-            * edgeFade * mix(1.0, 0.56, isEchoRing),
+          ((waveEnvelope * 0.62 + vacuumTrough * 0.34 + outerInkRim * 0.44 + causticLobes * 0.18) * lifeFade * extFade
+            + gArcCore * 0.46 * smoothstep(0.0, 0.20, energy))
+            * edgeFade * mix(1.0, 0.52, isEchoRing),
           0.0,
-          0.76
+          0.62
         );
 
         gl_FragColor = vec4(col, alpha);
@@ -5210,9 +5223,9 @@ function createSphereWaveMaterial(): THREE.ShaderMaterial {
         baseCol = mix(baseCol, enemyDome, isEnemyDome);
         baseCol = mix(baseCol, echoDome, isEchoDome);
 
-        vec3 col = baseCol * (0.72 + 0.34 * plasmaWisp);
-        col += baseCol * arcCorona * 0.65;
-        col = mix(col, vec3(0.99, 0.99, 0.98), clamp(fresnel * 0.14 * plasmaWisp + arcCore * 0.78, 0.0, 0.88) * (1.0 - isEnemyDome * 0.24));
+        vec3 col = baseCol * (0.68 + 0.28 * plasmaWisp);
+        col += baseCol * arcCorona * 0.42;
+        col = mix(col, vec3(0.88, 0.90, 0.94), clamp(fresnel * 0.10 * plasmaWisp + arcCore * 0.44, 0.0, 0.48) * (1.0 - isEnemyDome * 0.24));
 
         // Crisp dark architectural ink rifts & outer contour so plasma & lightning read without obscuring enemies
         vec3 inkCol = mix(vec3(0.05, 0.055, 0.09), vec3(0.03, 0.01, 0.02), isEnemyDome);
@@ -5440,15 +5453,15 @@ function createPostDistortionMaterial(): THREE.ShaderMaterial {
           vec3 aP = texture2D(tDiffuse, clamp(baseUv + anamorphStep, 0.001, 0.999)).rgb;
           vec3 aN = texture2D(tDiffuse, clamp(baseUv - anamorphStep, 0.001, 0.999)).rgb;
 
-          vec3 gP = sP * smoothstep(0.74, 0.98, max(sP.r, max(sP.g, sP.b)));
-          vec3 gN = sN * smoothstep(0.74, 0.98, max(sN.r, max(sN.g, sN.b)));
-          vec3 gaP = aP * smoothstep(0.72, 0.97, max(aP.r, max(aP.g, aP.b)));
-          vec3 gaN = aN * smoothstep(0.72, 0.97, max(aN.r, max(aN.g, aN.b)));
+          vec3 gP = sP * smoothstep(0.84, 1.0, max(sP.r, max(sP.g, sP.b)));
+          vec3 gN = sN * smoothstep(0.84, 1.0, max(sN.r, max(sN.g, sN.b)));
+          vec3 gaP = aP * smoothstep(0.82, 1.0, max(aP.r, max(aP.g, aP.b)));
+          vec3 gaN = aN * smoothstep(0.82, 1.0, max(aN.r, max(aN.g, aN.b)));
 
-          vec3 streakHalo = (gP + gN) * 0.36;
-          vec3 anamorphStreak = (gaP + gaN) * 0.34 * vec3(0.35, 0.76, 1.0);
+          vec3 streakHalo = (gP + gN) * 0.18;
+          vec3 anamorphStreak = (gaP + gaN) * 0.16 * vec3(0.35, 0.72, 0.95);
 
-          col = min(vec3(1.0), col + (streakHalo + anamorphStreak) * (1.0 - col * 0.74) * 0.34);
+          col = min(vec3(1.0), col + (streakHalo + anamorphStreak) * (1.0 - col * 0.82) * 0.22);
         }
 
         // Subtle cool desaturated cyan time-freeze atmosphere & edge vignette during Chronos Stasis
@@ -6944,9 +6957,10 @@ export class MonolithSceneRenderer {
     });
     const enemyFractureMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      metalness: 0.20,
-      roughness: 0.55,
-      envMapIntensity: 0.5,
+      metalness: 0.18,
+      roughness: 0.58,
+      envMapIntensity: 0.42,
+      flatShading: true,
     });
     attachFractureShader(enemyFractureMat, {
       instanced: true,
@@ -13432,9 +13446,9 @@ export class MonolithSceneRenderer {
     this.syncInstancedMesh(this.mapStyleOrnamentPool, ornIdx, true);
     this.syncInstancedMesh(this.mapStyleColumnPool, colIdx, true);
     this.syncInstancedMesh(this.mapStyleCrystalPool, crysIdx, true);
-    this.syncInstancedMesh(this.mapStyleRingPool, ringIdx, true);
+    this.syncInstancedMesh(this.mapStyleRingPool, 0, false);
     this.syncInstancedMesh(this.mapStyleCanopyPool, canopyIdx, true);
-    this.syncInstancedMesh(this.mapStyleGroundPool, groundIdx, true);
+    this.syncInstancedMesh(this.mapStyleGroundPool, 0, false);
     }
 
     // Themed drifting ambient particles wrapped smoothly in world space around the player
@@ -13550,12 +13564,13 @@ export class MonolithSceneRenderer {
     this.targetDpr = this.computeEffectiveDpr();
   }
 
-  private customResScale = 2.5;
+  private customResScale = 2.0;
 
   public setResolutionScale(scale: number): void {
     this.customResScale = Math.max(1.0, Math.min(3.0, scale));
     this.targetDpr = this.computeEffectiveDpr();
-    this.renderer.setPixelRatio(this.targetDpr);
+    this.smoothDpr = this.targetDpr;
+    this.applyCanvasDprForCurrentFrame(this.targetDpr);
   }
 
   public getDynamicResolutionScale(): number {
@@ -13563,10 +13578,9 @@ export class MonolithSceneRenderer {
   }
 
   private computeEffectiveDpr(): number {
-    const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
     const cap = this.isMobileDevice ? 2.5 : 3.0;
     const base =
-      this.isSoftwareGl || this.safeMode ? Math.min(1, cap) : Math.min(nativeDpr * this.customResScale, cap);
+      this.isSoftwareGl || this.safeMode ? Math.min(1, cap) : Math.min(this.customResScale, cap);
     return Math.max(0.75, base * this.dynamicResScale);
   }
 
@@ -18109,7 +18123,7 @@ export class MonolithSceneRenderer {
 
       if (e.flashTimer > 0) {
         if (engine.config.arenaId === 'abyss') {
-          _color.setHex(0xbcd0f7);
+          _color.setHex(0x6b7280);
         } else {
           _color.copy(TOON_FLASH);
         }
@@ -18200,7 +18214,7 @@ export class MonolithSceneRenderer {
           }
           if (e.flashTimer > 0) {
             if (engine.config.arenaId === 'abyss') {
-              _color.setHex(0xbcd0f7);
+              _color.setHex(0x6b7280);
             } else {
               _color.copy(TOON_FLASH);
             }

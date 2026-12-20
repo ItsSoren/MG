@@ -4632,7 +4632,8 @@ export class MonolithEngine {
     if (chosen === 'encirclement_pincer') {
       // Coordinated perimeter encirclement + twin flanking interceptors
       const ringCount = Math.min(20, 12 + Math.floor((t - 540) / 140) * 2);
-      const ringKind: EnemyKind = profile.rangedScore > profile.meleeScore ? 'spike_star' : 'torus_weaver';
+      const roster = this.getFactionRoster(this.config.arenaId);
+      const ringKind: EnemyKind = profile.rangedScore > profile.meleeScore ? roster.midB : roster.fodder;
       for (let i = 0; i < ringCount; i++) {
         if (this.enemies.length >= maxCap + 6) break;
         const ang = (i / ringCount) * Math.PI * 2;
@@ -15517,7 +15518,7 @@ export class MonolithEngine {
       this.missionDamageByWeapon[this.activeDamageWeapon] =
         (this.missionDamageByWeapon[this.activeDamageWeapon] ?? 0) + dmg;
     }
-    enemy.flashTimer = isCrit ? 0.16 : 0.09;
+    enemy.flashTimer = isCrit ? 0.075 : 0.045;
 
     if (enemy.isBoss && this.config.coop && !this.config.coop.isHost) {
       this.pendingBossDmgTargetSyncId = enemy.syncId || enemy.id;
@@ -15794,7 +15795,7 @@ export class MonolithEngine {
         const other = blastHits[k];
         if (other.id !== e.id) {
           other.hp -= Math.round(e.maxHp * 0.45);
-          other.flashTimer = 0.12;
+          other.flashTimer = 0.055;
         }
       }
       if (Math.hypot(this.playerX - e.x, this.playerZ - e.z) < 2.6) {

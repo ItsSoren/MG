@@ -615,8 +615,24 @@ export function CodexModal({
                         <div className="text-sm font-extrabold text-[#0E0E10] leading-snug">
                           {locPower.label}
                         </div>
-                        <div className="text-[11px] font-mono font-bold text-[#3F3F46] tabular-nums">
-                          {locPower.colorName} · {locPower.rarityLabel} · {locPower.durationLabel}
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono font-bold text-[#3F3F46] tabular-nums">
+                          <span>{locPower.colorName}</span>
+                          <span
+                            className={`px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase border border-[#0E0E10] ${
+                              /myth|legend|légend|ultim/i.test(locPower.rarityLabel)
+                                ? 'bg-[#FEF3C7] text-[#B45309]'
+                                : /épique|epic/i.test(locPower.rarityLabel)
+                                  ? 'bg-[#F3E8FF] text-[#7E22CE]'
+                                  : /rare/i.test(locPower.rarityLabel)
+                                    ? 'bg-[#E0F2FE] text-[#0369A1]'
+                                    : /peu commun|uncommon/i.test(locPower.rarityLabel)
+                                      ? 'bg-[#DCFCE7] text-[#15803D]'
+                                      : 'bg-[#F4F4F5] text-[#3F3F46]'
+                            }`}
+                          >
+                            {locPower.rarityLabel}
+                          </span>
+                          <span>{locPower.durationLabel}</span>
                         </div>
                         <p className="text-xs text-[#4C4E54] leading-relaxed">
                           {locPower.description}

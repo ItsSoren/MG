@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type {
   EvaluatedMissionChoiceOption,
   MissionCategory,
@@ -6,36 +5,7 @@ import type {
   SpawnArenaId,
   WeaponId,
 } from '../game/types';
-
-const ICON_BASE = `${import.meta.env.BASE_URL}assets/icons/`;
-
-const MISSION_ICON_FILE: Record<MissionIconKind, string> = {
-  cube: 'mission_cube.png',
-  tetra: 'mission_tetrahedron.png',
-  torus: 'mission_torus.png',
-  octa: 'mission_octahedron.png',
-  pylon: 'mission_pylon.png',
-  artillery: 'mission_artillery.png',
-  archer: 'mission_guided.png',
-  boss: 'mission_boss.png',
-  timer: 'mission_timer.png',
-  structure: 'mission_structure.png',
-  upgrade: 'mission_upgrade.png',
-  merit: 'mission_merit.png',
-  endurance: 'mission_endurance.png',
-  multi: 'mission_world.png',
-  kills: 'mission_crosshair.png',
-  weapon: 'mission_weapon.png',
-  kill_tier: 'kill_tier_medal.png',
-};
-
-const ARENA_EMBLEM_FILE: Record<SpawnArenaId, string> = {
-  base: 'arena_cubes.png',
-  fog_desert: 'arena_tetra.png',
-  abyss: 'arena_torus.png',
-  colossal_island: 'arena_octa.png',
-  columns_zone: 'arena_pylon.png',
-};
+import { WeaponIcon } from './MonolithIcons';
 
 export function getArenaMissionIcon(arenaId?: SpawnArenaId): MissionIconKind {
   switch (arenaId) {
@@ -84,22 +54,7 @@ export function ArenaEmblemIcon({
   size?: number;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
-    return <MissionGlyph kind={getArenaMissionIcon(arenaId)} size={size} className={className} />;
-  }
-  return (
-    <img
-      src={`${ICON_BASE}${ARENA_EMBLEM_FILE[arenaId]}`}
-      alt={arenaId}
-      width={size}
-      height={size}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
-      style={{ width: size, height: size }}
-    />
-  );
+  return <MissionGlyph kind={getArenaMissionIcon(arenaId)} size={size} className={className} />;
 }
 
 interface MissionGlyphProps {
@@ -110,26 +65,11 @@ interface MissionGlyphProps {
 }
 
 /**
- * Illustrated geometric icons with crisp SVG fallback matching Magic Geometry's aesthetic.
+ * Crisp brutalist geometric vector icons matching Magic Geometry's aesthetic.
  */
 export function MissionGlyph({ kind, weaponId, size = 15, className = '' }: MissionGlyphProps) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const file = weaponId ? `weapon_${weaponId}.png` : MISSION_ICON_FILE[kind];
-
-  if (!imgFailed && file) {
-    return (
-      <img
-        src={`${ICON_BASE}${file}`}
-        alt=""
-        aria-hidden="true"
-        width={size}
-        height={size}
-        referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
-        className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
-        style={{ width: size, height: size }}
-      />
-    );
+  if (weaponId) {
+    return <WeaponIcon id={weaponId} size={size} className={className} />;
   }
 
   const common = {

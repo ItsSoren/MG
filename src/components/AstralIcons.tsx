@@ -1,7 +1,4 @@
-import { useId, useState } from 'react';
 import type { MeritSkillId, MeritTier } from '../game/types';
-
-const ICON_BASE = `${import.meta.env.BASE_URL}assets/icons/`;
 
 interface AstralSkillLogoProps {
   id: MeritSkillId;
@@ -14,32 +11,6 @@ export function AstralSkillLogo({
   size = 34,
   accentHex = '#18181B',
 }: AstralSkillLogoProps) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const uid = useId();
-  const safeId = uid.replace(/:/g, '');
-  const prismGradId = `astral-prism-${id}-${safeId}`;
-  const glowId = `astral-glow-${id}-${safeId}`;
-
-  if (!imgFailed) {
-    return (
-      <img
-        src={`${ICON_BASE}astral_${id}.png`}
-        alt=""
-        aria-hidden="true"
-        width={size}
-        height={size}
-        referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
-        className="inline-block shrink-0 object-contain select-none pointer-events-none"
-        style={{
-          width: size,
-          height: size,
-          filter: `drop-shadow(0 2px 4px ${accentHex}44)`,
-        }}
-      />
-    );
-  }
-
   return (
     <svg
       width={size}
@@ -49,18 +20,7 @@ export function AstralSkillLogo({
       aria-hidden="true"
       className="overflow-visible"
     >
-      <defs>
-        <linearGradient id={prismGradId} x1="0" y1="0" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={accentHex} />
-          <stop offset="55%" stopColor="#0E0E10" />
-          <stop offset="100%" stopColor={accentHex} />
-        </linearGradient>
-        <filter id={glowId} x="-35%" y="-35%" width="170%" height="170%">
-          <feDropShadow dx="0" dy="1.5" stdDeviation="1.4" floodColor={accentHex} floodOpacity="0.45" />
-        </filter>
-      </defs>
-
-      <g filter={`url(#${glowId})`}>
+      <g>
         {id === 'vitality' && (
           <>
             <polygon
@@ -334,62 +294,40 @@ interface MeritOrbVisualProps {
 export function MeritOrbVisual({ tier, size = 24 }: MeritOrbVisualProps) {
   const palette =
     tier === 'ultimate'
-      ? {
-          core: 'rgba(217,70,239,0.92)',
-          mid: 'rgba(168,85,247,0.72)',
-          aura: 'rgba(168,85,247,0.34)',
-          ink: '#4A044E',
-        }
+      ? { fill: '#D946EF', shade: '#A21CAF', ink: '#0E0E10' }
       : tier === 'powerful'
-        ? {
-            core: 'rgba(56,189,248,0.94)',
-            mid: 'rgba(14,165,233,0.72)',
-            aura: 'rgba(139,92,246,0.28)',
-            ink: '#0C4A6E',
-          }
-        : {
-            core: 'rgba(45,212,191,0.92)',
-            mid: 'rgba(16,185,129,0.72)',
-            aura: 'rgba(139,92,246,0.26)',
-            ink: '#064E3B',
-          };
-
-  const glyphSize = Math.max(10, Math.round(size * 0.56));
+        ? { fill: '#38BDF8', shade: '#0284C7', ink: '#0E0E10' }
+        : { fill: '#2DD4BF', shade: '#0D9488', ink: '#0E0E10' };
 
   return (
-    <span
-      className="relative inline-flex items-center justify-center rounded-full shrink-0"
-      style={{
-        width: size,
-        height: size,
-        background: `radial-gradient(circle, ${palette.core} 0%, ${palette.mid} 42%, ${palette.aura} 72%, rgba(167,139,250,0) 100%)`,
-        boxShadow: `0 0 ${Math.round(size * 0.5)}px ${palette.mid}`,
-      }}
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className="inline-block shrink-0"
     >
-      {/* Crisp double-struck / outlined "M" emblem */}
-      <svg
-        width={glyphSize}
-        height={glyphSize}
-        viewBox="0 0 24 24"
-        fill="none"
-        aria-hidden="true"
-        className="relative z-10"
-      >
-        <path
-          d="M4.5 19V5h2.3L12 14.5 17.2 5h2.3v14"
-          stroke={palette.ink}
-          strokeWidth="1.4"
-          strokeLinecap="square"
-          strokeLinejoin="miter"
-        />
-        <path
-          d="M6.6 19V7.8M17.4 19V7.8M3.2 5h4.2M16.6 5h4.2M3.2 19h4.4M16.4 19h4.4"
-          stroke={palette.ink}
-          strokeWidth="1.15"
-          strokeLinecap="square"
-        />
-      </svg>
-    </span>
+      <polygon
+        points="12,1.8 21.5,7.2 21.5,16.8 12,22.2 2.5,16.8 2.5,7.2"
+        fill={palette.fill}
+        stroke={palette.ink}
+        strokeWidth="2"
+        strokeLinejoin="miter"
+      />
+      <polygon
+        points="12,1.8 21.5,7.2 21.5,16.8 12,22.2"
+        fill={palette.shade}
+        fillOpacity="0.45"
+      />
+      <path
+        d="M7 16V8h1.9L12 13.4 15.1 8H17v8"
+        stroke={palette.ink}
+        strokeWidth="1.9"
+        strokeLinecap="square"
+        strokeLinejoin="miter"
+      />
+    </svg>
   );
 }
 
