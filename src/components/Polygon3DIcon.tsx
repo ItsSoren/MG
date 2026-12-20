@@ -7,7 +7,7 @@ type Consumer = {
   drawnStatic: boolean;
 };
 
-const STATIC_TIME = 0.82;
+const STATIC_TIME = 0.45;
 
 type Vec3 = [number, number, number];
 type TriFace = {
@@ -22,7 +22,7 @@ interface MeshData {
   palette: (shade: number) => string;
 }
 
-// 1. Regular Tetrahedron (warm golden yellow)
+// Regular 3D Tetrahedron (gilded resource gold-amber facets)
 const TETRA_DATA: MeshData = {
   verts: [
     [1, 1, 1],
@@ -37,87 +37,16 @@ const TETRA_DATA: MeshData = {
     [1, 2, 3],
   ],
   palette: (s) => {
-    const r = Math.round(188 + s * 67);
-    const g = Math.round(118 + s * 124);
-    const b = Math.round(12 + s * 116);
+    const r = Math.round(182 + s * 73);
+    const g = Math.round(110 + s * 134);
+    const b = Math.round(10 + s * 110);
     return `rgb(${r},${g},${b})`;
   },
 };
-
-// 2. Crisp Cube (vibrant sky-cyan / slate-blue facets)
-const CUBE_DATA: MeshData = {
-  verts: [
-    [-1, -1, -1],
-    [1, -1, -1],
-    [1, 1, -1],
-    [-1, 1, -1],
-    [-1, -1, 1],
-    [1, -1, 1],
-    [1, 1, 1],
-    [-1, 1, 1],
-  ],
-  faces: [
-    [4, 5, 6], [4, 6, 7], // front
-    [1, 0, 3], [1, 3, 2], // back
-    [3, 7, 6], [3, 6, 2], // top
-    [0, 1, 5], [0, 5, 4], // bottom
-    [5, 1, 2], [5, 2, 6], // right
-    [0, 4, 7], [0, 7, 3], // left
-  ],
-  palette: (s) => {
-    const r = Math.round(28 + s * 130);
-    const g = Math.round(118 + s * 122);
-    const b = Math.round(185 + s * 70);
-    return `rgb(${r},${g},${b})`;
-  },
-};
-
-// 3. Low-poly 3D Torus (warm amber-coral facets)
-function buildTorusData(majorR = 0.92, minorR = 0.34, majSeg = 10, minSeg = 6): MeshData {
-  const verts: Vec3[] = [];
-  const faces: Array<[number, number, number]> = [];
-  for (let i = 0; i < majSeg; i++) {
-    const u = (i / majSeg) * Math.PI * 2;
-    const cu = Math.cos(u);
-    const su = Math.sin(u);
-    for (let j = 0; j < minSeg; j++) {
-      const v = (j / minSeg) * Math.PI * 2;
-      const cv = Math.cos(v);
-      const sv = Math.sin(v);
-      const r = majorR + minorR * cv;
-      verts.push([r * cu, r * su, minorR * sv]);
-    }
-  }
-  for (let i = 0; i < majSeg; i++) {
-    const ni = (i + 1) % majSeg;
-    for (let j = 0; j < minSeg; j++) {
-      const nj = (j + 1) % minSeg;
-      const a = i * minSeg + j;
-      const b = ni * minSeg + j;
-      const c = ni * minSeg + nj;
-      const d = i * minSeg + nj;
-      faces.push([a, b, c]);
-      faces.push([a, c, d]);
-    }
-  }
-  return {
-    verts,
-    faces,
-    palette: (s) => {
-      const r = Math.round(190 + s * 65);
-      const g = Math.round(62 + s * 128);
-      const b = Math.round(32 + s * 112);
-      return `rgb(${r},${g},${b})`;
-    },
-  };
-}
-
-const TORUS_DATA = buildTorusData(0.95, 0.34, 10, 6);
 
 function appendTransformedFaces(
   out: TriFace[],
   data: MeshData,
-  offset: Vec3,
   localScale: number,
   rotX: number,
   rotY: number,
@@ -153,7 +82,7 @@ function appendTransformedFaces(
     const y3 = x2 * sz + y2 * cz;
     const z3 = z2;
 
-    transformed[i] = [x3 + offset[0], y3 + offset[1], z3 + offset[2]];
+    transformed[i] = [x3, y3, z3];
   }
 
   const camDist = 4.6;
@@ -185,8 +114,8 @@ function appendTransformedFaces(
     if (nz <= 0) continue;
 
     const ndl = Math.max(0, nx * lx + ny * ly + nz * lz);
-    const rim = Math.max(0, -nx * 0.5 + ny * 0.35 + nz * 0.4) * 0.24;
-    const shade = Math.min(1, 0.34 + ndl * 0.72 + rim);
+    const rim = Math.max(0, -nx * 0.5 + ny * 0.35 + nz * 0.4) * 0.22;
+    const shade = Math.min(1, 0.28 + ndl * 0.74 + rim);
 
     const pA = camDist / (camDist - a[2]);
     const pB = camDist / (camDist - b[2]);
@@ -204,77 +133,31 @@ function appendTransformedFaces(
   }
 }
 
-function getTriadPositions(t: number): [Vec3, Vec3, Vec3] {
-  const orbitR = 0.62;
-  const speed = t * 1.15;
-  const tilt = 0.46;
-  const ct = Math.cos(tilt);
-  const st = Math.sin(tilt);
-
-  const place = (phase: number, verticalWave: number): Vec3 => {
-    const a = speed + phase;
-    const ox = Math.cos(a) * orbitR;
-    const oz = Math.sin(a) * orbitR;
-    const oy = Math.sin(t * 1.6 + verticalWave) * 0.14;
-    return [ox, oy * ct - oz * st, oy * st + oz * ct];
-  };
-
-  return [
-    place(0, 0),
-    place((Math.PI * 2) / 3, 2.1),
-    place((Math.PI * 4) / 3, 4.2),
-  ];
-}
-
-function drawFallbackTriad(ctx: CanvasRenderingContext2D, w: number, h: number, t: number) {
+function drawTetrahedron3D(ctx: CanvasRenderingContext2D, w: number, h: number, t: number) {
   ctx.clearRect(0, 0, w, h);
   const halfW = w * 0.5;
   const halfH = h * 0.5;
-  const projScale = Math.min(w, h) * 0.34;
-  const [pTetra, pCube, pTorus] = getTriadPositions(t);
+  const projScale = Math.min(w, h) * 0.31;
 
   const faces: TriFace[] = [];
-
   appendTransformedFaces(
     faces,
     TETRA_DATA,
-    pTetra,
-    0.46,
-    0.35 + t * 1.4,
-    t * 1.9,
-    t * 0.7,
-    halfW,
-    halfH,
-    projScale
-  );
-
-  appendTransformedFaces(
-    faces,
-    CUBE_DATA,
-    pCube,
-    0.31,
-    t * 1.25 + 0.5,
-    -t * 1.55,
-    0.3 + t * 0.6,
-    halfW,
-    halfH,
-    projScale
-  );
-
-  appendTransformedFaces(
-    faces,
-    TORUS_DATA,
-    pTorus,
-    0.34,
-    0.75 + t * 1.7,
-    t * 1.15,
-    -t * 1.35,
+    0.76,
+    0.38 + Math.sin(t * 0.9) * 0.18,
+    0.55 + t * 1.45,
+    0.18 + Math.cos(t * 0.7) * 0.12,
     halfW,
     halfH,
     projScale
   );
 
   faces.sort((u, v) => u.depth - v.depth);
+  const strokeW = Math.max(1, Math.min(w, h) * 0.048);
+  ctx.strokeStyle = 'rgba(14, 14, 16, 0.82)';
+  ctx.lineWidth = strokeW;
+  ctx.lineJoin = 'round';
+
   for (let i = 0; i < faces.length; i++) {
     const face = faces[i];
     ctx.beginPath();
@@ -284,6 +167,7 @@ function drawFallbackTriad(ctx: CanvasRenderingContext2D, w: number, h: number, 
     ctx.closePath();
     ctx.fillStyle = face.fill;
     ctx.fill();
+    ctx.stroke();
   }
 }
 
@@ -315,8 +199,7 @@ class SharedPolygon3DEngine {
     if (consumer.animate || consumer.drawnStatic) return;
     const { canvas, ctx } = consumer;
     if (canvas.width <= 0 || canvas.height <= 0) return;
-    // Render crisp 3D-projected flat-shaded triad directly on 2D canvas without spawning a second WebGL context
-    drawFallbackTriad(ctx, canvas.width, canvas.height, STATIC_TIME);
+    drawTetrahedron3D(ctx, canvas.width, canvas.height, STATIC_TIME);
     consumer.drawnStatic = true;
   }
 
@@ -353,7 +236,7 @@ class SharedPolygon3DEngine {
         if (!c.animate) continue;
         const { canvas, ctx } = c;
         if (canvas.width <= 0 || canvas.height <= 0) continue;
-        drawFallbackTriad(ctx, canvas.width, canvas.height, t);
+        drawTetrahedron3D(ctx, canvas.width, canvas.height, t);
       }
     }
 
@@ -370,8 +253,7 @@ function getSharedEngine(): SharedPolygon3DEngine {
 }
 
 /**
- * True 3D orbiting geometric resource triad (Tetrahedron + Cube + Torus).
- * All three spin on their own axes while smoothly orbiting one another.
+ * True 3D spinning Tetrahedron resource icon.
  */
 export const Polygon3DIcon: React.FC<{
   size?: number;

@@ -1981,7 +1981,7 @@ export const ARENA_LABELS: Record<SpawnArenaId, string> = {
   abyss: 'Torus Arena',
   colossal_island: 'Octahedron Citadel',
   columns_zone: 'The Pylons',
-  hourglass_sanctum: 'The Hourglasses',
+  hourglass_sanctum: 'Time Guardians',
 };
 
 export const ARENA_BOSSES: Record<SpawnArenaId, BossKind[]> = {
@@ -3484,7 +3484,7 @@ export function localizeArenaLabel(arenaId: SpawnArenaId, lang: 'fr' | 'en'): st
     case 'columns_zone':
       return 'Les Pylônes';
     case 'hourglass_sanctum':
-      return 'Les Sabliers';
+      return 'Les Gardiens du Temps';
   }
 }
 

@@ -5178,14 +5178,14 @@ function createForcefieldDomeMaterial(): THREE.ShaderMaterial {
         vBary = vid == 0 ? vec3(1.0, 0.0, 0.0) : (vid == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
         #ifdef USE_INSTANCING
           vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
-          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
         #else
           vec4 wp = modelMatrix * vec4(position, 1.0);
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         #endif
         vWorldPos = wp.xyz;
-        vViewPos = -mvPos.xyz;
-        gl_Position = projectionMatrix * mvPos;
+        vViewPos = -mvPosition.xyz;
+        gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }
     `,
@@ -5250,11 +5250,11 @@ function createAuroraPulseMaterial(): THREE.ShaderMaterial {
           vColor = vec3(0.5);
         #endif
         #ifdef USE_INSTANCING
-          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
         #else
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         #endif
-        gl_Position = projectionMatrix * mvPos;
+        gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }
     `,
@@ -5316,11 +5316,11 @@ function createTeslaZoneMaterial(): THREE.ShaderMaterial {
           vColor = vec3(0.0);
         #endif
         #ifdef USE_INSTANCING
-          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
         #else
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         #endif
-        gl_Position = projectionMatrix * mvPos;
+        gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }
     `,
@@ -5405,11 +5405,11 @@ function createChronoDialMaterial(): THREE.ShaderMaterial {
           vColor = vec3(1.0);
         #endif
         #ifdef USE_INSTANCING
-          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
         #else
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         #endif
-        gl_Position = projectionMatrix * mvPos;
+        gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }
     `,
@@ -6300,6 +6300,7 @@ interface OutlinedInstancedPool {
 
 export class MonolithSceneRenderer {
   readonly isSoftwareGl: boolean;
+  readonly hasStencil: boolean;
   readonly safeMode: boolean;
   readonly gpuRendererString: string;
   readonly renderer: THREE.WebGLRenderer;
@@ -6438,6 +6439,8 @@ export class MonolithSceneRenderer {
   private tesseractInnerEdgeInst: THREE.InstancedMesh;
   private tesseractJointInst: THREE.InstancedMesh;
   private tesseractXrayInst: THREE.InstancedMesh;
+  private tesseractXrayJointInst: THREE.InstancedMesh;
+  private tesseractXrayHaloMesh: THREE.Mesh;
   private tesseractEnchantAuraInst: THREE.InstancedMesh;
   private tesseractEdgeMat: THREE.MeshPhysicalMaterial;
   private tesseractEnchantUniforms = {
@@ -6452,7 +6455,8 @@ export class MonolithSceneRenderer {
   private tesseractEnchantAuraMat: THREE.ShaderMaterial;
   private tesseractEnvMap: THREE.Texture | null = null;
   private tesseractInnerMat: THREE.MeshBasicMaterial;
-  private tesseractXrayMat: THREE.MeshBasicMaterial;
+  private tesseractXrayMat: THREE.ShaderMaterial;
+  private tesseractXrayHaloMat: THREE.ShaderMaterial;
   private tesseractShadowMesh: THREE.Mesh;
   private projected4D: THREE.Vector3[] = Array.from({ length: 16 }, () => new THREE.Vector3());
 
@@ -6965,6 +6969,7 @@ export class MonolithSceneRenderer {
     const webglBoot = createResilientWebGLRenderer(preferAntialias, this.safeMode);
     this.renderer = webglBoot.renderer;
     this.isSoftwareGl = webglBoot.isSoftwareGl;
+    this.hasStencil = webglBoot.hasStencil;
     this.gpuRendererString = webglBoot.gpuRendererString;
     this.renderer.debug.onShaderError = (gl, program, glVertexShader, glFragmentShader) => {
       if (gl.isContextLost()) {
@@ -7385,30 +7390,138 @@ export class MonolithSceneRenderer {
       sheenColor: new THREE.Color(0xffffff),
       envMap: this.tesseractEnvMap,
       envMapIntensity: 1.55,
+      stencilWrite: this.hasStencil,
+      stencilRef: 0,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.ReplaceStencilOp,
     });
     this.attachTesseractEnchantShader(this.tesseractEdgeMat, this.tesseractEnchantUniforms);
     this.tesseractEnchantAuraMat = this.createTesseractEnchantAuraMaterial(this.tesseractEnchantUniforms);
 
-    this.tesseractInnerMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    this.tesseractXrayMat = new THREE.MeshBasicMaterial({
+    this.tesseractInnerMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
+      stencilWrite: this.hasStencil,
+      stencilRef: 0,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.ReplaceStencilOp,
+    });
+    this.tesseractXrayMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uColor: { value: new THREE.Color(0x38bdf8) },
+        uSecondaryColor: { value: new THREE.Color(0xffffff) },
+        uPrism: { value: 1 },
+      },
       transparent: true,
-      opacity: 0.9,
+      depthTest: true,
       depthFunc: THREE.GreaterDepth,
       depthWrite: false,
-      stencilWrite: true,
+      stencilWrite: this.hasStencil,
       stencilRef: 1,
       stencilFunc: THREE.EqualStencilFunc,
       stencilFail: THREE.KeepStencilOp,
       stencilZFail: THREE.KeepStencilOp,
       stencilZPass: THREE.KeepStencilOp,
+      vertexShader: `
+        varying vec3 vViewNormal;
+        varying vec3 vViewPos;
+        void main() {
+          #ifdef USE_INSTANCING
+            vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+            vViewNormal = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+          #else
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            vViewNormal = normalize(normalMatrix * normal);
+          #endif
+          vViewPos = -mvPosition.xyz;
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uColor;
+        uniform vec3 uSecondaryColor;
+        uniform float uPrism;
+        varying vec3 vViewNormal;
+        varying vec3 vViewPos;
+        void main() {
+          vec3 n = normalize(vViewNormal);
+          vec3 v = normalize(vViewPos);
+          float ndv = abs(dot(n, v));
+          float fresnel = pow(1.0 - clamp(ndv, 0.0, 1.0), 1.35);
+          float scan = 0.80 + 0.20 * sin(gl_FragCoord.y * 0.62 - uTime * 9.5);
+          float pulse = 0.92 + 0.08 * sin(uTime * 4.4);
+          vec3 prismShift = 0.56 + 0.44 * cos(6.28318 * (gl_FragCoord.y * 0.012 - uTime * 0.38 + vec3(0.0, 0.33, 0.67)));
+          vec3 baseCol = mix(uColor, mix(uColor, prismShift, 0.32), uPrism);
+          vec3 col = mix(baseCol, uSecondaryColor, 0.18 + fresnel * 0.52) * (1.12 + fresnel * 0.42);
+          float alpha = clamp((0.68 + fresnel * 0.28) * scan * pulse, 0.0, 0.95);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+
+    this.tesseractXrayHaloMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uColor: { value: new THREE.Color(0x38bdf8) },
+        uSecondaryColor: { value: new THREE.Color(0xffffff) },
+        uPrism: { value: 1 },
+      },
+      transparent: true,
+      depthTest: true,
+      depthFunc: THREE.GreaterDepth,
+      depthWrite: false,
+      side: THREE.FrontSide,
+      stencilWrite: this.hasStencil,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.KeepStencilOp,
+      vertexShader: `
+        varying vec3 vViewNormal;
+        varying vec3 vViewPos;
+        void main() {
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          vViewNormal = normalize(normalMatrix * normal);
+          vViewPos = -mvPosition.xyz;
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uColor;
+        uniform vec3 uSecondaryColor;
+        uniform float uPrism;
+        varying vec3 vViewNormal;
+        varying vec3 vViewPos;
+        void main() {
+          vec3 n = normalize(vViewNormal);
+          vec3 v = normalize(vViewPos);
+          float facing = clamp(dot(n, v), 0.0, 1.0);
+          float softCore = pow(facing, 1.65);
+          float rimRing = smoothstep(0.16, 0.44, facing) * (1.0 - smoothstep(0.46, 0.72, facing)) * 0.55;
+          float scan = 0.72 + 0.28 * sin(gl_FragCoord.y * 0.58 - uTime * 8.0);
+          vec3 prismShift = 0.56 + 0.44 * cos(6.28318 * (gl_FragCoord.y * 0.014 - uTime * 0.35 + vec3(0.0, 0.33, 0.67)));
+          vec3 col = mix(uColor, mix(uColor, prismShift, 0.35), uPrism);
+          col = mix(col, uSecondaryColor, rimRing * 0.45);
+          float alpha = clamp((softCore * 0.22 + rimRing * 0.16) * scan, 0.0, 0.28);
+          if (alpha < 0.008) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
     });
 
     // Hollow Wireframe-Only 4D Tesseract Player
     this.tesseractGroup = new THREE.Group();
     this.sharedStrutGeo = new THREE.BoxGeometry(1, 1, 1);
     this.sharedJointGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.disposableGeos.push(this.sharedStrutGeo, this.sharedJointGeo);
+    const xrayHaloGeo = new THREE.SphereGeometry(1.26, 20, 14);
+    this.disposableGeos.push(this.sharedStrutGeo, this.sharedJointGeo, xrayHaloGeo);
 
     this.tesseractEdgeInst = new THREE.InstancedMesh(this.sharedStrutGeo, this.tesseractEdgeMat, 32);
     this.tesseractEdgeInst.castShadow = true;
@@ -7424,10 +7537,21 @@ export class MonolithSceneRenderer {
     this.tesseractJointInst.frustumCulled = false;
     this.tesseractJointInst.renderOrder = 3;
 
+    this.tesseractXrayHaloMesh = new THREE.Mesh(xrayHaloGeo, this.tesseractXrayHaloMat);
+    this.tesseractXrayHaloMesh.position.y = 1.60;
+    this.tesseractXrayHaloMesh.frustumCulled = false;
+    this.tesseractXrayHaloMesh.renderOrder = 15;
+    this.tesseractXrayHaloMesh.visible = false;
+
     this.tesseractXrayInst = new THREE.InstancedMesh(this.sharedStrutGeo, this.tesseractXrayMat, 32);
     this.tesseractXrayInst.frustumCulled = false;
-    this.tesseractXrayInst.renderOrder = 2;
+    this.tesseractXrayInst.renderOrder = 16;
     this.tesseractXrayInst.count = 0;
+
+    this.tesseractXrayJointInst = new THREE.InstancedMesh(this.sharedJointGeo, this.tesseractXrayMat, 16);
+    this.tesseractXrayJointInst.frustumCulled = false;
+    this.tesseractXrayJointInst.renderOrder = 16;
+    this.tesseractXrayJointInst.count = 0;
 
     this.tesseractEnchantAuraInst = new THREE.InstancedMesh(
       this.sharedStrutGeo,
@@ -7469,7 +7593,9 @@ export class MonolithSceneRenderer {
 
     this.tesseractGroup.add(
       this.tesseractShadowMesh,
+      this.tesseractXrayHaloMesh,
       this.tesseractXrayInst,
+      this.tesseractXrayJointInst,
       this.tesseractEdgeInst,
       this.tesseractInnerEdgeInst,
       this.tesseractJointInst,
@@ -7486,6 +7612,7 @@ export class MonolithSceneRenderer {
       this.tesseractEnchantAuraMat,
       this.tesseractInnerMat,
       this.tesseractXrayMat,
+      this.tesseractXrayHaloMat,
       this.shieldAegisMat
     );
     // Remaining enemy, weapon, 4D, sanctuary, coop, and intro pools warm incrementally
@@ -10501,6 +10628,7 @@ export class MonolithSceneRenderer {
     const extraInsts: THREE.InstancedMesh[] = [
       this.tesseractEnchantAuraInst,
       this.tesseractXrayInst,
+      this.tesseractXrayJointInst,
       this.shieldAegisInst,
       this.shieldAegisJointInst,
       this.cloneEdgeInst,
@@ -10524,6 +10652,7 @@ export class MonolithSceneRenderer {
       inst.count = 1;
     }
 
+    this.tesseractXrayHaloMesh.visible = true;
     this.introShockSphereMesh.visible = true;
     this.introShockOuterMesh.visible = true;
     this.shieldRingMesh.visible = true;
@@ -10555,6 +10684,7 @@ export class MonolithSceneRenderer {
     for (const inst of extraInsts) {
       inst.count = 0;
     }
+    this.tesseractXrayHaloMesh.visible = false;
     this.introShockSphereMesh.visible = false;
     this.introShockOuterMesh.visible = false;
     this.shieldRingMesh.visible = false;
@@ -12098,7 +12228,17 @@ export class MonolithSceneRenderer {
       const pulse = 0.88 + Math.sin(timeSec * 4.0) * 0.12;
       this.tesseractInnerMat.color.copy(_color).multiplyScalar(pulse);
     }
-    this.tesseractXrayMat.color.setHex(eColor.hex);
+    const isPrismEnergy = energyColorId === 'prism_classic';
+    const xrayPrimaryHex = isPrismEnergy ? 0x38bdf8 : eColor.palette.primaryHex;
+    const xraySecondaryHex = isPrismEnergy ? 0xffffff : eColor.palette.glowHex;
+    this.tesseractXrayMat.uniforms.uTime.value = timeSec;
+    this.tesseractXrayMat.uniforms.uColor.value.setHex(xrayPrimaryHex);
+    this.tesseractXrayMat.uniforms.uSecondaryColor.value.setHex(xraySecondaryHex);
+    this.tesseractXrayMat.uniforms.uPrism.value = isPrismEnergy ? 1.0 : 0.0;
+    this.tesseractXrayHaloMat.uniforms.uTime.value = timeSec;
+    this.tesseractXrayHaloMat.uniforms.uColor.value.setHex(xrayPrimaryHex);
+    this.tesseractXrayHaloMat.uniforms.uSecondaryColor.value.setHex(xraySecondaryHex);
+    this.tesseractXrayHaloMat.uniforms.uPrism.value = isPrismEnergy ? 1.0 : 0.0;
 
     if (!this.tesseractHeadingInit) {
       this.smoothTesseractHeading = heading;
@@ -12168,9 +12308,9 @@ export class MonolithSceneRenderer {
       _mat4.compose(_pos, _quat, _scale);
       this.tesseractEdgeInst.setMatrixAt(e, _mat4);
       if (enableXray) {
-        // Finer precision X-ray silhouette lines (~56% thickness) so occluded wireframe clearly distinguishes itself
-        const xrayT = edgeThickness * 0.56;
-        _scale.set(xrayT, len + xrayT * 0.32, xrayT);
+        // Energy-colored X-ray silhouette lines (~82% thickness) rendered strictly on occluding columns
+        const xrayT = edgeThickness * 0.82;
+        _scale.set(xrayT, len + xrayT * 0.36, xrayT);
         _mat4.compose(_pos, _quat, _scale);
         this.tesseractXrayInst.setMatrixAt(e, _mat4);
       }
@@ -12196,22 +12336,32 @@ export class MonolithSceneRenderer {
       this.tesseractEnchantAuraInst.count = 0;
     }
 
-    if (enableXray) {
-      this.tesseractXrayInst.count = 32;
-      this.tesseractXrayInst.instanceMatrix.needsUpdate = true;
-    } else {
-      this.tesseractXrayInst.count = 0;
-    }
-
     const jointSize = edgeThickness * 1.18;
     _quat.identity();
-    _scale.setScalar(jointSize);
     for (let i = 0; i < 16; i++) {
+      _scale.setScalar(jointSize);
       _mat4.compose(this.projected4D[i], _quat, _scale);
       this.tesseractJointInst.setMatrixAt(i, _mat4);
+      if (enableXray) {
+        _scale.setScalar(jointSize * 0.84);
+        _mat4.compose(this.projected4D[i], _quat, _scale);
+        this.tesseractXrayJointInst.setMatrixAt(i, _mat4);
+      }
     }
     this.tesseractJointInst.count = 16;
     this.tesseractJointInst.instanceMatrix.needsUpdate = true;
+
+    if (enableXray) {
+      this.tesseractXrayInst.count = 32;
+      this.tesseractXrayInst.instanceMatrix.needsUpdate = true;
+      this.tesseractXrayJointInst.count = 16;
+      this.tesseractXrayJointInst.instanceMatrix.needsUpdate = true;
+      this.tesseractXrayHaloMesh.visible = true;
+    } else {
+      this.tesseractXrayInst.count = 0;
+      this.tesseractXrayJointInst.count = 0;
+      this.tesseractXrayHaloMesh.visible = false;
+    }
 
     // 3D Reactive Aegis Second Skin (concentrically hugs the Tesseract; white 15% waiting, 60% thicker hit pulse, 1s neon flicker on reload completion)
     const isReloadFlashing = shieldReady && shieldReloadFlashTimer > 0 && shieldHitTimer <= 0;
@@ -18416,6 +18566,8 @@ export class MonolithSceneRenderer {
     this.tesseractEdgeMat.opacity = matDef.opacity;
     this.tesseractEnchantAuraInst.count = 0;
     this.tesseractXrayInst.count = 0;
+    this.tesseractXrayJointInst.count = 0;
+    this.tesseractXrayHaloMesh.visible = false;
     this.shieldAegisInst.count = 0;
     this.shieldAegisJointInst.count = 0;
 
@@ -19794,7 +19946,6 @@ export class MonolithSceneRenderer {
     } else {
       this.colossusFrameGroup.visible = false;
     }
-    let auraRingIdx = 0;
 
     let shadowIdx = 0;
 
@@ -19896,35 +20047,6 @@ export class MonolithSceneRenderer {
       const giantAuraScale = e.auraGiantStrength && e.auraGiantStrength > 0 ? 1.22 : 1.0;
       const ampScale = e.ampStacks && e.ampStacks > 0 ? 1 + Math.min(10, e.ampStacks) * 0.055 : 1.0;
       const s = e.radius * 1.25 * spawnScale * giantAuraScale * ampScale;
-
-      // Ground aura indicator for Mini-Boss (bright gold), Giant (orange) and Phasic/Esquive (violet) carriers
-      if (
-        (e.modifier === 'miniboss' || e.modifier === 'big' || e.modifier === 'phase') &&
-        auraRingIdx < MAX_AURA_RINGS &&
-        this.isWorldVisible(e.x, e.z, 10.5 + e.radius, 2.0)
-      ) {
-        const auraR =
-          e.modifier === 'miniboss'
-            ? e.radius * 1.9 + 1.4
-            : (e.modifier === 'big' ? 8.5 : 8.0) + e.radius;
-        const pulse =
-          e.modifier === 'miniboss'
-            ? 1.0 + Math.sin(engine.elapsedSec * 5.2 + e.id) * 0.08
-            : 1.0 + Math.sin(engine.elapsedSec * 3.8 + e.id) * 0.03;
-        _pos.set(e.x, 0.06, e.z);
-        _quat.identity();
-        _scale.setScalar(auraR * pulse);
-        _mat4.compose(_pos, _quat, _scale);
-        this.modifierAuraRingPool.setMatrixAt(auraRingIdx, _mat4);
-        _color.setHex(
-          e.modifier === 'miniboss'
-            ? 0xfacc15
-            : e.modifier === 'big'
-              ? 0xf59e0b
-              : 0x8b5cf6
-        );
-        this.modifierAuraRingPool.setColorAt(auraRingIdx++, _color);
-      }
 
       const yMult = cSpec ? cSpec.sy : 1;
       const yBob =
@@ -21075,7 +21197,7 @@ export class MonolithSceneRenderer {
     }
     this.syncInstancedMesh(this.enemyProjTrailPool, enemyProjTrailIdx, true);
     this.syncInstancedMesh(this.enemyChargeMotePool, chargeMoteIdx, true);
-    this.syncInstancedMesh(this.modifierAuraRingPool, auraRingIdx, true);
+    this.syncInstancedMesh(this.modifierAuraRingPool, 0, true);
 
     const pylonTierCounts = this._pylonTierCounts;
     pylonTierCounts.fill(0);
@@ -23812,49 +23934,28 @@ export class MonolithSceneRenderer {
     this.syncInstancedMesh(this.torusPropPool.main, torusIdx);
     this.syncInstancedMesh(this.torusPropPool.outline, drawOutlines ? torusIdx : 0);
 
-    // Tall Monumental Column Clusters (Columns Zone — fade pillars occluding camera-to-player line to ~27% opacity)
+    // Tall Monumental Column Clusters (Columns Zone — keep pillars 100% solid & stenciled so X-ray reveals the Tesseract behind them)
     if (arenaId === 'columns_zone') {
       const cols = getColumnsAround(cx, cz, 95, arenaSeed, this._columnsScratch);
       let colWrite = 0;
-      let colFadeWrite = 0;
-      const camDx = this.camera.position.x - cx;
-      const camDz = this.camera.position.z - cz;
-      const camLenSq = camDx * camDx + camDz * camDz || 1;
       for (let i = 0; i < cols.length && colWrite < 144; i++) {
         const c = cols[i];
         if (cullToIsoViewport && !this.isWorldVisible(c.x, c.z, c.halfSize * 1.6 + 1.0, c.height + 1.0)) {
           continue;
         }
-        const relX = c.x - cx;
-        const relZ = c.z - cz;
-        const projT = (relX * camDx + relZ * camDz) / camLenSq;
-        const perpX = relX - camDx * projT;
-        const perpZ = relZ - camDz * projT;
-        const perpDistSq = perpX * perpX + perpZ * perpZ;
-        const occR = c.halfSize + 3.2;
-        const isOccluding =
-          c.height >= 4.0 &&
-          projT > 0.02 &&
-          projT < 0.72 &&
-          perpDistSq < occR * occR;
-
         _pos.set(c.x, c.height * 0.5, c.z);
         _quat.identity();
         _scale.set(c.halfSize * 2, c.height, c.halfSize * 2);
         _mat4.compose(_pos, _quat, _scale);
-        if (isOccluding && colFadeWrite < 24) {
-          this.tallColumnFadePool.setMatrixAt(colFadeWrite++, _mat4);
-        } else {
-          this.tallColumnPool.main.setMatrixAt(colWrite, _mat4);
-          if (drawOutlines) {
-            this.tallColumnPool.outline.setMatrixAt(colWrite, _mat4);
-          }
-          colWrite++;
+        this.tallColumnPool.main.setMatrixAt(colWrite, _mat4);
+        if (drawOutlines) {
+          this.tallColumnPool.outline.setMatrixAt(colWrite, _mat4);
         }
+        colWrite++;
       }
       this.syncInstancedMesh(this.tallColumnPool.main, colWrite);
       this.syncInstancedMesh(this.tallColumnPool.outline, drawOutlines ? colWrite : 0);
-      this.syncInstancedMesh(this.tallColumnFadePool, colFadeWrite);
+      this.syncInstancedMesh(this.tallColumnFadePool, 0);
     } else {
       this.syncPoolCounts(this.tallColumnPool, 0);
       this.syncInstancedMesh(this.tallColumnFadePool, 0);

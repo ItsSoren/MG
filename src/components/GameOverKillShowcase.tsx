@@ -23,14 +23,15 @@ export interface GameOverKillShowcaseProps {
   onOpenRoadmap?: () => void;
 }
 
-type ShowcaseShapeKind = 'cube' | 'tetrahedron' | 'torus' | 'octahedron' | 'pylon' | 'boss';
+type ShowcaseShapeKind = 'cube' | 'tetrahedron' | 'torus' | 'octahedron' | 'pylon' | 'hourglass' | 'boss';
 
 function getShowcaseShape(kind: string): ShowcaseShapeKind {
   if (kind.startsWith('cube')) return 'cube';
   if (kind.startsWith('tetra')) return 'tetrahedron';
   if (kind.startsWith('torus')) return 'torus';
   if (kind.startsWith('octa') || kind === 'prism_turret') return 'octahedron';
-  if (kind.startsWith('pylon') || kind === 'obelisk_colossus') return 'pylon';
+  if (kind.startsWith('pylon') || kind === 'obelisk_colossus' || kind === 'chrono_sentinel') return 'pylon';
+  if (kind.startsWith('chrono_')) return 'hourglass';
   if (kind.startsWith('boss') || kind.startsWith('colossus')) return 'boss';
   return 'cube';
 }
@@ -163,6 +164,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       torus: new THREE.TorusGeometry(0.24, 0.08, 8, 16),
       octahedron: new THREE.OctahedronGeometry(0.3),
       pylon: new THREE.CylinderGeometry(0.12, 0.22, 0.48, 6),
+      hourglass: new THREE.OctahedronGeometry(0.34, 0),
       boss: new THREE.DodecahedronGeometry(0.48),
       trail: new THREE.SphereGeometry(0.08, 6, 6),
     };
@@ -203,6 +205,13 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         emissiveIntensity: 0.6,
         roughness: 0.25,
         metalness: 0.3,
+      }),
+      hourglass: new THREE.MeshStandardMaterial({
+        color: 0xd4af37,
+        emissive: 0x1e3a8a,
+        emissiveIntensity: 0.7,
+        roughness: 0.2,
+        metalness: 0.75,
       }),
       boss: new THREE.MeshStandardMaterial({
         color: 0xfbbf24,
@@ -561,7 +570,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
           </div>
 
           <div className="text-[11px] font-mono text-[#94A3B8] tabular-nums">
-            {isFr ? 'Total Carrière :' : 'Career Total:'}{' '}
+            {isFr ? 'Carrière (toutes cités + Boss) :' : 'Career (all realms + Bosses):'}{' '}
             <span className="text-[#F1F5F9] font-bold">
               {displayedCareerKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
             </span>{' '}

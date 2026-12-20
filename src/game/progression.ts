@@ -992,8 +992,8 @@ export const SPAWN_ARENAS: SpawnArenaDef[] = [
     arenaIndex: 5,
     accountXpMult: 1,
     accountXpPct: 100,
-    name: 'Les Sabliers',
-    subtitle: 'Les Gardiens du Temps · 100 % Élite (3–5 Gardiens tactiques)',
+    name: 'Les Gardiens du Temps',
+    subtitle: 'Sanctuaire des Sabliers · 100 % Élite (3–5 Gardiens tactiques)',
     mechanicHint: 'Aucune horde : affrontez 3 à 5 Gardiens du Temps dotés de pouvoirs temporels modulaires (Rembobinage, Stase, Dash, Phase, Dilatation, Écho)',
     passiveSummary: '+22% Dégâts · +18% Cadence · +10% Vitesse · +12% Critique',
     eventLabel: 'Dérive Chronométrique (+20% Cadence & Poussière Dorée)',
@@ -2138,6 +2138,14 @@ export interface KillProgressionTierDef {
   bonusLabelFr: string;
   bonusLabelEn: string;
 }
+
+/**
+ * Bonus Career Kill credit awarded per Boss or Elite Time Guardian defeated.
+ * Keeps the 5k -> 1M career kill ladder equally achievable via high-tier boss hunts
+ * and the 100%-Elite Time Guardians arena (which spawns 3-5 elites rather than hordes).
+ */
+export const BOSS_CAREER_KILL_BONUS = 250;
+export const ELITE_GUARDIAN_CAREER_KILL_BONUS = 25;
 
 const KILL_TIER_THRESHOLDS: readonly number[] = [
   5_000,

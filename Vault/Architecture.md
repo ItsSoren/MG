@@ -8,9 +8,9 @@
 | Détection de proximité | game/spatialGrid.ts, queryNearest et queryRadius. Les tableaux de sortie sont réutilisés. |
 | Caméra | game/monolithRenderer.ts, camSmoothVx, maxLead, shakeAmp |
 | Géométrie des arènes | game/arenaTopology.ts, constrainToArena, raycastArenaObstacles, monolithes de faction |
-| Rendu | game/monolithRenderer.ts, focusVisuals.ts, trailMaterials.ts, graphicsQuality.ts |
-| Noms et icônes | game/catalog.ts, weaponLocalization.ts, i18n.ts, components/MonolithIcons.tsx |
-| Progression | game/missions.ts (Paliers 1–4 débloquent les Arènes 2–5), progression.ts (terrainMods), merits.ts, weaponTree.ts, components/LevelRoadmapModal.tsx, MeritConstellationModal.tsx |
+| Rendu | game/monolithRenderer.ts (colonnes Pylônes solides + X-ray couleur d'énergie via stencil, zéro cercle modifieurs/miniboss), focusVisuals.ts, trailMaterials.ts, graphicsQuality.ts |
+| Noms et icônes | game/catalog.ts (hourglass_sanctum → Les Gardiens du Temps), weaponLocalization.ts, i18n.ts, components/MonolithIcons.tsx, Polygon3DIcon.tsx |
+| Progression | game/missions.ts (Paliers 1–30, Kills multi-cités & équivalence Boss/Gardiens), progression.ts (6 arènes, seuils 5k–1M), merits.ts, weaponTree.ts, components/LevelRoadmapModal.tsx, ActiveMissionCard.tsx, MeritConstellationModal.tsx |
 | Sauvegardes | game/cloudSync.ts, epochReset.ts, firebaseClient.ts, firebaseQuota.ts |
 | Coopération | game/turbowarpCloud.ts, spawnRemoteWeaponVisual, components/CoopLobbyOverlay.tsx |
 | Outils de test | components/DebugPanelModal.tsx, game/debugSandbox.ts, scripts/ |

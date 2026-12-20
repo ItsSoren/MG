@@ -4110,7 +4110,7 @@ export function GameView() {
                 }
                 const distEl = el.children[1] as HTMLElement | undefined;
                 if (distEl) {
-                  const txt = isMiniBoss ? `MINI · ${distMeters}m` : `${distMeters}m`;
+                  const txt = `${distMeters}m`;
                   if (distEl.textContent !== txt) distEl.textContent = txt;
                   const targetColor = isMiniBoss || nearWarp ? '#FACC15' : '#FFFFFF';
                   if (distEl.style.color !== targetColor) distEl.style.color = targetColor;
@@ -4146,7 +4146,7 @@ export function GameView() {
               if (el) {
                 el.style.display = 'flex';
                 el.style.transform = `translate3d(${proj.x.toFixed(1)}px, ${(proj.y - 16).toFixed(1)}px, 0) translate(-50%, -100%)`;
-                const fillEl = el.children[1]?.firstElementChild as HTMLElement | null;
+                const fillEl = el.children[0]?.firstElementChild as HTMLElement | null;
                 if (fillEl) {
                   const pct = `${Math.max(0, Math.min(100, (mb.hp / Math.max(1, mb.maxHp)) * 100)).toFixed(1)}%`;
                   if (fillEl.style.width !== pct) fillEl.style.width = pct;
@@ -5641,7 +5641,7 @@ export function GameView() {
                   title={lang === 'fr' ? 'Vos Polygones (cliquer pour améliorer)' : 'Your Polygons (click to upgrade)'}
                   className="inline-flex items-center gap-1.5 h-9 px-3 bg-[#FEF9C3] hover:bg-[#FDE047] border border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-xs font-mono font-black text-[#0E0E10] tabular-nums whitespace-nowrap cursor-pointer transition-colors"
                 >
-                  <PolygonResourceIcon size={13} animate={false} />
+                  <PolygonResourceIcon size={14} animate />
                   <span>{formatPolygonAmount(merits.killBank, lang)}</span>
                 </button>
 
@@ -5973,7 +5973,7 @@ export function GameView() {
             ))}
           </div>
 
-          {/* Zero-GC Dedicated Golden Overhead HP Bars for Visible Mini-Bosses */}
+          {/* Zero-GC Dedicated Golden Overhead HP Bars (No floating name) for Visible Mini-Bosses */}
           <div className="fixed inset-0 z-20 pointer-events-none overflow-hidden">
             {Array.from({ length: 4 }).map((_, idx) => (
               <div
@@ -5984,9 +5984,6 @@ export function GameView() {
                 style={{ display: 'none', left: 0, top: 0 }}
                 className="absolute flex-col items-center gap-0.5 pointer-events-none select-none will-change-transform"
               >
-                <span className="px-1.5 py-0.5 bg-[#0E0E10]/92 text-[#FACC15] border border-[#F59E0B] text-[8.5px] font-mono font-extrabold leading-none whitespace-nowrap tracking-wider">
-                  MINI-BOSS
-                </span>
                 <span className="w-16 h-2 bg-[#0E0E10]/90 border-[1.5px] border-[#FACC15] shadow-[0_1px_0_#0E0E10] overflow-hidden">
                   <span className="block h-full bg-[#FACC15]" style={{ width: '100%' }} />
                 </span>
@@ -7967,8 +7964,8 @@ export function GameView() {
                         {runMissionOutcome.activeTierAfter
                           ? `${lang === 'fr' ? 'Mission active' : 'Active Mission'} #${activeDef.tier} · ${lang === 'fr' ? activeDef.titleFr : activeDef.titleEn}`
                           : lang === 'fr'
-                            ? 'Tous les 20 Paliers complétés !'
-                            : 'All 20 Mission Tiers Completed!'}
+                            ? `Tous les ${MAX_MISSION_TIER} Paliers complétés !`
+                            : `All ${MAX_MISSION_TIER} Mission Tiers Completed!`}
                       </span>
                     </div>
                   )}

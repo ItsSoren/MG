@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { MonolithEngine } from '../src/game/monolithEngine.ts';
 import {
   ARENA_BOSSES,
@@ -8,6 +9,7 @@ import {
   getAbilityStatsLine,
   getUpgradeTags,
   getWeaponPowerRating,
+  localizeArenaLabel,
   PASSIVE_DEFS,
   PASSIVE_ORDER,
   RELIC_POWER_CATALOG,
@@ -34,7 +36,9 @@ import {
   recordRunMissions,
 } from '../src/game/missions.ts';
 import {
+  BOSS_CAREER_KILL_BONUS,
   createDefaultProgressionStore,
+  ELITE_GUARDIAN_CAREER_KILL_BONUS,
   FIVE_STARTER_WEAPONS,
   getClaimableRoadmapLevels,
   getRoadmapTierPolygonReward,
@@ -1881,7 +1885,8 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     }
   }
   assert.equal(SPAWN_ARENAS[4].id, 'columns_zone', '5th arena must be Les Pylônes (columns_zone)');
-  assert.equal(SPAWN_ARENAS[5].id, 'hourglass_sanctum', '6th arena must be Les Sabliers (hourglass_sanctum)');
+  assert.equal(SPAWN_ARENAS[5].id, 'hourglass_sanctum', '6th arena must be Les Gardiens du Temps (hourglass_sanctum)');
+  assert.equal(SPAWN_ARENAS[5].name, 'Les Gardiens du Temps', '6th arena display name must be Les Gardiens du Temps');
   assert.equal(SPAWN_ARENAS[0].collisionMode, 'none', 'Arena 1 (base) has pass-through decor');
 
   // 3b. Arena Terrain Modifiers & Solid vs Pass-Through Collisions
@@ -2721,7 +2726,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   console.log('Prompt 1 (Cube mortar + Fort, Tetra 2s arrow/no-U-turn + Laser, Torus Healer aurora +10% incl. Boss, Octa Summoner + Shielder 1000HP/ricochet/3s+10s, Pylon Tesla 5m + Amplifier +10% excl. Boss) OK');
 }
 
-// Prompt 2 — 6e Arène : Les Sabliers (« Les Gardiens du Temps »)
+// Prompt 2 — 6e Arène : Les Gardiens du Temps (hourglass_sanctum)
 {
   const GUARDIAN_KINDS = new Set([
     'chrono_warden',
@@ -2997,3 +3002,93 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   console.log('Prompt 2 (Hourglass Sanctum 6th arena, 100% Elite Pacing 3-5 Guardians, Modular 1-5 charges & combos, Rewind, Chrono-Sniper 0.3s/-1%/1s decay, Temporal Dash, Phase Dodge 33%/invuln, Dilation Bubble -30%/+30%, Past Echo 2s replay, 2 Hourglass Bosses) OK');
 }
 
+// Tiers 21-30 Realm/Guardian Kill Objectives, Career Kill Boss/Guardian Equivalence & 6th Arena Naming
+{
+  assert.equal(localizeArenaLabel('hourglass_sanctum', 'fr'), 'Les Gardiens du Temps');
+  assert.equal(localizeArenaLabel('hourglass_sanctum', 'en'), 'Time Guardians');
+  assert.equal(SPAWN_ARENAS[5].name, 'Les Gardiens du Temps');
+
+  for (let tierNum = 21; tierNum <= 30; tierNum++) {
+    const tierDef = MISSION_TIERS.find((t) => t.tier === tierNum);
+    assert.ok(tierDef, `Mission Tier ${tierNum} must exist`);
+    const killObj = tierDef.objectives.find((o) => o.id === `t${tierNum}_kills`);
+    assert.ok(killObj && killObj.kind === 'choice_or', `Tier ${tierNum} must include choice_or kill objective t${tierNum}_kills`);
+    assert.ok((killObj.options?.length ?? 0) >= 2, `Tier ${tierNum} t${tierNum}_kills must offer >= 2 realm options`);
+  }
+  for (const tierNum of [23, 26, 27, 29, 30]) {
+    const tierDef = MISSION_TIERS.find((t) => t.tier === tierNum);
+    const killObj = tierDef.objectives.find((o) => o.id === `t${tierNum}_kills`);
+    assert.ok(
+      killObj.options?.some((opt) => opt.id === 'guardians' && opt.arenaId === 'hourglass_sanctum'),
+      `Tier ${tierNum} t${tierNum}_kills must include hourglass_sanctum Time Guardians option`
+    );
+  }
+
+  const careerRes = applyMissionRunBudget(
+    createDefaultMissionStore(),
+    {
+      arenaId: 'hourglass_sanctum',
+      kills: 10,
+      elapsedSec: 120,
+      bossesDefeated: 2,
+      killsByKind: {
+        chrono_warden: 4,
+        chrono_sniper: 3,
+        chrono_echo: 3,
+      },
+      bossKillsByKind: { boss_chronos_sovereign: 2 },
+      peakKills60s: 10,
+      fastestBossKillSec: 45,
+      structuresPlaced: 0,
+      weaponUpgradesPicked: 0,
+    },
+    createDefaultMeritStore(),
+    createDefaultWeaponTreeStore()
+  );
+  const expectedCareerKills = 10 + 2 * BOSS_CAREER_KILL_BONUS + 10 * ELITE_GUARDIAN_CAREER_KILL_BONUS;
+  assert.equal(
+    careerRes.nextStore.totalCareerKills,
+    expectedCareerKills,
+    `Career Kills must add raw kills + ${BOSS_CAREER_KILL_BONUS}/boss + ${ELITE_GUARDIAN_CAREER_KILL_BONUS}/guardian`
+  );
+
+  console.log('Tiers 21-30 Kill Objectives, Career Kill Boss/Guardian Equivalence & Time Guardians Naming OK');
+}
+
+// Les Pylônes solid columns + energy-colored stencil X-ray & zero circles/names on Mini-Boss / Modifiers
+{
+  const rendererSrc = fs.readFileSync(new URL('../src/game/monolithRenderer.ts', import.meta.url), 'utf8');
+  const gameViewSrc = fs.readFileSync(new URL('../src/components/GameView.tsx', import.meta.url), 'utf8');
+
+  assert.ok(
+    rendererSrc.includes('this.syncInstancedMesh(this.tallColumnFadePool, 0);') &&
+      !rendererSrc.includes('this.tallColumnFadePool.setMatrixAt('),
+    'Les Pylônes columns must remain 100% solid in tallColumnPool and never fade into tallColumnFadePool'
+  );
+  assert.ok(
+    rendererSrc.includes('this.tesseractXrayJointInst') &&
+      rendererSrc.includes('this.tesseractXrayHaloMesh') &&
+      rendererSrc.includes('stencilFunc: THREE.EqualStencilFunc') &&
+      rendererSrc.includes('depthFunc: THREE.GreaterDepth'),
+    'Energy-colored X-ray wireframe, joints & scan halo must render strictly on occluding stenciled columns'
+  );
+  assert.ok(
+    rendererSrc.includes('this.syncInstancedMesh(this.modifierAuraRingPool, 0, true);') &&
+      !rendererSrc.includes('this.modifierAuraRingPool.setMatrixAt('),
+    'Mini-Boss and Modifier enemies must not draw ground aura circles'
+  );
+  assert.ok(
+    !gameViewSrc.includes('MINI-BOSS') && !gameViewSrc.includes('MINI ·'),
+    'Mini-Bosses must not display a floating name label'
+  );
+  for (const m of rendererSrc.matchAll(/vertexShader:\s*`([\s\S]*?)`/g)) {
+    if (m[1].includes('#include <fog_vertex>')) {
+      assert.ok(
+        /\bmvPosition\b/.test(m[1]),
+        'Every ShaderMaterial using #include <fog_vertex> must declare mvPosition'
+      );
+    }
+  }
+
+  console.log('Solid Pylônes Columns + Energy X-Ray Overlay & No Modifier/Mini-Boss Circles or Names OK');
+}

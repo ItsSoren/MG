@@ -11,7 +11,9 @@ import {
   type EvaluatedMissionObjective,
 } from '../game/missions';
 import {
+  BOSS_CAREER_KILL_BONUS,
   CONSTELLATION_UNLOCK_LEVELS,
+  ELITE_GUARDIAN_CAREER_KILL_BONUS,
   ENERGY_COLORS,
   ENCHANTMENT_COLORS,
   KILL_PROGRESSION_TIERS,
@@ -109,6 +111,8 @@ const CONSTELLATION_DISPLAY_NAMES: Record<MeritSkillId, string> = {
 };
 
 function getRankTitle(completedTier: number, isFr: boolean): string {
+  if (completedTier >= 30) return isFr ? 'Grand Maître de la Géométrie' : 'Grandmaster of Geometry';
+  if (completedTier >= 25) return isFr ? 'Souverain du Tesseract' : 'Tesseract Sovereign';
   if (completedTier >= 20) return isFr ? 'Archonte du Monolithe' : 'Monolith Archon';
   if (completedTier >= 16) return isFr ? 'Seigneur Non-Euclidien' : 'Non-Euclidean Lord';
   if (completedTier >= 12) return isFr ? 'Maître des Variétés' : 'Manifold Master';
@@ -116,6 +120,25 @@ function getRankTitle(completedTier: number, isFr: boolean): string {
   if (completedTier >= 4) return isFr ? 'Arpenteur Hypercube' : 'Hypercube Strider';
   if (completedTier >= 1) return isFr ? 'Géomètre Astral' : 'Astral Geometer';
   return isFr ? 'Initié Euclidien' : 'Euclidean Initiate';
+}
+
+function getObjectiveScopeTag(obj: EvaluatedMissionObjective, isFr: boolean): string {
+  if (obj.kind === 'choice_or') return isFr ? '1 choix parmi' : 'Pick 1';
+  if (obj.kind === 'timed_kills_60s' || obj.kind === 'timed_boss_before_sec') {
+    return isFr ? 'Chrono' : 'Timed';
+  }
+  if (
+    obj.kind === 'single_run_kills_arena' ||
+    obj.kind === 'single_run_time_arena' ||
+    obj.kind === 'single_run_bosses' ||
+    obj.kind === 'weapon_survive_time'
+  ) {
+    return isFr ? '1 partie' : '1 run';
+  }
+  if (obj.kind === 'management_upgrades' || obj.kind === 'management_merits_equipped') {
+    return isFr ? 'Progression' : 'Build';
+  }
+  return isFr ? 'Cumulé' : 'Cumulative';
 }
 
 function buildTierRewardChips(tier: number, isFr: boolean): RewardChipInfo[] {
@@ -522,8 +545,8 @@ export function LevelRoadmapModal({
                 </h2>
                 <div className="text-[9.5px] sm:text-[10.5px] font-mono font-bold text-[#52525B] tabular-nums leading-tight truncate">
                   {isFr
-                    ? `Missions ${completedTier}/${MAX_MISSION_TIER} · Kills ${totalCareerKills.toLocaleString('fr-FR')} (P.${currentKillTier}/${MAX_KILL_TIER})`
-                    : `Missions ${completedTier}/${MAX_MISSION_TIER} · Kills ${totalCareerKills.toLocaleString('en-US')} (T.${currentKillTier}/${MAX_KILL_TIER})`}
+                    ? `Missions ${completedTier}/${MAX_MISSION_TIER} · Kills Carrière ${totalCareerKills.toLocaleString('fr-FR')} (Palier ${currentKillTier}/${MAX_KILL_TIER})`
+                    : `Missions ${completedTier}/${MAX_MISSION_TIER} · Career Kills ${totalCareerKills.toLocaleString('en-US')} (Tier ${currentKillTier}/${MAX_KILL_TIER})`}
                 </div>
               </div>
             </div>
@@ -575,12 +598,42 @@ export function LevelRoadmapModal({
             </div>
           </div>
 
-          {/* Global Progress Bar */}
-          <div className="w-full h-1.5 bg-[#E4E4E7] border border-[#0E0E10] overflow-hidden">
-            <div
-              className="h-full prism-spectrum-bar transition-all duration-300"
-              style={{ width: `${Math.max(summary.pct, killTierProgress.pct * 0.1)}%` }}
-            />
+          {/* 2-Track Clarity Meters: Missions vs All-Realm Career Kills */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
+            <div className="bg-[#F7F7F5] border border-[#0E0E10]/20 px-2 py-1.5 space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums">
+                <span className="font-black text-[#0E0E10] uppercase">
+                  {isFr ? '1. Missions · Déblocages' : '1. Missions · Unlocks'}
+                </span>
+                <span className="font-extrabold text-[#B45309]">
+                  {completedTier}/{MAX_MISSION_TIER} ({summary.pct}%)
+                </span>
+              </div>
+              <div className="w-full h-1.5 bg-[#E4E4E7] border border-[#0E0E10]/40 overflow-hidden">
+                <div
+                  className="h-full prism-spectrum-bar transition-all duration-300"
+                  style={{ width: `${summary.pct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="bg-[#F7F7F5] border border-[#0E0E10]/20 px-2 py-1.5 space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums">
+                <span className="font-black text-[#3730A3] uppercase truncate">
+                  {isFr ? '2. Kills Carrière · Toutes cités' : '2. Career Kills · All realms'}
+                </span>
+                <span className="font-extrabold text-[#0E0E10] shrink-0">
+                  {totalCareerKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')} /{' '}
+                  {(killTierProgress.nextThreshold ?? 1_000_000).toLocaleString(isFr ? 'fr-FR' : 'en-US')}
+                </span>
+              </div>
+              <div className="w-full h-1.5 bg-[#E4E4E7] border border-[#0E0E10]/40 overflow-hidden">
+                <div
+                  className="h-full bg-[#4F46E5] transition-all duration-300"
+                  style={{ width: `${killTierProgress.pct}%` }}
+                />
+              </div>
+            </div>
           </div>
 
           {/* Compact Permanent Bonuses + Segmented Filter Row */}
@@ -699,7 +752,7 @@ export function LevelRoadmapModal({
                 transition={{ duration: 0.16 }}
                 className="space-y-1.5 sm:space-y-2"
               >
-                <div className="sm:hidden flex flex-wrap items-center gap-1 text-[9px] font-mono font-bold text-[#0E0E10] pb-1">
+                <div className="sm:hidden flex flex-wrap items-center gap-1 text-[9px] font-mono font-bold text-[#0E0E10] pb-0.5">
                   <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20">
                     +{(killTierBonuses.damageMultBonus * 100).toFixed(0)}% Dég.
                   </span>
@@ -715,6 +768,36 @@ export function LevelRoadmapModal({
                   <span className="px-1.5 py-0.5 bg-[#FFFFFF] border border-[#0E0E10]/20">
                     +{(killTierBonuses.polygonMultBonus * 100).toFixed(0)}% ◆
                   </span>
+                </div>
+
+                {/* Clear All-Realm Career Kills Breakdown Banner (zero pills, typographic separators) */}
+                <div className="bg-[#FFFFFF] border-[1.5px] border-[#0E0E10]/25 px-2.5 py-1.5 text-[10px] font-mono text-[#3F3F46] space-y-0.5">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                    <span className="font-bold text-[#0E0E10]">
+                      {isFr
+                        ? `Kills Carrière (5k → 1M) = somme des 6 cités + Boss (+${BOSS_CAREER_KILL_BONUS}) + Gardiens (+${ELITE_GUARDIAN_CAREER_KILL_BONUS})`
+                        : `Career Kills (5k → 1M) = sum of all 6 realms + Bosses (+${BOSS_CAREER_KILL_BONUS}) + Time Guardians (+${ELITE_GUARDIAN_CAREER_KILL_BONUS})`}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] text-[#52525B] tabular-nums">
+                    <span>Cubes {(missionStore.cumulativeArenaKills.base ?? 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Triangles {(missionStore.cumulativeArenaKills.fog_desert ?? 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{isFr ? 'Tores' : 'Toruses'} {(missionStore.cumulativeArenaKills.abyss ?? 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{isFr ? 'Octaèdres' : 'Octahedra'} {(missionStore.cumulativeArenaKills.colossal_island ?? 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{isFr ? 'Pylônes' : 'Pylons'} {(missionStore.cumulativeArenaKills.columns_zone ?? 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#B45309] font-bold">
+                      {isFr ? 'Gardiens' : 'Guardians'} {(missionStore.cumulativeArenaKills.hourglass_sanctum ?? 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#BE123C] font-bold">
+                      Boss {(missionStore.cumulativeBossesTotal ?? 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')}
+                    </span>
+                  </div>
                 </div>
 
                 {visibleTiers.map((tier, idx) => {
@@ -834,114 +917,153 @@ export function LevelRoadmapModal({
                           </div>
                         </div>
 
-                        {/* Compact Objectives List */}
-                        <div className="space-y-1 pt-1 border-t border-[#0E0E10]/10">
-                          {tier.objectives.map((obj) => (
-                            <div key={obj.id} className="space-y-0.5">
-                              <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono leading-tight">
-                                <div className="flex items-center gap-1 min-w-0">
-                                  <MissionObjectiveIcon
-                                    icon={obj.icon}
-                                    options={obj.optionProgress}
-                                    size={13}
-                                  />
-                                  <span
-                                    className={`font-bold truncate ${
-                                      obj.completed ? 'text-[#065F46]' : 'text-[#27272A]'
-                                    }`}
-                                  >
-                                    {obj.completed ? '✓ ' : ''}
-                                    {isFr ? obj.labelFr : obj.labelEn}
-                                  </span>
-                                </div>
-                                <span className="tabular-nums font-extrabold text-[#0E0E10] shrink-0">
-                                  {obj.displayCurrent}/{obj.displayTarget}
-                                </span>
-                              </div>
-
-                              {obj.optionProgress && obj.optionProgress.length >= 2 && (
-                                <div className="flex flex-wrap items-center gap-1 pl-0.5 text-[9.5px] font-mono">
-                                  {obj.optionProgress.map((opt, oIdx) => (
-                                    <span key={opt.id} className="inline-flex items-center gap-1">
-                                      {oIdx > 0 && (
-                                        <span className="font-black text-[#71717A]">
-                                          {isFr ? 'OU' : 'OR'}
-                                        </span>
-                                      )}
-                                      <span
-                                        className={`inline-flex items-center gap-0.5 px-1 py-0.2 border tabular-nums ${
-                                          opt.completed
-                                            ? 'bg-[#DCFCE7] border-[#16A34A] text-[#14532D] font-extrabold'
-                                            : 'bg-[#FFFFFF] border-[#0E0E10]/30 text-[#3F3F46] font-bold'
-                                        }`}
-                                      >
-                                        <MissionGlyph kind={opt.icon} size={11} />
-                                        <span>{isFr ? opt.shortFr : opt.shortEn}</span>
-                                        <span className="text-[#0E0E10] font-extrabold">
-                                          {opt.displayCurrent}/{opt.displayTarget}
-                                        </span>
+                        {/* Clear Objectives List (no truncation, scope cue & per-choice progress) */}
+                        <div className="space-y-1.5 pt-1 border-t border-[#0E0E10]/12">
+                          <div className="text-[9px] font-mono font-extrabold uppercase tracking-wider text-[#52525B]">
+                            {isFr ? 'Objectifs Mission du Palier' : 'Tier Mission Objectives'}
+                          </div>
+                          {tier.objectives.map((obj) => {
+                            const scopeTag = getObjectiveScopeTag(obj, isFr);
+                            return (
+                              <div key={obj.id} className="space-y-1">
+                                <div className="flex items-start justify-between gap-2 text-[10.5px] font-mono leading-snug">
+                                  <div className="flex items-start gap-1.5 min-w-0">
+                                    <span className="pt-0.5 shrink-0">
+                                      <MissionObjectiveIcon
+                                        icon={obj.icon}
+                                        options={obj.optionProgress}
+                                        size={13}
+                                      />
+                                    </span>
+                                    <span
+                                      className={`font-bold ${
+                                        obj.completed ? 'text-[#065F46]' : 'text-[#27272A]'
+                                      }`}
+                                    >
+                                      {obj.completed ? '✓ ' : ''}
+                                      {isFr ? obj.labelFr : obj.labelEn}{' '}
+                                      <span className="text-[9px] font-bold text-[#71717A] uppercase">
+                                        · {scopeTag}
                                       </span>
                                     </span>
-                                  ))}
+                                  </div>
+                                  <span className="tabular-nums font-extrabold text-[#0E0E10] shrink-0">
+                                    {obj.displayCurrent}/{obj.displayTarget}
+                                  </span>
                                 </div>
-                              )}
 
-                              <div className="w-full h-1 bg-[#E4E4E7] border border-[#0E0E10]/30 overflow-hidden">
+                                {obj.optionProgress && obj.optionProgress.length >= 2 && (
+                                  <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 gap-1 pl-4 text-[9.5px] font-mono">
+                                    {obj.optionProgress.map((opt) => (
+                                      <div
+                                        key={opt.id}
+                                        className={`px-1.5 py-0.5 border tabular-nums space-y-0.5 ${
+                                          opt.completed
+                                            ? 'bg-[#DCFCE7] border-[#16A34A] text-[#14532D]'
+                                            : 'bg-[#FFFFFF] border-[#0E0E10]/25 text-[#3F3F46]'
+                                        }`}
+                                      >
+                                        <div className="flex items-center justify-between gap-1">
+                                          <span className="inline-flex items-center gap-1 min-w-0">
+                                            <MissionGlyph kind={opt.icon} size={11} />
+                                            <span className="font-bold truncate">
+                                              {isFr ? opt.shortFr : opt.shortEn}
+                                            </span>
+                                          </span>
+                                          <span className="text-[#0E0E10] font-extrabold shrink-0">
+                                            {opt.displayCurrent}/{opt.displayTarget}
+                                          </span>
+                                        </div>
+                                        <div className="w-full h-[3px] bg-[#E4E4E7] overflow-hidden">
+                                          <div
+                                            className={`h-full ${
+                                              opt.completed ? 'bg-[#10B981]' : 'bg-[#D97706]'
+                                            }`}
+                                            style={{ width: `${opt.pct}%` }}
+                                          />
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+
+                                <div className="w-full h-1 bg-[#E4E4E7] border border-[#0E0E10]/30 overflow-hidden">
+                                  <div
+                                    className={`h-full transition-all duration-300 ${
+                                      obj.completed ? 'bg-[#10B981]' : 'bg-[#D97706]'
+                                    }`}
+                                    style={{ width: `${obj.pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Paired Career Kill Milestone Row (Explicit All-Realms Progress Bar) */}
+                        {tier.killDef && (() => {
+                          const killGoal = tier.killDef.requiredKills;
+                          const killCur = Math.min(killGoal, totalCareerKills);
+                          const killPct = killGoal > 0 ? Math.min(100, Math.round((killCur / killGoal) * 100)) : 0;
+                          return (
+                            <div
+                              className={`px-2 py-1.5 border text-[10px] font-mono space-y-1 ${
+                                tier.killClaimable
+                                  ? 'bg-[#FEF3C7] border-[#D97706]'
+                                  : tier.killReached
+                                    ? 'bg-[#ECFDF5] border-[#10B981]/60'
+                                    : 'bg-[#F4F4F5]/90 border-[#0E0E10]/15'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <div className="flex items-center gap-1.5 min-w-0 flex-wrap tabular-nums">
+                                  <span className="font-black text-[#3730A3] uppercase text-[9px]">
+                                    {isFr ? 'Carrière · Toutes cités :' : 'Career · All realms:'}
+                                  </span>
+                                  <span className="font-black text-[#0E0E10]">
+                                    {killCur.toLocaleString(isFr ? 'fr-FR' : 'en-US')} /{' '}
+                                    {killGoal.toLocaleString(isFr ? 'fr-FR' : 'en-US')} kills
+                                  </span>
+                                  <span aria-hidden="true" className="text-[#71717A]">·</span>
+                                  <span className="text-[#059669] font-extrabold">
+                                    {isFr ? tier.killDef.bonusLabelFr : tier.killDef.bonusLabelEn}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {tier.killClaimable ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        gameAudio.playForge();
+                                        onClaimKillTiers?.([tier.killDef.tier]);
+                                      }}
+                                      className="px-2 py-0.5 bg-[#FACC15] hover:bg-[#FEF08A] border border-[#0E0E10] text-[#0E0E10] font-black uppercase text-[9.5px] flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <span>{isFr ? 'Réclamer' : 'Claim'}</span>
+                                      <span className="tabular-nums">+{tier.killDef.polygonReward.toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
+                                    </button>
+                                  ) : tier.killClaimed ? (
+                                    <span className="text-[#14532D] font-black text-[9.5px]">
+                                      ✓ +{tier.killDef.polygonReward.toLocaleString(isFr ? 'fr-FR' : 'en-US')} ◆
+                                    </span>
+                                  ) : (
+                                    <span className="text-[#52525B] font-extrabold text-[9.5px] tabular-nums">
+                                      +{tier.killDef.polygonReward.toLocaleString(isFr ? 'fr-FR' : 'en-US')} ◆
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="w-full h-1 bg-[#E4E4E7] border border-[#0E0E10]/20 overflow-hidden">
                                 <div
                                   className={`h-full transition-all duration-300 ${
-                                    obj.completed ? 'bg-[#10B981]' : 'bg-[#D97706]'
+                                    tier.killReached ? 'bg-[#10B981]' : 'bg-[#4F46E5]'
                                   }`}
-                                  style={{ width: `${obj.pct}%` }}
+                                  style={{ width: `${killPct}%` }}
                                 />
                               </div>
                             </div>
-                          ))}
-                        </div>
-
-                        {/* Paired Career Kill Milestone Row */}
-                        {tier.killDef && (
-                          <div
-                            className={`flex flex-wrap items-center justify-between gap-1.5 px-2 py-1 border text-[10px] font-mono ${
-                              tier.killClaimable
-                                ? 'bg-[#FEF3C7] border-[#D97706]'
-                                : tier.killReached
-                                  ? 'bg-[#ECFDF5] border-[#10B981]/60'
-                                  : 'bg-[#F4F4F5]/90 border-[#0E0E10]/15'
-                            }`}
-                          >
-                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                              <span className="font-black text-[#3730A3] tabular-nums">
-                                {tier.killDef.requiredKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')} kills
-                              </span>
-                              <span className="text-[#059669] font-extrabold truncate">
-                                {isFr ? tier.killDef.bonusLabelFr : tier.killDef.bonusLabelEn}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              {tier.killClaimable ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    gameAudio.playForge();
-                                    onClaimKillTiers?.([tier.killDef.tier]);
-                                  }}
-                                  className="px-2 py-0.5 bg-[#FACC15] hover:bg-[#FEF08A] border border-[#0E0E10] text-[#0E0E10] font-black uppercase text-[9.5px] flex items-center gap-1 cursor-pointer"
-                                >
-                                  <span>{isFr ? 'Réclamer' : 'Claim'}</span>
-                                  <span className="tabular-nums">+{tier.killDef.polygonReward.toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
-                                </button>
-                              ) : tier.killClaimed ? (
-                                <span className="text-[#14532D] font-black text-[9.5px]">
-                                  ✓ +{tier.killDef.polygonReward.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
-                                </span>
-                              ) : (
-                                <span className="text-[#52525B] font-extrabold text-[9.5px] tabular-nums">
-                                  +{tier.killDef.polygonReward.toLocaleString(isFr ? 'fr-FR' : 'en-US')} ◆
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        )}
+                          );
+                        })()}
 
                         {/* Management shortcut if active tier has management objective */}
                         {tier.isCurrentActive && tier.hasManagementObj && onOpenConstellation && (
