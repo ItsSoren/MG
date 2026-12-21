@@ -2514,13 +2514,11 @@ export function isFactionTierObjective(objId: string): boolean {
 }
 
 // Merge historical Career kill thresholds (5k -> 1M) directly into the 30 Mission Tiers:
-// 4 classic factions at 25% each (Cubes, Tétraèdres, Tores, Pylônes) + Time Guardians ÷100.
+// only require faction quotas for arenas already unlocked when starting the tier
+// (base: T1+, fog_desert: T2+, abyss: T3+, columns_zone: T5+, hourglass_sanctum: T6+).
 for (const tierDef of MISSION_TIERS) {
   const killDef = KILL_PROGRESSION_TIERS[tierDef.tier - 1];
   if (!killDef) continue;
-
-  const perFaction = Math.ceil(killDef.requiredKills / 4);
-  const guardianTarget = Math.max(1, Math.round(perFaction / 100));
 
   tierDef.polygonReward += killDef.polygonReward;
 
@@ -2530,56 +2528,81 @@ for (const tierDef of MISSION_TIERS) {
   const fmtFr = (n: number) => n.toLocaleString('fr-FR');
   const fmtEn = (n: number) => n.toLocaleString('en-US');
 
-  tierDef.objectives.push(
+  const completedNeeded = tierDef.tier - 1;
+  const classicFactions: Array<{
+    key: string;
+    arenaId: SpawnArenaId;
+    unlockTier: number;
+    icon: MissionObjectiveDef['icon'];
+    labelFr: (n: number) => string;
+    labelEn: (n: number) => string;
+    shortFr: string;
+    shortEn: string;
+  }> = [
     {
-      id: `t${tierDef.tier}_f_cubes`,
-      kind: 'cumulative_arena_kills',
-      category: 'cumulative',
-      target: perFaction,
-      icon: 'cube',
+      key: 'cubes',
       arenaId: 'base',
-      labelFr: `Éliminer ${fmtFr(perFaction)} Cubes`,
-      labelEn: `Defeat ${fmtEn(perFaction)} Cubes`,
+      unlockTier: 0,
+      icon: 'cube',
+      labelFr: (n) => `Éliminer ${fmtFr(n)} Cubes`,
+      labelEn: (n) => `Defeat ${fmtEn(n)} Cubes`,
       shortFr: 'Cubes',
       shortEn: 'Cubes',
     },
     {
-      id: `t${tierDef.tier}_f_tetra`,
-      kind: 'cumulative_arena_kills',
-      category: 'cumulative',
-      target: perFaction,
-      icon: 'tetra',
+      key: 'tetra',
       arenaId: 'fog_desert',
-      labelFr: `Éliminer ${fmtFr(perFaction)} Tétraèdres`,
-      labelEn: `Defeat ${fmtEn(perFaction)} Tetrahedra`,
+      unlockTier: 1,
+      icon: 'tetra',
+      labelFr: (n) => `Éliminer ${fmtFr(n)} Tétraèdres`,
+      labelEn: (n) => `Defeat ${fmtEn(n)} Tetrahedra`,
       shortFr: 'Tétraèdres',
       shortEn: 'Tetrahedra',
     },
     {
-      id: `t${tierDef.tier}_f_torus`,
-      kind: 'cumulative_arena_kills',
-      category: 'cumulative',
-      target: perFaction,
-      icon: 'torus',
+      key: 'torus',
       arenaId: 'abyss',
-      labelFr: `Éliminer ${fmtFr(perFaction)} Tores`,
-      labelEn: `Defeat ${fmtEn(perFaction)} Toruses`,
+      unlockTier: 2,
+      icon: 'torus',
+      labelFr: (n) => `Éliminer ${fmtFr(n)} Tores`,
+      labelEn: (n) => `Defeat ${fmtEn(n)} Toruses`,
       shortFr: 'Tores',
       shortEn: 'Toruses',
     },
     {
-      id: `t${tierDef.tier}_f_pylon`,
-      kind: 'cumulative_arena_kills',
-      category: 'cumulative',
-      target: perFaction,
-      icon: 'pylon',
+      key: 'pylon',
       arenaId: 'columns_zone',
-      labelFr: `Éliminer ${fmtFr(perFaction)} Pylônes`,
-      labelEn: `Defeat ${fmtEn(perFaction)} Pylons`,
+      unlockTier: 4,
+      icon: 'pylon',
+      labelFr: (n) => `Éliminer ${fmtFr(n)} Pylônes`,
+      labelEn: (n) => `Defeat ${fmtEn(n)} Pylons`,
       shortFr: 'Pylônes',
       shortEn: 'Pylons',
     },
-    {
+  ];
+
+  const unlockedClassic = classicFactions.filter((f) => f.unlockTier <= completedNeeded);
+  const perFaction = Math.ceil(killDef.requiredKills / 4);
+
+  for (const f of unlockedClassic) {
+    tierDef.objectives.push({
+      id: `t${tierDef.tier}_f_${f.key}`,
+      kind: 'cumulative_arena_kills',
+      category: 'cumulative',
+      target: perFaction,
+      icon: f.icon,
+      arenaId: f.arenaId,
+      labelFr: f.labelFr(perFaction),
+      labelEn: f.labelEn(perFaction),
+      shortFr: f.shortFr,
+      shortEn: f.shortEn,
+    });
+  }
+
+  // Time Guardians (÷100) only once Hourglass Sanctum (unlockTier=5) is unlocked (Tier 6+)
+  if (5 <= completedNeeded) {
+    const guardianTarget = Math.max(1, Math.round(Math.ceil(killDef.requiredKills / 4) / 100));
+    tierDef.objectives.push({
       id: `t${tierDef.tier}_f_guardians`,
       kind: 'cumulative_arena_kills',
       category: 'cumulative',
@@ -2590,8 +2613,8 @@ for (const tierDef of MISSION_TIERS) {
       labelEn: `Defeat ${fmtEn(guardianTarget)} Time Guardians (÷100)`,
       shortFr: 'Gardiens',
       shortEn: 'Guardians',
-    }
-  );
+    });
+  }
 }
 
 const OBJECTIVE_TIER_LOOKUP = new Map<string, number>();

@@ -3071,20 +3071,27 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
       !tierDef.objectives.some((o) => o.id === `t${tierNum}_kills`),
       `Tier ${tierNum} must replace legacy t${tierNum}_kills with explicit faction quotas`
     );
+    const completedNeeded = tierNum - 1;
     const cubes = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_cubes`);
     const tetra = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_tetra`);
     const torus = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_torus`);
     const pylon = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_pylon`);
     const guard = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_guardians`);
-    assert.ok(cubes && tetra && torus && pylon && guard, `Tier ${tierNum} must include all 5 faction kill objectives`);
-    assert.equal(cubes.target, tetra.target, `Tier ${tierNum} Cubes and Tetrahedra targets must match`);
-    assert.equal(cubes.target, torus.target, `Tier ${tierNum} Cubes and Toruses targets must match`);
-    assert.equal(cubes.target, pylon.target, `Tier ${tierNum} Cubes and Pylons targets must match`);
-    assert.equal(
-      guard.target,
-      Math.max(1, Math.round(cubes.target / 100)),
-      `Tier ${tierNum} Time Guardians quota must be 100x smaller than classic factions`
-    );
+    assert.ok(cubes, `Tier ${tierNum} must include Cubes quota`);
+    assert.equal(Boolean(tetra), completedNeeded >= 1, `Tier ${tierNum} Tetrahedra unlock mismatch`);
+    assert.equal(Boolean(torus), completedNeeded >= 2, `Tier ${tierNum} Toruses unlock mismatch`);
+    assert.equal(Boolean(pylon), completedNeeded >= 4, `Tier ${tierNum} Pylons unlock mismatch`);
+    assert.equal(Boolean(guard), completedNeeded >= 5, `Tier ${tierNum} Time Guardians unlock mismatch`);
+    if (tetra) assert.equal(cubes.target, tetra.target, `Tier ${tierNum} Cubes and Tetrahedra targets must match`);
+    if (torus) assert.equal(cubes.target, torus.target, `Tier ${tierNum} Cubes and Toruses targets must match`);
+    if (pylon) assert.equal(cubes.target, pylon.target, `Tier ${tierNum} Cubes and Pylons targets must match`);
+    if (guard) {
+      assert.equal(
+        guard.target,
+        Math.max(1, Math.round(cubes.target / 100)),
+        `Tier ${tierNum} Time Guardians quota must be 100x smaller than classic factions`
+      );
+    }
   }
   const tier30 = MISSION_TIERS.find((t) => t.tier === 30);
   assert.equal(tier30.objectives.find((o) => o.id === 't30_f_cubes').target, 250_000, 'Tier 30 Cubes must be 250k');
@@ -3529,5 +3536,23 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(evEn.displayTarget, '3,500');
 
   console.log('M1 global rebalance, boss cap (<=2), death gating, solarBeam width clamp (<=8.0), deterministic RNG & i18n OK');
+
+  // v03.02.000 regression guard: no mission tier may require faction kills in a locked arena (P0 soft-lock fix)
+  {
+    const arenaUnlock = Object.fromEntries(SPAWN_ARENAS.map((a) => [a.id, a.unlockTier]));
+    for (const tierDef of MISSION_TIERS) {
+      const maxAllowedUnlock = tierDef.tier - 1;
+      for (const obj of tierDef.objectives) {
+        if (obj.kind === 'cumulative_arena_kills' && obj.arenaId && obj.id.includes('_f_')) {
+          const req = arenaUnlock[obj.arenaId] ?? 0;
+          assert.ok(
+            req <= maxAllowedUnlock,
+            `Mission tier ${tierDef.tier} objective ${obj.id} requires locked arena ${obj.arenaId} (unlockTier=${req} > ${maxAllowedUnlock})`
+          );
+        }
+      }
+    }
+    console.log('Mission tier faction arena unlock invariant OK (no P0 soft-lock)');
+  }
 }
 

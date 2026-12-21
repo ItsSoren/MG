@@ -113,14 +113,14 @@ export const WEAPON_POWER_RATINGS: Record<WeaponId, WeaponPowerRating> = {
   mortar: { score: 80, damageScale: 1.32, cooldownScale: 1.15, ratingTitle: 'Vertical Bombardment' },
   pylon: { score: 84, damageScale: 1.08, cooldownScale: 1.10, ratingTitle: 'Tesla Node Grid' },
   pendulum: { score: 83, damageScale: 0.92, cooldownScale: 1.12, ratingTitle: 'Kinetic Resonator' },
-  diapason: { score: 85, damageScale: 0.46, cooldownScale: 1.08, ratingTitle: 'Harmonic Pulse' },
+  diapason: { score: 85, damageScale: 0.28, cooldownScale: 1.18, ratingTitle: 'Harmonic Pulse' },
   guillotine: { score: 86, damageScale: 1.40, cooldownScale: 1.20, ratingTitle: 'Orthogonal Execution' },
   barrier_3d: { score: 87, damageScale: 1.14, cooldownScale: 1.15, ratingTitle: 'Geometric Fortification' },
 
   // Mythic (Reality-bending anomalies, spacetime manipulation, apex survival)
   scythe: { score: 94, damageScale: 1.24, cooldownScale: 1.10, ratingTitle: 'Reactive Aegis' },
   vortex: { score: 95, damageScale: 0.98, cooldownScale: 1.20, ratingTitle: 'Gravitational Singularity' },
-  prism_array: { score: 93, damageScale: 1.28, cooldownScale: 1.15, ratingTitle: 'Bifrost Refractor' },
+  prism_array: { score: 93, damageScale: 1.75, cooldownScale: 0.95, ratingTitle: 'Bifrost Refractor' },
   minkowski: { score: 96, damageScale: 0.90, cooldownScale: 1.10, ratingTitle: 'Spacetime Mirror' },
   hyperfold: { score: 98, damageScale: 0.94, cooldownScale: 1.15, ratingTitle: '4D Spatial Fold' },
   solar_beam: { score: 97, damageScale: 0.98, cooldownScale: 1.20, ratingTitle: 'Celestial Ray' },
@@ -2266,12 +2266,12 @@ export const ENEMY_CATALOG: Record<EnemyKind, { description: string; trait: stri
   },
   chrono_summoner: {
     description: 'Time Guardian · Temporal Summoner',
-    trait: 'Conjures packs of fast, fragile mini-hourglasses every 3.6s that rush and slow the player on contact.',
+    trait: 'Conjures packs of fast, fragile mini-hourglasses every 4.2s that rush and slow the player on contact.',
     arenaId: 'hourglass_sanctum',
   },
   chrono_mini: {
     description: 'Time Guardian · Mini-Hourglass',
-    trait: 'Fast, fragile summoned hourglass that slows player movement (-32% for 1.8s) on contact.',
+    trait: 'Fast, fragile summoned hourglass that slows player movement (-32% for 1.4s) on contact.',
     arenaId: 'hourglass_sanctum',
   },
   boss_chronos_sovereign: {

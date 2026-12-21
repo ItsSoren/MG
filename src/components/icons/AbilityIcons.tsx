@@ -498,46 +498,37 @@ export function AbilityVectorIcon({
         </g>
       )}
 
-      {/* 13. WHIP — Cracking geometric cyan/white energy cleave arc (NO leather whip!) */}
+      {/* 13. WHIP — Horizontal S-curve magenta/amber cracking energy lash (distinct from scythe!) */}
       {id === 'whip' && (
         <g>
-          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloCyan')})`} />
-          {/* Wide energy crack glow */}
+          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloRose')})`} opacity="0.65" />
+          {/* Soft motion ribbon */}
           <path
-            d="M8 50 Q20 12 56 16 Q30 22 18 52 Z"
-            fill="#22D3EE"
-            opacity="0.38"
+            d="M12 46 C18 22 28 50 38 26 C44 13 51 15 56 18"
+            stroke="#EC4899"
+            strokeWidth="9.5"
+            strokeLinecap="round"
+            opacity="0.34"
             filter={`url(#${g('glow')})`}
           />
-          {/* Secondary rose edge echo */}
+          {/* Main S-lash energy body */}
           <path
-            d="M10 52 Q24 14 57 18"
-            stroke="#E879F9"
-            strokeWidth="3.4"
+            d="M12 46 C18 22 28 50 38 26 C44 13 51 15 56 18"
+            stroke={`url(#${g('magenta')})`}
+            strokeWidth="6.2"
             strokeLinecap="round"
-            opacity="0.7"
           />
-          {/* Main geometric slash ribbon */}
-          <g filter={`url(#${g('soft')})`}>
-            <path
-              d="M7 51 C14 23 30 9 57 15 C36 16 24 28 19 52 Z"
-              fill={`url(#${g('cyan')})`}
-              stroke={stroke}
-              strokeWidth="2.4"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M12 46 C18 24 32 13 54 15"
-              stroke="#FFFFFF"
-              strokeWidth="3.4"
-              strokeLinecap="round"
-            />
-          </g>
-          {/* Sonic tip crack starburst */}
-          <polygon points="57,15 62,8 56,12 58,5 53,12 47,9 51,15" fill="#FFFFFF" stroke="#06B6D4" strokeWidth="1.2" />
-          {/* Geometric handle node */}
-          <polygon points="6,48 16,52 12,60 4,56" fill="#0F172A" stroke={stroke} strokeWidth="2.2" strokeLinejoin="round" />
-          <circle cx="10" cy="54" r="2.3" fill="#67E8F9" />
+          <path
+            d="M12 46 C18 22 28 50 38 26 C44 13 51 15 56 18"
+            stroke="#FEF08A"
+            strokeWidth="2.3"
+            strokeLinecap="round"
+          />
+          {/* Crack starburst at whip tip */}
+          <polygon points="56,18 62,12 57,16 59,8 54,15 48,12 52,18 48,24 54,21 58,26" fill="#FFFFFF" stroke="#F43F5E" strokeWidth="1.2" strokeLinejoin="round" />
+          {/* Solid grip handle */}
+          <rect x="4" y="43" width="12" height="7" rx="2" transform="rotate(-48 10 46.5)" fill="#1E293B" stroke={stroke} strokeWidth="2.2" />
+          <circle cx="12" cy="46" r="2.4" fill="#FDE047" stroke={stroke} strokeWidth="1.2" />
         </g>
       )}
 
@@ -553,18 +544,25 @@ export function AbilityVectorIcon({
         </g>
       )}
 
-      {/* 15. STAR_BOOMERANG — Spinning 4-point faceted magenta/gold crystalline shuriken */}
+      {/* 15. STAR_BOOMERANG — Unmistakable V-shaped crystalline boomerang with curved return path */}
       {id === 'star_boomerang' && (
         <g>
-          <circle cx="32" cy="32" r="23" fill={`url(#${g('haloRose')})`} />
-          {/* Curved return trail */}
-          <path d="M10 18 A25 25 0 0 1 54 44" stroke="#FACC15" strokeWidth="3.2" strokeLinecap="round" strokeDasharray="5 4" />
+          <circle cx="32" cy="32" r="23" fill={`url(#${g('haloRose')})`} opacity="0.65" />
+          {/* Curved return arc + arrowhead */}
+          <path d="M12 48 A26 26 0 0 0 53 38" stroke="#FACC15" strokeWidth="3" strokeLinecap="round" strokeDasharray="5 4" fill="none" />
+          <polygon points="10,44 13,53 19,46" fill="#FACC15" stroke={stroke} strokeWidth="1.5" strokeLinejoin="round" />
+          {/* Faceted V-boomerang */}
           <g filter={`url(#${g('soft')})`}>
-            <polygon points="32,4 40,24 60,32 40,40 32,60 24,40 4,32 24,24" fill={`url(#${g('magenta')})`} stroke={stroke} strokeWidth="2.5" strokeLinejoin="round" />
-            <polygon points="32,4 40,24 32,32 24,24" fill="#FEF08A" opacity="0.88" />
-            <polygon points="60,32 40,40 32,32 40,24" fill="#FDE047" opacity="0.6" />
-            <polygon points="32,60 24,40 32,32 40,40" fill="#831843" opacity="0.72" />
-            <circle cx="32" cy="32" r="5" fill="#FFFFFF" stroke={stroke} strokeWidth="2" />
+            <path
+              d="M12 16 L46 10 L54 19 L34 26 L44 50 L32 54 L20 26 Z"
+              fill={`url(#${g('magenta')})`}
+              stroke={stroke}
+              strokeWidth="2.5"
+              strokeLinejoin="round"
+            />
+            <polygon points="12,16 46,10 34,26 20,26" fill="#FEF08A" opacity="0.65" />
+            <polygon points="20,26 34,26 44,50 32,54" fill="#831843" opacity="0.55" />
+            <circle cx="27" cy="24" r="4" fill="#FFFFFF" stroke={stroke} strokeWidth="1.8" />
           </g>
         </g>
       )}
@@ -655,15 +653,19 @@ export function AbilityVectorIcon({
         </g>
       )}
 
-      {/* 20. MINKOWSKI — Nested spacetime mirror diamonds in violet/cyan with gold ring */}
+      {/* 20. MINKOWSKI — Spacetime light-cone X diagram with twin mirrored echo cores */}
       {id === 'minkowski' && (
         <g>
-          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloViolet')})`} />
-          <ellipse cx="32" cy="32" rx="26" ry="11" stroke="#FACC15" strokeWidth="2.8" fill="none" />
-          <polygon points="32,4 52,32 32,60 12,32" fill={`url(#${g('violet')})`} fillOpacity="0.65" stroke={stroke} strokeWidth="2.4" strokeLinejoin="round" />
-          <polygon points="32,14 45,32 32,50 19,32" fill={`url(#${g('cyan')})`} stroke={stroke} strokeWidth="2.2" strokeLinejoin="round" />
-          <polygon points="32,14 45,32 32,32" fill="#FFFFFF" opacity="0.72" />
-          <circle cx="32" cy="32" r="4.2" fill="#FFFFFF" stroke="#6366F1" strokeWidth="1.6" />
+          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloViolet')})`} opacity="0.7" />
+          {/* Upper & lower spacetime cones */}
+          <polygon points="10,9 54,9 32,32" fill={`url(#${g('violet')})`} fillOpacity="0.85" stroke={stroke} strokeWidth="2.3" strokeLinejoin="round" />
+          <polygon points="32,32 54,55 10,55" fill={`url(#${g('cyan')})`} fillOpacity="0.85" stroke={stroke} strokeWidth="2.3" strokeLinejoin="round" />
+          {/* Light-cone X axis & gold present horizon */}
+          <line x1="7" y1="32" x2="57" y2="32" stroke="#FACC15" strokeWidth="3.2" strokeLinecap="round" />
+          <line x1="32" y1="6" x2="32" y2="58" stroke="#FFFFFF" strokeWidth="1.5" strokeDasharray="3 3" opacity="0.8" />
+          {/* Mirrored origin diamond */}
+          <polygon points="32,24 40,32 32,40 24,32" fill="#FFFFFF" stroke={stroke} strokeWidth="2.2" strokeLinejoin="round" />
+          <circle cx="32" cy="32" r="3" fill="#6366F1" />
         </g>
       )}
 
@@ -685,21 +687,22 @@ export function AbilityVectorIcon({
         </g>
       )}
 
-      {/* 22. HYPERFOLD (Focus 4D) — Gold/magenta core with 4 orbiting truncated octahedra */}
+      {/* 22. HYPERFOLD (Focus 4D) — Nested 4D tesseract hypercube with gold struts & magenta heart */}
       {id === 'hyperfold' && (
         <g>
-          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloViolet')})`} />
-          <circle cx="32" cy="32" r="19" stroke="#FACC15" strokeWidth="2" strokeDasharray="4 3" opacity="0.88" />
-          {/* 4 orbiting truncated octahedra */}
-          <polygon points="32,4 40,12 32,20 24,12" fill={`url(#${g('gold')})`} stroke={stroke} strokeWidth="2.1" strokeLinejoin="round" />
-          <polygon points="52,24 60,32 52,40 44,32" fill={`url(#${g('magenta')})`} stroke={stroke} strokeWidth="2.1" strokeLinejoin="round" />
-          <polygon points="32,44 40,52 32,60 24,52" fill={`url(#${g('gold')})`} stroke={stroke} strokeWidth="2.1" strokeLinejoin="round" />
-          <polygon points="12,24 20,32 12,40 4,32" fill={`url(#${g('magenta')})`} stroke={stroke} strokeWidth="2.1" strokeLinejoin="round" />
-          {/* Radiant central core */}
+          <circle cx="32" cy="32" r="25" fill={`url(#${g('haloViolet')})`} opacity="0.75" />
+          {/* Outer cube frame */}
+          <rect x="9" y="9" width="46" height="46" fill="#312E81" fillOpacity="0.32" stroke="#FACC15" strokeWidth="3.2" strokeLinejoin="round" />
+          <rect x="9" y="9" width="46" height="46" stroke={stroke} strokeWidth="1.4" fill="none" />
+          {/* Corner perspective struts */}
+          <line x1="9" y1="9" x2="21" y2="21" stroke="#FDE047" strokeWidth="2.6" />
+          <line x1="55" y1="9" x2="43" y2="21" stroke="#FDE047" strokeWidth="2.6" />
+          <line x1="9" y1="55" x2="21" y2="43" stroke="#FDE047" strokeWidth="2.6" />
+          <line x1="55" y1="55" x2="43" y2="43" stroke="#FDE047" strokeWidth="2.6" />
+          {/* Inner cube heart */}
           <g filter={`url(#${g('soft')})`}>
-            <polygon points="32,20 44,32 32,44 20,32" fill={`url(#${g('magenta')})`} stroke={stroke} strokeWidth="2.4" strokeLinejoin="round" />
-            <polygon points="32,24 40,32 32,40 24,32" fill={`url(#${g('gold')})`} />
-            <circle cx="32" cy="32" r="4" fill="#FFFFFF" />
+            <rect x="21" y="21" width="22" height="22" fill={`url(#${g('magenta')})`} stroke={stroke} strokeWidth="2.4" strokeLinejoin="round" />
+            <circle cx="32" cy="32" r="5" fill="#FFFFFF" stroke="#A855F7" strokeWidth="1.8" />
           </g>
         </g>
       )}
@@ -761,16 +764,25 @@ export function AbilityVectorIcon({
           15 PASSIVES (Semantic color coding)
          ============================================================ */}
 
-      {/* Précision (Critiques) — Incandescent crimson-red sharp star reticle */}
+      {/* Précision (Critiques) — Crisp crimson sniper crosshair reticle */}
       {id === 'passive_crit' && (
         <g>
-          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloRose')})`} />
-          <circle cx="32" cy="32" r="17" stroke="#EF4444" strokeWidth="2.4" strokeDasharray="6 4" fill="none" />
-          <g filter={`url(#${g('soft')})`}>
-            <polygon points="32,4 39,25 60,32 39,39 32,60 25,39 4,32 25,25" fill={`url(#${g('crimson')})`} stroke={stroke} strokeWidth="2.5" strokeLinejoin="round" />
-            <polygon points="32,4 39,25 32,32 25,25" fill="#FFFFFF" opacity="0.72" />
-            <circle cx="32" cy="32" r="4.5" fill="#FEF08A" />
-          </g>
+          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloRose')})`} opacity="0.65" />
+          {/* Outer target ring */}
+          <circle cx="32" cy="32" r="19" stroke="#EF4444" strokeWidth="3.6" fill="#7F1D1D" fillOpacity="0.18" />
+          <circle cx="32" cy="32" r="19" stroke={stroke} strokeWidth="1.2" fill="none" />
+          {/* 4 cardinal crosshair ticks */}
+          <line x1="32" y1="4" x2="32" y2="18" stroke="#FFFFFF" strokeWidth="4.4" strokeLinecap="round" />
+          <line x1="32" y1="4" x2="32" y2="18" stroke="#EF4444" strokeWidth="2.4" strokeLinecap="round" />
+          <line x1="32" y1="46" x2="32" y2="60" stroke="#FFFFFF" strokeWidth="4.4" strokeLinecap="round" />
+          <line x1="32" y1="46" x2="32" y2="60" stroke="#EF4444" strokeWidth="2.4" strokeLinecap="round" />
+          <line x1="4" y1="32" x2="18" y2="32" stroke="#FFFFFF" strokeWidth="4.4" strokeLinecap="round" />
+          <line x1="4" y1="32" x2="18" y2="32" stroke="#EF4444" strokeWidth="2.4" strokeLinecap="round" />
+          <line x1="46" y1="32" x2="60" y2="32" stroke="#FFFFFF" strokeWidth="4.4" strokeLinecap="round" />
+          <line x1="46" y1="32" x2="60" y2="32" stroke="#EF4444" strokeWidth="2.4" strokeLinecap="round" />
+          {/* Locked center diamond */}
+          <polygon points="32,23 41,32 32,41 23,32" fill={`url(#${g('crimson')})`} stroke={stroke} strokeWidth="2" filter={`url(#${g('soft')})`} />
+          <circle cx="32" cy="32" r="3" fill="#FEF08A" />
         </g>
       )}
 
@@ -864,26 +876,46 @@ export function AbilityVectorIcon({
         </g>
       )}
 
-      {/* Blindage (Réduction de dégâts & Onde) — Steel-blue armor plate + bright shockwave */}
+      {/* Blindage (Réduction de dégâts & Onde) — Layered steel chevron armor plate + ricochet spark */}
       {id === 'passive_reactive_armor' && (
         <g>
-          <circle cx="32" cy="32" r="26" stroke="#67E8F9" strokeWidth="3.2" strokeDasharray="7 5" fill="none" />
-          <polygon points="32,7 54,18 49,45 32,57 15,45 10,18" fill={`url(#${g('steel')})`} stroke={stroke} strokeWidth="2.6" strokeLinejoin="round" />
-          <polygon points="32,7 54,18 32,32 10,18" fill="#E0F2FE" opacity="0.65" />
-          <polygon points="32,16 44,23 41,40 32,47 23,40 20,23" fill="#3B82F6" stroke={stroke} strokeWidth="2" />
-          <circle cx="32" cy="32" r="4" fill="#FFFFFF" />
+          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloCyan')})`} opacity="0.45" />
+          {/* Heavy chamfered armor plate */}
+          <polygon points="10,12 54,12 56,34 32,56 8,34" fill={`url(#${g('steel')})`} stroke={stroke} strokeWidth="2.6" strokeLinejoin="round" />
+          <polygon points="14,16 50,16 51,32 32,49 13,32" fill="#334155" stroke="#94A3B8" strokeWidth="1.5" strokeLinejoin="round" />
+          {/* Reinforced V-plate */}
+          <polygon points="18,22 32,30 46,22 44,32 32,42 20,32" fill="#64748B" stroke={stroke} strokeWidth="1.8" strokeLinejoin="round" />
+          {/* Deflected amber ricochet spark */}
+          <path d="M56 8 L44 20 L58 24" stroke="#FACC15" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" filter={`url(#${g('soft')})`} />
+          <circle cx="44" cy="20" r="3.4" fill="#FFFFFF" stroke="#F59E0B" strokeWidth="1.4" />
         </g>
       )}
 
-      {/* Bouclier (Bouclier rechargeable) — Translucent luminous cyan hex-faceted dome */}
+      {/* Bouclier (Bouclier rechargeable) — Luminous cyan energy dome + recharging lightning bolt */}
       {id === 'passive_thorns' && (
         <g>
           <circle cx="32" cy="32" r="25" fill={`url(#${g('haloCyan')})`} />
-          <circle cx="32" cy="32" r="22" fill="#22D3EE" fillOpacity="0.34" stroke="#67E8F9" strokeWidth="3" filter={`url(#${g('soft')})`} />
-          <circle cx="32" cy="32" r="22" stroke={stroke} strokeWidth="2.1" fill="none" />
-          <polygon points="32,15 47,23.5 47,40.5 32,49 17,40.5 17,23.5" fill="#E0F2FE" fillOpacity="0.38" stroke="#FFFFFF" strokeWidth="2" />
-          <path d="M18 22 Q28 11 43 18" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" opacity="0.82" />
-          <circle cx="32" cy="32" r="4" fill="#FFFFFF" />
+          {/* Energy dome arc */}
+          <path
+            d="M8 44 A24 24 0 0 1 56 44 Z"
+            fill="#22D3EE"
+            fillOpacity="0.38"
+            stroke="#67E8F9"
+            strokeWidth="3"
+            filter={`url(#${g('soft')})`}
+          />
+          <path d="M8 44 A24 24 0 0 1 56 44 Z" stroke={stroke} strokeWidth="2.2" fill="none" />
+          {/* Base ground emitter bar */}
+          <rect x="6" y="44" width="52" height="7" rx="2" fill="#0F172A" stroke={stroke} strokeWidth="2.2" />
+          <line x1="12" y1="47.5" x2="52" y2="47.5" stroke="#67E8F9" strokeWidth="2" strokeLinecap="round" />
+          {/* Recharging energy bolt */}
+          <polygon
+            points="35,19 25,33 32,33 29,43 40,28 33,28"
+            fill="#FEF08A"
+            stroke={stroke}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
         </g>
       )}
 
@@ -902,13 +934,15 @@ export function AbilityVectorIcon({
         </g>
       )}
 
-      {/* Écho — Overlapping amethyst/violet + cyan reverberating diamonds */}
+      {/* Écho — Triple stepped reverberating wave bars radiating from origin */}
       {id === 'passive_echo' && (
         <g>
-          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloViolet')})`} />
-          <polygon points="22,12 38,32 22,52 6,32" fill="#22D3EE" fillOpacity="0.45" stroke={stroke} strokeWidth="2.1" />
-          <polygon points="40,12 56,32 40,52 24,32" fill={`url(#${g('violet')})`} stroke={stroke} strokeWidth="2.4" filter={`url(#${g('soft')})`} />
-          <polygon points="40,20 49,32 40,44 31,32" fill="#FFFFFF" opacity="0.75" />
+          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloViolet')})`} opacity="0.6" />
+          {/* Fading trailing echoes */}
+          <rect x="6" y="16" width="12" height="32" rx="3" fill="#22D3EE" fillOpacity="0.35" stroke="#22D3EE" strokeWidth="2" />
+          <rect x="24" y="12" width="13" height="40" rx="3" fill="#818CF8" fillOpacity="0.65" stroke={stroke} strokeWidth="2.2" />
+          <rect x="43" y="8" width="14" height="48" rx="3" fill={`url(#${g('violet')})`} stroke={stroke} strokeWidth="2.5" filter={`url(#${g('soft')})`} />
+          <line x1="50" y1="16" x2="50" y2="48" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
         </g>
       )}
 
@@ -924,14 +958,17 @@ export function AbilityVectorIcon({
         </g>
       )}
 
-      {/* Vide Spectral — Phased indigo/cyan hollow diamond with speed wisps */}
+      {/* Vide Spectral — Dashed phasing ghost sphere slipping straight through a solid wall */}
       {id === 'passive_spectral_void' && (
         <g>
-          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloViolet')})`} />
-          <path d="M6 26 H18 M4 38 H16" stroke="#38BDF8" strokeWidth="3.2" strokeLinecap="round" />
-          <polygon points="36,8 56,32 36,56 16,32" fill={`url(#${g('indigo')})`} fillOpacity="0.58" stroke="#67E8F9" strokeWidth="2.8" />
-          <polygon points="36,18 47,32 36,46 25,32" fill="#0F172A" stroke="#FFFFFF" strokeWidth="2" />
-          <circle cx="36" cy="32" r="4.5" fill="#67E8F9" filter={`url(#${g('soft')})`} />
+          <circle cx="36" cy="32" r="22" fill={`url(#${g('haloCyan')})`} opacity="0.55" />
+          {/* Solid obstacle pillar being phased through */}
+          <rect x="27" y="6" width="10" height="52" rx="1.5" fill="#1E293B" stroke={stroke} strokeWidth="2.3" />
+          <line x1="32" y1="10" x2="32" y2="54" stroke="#64748B" strokeWidth="1.5" strokeDasharray="4 4" />
+          {/* Ghost phasing motion arrow & translucent orb */}
+          <circle cx="32" cy="32" r="14" fill="#6366F1" fillOpacity="0.52" stroke="#67E8F9" strokeWidth="3" strokeDasharray="5 3" filter={`url(#${g('soft')})`} />
+          <path d="M6 32 H48" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" />
+          <polygon points="56,32 44,24 44,40" fill="#67E8F9" stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
         </g>
       )}
 
@@ -954,15 +991,25 @@ export function AbilityVectorIcon({
         </g>
       )}
 
-      {/* Ancre Gravitationnelle — Heavy violet/gold anchor prism pulling curved field lines */}
+      {/* Ancre Gravitationnelle — Literal bold geometric anchor with gold ring & violet core */}
       {id === 'passive_gravitational_anchor' && (
         <g>
-          <circle cx="32" cy="32" r="24" fill={`url(#${g('haloViolet')})`} />
-          <ellipse cx="32" cy="32" rx="26" ry="12" stroke="#F59E0B" strokeWidth="2.8" fill="none" />
-          <ellipse cx="32" cy="32" rx="26" ry="12" transform="rotate(60 32 32)" stroke="#38BDF8" strokeWidth="2.6" fill="none" />
-          <ellipse cx="32" cy="32" rx="26" ry="12" transform="rotate(-60 32 32)" stroke="#A855F7" strokeWidth="2.6" fill="none" />
-          <polygon points="32,16 44,32 32,48 20,32" fill={`url(#${g('gold')})`} stroke={stroke} strokeWidth="2.5" strokeLinejoin="round" />
-          <circle cx="32" cy="32" r="4.5" fill="#1E1B4B" />
+          <circle cx="32" cy="34" r="24" fill={`url(#${g('haloViolet')})`} opacity="0.65" />
+          {/* Top shackle ring */}
+          <circle cx="32" cy="12" r="6" fill="none" stroke={`url(#${g('gold')})`} strokeWidth="4.2" />
+          <circle cx="32" cy="12" r="6" fill="none" stroke={stroke} strokeWidth="1.4" />
+          {/* Crossbar */}
+          <line x1="18" y1="24" x2="46" y2="24" stroke="#FACC15" strokeWidth="6" strokeLinecap="round" />
+          <line x1="18" y1="24" x2="46" y2="24" stroke={stroke} strokeWidth="1.6" strokeLinecap="round" />
+          {/* Vertical heavy shaft */}
+          <line x1="32" y1="18" x2="32" y2="52" stroke="#FACC15" strokeWidth="6.5" strokeLinecap="round" />
+          <line x1="32" y1="18" x2="32" y2="52" stroke={stroke} strokeWidth="1.6" strokeLinecap="round" />
+          {/* Curved anchor flukes */}
+          <path d="M12 36 C12 56 52 56 52 36" fill="none" stroke={`url(#${g('violet')})`} strokeWidth="7" strokeLinecap="round" />
+          <path d="M12 36 C12 56 52 56 52 36" fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+          {/* Fluke arrow tips */}
+          <polygon points="12,30 6,41 18,41" fill="#A855F7" stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
+          <polygon points="52,30 46,41 58,41" fill="#A855F7" stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
         </g>
       )}
     </svg>

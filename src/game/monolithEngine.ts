@@ -3401,6 +3401,7 @@ export class MonolithEngine {
               this.releaseHitSet(this.projectiles[pi].hitIds);
             }
             this.projectiles.length = 0;
+            this.pendingFamiliarShots.length = 0;
             this.focus.clear();
             this.solarBeam.clear();
             this.kaleideod.clear();
@@ -7273,7 +7274,7 @@ export class MonolithEngine {
           : minkVar === 'minkowski_army'
             ? 1.4
             : 1.25);
-      const cloneMaxHp = Math.max(14, Math.round(this.maxHp * 0.75 * (ultHpMult >= 1.0 ? 1.0 : ultHpMult)));
+      const cloneMaxHp = Math.max(14, Math.round(this.maxHp * 0.75 * ultHpMult));
 
       for (const [k, v] of this.minkowskiHitCooldowns) {
         if (v - dt <= 0) this.minkowskiHitCooldowns.delete(k);
