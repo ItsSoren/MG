@@ -101,6 +101,8 @@ interface BossRigInstance {
   shadowSize: number;
   baseY: number;
   assignedId: number;
+  fractureUniform: { value: number };
+  glitchUniform: { value: number };
 }
 
 const CHIMERA_CROWN_KINDS: ChimeraCrownKind[] = ['torus', 'halo', 'crown', 'blades'];
@@ -1880,6 +1882,17 @@ function createTesseractMineGeometry(): THREE.BufferGeometry {
   return mergeFlatGeometries(parts);
 }
 
+function createMortarShellGeometry(): THREE.BufferGeometry {
+  // Sleek 2-part beveled artillery monolith shell (1 instanced draw call)
+  const body = new THREE.CylinderGeometry(0.38, 0.54, 2.05, 8, 1);
+  body.rotateY(Math.PI / 8);
+  body.translate(0, 0.15, 0);
+  const nose = new THREE.CylinderGeometry(0.14, 0.38, 0.85, 8, 1);
+  nose.rotateY(Math.PI / 8);
+  nose.translate(0, -1.25, 0);
+  return mergeFlatGeometries([body, nose]);
+}
+
 const weaponChromaticUniforms = {
   uTime: { value: 0 },
   uEnergyColor: { value: new THREE.Color(0xffffff) },
@@ -2984,7 +2997,15 @@ function attachFractureShader(
     timeUniform: { value: number };
   }
 ): void {
-  mat.customProgramCacheKey = () => (options.instanced ? 'fracture_instanced_v1' : 'fracture_boss_v1');
+  const isStdMat = (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial === true;
+  mat.customProgramCacheKey = () =>
+    options.instanced
+      ? isStdMat
+        ? 'fracture_instanced_std_v1'
+        : 'fracture_instanced_v1'
+      : isStdMat
+        ? 'fracture_boss_std_v1'
+        : 'fracture_boss_v1';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFractureTime = options.timeUniform;
     shader.uniforms.uAbyssMode = abyssLightUniforms.uAbyssMode;
@@ -3022,8 +3043,8 @@ function attachFractureShader(
     float sliceRand = fract(sin(sliceId * 19.7 + gStep * 13.3) * 43758.5453);
     float sliceRand2 = fract(sin(sliceId * 31.1 + gStep * 7.9) * 43758.5453);
     float activeSlice = step(0.32, sliceRand);
-    float shiftAmt = (sliceRand - 0.5) * 0.72 * activeSlice;
-    float shiftZ = (sliceRand2 - 0.5) * 0.42 * activeSlice;
+    float shiftAmt = (sliceRand - 0.5) * 0.16 * activeSlice;
+    float shiftZ = (sliceRand2 - 0.5) * 0.10 * activeSlice;
     transformed.x += shiftAmt;
     transformed.z += shiftZ;
   }`
@@ -3086,7 +3107,8 @@ float glassCutRim(vec3 p, vec3 n, float off, float width) {
           float blockCell = glitchHash(floor(xCoord * blockFreq) * 13.7 + rowBand * 7.3 + tStep * 5.9);
           float barFlash = step(0.76, fineSeed);
           float bw = step(0.47, mix(blockCell, barFlash, 0.34));
-          gl_FragColor.rgb = mix(vec3(0.02, 0.02, 0.024), vec3(0.98, 0.98, 0.985), bw);
+          vec3 glitchStatic = mix(vec3(0.06, 0.06, 0.08), vec3(0.88, 0.88, 0.90), bw);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, glitchStatic, 0.38);
         }
 
         if (vFracture > 0.14) {
@@ -3583,8 +3605,8 @@ function createScytheSlashMaterial(): THREE.ShaderMaterial {
         float tailFade = pow(arcT, 1.28) * smoothstep(1.0, 0.88, arcT * 0.96);
         float lifeFade = smoothstep(0.0, 0.10, prog) * smoothstep(1.0, 0.54, prog);
 
-        vec3 col = mix(uSlashColor * streak, uAccentColor, outerLip * 0.34);
-        float alpha = clamp((band * tailFade * 0.94 + outerLip * 0.24) * lifeFade * boost, 0.0, 0.95);
+        vec3 col = mix(uSlashColor * streak, uAccentColor, outerLip * 0.52);
+        float alpha = clamp((band * tailFade * 0.70 + outerLip * 0.34) * lifeFade * boost, 0.0, 0.72);
         if (alpha < 0.01) discard;
 
         gl_FragColor = vec4(col, alpha);
@@ -3976,10 +3998,10 @@ function createWhipLightStreamMaterial(): THREE.ShaderMaterial {
         float endFade = smoothstep(0.0, 0.055, along) * smoothstep(1.0, 0.84, along);
         float lifeFade = smoothstep(0.0, 0.24, lifeRatio) * (1.0 - smoothstep(0.94, 1.0, lifeRatio));
 
-        vec3 prismHue = spectrumColor(fract(along * 1.5 - hNorm * 0.65 - uTime * 0.55)) * 1.35;
-        vec3 rayTint = mix(prismHue, mix(prismHue, uEnergyColor * 1.35, 0.45), uHasTint);
-        vec3 col = mix(rayTint, vec3(1.0, 0.995, 0.97) * 1.35, clamp(crackBlaze + motes * 0.85, 0.0, 1.0));
-        float alpha = clamp((crackBlaze * 0.82 + streamBody * 0.58 + motes * 0.62) * opening * endFade * lifeFade, 0.0, 0.92);
+        vec3 prismHue = spectrumColor(fract(along * 1.5 - hNorm * 0.65 - uTime * 0.55)) * 0.90;
+        vec3 rayTint = mix(prismHue, mix(prismHue, uEnergyColor * 0.95, 0.45), uHasTint);
+        vec3 col = mix(rayTint, vec3(1.0, 0.96, 0.88) * 0.92, clamp(crackBlaze * 0.55 + motes * 0.45, 0.0, 0.58));
+        float alpha = clamp((crackBlaze * 0.48 + streamBody * 0.36 + motes * 0.38) * opening * endFade * lifeFade, 0.0, 0.44);
         if (alpha < 0.01) discard;
 
         gl_FragColor = vec4(col, alpha);
@@ -4376,12 +4398,12 @@ function createPendulumBreachSlashMaterial(): THREE.ShaderMaterial {
         float sparkStreaks = smoothstep(0.82, 0.97, sparkX * sparkY) * pow(max(0.0, 1.0 - h), 0.7) * openAmt * (isUlt > 0.5 ? 0.85 : 0.45);
 
         vec3 tint = mix(
-          isUlt > 0.5 ? vec3(1.0, 0.85, 0.40) : vec3(0.94, 0.97, 1.0),
+          isUlt > 0.5 ? vec3(1.0, 0.78, 0.28) : vec3(0.56, 0.86, 1.0),
           uEnergyColor,
-          uHasTint * 0.52
+          uHasTint * 0.58
         );
-        vec3 col = mix(tint, vec3(1.0), clamp(crestBody + riftGlow * 0.65 + sparkStreaks * 0.8, 0.0, 1.0));
-        float alpha = clamp((crestBody + riftGlow + streamCurtain + sparkStreaks * 0.7) * cutReveal * endFade, 0.0, 0.94);
+        vec3 col = mix(tint, vec3(1.0, 0.95, 0.82), clamp((crestBody * 0.45 + riftGlow * 0.35 + sparkStreaks * 0.40), 0.0, 0.42));
+        float alpha = clamp((crestBody * 0.62 + riftGlow * 0.58 + streamCurtain * 0.52 + sparkStreaks * 0.42) * cutReveal * endFade, 0.0, 0.40);
         if (alpha < 0.01) discard;
 
         gl_FragColor = vec4(col, alpha);
@@ -4686,6 +4708,143 @@ function createBossSlamTelegraphMaterial(): THREE.ShaderMaterial {
   });
 }
 
+function createMortarTelegraphMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uTime: { value: 0 },
+        uEnergyColor: { value: new THREE.Color(0x38bdf8) },
+      },
+    ]),
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: true,
+    vertexShader: `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      varying vec3 vInst;
+      void main() {
+        vUv = uv;
+        #ifdef USE_INSTANCING_COLOR
+          vInst = instanceColor;
+        #else
+          vInst = vec3(0.5, 0.0, 0.0);
+        #endif
+        vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      uniform float uTime;
+      uniform vec3 uEnergyColor;
+      varying vec2 vUv;
+      varying vec3 vInst;
+
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+        // vInst.r = fall progress [0..1], vInst.b = isEnemy (0 player mortar, 1 enemy lob)
+        float prog = clamp(vInst.r, 0.0, 1.0);
+        float isEnemy = step(0.5, vInst.b);
+        float angle = atan(p.y, p.x);
+        float dash = smoothstep(0.0, 0.14, abs(fract(angle * 2.54648) - 0.5) - 0.08);
+        float outerRing = (1.0 - smoothstep(0.022, 0.048, abs(r - 0.94))) * mix(0.62 + 0.38 * dash, 1.0, isEnemy);
+        float closeR = mix(0.18, 0.96, prog);
+        float closeRing = 1.0 - smoothstep(0.020, 0.050, abs(r - closeR));
+        float softFill = smoothstep(0.95, 0.70, r) * (0.06 + 0.09 * prog);
+        float ticks = smoothstep(0.84, 0.87, r) * (1.0 - smoothstep(0.95, 0.98, r))
+          * (1.0 - smoothstep(0.02, 0.06, abs(fract(angle * 1.27324 + 0.5) - 0.5)));
+
+        // Friendly mortars stay strictly cool/player-tinted (never crimson red!)
+        vec3 friendlyHue = mix(vec3(0.24, 0.78, 0.96), uEnergyColor, 0.55);
+        vec3 enemyHue = vec3(0.92, 0.24, 0.28);
+        vec3 baseCol = mix(friendlyHue, enemyHue, isEnemy);
+        vec3 col = mix(baseCol, vec3(0.92, 0.96, 1.0), closeRing * 0.28);
+        float alpha = clamp(softFill + outerRing * 0.44 + closeRing * 0.48 + ticks * 0.24, 0.0, 0.52);
+        if (alpha < 0.008) discard;
+        gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }
+    `,
+  });
+}
+
+function createTesseractMineRingMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uTime: { value: 0 },
+      },
+    ]),
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: true,
+    vertexShader: `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      varying vec3 vInst;
+      void main() {
+        vUv = uv;
+        #ifdef USE_INSTANCING_COLOR
+          vInst = instanceColor;
+        #else
+          vInst = vec3(1.0, 0.0, 0.2);
+        #endif
+        vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vInst;
+
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+        // vInst.r = armed [0..1], vInst.g = isSingularity [0..1], vInst.b = urgency [0..1]
+        float armed = clamp(vInst.r, 0.0, 1.0);
+        float isSing = step(0.5, vInst.g);
+        float urgency = clamp(vInst.b, 0.0, 1.0);
+        float angle = atan(p.y, p.x);
+
+        // Dashed outer perimeter ring
+        float rotAng = angle + uTime * (0.4 + urgency * 1.4);
+        float seg = smoothstep(0.0, 0.16, abs(fract(rotAng * 1.90986) - 0.5) - 0.10);
+        float border = (1.0 - smoothstep(0.018, 0.044, abs(r - 0.94))) * (0.35 + 0.65 * seg);
+
+        // Inward pull ticks for singularity variant
+        float pullPhase = fract(-uTime * (0.75 + urgency * 0.9) + r * 1.4);
+        float pullWave = isSing * smoothstep(0.0, 0.12, pullPhase) * (1.0 - smoothstep(0.12, 0.34, pullPhase))
+          * smoothstep(0.24, 0.38, r) * (1.0 - smoothstep(0.84, 0.94, r))
+          * (1.0 - smoothstep(0.04, 0.12, abs(fract(angle * 1.27324 + 0.5) - 0.5)));
+
+        float blink = 0.72 + 0.28 * sin(uTime * (6.0 + urgency * 14.0));
+        vec3 baseCol = mix(vec3(0.46, 0.42, 0.62), vec3(0.36, 0.80, 0.98), armed);
+        vec3 col = mix(baseCol, vec3(0.68, 0.46, 0.98), isSing * 0.48);
+        float alpha = clamp((border * (0.48 + 0.44 * armed) * blink + pullWave * 0.38) * (0.35 + 0.65 * armed), 0.0, 0.36);
+        if (alpha < 0.008) discard;
+        gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }
+    `,
+  });
+}
+
 /**
  * Continuous Dimensional Abyss Rift & Glass-Fracture Fissure (Sillage):
  * Gapless mitered fault ribbon inspired by the Pendulum Breach, featuring a deep abyss void trench,
@@ -4742,8 +4901,8 @@ function createScytheGhostMaterial(): THREE.ShaderMaterial {
         float ndotv = abs(dot(normalize(vViewNormal), normalize(vViewDir)));
         float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 1.65);
         vec3 baseTint = mix(vec3(0.76, 0.94, 1.0), uEnergyColor, uHasTint);
-        vec3 col = mix(baseTint, vec3(1.0), clamp(0.32 + fresnel * 0.58, 0.0, 1.0));
-        float alpha = clamp(alphaBase * (0.58 + fresnel * 0.55), 0.0, 0.92);
+        vec3 col = mix(baseTint, vec3(0.95), clamp(0.18 + fresnel * 0.34, 0.0, 0.62));
+        float alpha = clamp(alphaBase * (0.42 + fresnel * 0.36), 0.0, 0.56);
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -4878,8 +5037,9 @@ function createGuillotineFrameMaterial(): THREE.ShaderMaterial {
         float inCorner = step(0.72, min(ap.x, ap.y));
         float bracket = smoothstep(0.92, 0.965, edgeDist) * inCorner * (1.0 - smoothstep(0.99, 1.0, edgeDist));
 
-        // Very subtle floor shadow tint ramping up right before blade drop
-        float interiorFill = (0.03 + lockProg * 0.075 + snapFlash * 0.28) * step(edgeDist, 0.96);
+        // Subtle floor shadow tint + tightening shadow directly beneath hovering blade before drop
+        float bladeShadow = exp(-ap.y * ap.y * 18.0) * (0.14 + 0.28 * lockProg) * step(edgeDist, 0.96);
+        float interiorFill = ((0.03 + lockProg * 0.065 + snapFlash * 0.22) * step(edgeDist, 0.96)) + bladeShadow;
 
         // Razor impact line on the floor along the cutting axis (sharpens dramatically on snap)
         float cutX = smoothstep(0.025 + snapFlash * 0.085, 0.003, ap.y) * mix(0.25 + 0.35 * lockProg, 1.0, snapFlash);
@@ -4890,9 +5050,10 @@ function createGuillotineFrameMaterial(): THREE.ShaderMaterial {
 
         vec3 darkInk = vec3(0.11, 0.11, 0.14);
         vec3 tint = mix(vec3(0.96, 0.98, 1.0), uEnergyColor, uHasTint * 0.85);
-        vec3 baseCol = mix(darkInk, tint, clamp(max(cutX, cutZ) * 0.85 + snapFlash * 0.9, 0.0, 1.0));
-        vec3 col = mix(baseCol, vec3(1.0), snapFlash * 0.72);
-        float alpha = clamp(shape * (0.48 + lockProg * 0.3 + snapFlash * 0.3), 0.0, 0.92);
+        vec3 baseCol = mix(darkInk, tint, clamp(max(cutX, cutZ) * 0.82 + snapFlash * 0.78, 0.0, 1.0));
+        vec3 snapHighlight = mix(vec3(0.98, 0.78, 0.36), tint, 0.45);
+        vec3 col = mix(baseCol, snapHighlight, snapFlash * 0.38);
+        float alpha = clamp(shape * (0.48 + lockProg * 0.3 + snapFlash * 0.24), 0.0, 0.86);
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -4956,8 +5117,8 @@ function createResonanceHaloMaterial(): THREE.ShaderMaterial {
         float diffPhase = r * 2.4 + angle * 0.48 - uTime * 0.85 + vColor.r * 0.65;
         vec3 spectrum = 0.54 + 0.46 * cos(6.28318 * (diffPhase + vec3(0.0, 0.33, 0.67)));
         vec3 baseTint = mix(spectrum, mix(spectrum, uEnergyColor, 0.52), uHasTint);
-        vec3 col = mix(baseTint, vec3(1.0, 0.96, 0.84), vColor.r * 0.35 + outerRing * 0.25);
-        float alpha = mask * (0.55 + 0.35 * vColor.g);
+        vec3 col = mix(baseTint, vec3(1.0, 0.92, 0.72), vColor.r * 0.25 + outerRing * 0.18);
+        float alpha = mask * (0.24 + 0.16 * vColor.g);
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -5632,10 +5793,10 @@ function createFlareMaterial(): THREE.ShaderMaterial {
 
         if (uUseBaked > 0.5) {
           vec4 baked = texture2D(tBakedFlare, vUv);
-          core = baked.r * 1.65;
-          starburst = baked.r * 0.75;
-          anamorph = baked.g * 1.25;
-          halos = baked.b * 0.95;
+          core = baked.r * 1.15;
+          starburst = baked.r * 0.52;
+          anamorph = baked.g * 0.85;
+          halos = baked.b * 0.68;
           mask = baked.a;
         } else {
           float r = length(p);
@@ -5643,22 +5804,22 @@ function createFlareMaterial(): THREE.ShaderMaterial {
           float ang = atan(p.y, p.x);
 
           // 1. Controlled core falloff (prevents blinding white pops on kill stacks)
-          core = exp(-r * r * 22.0) * 0.85 + exp(-r * 5.5) * 0.30;
+          core = exp(-r * r * 22.0) * 0.65 + exp(-r * 5.5) * 0.22;
 
           // 2. Volumetric Starburst / Radial God Rays (32 fine beams)
-          float rays1 = pow(abs(cos(ang * 16.0)), 12.0) * 0.45;
-          float rays2 = pow(abs(sin(ang * 32.0)), 16.0) * 0.25;
-          float rays3 = pow(abs(cos(ang * 8.0)), 6.0) * 0.32;
+          float rays1 = pow(abs(cos(ang * 16.0)), 12.0) * 0.34;
+          float rays2 = pow(abs(sin(ang * 32.0)), 16.0) * 0.20;
+          float rays3 = pow(abs(cos(ang * 8.0)), 6.0) * 0.24;
           starburst = (rays1 + rays2 + rays3) * exp(-r * 2.5);
 
           // 3. Sharp Anamorphic Horizontal Streak with chromatic fringes
-          anamorph = exp(-abs(p.y) * 44.0) * exp(-abs(p.x) * 0.55) * 0.72;
+          anamorph = exp(-abs(p.y) * 44.0) * exp(-abs(p.x) * 0.55) * 0.52;
 
           // 4. Prismatic Chromatic Halo Rings & Optical Aperture Ghosts
-          float halo1 = smoothstep(0.05, 0.0, abs(r - 0.44)) * 0.26;
-          float halo2 = smoothstep(0.07, 0.0, abs(r - 0.72)) * 0.14;
-          float ghost1 = smoothstep(0.12, 0.0, length(p - vec2(-0.46, 0.01))) * 0.20;
-          float ghost2 = smoothstep(0.08, 0.0, length(p - vec2(0.56, -0.02))) * 0.14;
+          float halo1 = smoothstep(0.05, 0.0, abs(r - 0.44)) * 0.20;
+          float halo2 = smoothstep(0.07, 0.0, abs(r - 0.72)) * 0.11;
+          float ghost1 = smoothstep(0.12, 0.0, length(p - vec2(-0.46, 0.01))) * 0.15;
+          float ghost2 = smoothstep(0.08, 0.0, length(p - vec2(0.56, -0.02))) * 0.10;
           halos = halo1 + halo2 + ghost1 + ghost2;
           mask = smoothstep(1.0, 0.28, r);
         }
@@ -5672,13 +5833,13 @@ function createFlareMaterial(): THREE.ShaderMaterial {
         // Controlled palette: avoids pure-white screen flashes on overlapping kills
         vec3 streakTint = mix(vec3(0.22, 0.64, 0.90), vec3(0.84, 0.88, 0.94), exp(-abs(p.y) * 65.0));
         vec3 prismCol = mix(baseTint, streakTint, clamp(anamorph * 0.55, 0.0, 1.0));
-        prismCol = mix(prismCol, vec3(0.90, 0.92, 0.96), clamp(core * 0.55, 0.0, 0.55));
+        prismCol = mix(prismCol, vec3(0.90, 0.92, 0.96), clamp(core * 0.48, 0.0, 0.48));
 
         vec3 echoCol = mix(vec3(0.22, 0.70, 0.92), vec3(0.76, 0.88, 0.94), clamp(core + anamorph * 0.4, 0.0, 1.0));
         vec3 enemyCol = mix(vec3(0.88, 0.14, 0.22), vec3(0.95, 0.76, 0.72), clamp(core * 0.65 + starburst * 0.3, 0.0, 1.0));
         vec3 col = mix(mix(prismCol, echoCol, isEcho), enemyCol, isEnemy);
 
-        float alpha = clamp(luma * mask * mix(0.72, 0.55, isEcho), 0.0, 0.68);
+        float alpha = clamp(luma * mask * mix(0.54, 0.42, isEcho), 0.0, 0.50);
 
         gl_FragColor = vec4(col, alpha);
         #include <fog_fragment>
@@ -6338,10 +6499,10 @@ function createPostDistortionMaterial(): THREE.ShaderMaterial {
           vec3 gaP = aP * smoothstep(0.94, 1.0, max(aP.r, max(aP.g, aP.b)));
           vec3 gaN = aN * smoothstep(0.94, 1.0, max(aN.r, max(aN.g, aN.b)));
 
-          vec3 streakHalo = (gP + gN) * 0.16;
-          vec3 anamorphStreak = (gaP + gaN) * 0.14 * vec3(0.35, 0.72, 0.95);
+          vec3 streakHalo = (gP + gN) * 0.09;
+          vec3 anamorphStreak = (gaP + gaN) * 0.08 * vec3(0.35, 0.72, 0.95);
 
-          col = min(vec3(1.0), col + (streakHalo + anamorphStreak) * (1.0 - col * 0.88) * 0.18);
+          col = min(vec3(1.0), col + (streakHalo + anamorphStreak) * (1.0 - col * 0.88) * 0.12);
         }
 
         // Subtle cool desaturated cyan time-freeze atmosphere & edge vignette during Chronos Stasis
@@ -6352,7 +6513,7 @@ function createPostDistortionMaterial(): THREE.ShaderMaterial {
           col = mix(cooled, vec3(0.06, 0.62, 0.78), vig * 0.24);
         }
 
-        // Refined Shift prismatic dilation post-FX (slightly toned down for cleaner readability)
+        // Refined Shift prismatic dilation post-FX (moderated for cleaner highlight readability)
         if (uSandevistan > 0.005) {
           float sLuma = dot(col, vec3(0.299, 0.587, 0.114));
           float specPhase = fract(dist * 0.85 - uTime * 0.58 + vUv.y * 0.25);
@@ -6364,20 +6525,30 @@ function createPostDistortionMaterial(): THREE.ShaderMaterial {
           );
           vec3 psychTint = mix(sandeSpectrum, neonGrade, 0.45);
           float edgeWeight = smoothstep(0.22, 0.90, dist);
-          float scanBar = step(0.62, fract(vUv.y * 140.0 - uTime * 18.0)) * 0.065 * edgeWeight;
+          float scanBar = step(0.62, fract(vUv.y * 140.0 - uTime * 18.0)) * 0.035 * edgeWeight;
           float rw = max(0.0, sin(dist * 28.0 - uTime * 14.0));
           float rw2 = rw * rw;
-          float ringWave = rw2 * rw2 * rw2 * 0.13 * edgeWeight;
+          float ringWave = rw2 * rw2 * rw2 * 0.07 * edgeWeight;
           vec3 shifted = mix(
             col,
-            col * (0.82 + psychTint * 0.62) + psychTint * (0.07 + sLuma * 0.14),
-            uSandevistan * (0.14 + 0.34 * edgeWeight)
+            col * (0.84 + psychTint * 0.34) + psychTint * (0.04 + sLuma * 0.07),
+            uSandevistan * (0.12 + 0.26 * edgeWeight)
           );
           col = clamp(shifted + psychTint * (ringWave + scanBar) * uSandevistan, 0.0, 1.0);
         }
 
+        // Smooth luminance-preserving soft highlight roll-off (preserves midtones <= 0.70, tames stacked additive whiteouts)
+        float postLuma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        if (postLuma > 0.70) {
+          float knee = 0.70;
+          float over = postLuma - knee;
+          float compressed = knee + over / (1.0 + over * 1.45);
+          float rollScale = compressed / max(postLuma, 0.0001);
+          col = mix(col * rollScale, col, 0.10);
+        }
+
         if (uWhiteFlash > 0.001) {
-          col = mix(col, vec3(1.0), clamp(uWhiteFlash, 0.0, 1.0));
+          col = mix(col, vec3(1.0), clamp(uWhiteFlash, 0.0, 0.85));
         }
 
         // Animated 35mm cinema film grain (active during the opening cinematic)
@@ -6618,6 +6789,8 @@ export class MonolithSceneRenderer {
   private tesseractInnerMat: THREE.MeshBasicMaterial;
   private tesseractXrayMat: THREE.ShaderMaterial;
   private tesseractXrayHaloMat: THREE.ShaderMaterial;
+  private tesseractBeaconMesh: THREE.Mesh;
+  private tesseractBeaconMat: THREE.MeshBasicMaterial;
   private tesseractShadowMesh: THREE.Mesh;
   private projected4D: THREE.Vector3[] = Array.from({ length: 16 }, () => new THREE.Vector3());
 
@@ -6662,8 +6835,6 @@ export class MonolithSceneRenderer {
 
   private bossWhiteMat!: THREE.MeshToonMaterial;
   private bossBodyMat!: THREE.MeshToonMaterial;
-  private bossFractureUniform = { value: 0 };
-  private bossGlitchUniform = { value: 0 };
   private fractureTimeUniform = { value: 0 };
   private bossAccentMat: THREE.MeshBasicMaterial;
 
@@ -6735,6 +6906,8 @@ export class MonolithSceneRenderer {
   private starMeteorFirePool!: THREE.InstancedMesh;
   private starMeteorFireMat!: THREE.ShaderMaterial;
   private tesseractMinePool!: OutlinedInstancedPool;
+  private tesseractMineRingPool!: THREE.InstancedMesh;
+  private tesseractMineRingMat!: THREE.ShaderMaterial;
   private mortarPool!: OutlinedInstancedPool;
   private starBoomerangMat!: THREE.MeshToonMaterial;
   private tesseractMineMat!: THREE.MeshToonMaterial;
@@ -6923,7 +7096,7 @@ export class MonolithSceneRenderer {
   private temporalChargePipPool!: THREE.InstancedMesh;
   private eliteElectricOrbPool!: THREE.InstancedMesh;
   private mortarTelegraphPool!: THREE.InstancedMesh;
-  private mortarTelegraphMat!: THREE.MeshBasicMaterial;
+  private mortarTelegraphMat!: THREE.ShaderMaterial;
   private readonly _invulnBosses: { x: number; y: number; z: number; r: number }[] = Array.from(
     { length: 8 },
     () => ({ x: 0, y: 0, z: 0, r: 2.5 })
@@ -7070,7 +7243,7 @@ export class MonolithSceneRenderer {
   private overlayCtx: CanvasRenderingContext2D | null;
 
   // Per-frame zero-allocation scratch pools
-  private _mortarDropShadows: Array<{ x: number; z: number; radius: number; prog: number }> = [];
+  private _mortarDropShadows: Array<{ x: number; z: number; radius: number; prog: number; isEnemy?: boolean }> = [];
   private _donutChargeFlares: Array<{ x: number; y: number; z: number; charge: number }> = [];
   private _enemyCounts: Record<StandardEnemyKind, number> = {
     tetra_dart: 0,
@@ -7761,8 +7934,27 @@ export class MonolithSceneRenderer {
     this.tesseractShadowMesh = new THREE.Mesh(this.sharedPlayerShadowGeo, this.sharedHollowShadowMat);
     this.tesseractShadowMesh.position.y = 0.02;
 
+    const beaconGeo = new THREE.RingGeometry(0.88, 1.06, 32);
+    beaconGeo.rotateX(-Math.PI / 2);
+    this.tesseractBeaconMat = new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0.40,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    this.tesseractBeaconMesh = new THREE.Mesh(beaconGeo, this.tesseractBeaconMat);
+    this.tesseractBeaconMesh.position.y = 0.12;
+    this.tesseractBeaconMesh.frustumCulled = false;
+    this.tesseractBeaconMesh.renderOrder = 14;
+    this.tesseractBeaconMesh.visible = false;
+    this.disposableGeos.push(beaconGeo);
+
     this.tesseractGroup.add(
       this.tesseractShadowMesh,
+      this.tesseractBeaconMesh,
       this.tesseractXrayHaloMesh,
       this.tesseractXrayInst,
       this.tesseractXrayJointInst,
@@ -7783,6 +7975,7 @@ export class MonolithSceneRenderer {
       this.tesseractInnerMat,
       this.tesseractXrayMat,
       this.tesseractXrayHaloMat,
+      this.tesseractBeaconMat,
       this.shieldAegisMat
     );
     // Remaining enemy, weapon, 4D, sanctuary, coop, and intro pools warm incrementally
@@ -8146,8 +8339,8 @@ export class MonolithSceneRenderer {
     });
     attachFractureShader(this.bossBodyMat, {
       instanced: false,
-      bossFractureUniform: this.bossFractureUniform,
-      bossGlitchUniform: this.bossGlitchUniform,
+      bossFractureUniform: { value: 0 },
+      bossGlitchUniform: { value: 0 },
       timeUniform: this.fractureTimeUniform,
     });
 
@@ -8479,7 +8672,7 @@ export class MonolithSceneRenderer {
     });
     this.playerDiscMat = new THREE.MeshToonMaterial({ color: 0xe4e4e7, gradientMap: this.toonGradient });
     this.starBoomerangMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.toonGradient });
-    this.tesseractMineMat = new THREE.MeshToonMaterial({ color: 0xf4f4f5, gradientMap: this.toonGradient });
+    this.tesseractMineMat = new THREE.MeshToonMaterial({ color: 0x7c3aed, emissive: 0x7c3aed, emissiveIntensity: 0.28, gradientMap: this.toonGradient });
     this.playerOrbitMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.toonGradient });
 
     injectChromaticRefraction(this.playerLanceMat);
@@ -8523,13 +8716,8 @@ export class MonolithSceneRenderer {
       depthWrite: false,
     });
     this.slamTelegraphMat = createBossSlamTelegraphMaterial();
-    this.mortarTelegraphMat = new THREE.MeshBasicMaterial({
-      color: 0xe2e8f0,
-      transparent: true,
-      opacity: 0.46,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
+    this.mortarTelegraphMat = createMortarTelegraphMaterial();
+    this.tesseractMineRingMat = createTesseractMineRingMaterial();
 
     // Architectural 4D Colored Mini-Tesseract Powerup Pools
     this.relicColoredMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -8794,11 +8982,12 @@ export class MonolithSceneRenderer {
       mineGeo,
       this.tesseractMineMat,
       MAX_TESSERACT_MINES,
-      0.042,
+      0.072,
       true
     );
+    this.tesseractMinePool.main.setColorAt(0, new THREE.Color(0xffffff));
 
-    const mortarGeo = new THREE.BoxGeometry(1.05, 2.8, 0.82);
+    const mortarGeo = createMortarShellGeometry();
     this.mortarPool = this.createOutlinedPool(mortarGeo, darkGraphiteMat, MAX_MORTARS, 0.14, true);
 
     // Sculpted dark-outlined geometric star-dart + luminous inner core for enemy_orb projectiles
@@ -9213,9 +9402,13 @@ export class MonolithSceneRenderer {
       electricOrbMat
     );
 
-    const slamGeo = new THREE.RingGeometry(0.86, 1.0, 40);
-    slamGeo.rotateX(-Math.PI / 2);
-    this.mortarTelegraphPool = this.createSimplePool(slamGeo, this.mortarTelegraphMat, 24);
+    const teleQuadGeo = new THREE.PlaneGeometry(2, 2);
+    teleQuadGeo.rotateX(-Math.PI / 2);
+    this.disposableGeos.push(teleQuadGeo);
+    this.mortarTelegraphPool = this.createSimplePool(teleQuadGeo, this.mortarTelegraphMat, 24);
+    this.mortarTelegraphPool.setColorAt(0, new THREE.Color(0.5, 0.0, 0.0));
+    this.tesseractMineRingPool = this.createSimplePool(teleQuadGeo, this.tesseractMineRingMat, MAX_TESSERACT_MINES);
+    this.tesseractMineRingPool.setColorAt(0, new THREE.Color(1.0, 0.0, 0.0));
 
     const ringGeo = new THREE.RingGeometry(0.18, 1.0, 64);
     ringGeo.rotateX(-Math.PI / 2);
@@ -9263,6 +9456,7 @@ export class MonolithSceneRenderer {
       this.shieldRingMat,
       this.slamTelegraphMat,
       this.mortarTelegraphMat,
+      this.tesseractMineRingMat,
       this.relicColoredMat,
       deathSpikeMat,
       this.starMeteorFireMat,
@@ -10005,9 +10199,9 @@ export class MonolithSceneRenderer {
     // Glowing crystalline energy shards & rising embers pool (44 instances)
     const energyShardGeo = toFlatGeometry(new THREE.OctahedronGeometry(0.24, 0));
     const energyShardMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
+      color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.48,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,
@@ -10243,7 +10437,7 @@ export class MonolithSceneRenderer {
     this.coopTetherParticleMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.48,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -10260,7 +10454,7 @@ export class MonolithSceneRenderer {
     this.coopAllyShieldDomeMat = new THREE.MeshBasicMaterial({
       color: 0xf59e0b,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.14,
       wireframe: false,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -10280,7 +10474,7 @@ export class MonolithSceneRenderer {
     this.coopReviveRingMat = new THREE.MeshBasicMaterial({
       color: 0x22d3ee,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.32,
       depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
@@ -10864,6 +11058,7 @@ export class MonolithSceneRenderer {
       inst.count = 0;
     }
     this.tesseractXrayHaloMesh.visible = false;
+    this.tesseractBeaconMesh.visible = false;
     this.introShockSphereMesh.visible = false;
     this.introShockOuterMesh.visible = false;
     this.shieldRingMesh.visible = false;
@@ -11444,17 +11639,43 @@ export class MonolithSceneRenderer {
     };
     const pal = BOSS_PALETTES[kind] ?? BOSS_PALETTES.boss_sovereign;
 
+    const fractureUniform = { value: 0 };
+    const glitchUniform = { value: 0 };
     const darkMat = new THREE.MeshStandardMaterial({
       color: pal.dark,
       metalness: pal.darkMetal,
       roughness: pal.darkRough,
       emissive: pal.emissive ?? 0x000000,
-      emissiveIntensity: pal.emissive ? 0.32 : 0,
+      emissiveIntensity: pal.emissive ? 0.24 : 0,
+      stencilWrite: this.hasStencil,
+      stencilRef: 1,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.ReplaceStencilOp,
     });
     const lightMat = new THREE.MeshStandardMaterial({
       color: pal.light,
       metalness: pal.lightMetal,
       roughness: pal.lightRough,
+      stencilWrite: this.hasStencil,
+      stencilRef: 1,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.ReplaceStencilOp,
+    });
+    attachFractureShader(darkMat, {
+      instanced: false,
+      bossFractureUniform: fractureUniform,
+      bossGlitchUniform: glitchUniform,
+      timeUniform: this.fractureTimeUniform,
+    });
+    attachFractureShader(lightMat, {
+      instanced: false,
+      bossFractureUniform: fractureUniform,
+      bossGlitchUniform: glitchUniform,
+      timeUniform: this.fractureTimeUniform,
     });
     const accentMat = new THREE.MeshBasicMaterial({
       color: pal.accent,
@@ -11463,7 +11684,7 @@ export class MonolithSceneRenderer {
     const sigilMat = new THREE.MeshBasicMaterial({
       color: pal.accent,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.36,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -11508,11 +11729,11 @@ export class MonolithSceneRenderer {
       return mesh;
     };
 
-    // Cinematic vertical arrival pillar (fades after spawn, gently pulses at low HP)
-    const auraGeo = new THREE.CylinderGeometry(1.15, 2.55, 26, 16, 1, true);
+    // Slim hollow vertical arrival pillar (distinct from lethal conical beams; low opacity)
+    const auraGeo = new THREE.CylinderGeometry(0.65, 1.05, 18, 16, 1, true);
     this.disposableGeos.push(auraGeo);
     const auraBeam = new THREE.Mesh(auraGeo, auraMat);
-    auraBeam.position.y = 13.0;
+    auraBeam.position.y = 9.0;
     auraBeam.visible = false;
     group.add(auraBeam);
 
@@ -12017,6 +12238,8 @@ export class MonolithSceneRenderer {
       shadowSize,
       baseY,
       assignedId: -1,
+      fractureUniform,
+      glitchUniform,
     };
   }
 
@@ -12418,6 +12641,7 @@ export class MonolithSceneRenderer {
     this.tesseractXrayHaloMat.uniforms.uColor.value.setHex(xrayPrimaryHex);
     this.tesseractXrayHaloMat.uniforms.uSecondaryColor.value.setHex(xraySecondaryHex);
     this.tesseractXrayHaloMat.uniforms.uPrism.value = isPrismEnergy ? 1.0 : 0.0;
+    this.tesseractBeaconMat.color.setHex(xrayPrimaryHex);
 
     if (!this.tesseractHeadingInit) {
       this.smoothTesseractHeading = heading;
@@ -12536,10 +12760,12 @@ export class MonolithSceneRenderer {
       this.tesseractXrayJointInst.count = 16;
       this.tesseractXrayJointInst.instanceMatrix.needsUpdate = true;
       this.tesseractXrayHaloMesh.visible = true;
+      this.tesseractBeaconMesh.visible = true;
     } else {
       this.tesseractXrayInst.count = 0;
       this.tesseractXrayJointInst.count = 0;
       this.tesseractXrayHaloMesh.visible = false;
+      this.tesseractBeaconMesh.visible = false;
     }
 
     // 3D Reactive Aegis Second Skin (concentrically hugs the Tesseract; white 15% waiting, 60% thicker hit pulse, 1s neon flicker on reload completion)
@@ -12562,10 +12788,10 @@ export class MonolithSceneRenderer {
       const hitRatio = Math.max(0, Math.min(1, shieldHitTimer / 0.55));
       const hitPulse = Math.sin(hitRatio * Math.PI);
       const aegisExpansion = 1.18 + hitPulse * 0.16;
-      const aegisOpacity = Math.min(0.65, 0.15 + hitPulse * 0.45 + neonBoost);
-      const thicknessMult = 1.76 + hitPulse * 0.85 + neonBoost * 0.45;
+      const aegisOpacity = Math.min(0.46, 0.14 + hitPulse * 0.28 + neonBoost * 0.65);
+      const thicknessMult = 1.76 + hitPulse * 0.72 + neonBoost * 0.35;
       this.shieldAegisMat.opacity = aegisOpacity;
-      this.shieldAegisMat.emissiveIntensity = 0.28 + hitPulse * 1.65 + neonBoost * 2.4;
+      this.shieldAegisMat.emissiveIntensity = Math.min(1.20, 0.24 + hitPulse * 0.72 + neonBoost * 0.85);
       this.shieldAegisMat.color.setHex(0xffffff);
       this.shieldAegisMat.emissive.setHex(0xffffff);
 
@@ -12611,6 +12837,27 @@ export class MonolithSceneRenderer {
     }
   }
 
+  private syncTesseractPlayerLightLevels(): void {
+    const hasTint = this.tesseractLightHaloMat
+      ? this.tesseractLightHaloMat.uniforms.uHasTint.value > 0.5
+      : (this.lastEnergyColorArgs?.energyColorId ?? 'prism_classic') !== 'prism_classic';
+    const isDarkArena =
+      this.currentArenaId === 'hourglass_sanctum' || this.currentArenaId === 'abyss';
+    if (this.tesseractEnergyLight) {
+      const baseIntensity = hasTint ? 0.72 : 0.52;
+      this.tesseractEnergyLight.intensity = isDarkArena ? baseIntensity * 1.25 : baseIntensity;
+    }
+    if (this.tesseractLightHaloMat) {
+      this.tesseractLightHaloMat.uniforms.uStrength.value = isDarkArena
+        ? hasTint
+          ? 0.18
+          : 0.14
+        : hasTint
+          ? 0.14
+          : 0.09;
+    }
+  }
+
   private applyEnergyColor(
     energyColorId: EnergyColorId,
     tesseractColorId?: TesseractColorId,
@@ -12648,15 +12895,14 @@ export class MonolithSceneRenderer {
       this.tesseractEnergyLight.color.copy(
         hasTint > 0.5 ? primaryCol : _energyNeutralLight
       );
-      this.tesseractEnergyLight.intensity = hasTint > 0.5 ? 0.72 : 0.52;
     }
     if (this.tesseractLightHaloMat) {
       this.tesseractLightHaloMat.uniforms.uColor.value.copy(
         hasTint > 0.5 ? primaryCol : _energyNeutralLight
       );
       this.tesseractLightHaloMat.uniforms.uHasTint.value = hasTint;
-      this.tesseractLightHaloMat.uniforms.uStrength.value = hasTint > 0.5 ? 0.14 : 0.09;
     }
+    this.syncTesseractPlayerLightLevels();
 
     if (this.bootStage < 3) return;
 
@@ -12716,7 +12962,9 @@ export class MonolithSceneRenderer {
       this.scytheSlashMat.uniforms.uAccentColor.value.setHex(0xe0f2fe);
       this.playerDiscMat.color.setHex(0xe4e4e7);
       this.starBoomerangMat.color.setHex(0xffffff);
-      this.tesseractMineMat.color.setHex(0xf4f4f5);
+      this.tesseractMineMat.color.setHex(0x7c3aed);
+      this.tesseractMineMat.emissive.setHex(0x7c3aed);
+      this.tesseractMineMat.emissiveIntensity = 0.28;
       this.playerOrbitMat.color.setHex(0xffffff);
       this.playerFamiliarMat.color.setHex(0xf4f4f2);
       this.playerFamiliarBoltMat.color.setHex(0xffffff);
@@ -12737,7 +12985,9 @@ export class MonolithSceneRenderer {
       this.scytheSlashMat.uniforms.uAccentColor.value.copy(primaryCol).lerp(new THREE.Color(0xffffff), 0.35);
       this.playerDiscMat.color.copy(secondaryCol).lerp(new THREE.Color(0xd4d5d8), 0.35);
       this.starBoomerangMat.color.copy(primaryCol).lerp(new THREE.Color(0xffffff), 0.35);
-      this.tesseractMineMat.color.copy(secondaryCol).lerp(new THREE.Color(0xf4f4f5), 0.42);
+      this.tesseractMineMat.color.copy(secondaryCol).lerp(_energyTintTmp.setHex(0x7c3aed), 0.55);
+      this.tesseractMineMat.emissive.copy(this.tesseractMineMat.color);
+      this.tesseractMineMat.emissiveIntensity = 0.28;
       this.playerOrbitMat.color.copy(primaryCol).lerp(new THREE.Color(0xffffff), 0.30);
       this.playerFamiliarMat.color.copy(secondaryCol).lerp(new THREE.Color(0xf4f4f2), 0.45);
       this.playerFamiliarBoltMat.color.copy(primaryCol);
@@ -12803,6 +13053,7 @@ export class MonolithSceneRenderer {
     if (this.currentBiomeId === biome.id && this.currentArenaId === arenaId) return;
     this.currentBiomeId = biome.id;
     this.currentArenaId = arenaId;
+    this.abyssLight.color.setHex(0xdbeafe);
 
     if (arenaId === 'abyss') {
       // Torus Arena: Luminous indigo-cobalt twilight sanctuary with legible concentric ring floor & annular props
@@ -12923,7 +13174,8 @@ export class MonolithSceneRenderer {
       this.hemiLight.groundColor.setHex(0x1e293b);
       this.hemiLight.intensity = 0.92;
       this.keyLight.intensity = 1.62;
-      this.abyssLight.intensity = 0;
+      this.abyssLight.color.setHex(0xfde68a);
+      this.abyssLight.intensity = 5.5;
       this.floorMesh.visible = true;
       this.floorHoleUniforms.uHolesEnabled.value = 0;
       this.fogOverlayMesh.visible = true;
@@ -12966,6 +13218,7 @@ export class MonolithSceneRenderer {
       this.baseHemiIntensity = 0.86;
       this.baseKeyIntensity = 1.56;
     }
+    this.syncTesseractPlayerLightLevels();
     this.hadAtmosphericEvent = false;
     this.applyFogBlend(this.fogBlend);
 
@@ -15737,7 +15990,7 @@ export class MonolithSceneRenderer {
   private computeGameplayHalfH(): number {
     const { w, h } = this.getEffectiveViewportSize();
     const aspect = w / h;
-    const mobileCompensation = aspect < 1.05 ? (1.05 - aspect) * 11.5 : 0;
+    const mobileCompensation = aspect < 1.05 ? (1.05 - aspect) * 14.5 : 0;
     const ultrawideBalance = aspect > 2.05 ? Math.min(3.5, (aspect - 2.05) * 2.8) : 0;
     return 18.5 + mobileCompensation + ultrawideBalance;
   }
@@ -15826,8 +16079,8 @@ export class MonolithSceneRenderer {
       this._atmoColorA.setHex(this.baseHemiGroundHex);
       this._atmoColorB.setHex(0x21273b);
       this.hemiLight.groundColor.copy(this._atmoColorA).lerp(this._atmoColorB, eased * 0.78);
-      this.hemiLight.intensity = this.baseHemiIntensity * (1 - 0.34 * eased);
-      this.keyLight.intensity = this.baseKeyIntensity * (1 - 0.56 * eased);
+      this.hemiLight.intensity = this.baseHemiIntensity * (1 - 0.22 * eased);
+      this.keyLight.intensity = this.baseKeyIntensity * (1 - 0.34 * eased);
     } else if (kind === 'sand_gust') {
       // Warm ochre desert wind gust
       this._atmoColorA.setHex(this.baseFogBgHex);
@@ -16290,8 +16543,9 @@ export class MonolithSceneRenderer {
     if (now > 0 && !this.benchmarkingFpsSuppress) {
       if (this.lastPresentMs > 0) {
         const frameDelta = now - this.lastPresentMs;
-        if (frameDelta > 0.5 && frameDelta < 250) {
-          this.measuredFrameMs = this.measuredFrameMs * 0.88 + frameDelta * 0.12;
+        if (frameDelta > 0.5 && frameDelta < 5000) {
+          const alpha = frameDelta >= 250 ? 0.5 : 0.12;
+          this.measuredFrameMs = this.measuredFrameMs * (1 - alpha) + frameDelta * alpha;
         }
       }
       this.lastPresentMs = now;
@@ -16470,6 +16724,7 @@ export class MonolithSceneRenderer {
       this.syncPoolCounts(this.starBoomerangPool, 0);
       this.starMeteorFirePool.count = 0;
       this.syncPoolCounts(this.tesseractMinePool, 0);
+      this.tesseractMineRingPool.count = 0;
       for (let t = 0; t < this.pylonPools.length; t++) {
         this.syncPoolCounts(this.pylonPools[t], 0);
       }
@@ -17209,64 +17464,64 @@ export class MonolithSceneRenderer {
           const implodeR = Math.max(0.45, 7.2 * (1 - chargeP * chargeP));
           this.shrineShatterRingA.scale.set(implodeR, 1, implodeR);
           this.shrineShatterRingAMat.color.setHex(0x67e8f9);
-          this.shrineShatterRingAMat.opacity = chargeP * 0.65;
+          this.shrineShatterRingAMat.opacity = chargeP * 0.34;
 
           this.shrineShatterRingB.scale.setScalar(0.01);
           this.shrineShatterRingBMat.opacity = 0;
 
           const novaR = 0.65 + chargeP * 1.65;
           this.shrineShatterNova.scale.setScalar(novaR);
-          this.shrineShatterNovaMat.color.setHex(chargeP > 0.68 ? 0xffffff : 0x67e8f9);
-          this.shrineShatterNovaMat.opacity = chargeP * 0.58;
+          this.shrineShatterNovaMat.color.setHex(chargeP > 0.68 ? 0xe0f2fe : 0x67e8f9);
+          this.shrineShatterNovaMat.opacity = chargeP * 0.28;
 
           this.shrineShatterBeam.scale.set(0.18 + chargeP * 0.28, 1, 0.18 + chargeP * 0.28);
           this.shrineShatterBeamMat.color.setHex(0x99f6e4);
-          this.shrineShatterBeamMat.opacity = chargeP * chargeP * 0.48;
+          this.shrineShatterBeamMat.opacity = chargeP * chargeP * 0.26;
 
           const tScale = 1.4 + chargeP * 1.1;
           this.shrineShatterTorus.scale.setScalar(tScale);
           this.shrineShatterTorus.rotation.set(Math.PI * 0.34, timeSec * 4.2, timeSec * 1.8);
           this.shrineShatterTorusMat.color.setHex(0x38bdf8);
-          this.shrineShatterTorusMat.opacity = chargeP * 0.55;
+          this.shrineShatterTorusMat.opacity = chargeP * 0.30;
 
           this.shrineShatterLight.color.setHex(0x7dd3fc);
-          this.shrineShatterLight.intensity = chargeP * chargeP * 9.5;
+          this.shrineShatterLight.intensity = chargeP * chargeP * 4.8;
         } else {
           // Beat 2-4: Cataclysmic detonation + twin shockwaves + ascension beam + flash light
           const bFade = Math.max(0, 1 - smoothStep01(0.28, 0.74, shatterP));
-          const bWide = Math.max(0.05, 2.85 * Math.pow(bFade, 0.75) + 0.15 * Math.exp(-boomP * 6));
+          const bWide = Math.max(0.05, 2.25 * Math.pow(bFade, 0.75) + 0.15 * Math.exp(-boomP * 6));
           this.shrineShatterBeam.scale.set(bWide, 1, bWide);
-          this.shrineShatterBeamMat.color.setHex(boomP < 0.16 ? 0xffffff : boomP < 0.38 ? 0x67e8f9 : 0xfde047);
-          this.shrineShatterBeamMat.opacity = Math.min(0.95, bFade * 1.15);
+          this.shrineShatterBeamMat.color.setHex(boomP < 0.16 ? 0xbae6fd : boomP < 0.38 ? 0x67e8f9 : 0xfde047);
+          this.shrineShatterBeamMat.opacity = Math.min(0.44, bFade * 0.48);
 
-          const novaExpand = 1.8 + Math.pow(boomP, 0.58) * 10.5;
+          const novaExpand = 1.8 + Math.pow(boomP, 0.58) * 8.5;
           const novaFade = Math.max(0, 1 - smoothStep01(0.28, 0.54, shatterP));
           this.shrineShatterNova.scale.setScalar(novaExpand);
-          this.shrineShatterNovaMat.color.setHex(boomP < 0.14 ? 0xffffff : boomP < 0.28 ? 0x38bdf8 : 0xfacc15);
-          this.shrineShatterNovaMat.opacity = novaFade * 0.88;
+          this.shrineShatterNovaMat.color.setHex(boomP < 0.14 ? 0xbae6fd : boomP < 0.28 ? 0x38bdf8 : 0xfacc15);
+          this.shrineShatterNovaMat.opacity = novaFade * 0.38;
 
-          const rA = 0.8 + Math.pow(Math.min(1, boomP * 1.45), 0.62) * 26.0;
+          const rA = 0.8 + Math.pow(Math.min(1, boomP * 1.45), 0.62) * 24.0;
           const rAFade = Math.max(0, 1 - smoothStep01(0.28, 0.76, shatterP));
           this.shrineShatterRingA.scale.set(rA, 1, rA);
-          this.shrineShatterRingAMat.color.setHex(boomP < 0.16 ? 0xffffff : 0x5eead4);
-          this.shrineShatterRingAMat.opacity = rAFade * 0.92;
+          this.shrineShatterRingAMat.color.setHex(boomP < 0.16 ? 0x99f6e4 : 0x5eead4);
+          this.shrineShatterRingAMat.opacity = rAFade * 0.46;
 
           const rBP = Math.max(0, Math.min(1, (shatterP - 0.36) / 0.56));
-          const rB = 0.8 + Math.pow(rBP, 0.65) * 22.0;
+          const rB = 0.8 + Math.pow(rBP, 0.65) * 20.0;
           const rBFade = shatterP >= 0.36 ? Math.max(0, 1 - smoothStep01(0.36, 0.92, shatterP)) : 0;
           this.shrineShatterRingB.scale.set(rB, 1, rB);
           this.shrineShatterRingBMat.color.setHex(0xfde047);
-          this.shrineShatterRingBMat.opacity = rBFade * 0.78;
+          this.shrineShatterRingBMat.opacity = rBFade * 0.40;
 
-          const tExp = 1.6 + Math.pow(Math.min(1, boomP * 1.5), 0.64) * 18.0;
+          const tExp = 1.6 + Math.pow(Math.min(1, boomP * 1.5), 0.64) * 16.0;
           const tFade = Math.max(0, 1 - smoothStep01(0.28, 0.70, shatterP));
           this.shrineShatterTorus.scale.setScalar(tExp);
           this.shrineShatterTorus.rotation.set(Math.PI * 0.34 + boomP * 0.4, boomP * 1.8, 0.18);
-          this.shrineShatterTorusMat.color.setHex(boomP < 0.18 ? 0xe0f2fe : 0x38bdf8);
-          this.shrineShatterTorusMat.opacity = tFade * 0.88;
+          this.shrineShatterTorusMat.color.setHex(boomP < 0.18 ? 0x7dd3fc : 0x38bdf8);
+          this.shrineShatterTorusMat.opacity = tFade * 0.42;
 
-          this.shrineShatterLight.color.setHex(boomP < 0.2 ? 0xffffff : boomP < 0.45 ? 0x67e8f9 : 0xfde047);
-          this.shrineShatterLight.intensity = 22.0 * Math.exp(-boomP * 4.2);
+          this.shrineShatterLight.color.setHex(boomP < 0.2 ? 0xbae6fd : boomP < 0.45 ? 0x67e8f9 : 0xfde047);
+          this.shrineShatterLight.intensity = 9.5 * Math.exp(-boomP * 4.5);
 
           // 48 angular obsidian rubble chunks exploding in parabolic arcs with double bounces
           for (let di = 0; di < 48; di++) {
@@ -18755,6 +19010,7 @@ export class MonolithSceneRenderer {
     this.tesseractXrayInst.count = 0;
     this.tesseractXrayJointInst.count = 0;
     this.tesseractXrayHaloMesh.visible = false;
+    this.tesseractBeaconMesh.visible = false;
     this.shieldAegisInst.count = 0;
     this.shieldAegisJointInst.count = 0;
 
@@ -19847,9 +20103,9 @@ export class MonolithSceneRenderer {
     } else {
       this.camTrauma = 0;
     }
-    const effectiveShake = shakeActive ? Math.max(engine.screenShake, this.camTrauma) : 0;
-    const shakeModeGain = this.cameraMode === 'cinematic' ? 1.05 : this.cameraMode === 'dynamic' ? 0.85 : 0.75;
-    const shakeAmp = effectiveShake > 0.04 ? effectiveShake * 0.215 * shakeModeGain : 0;
+    const effectiveShake = shakeActive ? Math.min(3.2, Math.max(engine.screenShake, this.camTrauma)) : 0;
+    const shakeModeGain = this.cameraMode === 'cinematic' ? 1.0 : this.cameraMode === 'dynamic' ? 0.82 : 0.72;
+    const shakeAmp = effectiveShake > 0.04 ? effectiveShake * 0.165 * shakeModeGain : 0;
     const shake =
       shakeAmp > 0
         ? (Math.sin(vfxTime * 54.0) * 0.55 + (Math.random() - 0.5) * 0.9) * shakeAmp
@@ -20148,7 +20404,8 @@ export class MonolithSceneRenderer {
       this.bossRigPool[r].group.visible = false;
     }
 
-    let activeBossVisible = false;
+    const vpSize = this.getEffectiveViewportSize();
+    const portraitBossScaleCap = vpSize.w / Math.max(1, vpSize.h) < 0.75 ? 0.86 : 1.0;
 
     let invulnBossCount = 0;
     for (let i = 0; i < engine.enemies.length; i++) {
@@ -20160,16 +20417,13 @@ export class MonolithSceneRenderer {
         const rig = this.acquireBossRig(bKind, e.id);
         const isInvuln = !!(e.invulnTimer && e.invulnTimer > 0);
         const invulnPulse = isInvuln ? 1 + Math.sin(vfxTime * 20) * 0.028 : 1;
-        const bossScale = spawnScale * (e.scaleMult ?? 1) * invulnPulse;
+        const bossScale = spawnScale * (e.scaleMult ?? 1) * invulnPulse * portraitBossScaleCap;
         const jumpY = e.jumpHeight ?? 0;
         const jumpShadowScale = Math.max(0.42, 1 - jumpY * 0.08);
         const hpRatio = Math.max(0, Math.min(1, e.hp / Math.max(1, e.maxHp)));
         const dmgRatio = 1 - hpRatio;
-        if (!activeBossVisible) {
-          this.bossFractureUniform.value = dmgRatio;
-          this.bossGlitchUniform.value = e.modifier === 'glitch' ? 1 : 0;
-        }
-        activeBossVisible = true;
+        rig.fractureUniform.value = dmgRatio;
+        rig.glitchUniform.value = e.modifier === 'glitch' ? 1 : 0;
         rig.group.visible = true;
         rig.group.rotation.y = 0;
         // Cinematic spawn drop/slam curve + breathing hover
@@ -20182,15 +20436,15 @@ export class MonolithSceneRenderer {
           rig.outerSigil.rotation.z = -engine.elapsedSec * 0.42;
         }
         if (rig.sigilMat) {
-          rig.sigilMat.opacity = 0.42 + dmgRatio * 0.30 + Math.sin(vfxTime * 3.8 + e.id) * 0.12;
+          rig.sigilMat.opacity = 0.28 + dmgRatio * 0.16 + Math.sin(vfxTime * 3.8 + e.id) * 0.06;
         }
         if (rig.auraBeam && rig.auraMat) {
-          const spawnBeam = Math.max(0, 1 - e.spawnAnim / 1.15);
-          const enragedGlow = hpRatio < 0.38 ? 0.12 + 0.08 * Math.sin(vfxTime * 6.5) : 0;
-          const beamAlpha = Math.max(spawnBeam * spawnBeam * 0.55, enragedGlow);
+          const spawnBeam = Math.max(0, 1 - e.spawnAnim / 1.0);
+          const enragedGlow = hpRatio < 0.38 ? 0.08 + 0.05 * Math.sin(vfxTime * 6.5) : 0;
+          const beamAlpha = Math.min(0.28, Math.max(spawnBeam * spawnBeam * 0.28, enragedGlow));
           rig.auraBeam.visible = beamAlpha > 0.01;
           rig.auraMat.opacity = beamAlpha;
-          rig.auraBeam.scale.set(0.85 + spawnBeam * 0.65, 1, 0.85 + spawnBeam * 0.65);
+          rig.auraBeam.scale.set(0.72 + spawnBeam * 0.24, 1, 0.72 + spawnBeam * 0.24);
         }
         if (rig.accentLight) {
           const spawnFlash = Math.max(0, 1 - e.spawnAnim / 0.9);
@@ -20497,11 +20751,6 @@ export class MonolithSceneRenderer {
         _mat4.compose(_pos, _quat, _scale);
         this.shadowPool.setMatrixAt(shadowIdx++, _mat4);
       }
-    }
-
-    if (!activeBossVisible) {
-      this.bossFractureUniform.value = 0;
-      this.bossGlitchUniform.value = 0;
     }
 
     const drawEnemyOutlines = this.smoothEnemyOutlineFactor > 0.02;
@@ -20865,8 +21114,13 @@ export class MonolithSceneRenderer {
     let starBoomerangIdx = 0;
     let starMeteorFireIdx = 0;
     let tesseractMineIdx = 0;
+    let tesseractMineRingIdx = 0;
     let flareIdx = 0;
+    const cubeBranch = engine.weaponVariants.cube_volley;
+    const hasCubeBranch = cubeBranch === 'cube_var_choke' || cubeBranch === 'cube_var_fan';
+    const isMineSingularity = engine.weaponVariants.tesseract_mines === 'mine_var_singularity';
     this.starMeteorFireMat.uniforms.uTime.value = engine.elapsedSec;
+    this.tesseractMineRingMat.uniforms.uTime.value = engine.elapsedSec;
     for (let i = 0; i < engine.projectiles.length; i++) {
       const p = engine.projectiles[i];
       if (p.kind === 'lance' && lanceIdx < MAX_LANCES) {
@@ -20903,29 +21157,54 @@ export class MonolithSceneRenderer {
           this.lanceTrailPool.setMatrixAt(lanceTrailIdx++, _mat4);
         }
       } else if (p.kind === 'cube_shard' && cubeIdx < MAX_CUBES) {
-        if (!this.isWorldVisible(p.x, p.z, p.radius + 1.5, 2.0)) continue;
+        if (!this.isWorldVisible(p.x, p.z, p.radius + 1.8, 2.0)) continue;
         const age = Math.max(0, p.maxLife - p.life);
         const emerge = easeOutBack(age / 0.12);
-        const cScale = Math.max(0.55, p.radius * 2.25) * emerge;
+        const cubeRank = p.rank ?? (p.isAwakened ? 6 : 1);
+        const isUlt = Boolean(p.isAwakened || (p.variant && p.variant.startsWith('cube_ult_')));
+        const isSpearUlt = p.variant === 'cube_ult_narrow4';
+        // 4-tier visual escalation: R1-R2 modest -> R3-R4 crisp -> R5+/Branch bold -> Ult spectacular
+        const cubeTier = isUlt
+          ? 3
+          : cubeRank >= 5 || hasCubeBranch
+            ? 2
+            : cubeRank >= 3
+              ? 1
+              : 0;
+        const sizeMult = cubeTier === 3 ? 2.85 : cubeTier === 2 ? 2.55 : cubeTier === 1 ? 2.25 : 1.85;
+        const spinBoost = cubeTier === 3 ? 1.55 : cubeTier === 2 ? 1.35 : cubeTier === 1 ? 1.25 : 1.0;
+        const trailMaxMult = cubeTier === 3 ? 4.6 : cubeTier === 2 ? 3.8 : cubeTier === 1 ? 3.0 : 1.9;
+        const trailWidthMult = cubeTier === 3 ? 0.80 : cubeTier === 2 ? 0.72 : cubeTier === 1 ? 0.62 : 0.50;
+        const cScale = Math.max(0.42, p.radius * sizeMult) * emerge;
+        const yaw = Math.atan2(p.vx, p.vz);
         _pos.set(p.x, p.y, p.z);
-        _euler.set(age * 6.5 + (p.id % 5) * 0.4, p.spin + age * 8.2, age * 5.1);
-        _quat.setFromEuler(_euler);
-        _scale.setScalar(cScale);
+        if (isSpearUlt) {
+          _euler.set(0, yaw, age * 11.0 * spinBoost);
+          _quat.setFromEuler(_euler);
+          _scale.set(cScale * 0.8, cScale * 0.8, cScale * 1.55);
+        } else {
+          _euler.set(
+            age * 6.5 * spinBoost + (p.id % 5) * 0.4,
+            p.spin + age * 8.2 * spinBoost,
+            age * 5.1 * spinBoost
+          );
+          _quat.setFromEuler(_euler);
+          _scale.setScalar(cScale);
+        }
         _mat4.compose(_pos, _quat, _scale);
         this.cubePool.main.setMatrixAt(cubeIdx, _mat4);
         this.cubePool.outline.setMatrixAt(cubeIdx, _mat4);
         cubeIdx++;
 
-        // Intense prismatic & ink-framed crystalline wake behind each volley cube
+        // Wake ribbon scales cleanly with rank/evolution/ultimate tier
         if (cubeTrailIdx < MAX_CUBES) {
           const spd = Math.hypot(p.vx, p.vz) || 1;
           const nx = p.vx / spd;
           const nz = p.vz / spd;
-          const yaw = Math.atan2(p.vx, p.vz);
           const traveled = spd * age;
           const lifeFade = p.life < 0.14 ? Math.max(0, p.life / 0.14) : 1.0;
-          const trailLen = Math.min(3.65 * cScale, Math.max(0.55 * cScale, traveled * 0.95)) * lifeFade;
-          const trailWidth = 0.72 * cScale * (0.6 + 0.4 * lifeFade);
+          const trailLen = Math.min(trailMaxMult * cScale, Math.max(0.45 * cScale, traveled * 0.95)) * lifeFade;
+          const trailWidth = trailWidthMult * cScale * (0.6 + 0.4 * lifeFade);
           _pos.set(
             p.x - nx * (trailLen * 0.5 + 0.12 * cScale),
             p.y,
@@ -20936,6 +21215,26 @@ export class MonolithSceneRenderer {
           _scale.set(trailWidth, 1, trailLen);
           _mat4.compose(_pos, _quat, _scale);
           this.cubeTrailPool.setMatrixAt(cubeTrailIdx++, _mat4);
+        }
+
+        // Awakened / Ultimate tier adds a saturated energy flare (capped <= 0.85 RGB for M2 safety)
+        if (cubeTier === 3 && flareIdx < MAX_FLARES) {
+          _pos.set(p.x, p.y, p.z);
+          _quat.identity();
+          _scale.setScalar(cScale * 0.95);
+          _mat4.compose(_pos, _quat, _scale);
+          this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
+          if (p.variant === 'cube_ult_ricochet' && p.bouncesLeft < 2) {
+            _color.setRGB(0.84, 0.72, 0.34);
+          } else {
+            this._atmoColorA.setHex(engine.config.energyHex);
+            _color.setRGB(
+              Math.min(0.85, Math.max(0.28, this._atmoColorA.r * 0.85)),
+              Math.min(0.85, Math.max(0.48, this._atmoColorA.g * 0.85)),
+              Math.min(0.85, Math.max(0.62, this._atmoColorA.b * 0.85))
+            );
+          }
+          this.beamFlarePool.setColorAt(flareIdx++, _color);
         }
       } else if (p.kind === 'scythe_wave') {
         if (!this.isWorldVisible(p.x, p.z, p.radius + 3.2, 2.2)) continue;
@@ -21081,19 +21380,31 @@ export class MonolithSceneRenderer {
           this.mortarPool.main.setMatrixAt(mortarIdx, _mat4);
           this.mortarPool.outline.setMatrixAt(mortarIdx, _mat4);
           mortarIdx++;
+          // Falling dust/spark wake flare behind descending shells
+          if (p.y > 1.2 && p.y < 16 && flareIdx < MAX_FLARES) {
+            const descentProg = Math.max(0, Math.min(1, 1 - (p.y - 1.2) / 14.8));
+            _pos.set(p.x, p.y + 2.35 * shellScale, p.z);
+            _quat.identity();
+            _scale.setScalar(shellScale * (0.36 + 0.24 * descentProg));
+            _mat4.compose(_pos, _quat, _scale);
+            this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
+            _color.setRGB(0.68, 0.78, 0.90);
+            this.beamFlarePool.setColorAt(flareIdx++, _color);
+          }
         }
         if (targetVis) {
           // Record falling drop shadow indicator for the exact ground landing zone (0.8s fall)
           const fallProg = Math.max(0, Math.min(1, 1 - (p.y - 0.45) / 24.0));
           let ds = this._mortarDropShadows[mortarDropCount];
           if (!ds) {
-            ds = { x: tx, z: tz, radius: p.radius, prog: fallProg };
+            ds = { x: tx, z: tz, radius: p.radius, prog: fallProg, isEnemy: false };
             this._mortarDropShadows[mortarDropCount] = ds;
           } else {
             ds.x = tx;
             ds.z = tz;
             ds.radius = p.radius;
             ds.prog = fallProg;
+            ds.isEnemy = false;
           }
           mortarDropCount++;
         }
@@ -21186,13 +21497,14 @@ export class MonolithSceneRenderer {
           const prog = Math.max(0, Math.min(1, 1 - p.life / Math.max(0.1, p.maxLife)));
           let ds = this._mortarDropShadows[mortarDropCount];
           if (!ds) {
-            ds = { x: p.targetX, z: p.targetZ, radius: p.aoeRadius ?? 2.3, prog };
+            ds = { x: p.targetX, z: p.targetZ, radius: p.aoeRadius ?? 2.3, prog, isEnemy: true };
             this._mortarDropShadows[mortarDropCount] = ds;
           } else {
             ds.x = p.targetX;
             ds.z = p.targetZ;
             ds.radius = p.aoeRadius ?? 2.3;
             ds.prog = prog;
+            ds.isEnemy = true;
           }
           mortarDropCount++;
         }
@@ -21238,41 +21550,76 @@ export class MonolithSceneRenderer {
         this.starBoomerangPool.outline.setMatrixAt(starBoomerangIdx, _mat4);
         starBoomerangIdx++;
 
-        // Meteorite atmospheric fire aura bubble: active while outgoing OR grinding in boomerang_orbit
-        if ((p.outgoing || (p.orbitPhaseTimer ?? 0) > 0) && starMeteorFireIdx < MAX_STAR_BOOMERANGS) {
+        // Meteorite atmospheric fire aura: full while outgoing, slimmer 0.72x cue on return, 1.12x in orbit
+        if (starMeteorFireIdx < MAX_STAR_BOOMERANGS) {
           _pos.set(p.x, p.y, p.z);
           _euler.set(0, Math.atan2(p.vx, p.vz), 0);
           _quat.setFromEuler(_euler);
-          const auraMult = (p.orbitPhaseTimer ?? 0) > 0 ? 1.12 : 1.0;
+          const auraMult = (p.orbitPhaseTimer ?? 0) > 0 ? 1.12 : p.outgoing ? 1.0 : 0.72;
           _scale.set(starS * 0.91 * auraMult, starS * 0.31 * auraMult, starS * 1.08 * auraMult);
           _mat4.compose(_pos, _quat, _scale);
           this.starMeteorFirePool.setMatrixAt(starMeteorFireIdx++, _mat4);
         }
       } else if (p.kind === 'tesseract_mine' && tesseractMineIdx < MAX_TESSERACT_MINES) {
-        if (!this.isWorldVisible(p.x, p.z, 1.8, 2.0)) continue;
+        if (!this.isWorldVisible(p.x, p.z, Math.max(2.2, p.aoeRadius ?? p.radius), 2.0)) continue;
         // Crisp tactical hypercube (2.5x smaller than old giant cubes, independent of blast radius)
         const age = Math.max(0, p.maxLife - p.life);
+        const isArmed = p.armed !== undefined ? p.armed : age >= 0.40;
         const emerge = THREE.MathUtils.smoothstep(age, 0.12, 0.75);
         const bob = Math.sin(engine.elapsedSec * 4.2 + p.id) * 0.08;
-        _pos.set(p.x, p.y + bob, p.z);
-        if (age < 0.75 && flareIdx < MAX_FLARES) {
+        if (!isArmed && age < 0.75 && flareIdx < MAX_FLARES) {
+          _pos.set(p.x, p.y + bob, p.z);
           _quat.identity();
-          const glow = THREE.MathUtils.smoothstep(age,0,0.12) * (1-emerge);
-          _scale.setScalar(2.7*glow);
-          _mat4.compose(_pos,_quat,_scale);
-          this.beamFlarePool.setMatrixAt(flareIdx,_mat4);
-          this.beamFlarePool.setColorAt(flareIdx++,_color.setRGB(0.58,0.88,1));
+          const glow = THREE.MathUtils.smoothstep(age, 0, 0.12) * (1 - emerge);
+          _scale.setScalar(2.7 * glow);
+          _mat4.compose(_pos, _quat, _scale);
+          this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
+          this.beamFlarePool.setColorAt(flareIdx++, _color.setRGB(0.58, 0.88, 1));
         }
         if (emerge < 0.001) continue;
-        _euler.set(0.45 + 0.15*Math.sin(p.spin), p.spin, 0.32);
+        const spinMult = p.spinMult ?? 1.6;
+        const urgency = Math.max(0, Math.min(1, (spinMult - 1.6) / 9.0));
+        _pos.set(p.x, p.y + bob, p.z);
+        _euler.set(0.45 + 0.15 * Math.sin(p.spin), p.spin, 0.32);
         _quat.setFromEuler(_euler);
-        const pulse = 1.0 + Math.sin(p.spin * 2) * 0.04 * emerge;
-        const mineS = (p.variant === 'mine_supernova' ? 1.08 : p.isAwakened ? 0.94 : 0.78) * emerge * pulse;
+        const pulse = 1.0 + Math.sin(p.spin * 2) * (0.04 + urgency * 0.04) * emerge;
+        const mineS = (p.variant === 'mine_supernova' ? 1.48 : p.isAwakened ? 1.32 : 1.15) * emerge * pulse;
         _scale.setScalar(mineS);
         _mat4.compose(_pos, _quat, _scale);
         this.tesseractMinePool.main.setMatrixAt(tesseractMineIdx, _mat4);
         this.tesseractMinePool.outline.setMatrixAt(tesseractMineIdx, _mat4);
+        // Distinct unarmed (muted slate-violet) vs armed (vivid violet core) state
+        if (isArmed) {
+          _color.setRGB(1.0, 0.96 + urgency * 0.04, 1.0);
+        } else {
+          _color.setRGB(0.56, 0.54, 0.64);
+        }
+        this.tesseractMinePool.main.setColorAt(tesseractMineIdx, _color);
         tesseractMineIdx++;
+
+        // Single-pass ground trigger/pull ring (dashed perimeter + inward pull ticks for singularity)
+        if (tesseractMineRingIdx < MAX_TESSERACT_MINES) {
+          const ringR = Math.max(1.8, p.aoeRadius ?? (p.radius > 1.0 ? p.radius : 3.2));
+          const lockBounce = isArmed ? 1.0 : 0.78 + 0.22 * emerge;
+          _pos.set(p.x, 0.065, p.z);
+          _quat.identity();
+          _scale.setScalar(ringR * lockBounce);
+          _mat4.compose(_pos, _quat, _scale);
+          this.tesseractMineRingPool.setMatrixAt(tesseractMineRingIdx, _mat4);
+          _color.setRGB(isArmed ? 1.0 : 0.0, isMineSingularity ? 1.0 : 0.0, urgency);
+          this.tesseractMineRingPool.setColorAt(tesseractMineRingIdx++, _color);
+        }
+
+        if (isArmed && flareIdx < MAX_FLARES) {
+          const blinkFreq = 7.5 + (spinMult - 1.6) * 2.2;
+          const armedPulse = 0.86 + 0.14 * Math.sin(engine.elapsedSec * blinkFreq + p.id);
+          _pos.set(p.x, 0.08, p.z);
+          _quat.identity();
+          _scale.setScalar(mineS * (1.2 + urgency * 0.22) * armedPulse);
+          _mat4.compose(_pos, _quat, _scale);
+          this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
+          this.beamFlarePool.setColorAt(flareIdx++, _color.setRGB(0.28 + urgency * 0.22, 0.72, 1.0));
+        }
       }
     }
 
@@ -21289,7 +21636,9 @@ export class MonolithSceneRenderer {
             ? 0xc084fc
             : engine.config.arenaId === 'colossal_island'
               ? 0x34d399
-              : 0xfb7185;
+              : engine.config.arenaId === 'hourglass_sanctum'
+                ? 0xfbbf24
+                : 0xfb7185;
     for (let i = 0; i < engine.enemies.length && enemyOrbIdx < maxChargeOrbs; i++) {
       const e = engine.enemies[i];
       const hasOrbCharge = Boolean(e.orbChargeTimer && e.orbChargeTimer > 0);
@@ -21379,7 +21728,8 @@ export class MonolithSceneRenderer {
     this.syncPoolCounts(this.mortarPool, mortarIdx);
     this.syncPoolCounts(this.starBoomerangPool, starBoomerangIdx);
     this.syncInstancedMesh(this.starMeteorFirePool, starMeteorFireIdx);
-    this.syncPoolCounts(this.tesseractMinePool, tesseractMineIdx);
+    this.syncPoolCounts(this.tesseractMinePool, tesseractMineIdx, true);
+    this.syncInstancedMesh(this.tesseractMineRingPool, tesseractMineRingIdx, true);
     this.syncPoolCounts(this.enemyOrbPool, enemyOrbIdx, true);
     this.syncInstancedMesh(this.enemyOrbCorePool, enemyOrbIdx, true);
     this.syncPoolCounts(this.enemyLobPool, enemyLobIdx);
@@ -22059,10 +22409,10 @@ export class MonolithSceneRenderer {
           if (age >= 3.1 && flareIdx < MAX_FLARES) {
             _pos.set(z.x, 0.09, z.z);
             _quat.identity();
-            _scale.setScalar(beamRadius * (2.6 + 0.5 * Math.sin(engine.elapsedSec * 28)));
+            _scale.setScalar(beamRadius * (1.85 + 0.35 * Math.sin(engine.elapsedSec * 28)));
             _mat4.compose(_pos, _quat, _scale);
             this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
-            _color.setRGB(1.0, 0.96, 0.88);
+            _color.setRGB(0.45, 0.82, 0.96);
             this.beamFlarePool.setColorAt(flareIdx++, _color);
           }
         }
@@ -22476,20 +22826,21 @@ export class MonolithSceneRenderer {
     this.syncInstancedMesh(this.chronoDialPool, chronoDialIdx, true);
     this.syncInstancedMesh(this.temporalEchoPool, echoIdx, true);
     this.syncInstancedMesh(this.temporalChargePipPool, chargePipIdx, true);
-    // Friendly player-tinted impact target ring under falling Monolith (mortar) shells — distinct from enemy red slam rings!
+    // Friendly player-tinted impact target ring (fixed outer dashed border + closing inner ring) vs enemy red lob ring
     let mortarTeleIdx = 0;
     if (mortarDropCount > 0) {
-      this._atmoColorA.setHex(engine.config.energyHex);
-      this._atmoColorB.setHex(0xf8fafc);
-      this.mortarTelegraphMat.color.copy(this._atmoColorA).lerp(this._atmoColorB, 0.45);
+      this.mortarTelegraphMat.uniforms.uTime.value = engine.elapsedSec;
+      this.mortarTelegraphMat.uniforms.uEnergyColor.value.setHex(engine.config.energyHex);
     }
     for (let m = 0; m < mortarDropCount && mortarTeleIdx < 24; m++) {
       const ds = this._mortarDropShadows[m];
       _pos.set(ds.x, 0.07, ds.z);
       _quat.identity();
-      _scale.setScalar(ds.radius * (0.35 + ds.prog * 0.65));
+      _scale.setScalar(ds.radius);
       _mat4.compose(_pos, _quat, _scale);
-      this.mortarTelegraphPool.setMatrixAt(mortarTeleIdx++, _mat4);
+      this.mortarTelegraphPool.setMatrixAt(mortarTeleIdx, _mat4);
+      _color.setRGB(ds.prog, 0.0, ds.isEnemy ? 1.0 : 0.0);
+      this.mortarTelegraphPool.setColorAt(mortarTeleIdx++, _color);
     }
 
     // Render Donut center charge starburst flares (horizontal XZ flareGeo -> _quat.identity()!)
@@ -22613,7 +22964,7 @@ export class MonolithSceneRenderer {
     this.syncInstancedMesh(this.monolithCrackPool, monolithCrackIdx, true);
     this.syncInstancedMesh(this.telegraphPool, teleIdx, true);
     this.syncInstancedMesh(this.slamTelegraphPool, slamTeleIdx, true);
-    this.syncInstancedMesh(this.mortarTelegraphPool, mortarTeleIdx);
+    this.syncInstancedMesh(this.mortarTelegraphPool, mortarTeleIdx, true);
     this.syncInstancedMesh(this.trailTilePool, 0, true);
     this.trailMetaAttr.needsUpdate = false;
 
@@ -23841,6 +24192,10 @@ export class MonolithSceneRenderer {
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
 
+          const safeTop = Math.max(ch * 0.26, 120 * dpr);
+          const minBy = Math.ceil(safeTop / cellSize) * cellSize;
+          const availH = Math.max(cellSize, ch - minBy);
+
           for (let b = 0; b < blockCount; b++) {
             const h1 = Math.abs(Math.sin((b + 1) * 12.9898 + stepTick * 0.73) * 43758.5453);
             const r1 = h1 - Math.floor(h1);
@@ -23849,7 +24204,7 @@ export class MonolithSceneRenderer {
 
             const col = Math.floor(r1 * colCount);
             const bx = cw - (col + 1) * cellSize - 4 * dpr;
-            const by = Math.floor((r2 * ch) / cellSize) * cellSize;
+            const by = minBy + Math.floor((r2 * availH) / cellSize) * cellSize;
             const color = palette[(b + stepTick) % palette.length];
 
             ctx.globalAlpha = (0.14 + overflowIntensity * 0.34) * (1 - col / (colCount + 1.2));
@@ -23862,10 +24217,11 @@ export class MonolithSceneRenderer {
             }
           }
 
-          // Rare crisp horizontal chromatic tear hairline during high overflow (>35%)
-          if (!reducedMotion && overflowIntensity > 0.35 && stepTick % 11 === 0) {
-            const bandY = ((stepTick * 97) % Math.max(100, ch - 80)) + 40;
-            ctx.globalAlpha = 0.22 * overflowIntensity;
+          // Rare crisp horizontal chromatic tear hairline below top HUD safe band during high overflow (>35%)
+          if (!reducedMotion && overflowIntensity > 0.35 && stepTick % 17 === 0) {
+            const bandSpan = Math.max(60 * dpr, ch - safeTop - 40 * dpr);
+            const bandY = safeTop + ((stepTick * 97) % Math.max(1, Math.floor(bandSpan)));
+            ctx.globalAlpha = 0.14 * overflowIntensity;
             ctx.fillStyle = '#00E5FF';
             ctx.fillRect(cw * 0.55, bandY, cw * 0.45, 2 * dpr);
             ctx.fillStyle = '#FF0099';
@@ -24368,6 +24724,7 @@ export class MonolithSceneRenderer {
     this.barrier3dVisuals?.dispose();
     this.rtScene?.dispose();
     this.tesseractEnvMap?.dispose();
+    for (const p of this.allSimplePools) p.dispose();
     for (const g of this.disposableGeos) g.dispose();
     for (const m of this.disposableMats) m.dispose();
     this.floorTexCache.forEach((tex) => tex.dispose());

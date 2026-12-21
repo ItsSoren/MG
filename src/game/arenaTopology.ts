@@ -56,8 +56,8 @@ const _colossalMonolithTmp: ArenaConstrainResult = { x: 0, z: 0, hit: false, nx:
 const PROBE_ANGLES_STUCK = [0.42, 0.85, 1.28, 1.7, 2.12, 2.55];
 const PROBE_ANGLES_NORMAL = [0.35, 0.72, 1.1, 1.5, 1.9, 2.35];
 
-// Zero-allocation direct-mapped macro-cell cache (256 pre-allocated slots, bit-for-bit deterministic)
-const CELL_CACHE_SIZE = 256;
+// Zero-allocation direct-mapped macro-cell cache (1024 pre-allocated slots, bit-for-bit deterministic)
+const CELL_CACHE_SIZE = 1024;
 const CELL_CACHE_MASK = CELL_CACHE_SIZE - 1;
 const MAX_COLS_PER_CELL = 5;
 const MONOLITH_MACRO_CELL = 34;
@@ -71,6 +71,10 @@ interface CachedMacroCell {
   iz: number;
   seed: number;
   count: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
   cols: ColumnObstacle[];
 }
 
@@ -86,6 +90,10 @@ for (let i = 0; i < CELL_CACHE_SIZE; i++) {
     iz: 0,
     seed: 0,
     count: 0,
+    minX: Infinity,
+    maxX: -Infinity,
+    minZ: Infinity,
+    maxZ: -Infinity,
     cols,
   };
 }
@@ -118,6 +126,10 @@ function getOrGenerateMacroCell(ix: number, iz: number, seed: number): CachedMac
   slot.ix = ix;
   slot.iz = iz;
   slot.seed = seed;
+  slot.minX = Infinity;
+  slot.maxX = -Infinity;
+  slot.minZ = Infinity;
+  slot.maxZ = -Infinity;
   let count = 0;
 
   const emitCol = (id: number, x: number, z: number, halfSize: number, height: number) => {
@@ -130,6 +142,14 @@ function getOrGenerateMacroCell(ix: number, iz: number, seed: number): CachedMac
     target.z = z;
     target.halfSize = halfSize;
     target.height = height;
+    const cMinX = x - halfSize;
+    const cMaxX = x + halfSize;
+    const cMinZ = z - halfSize;
+    const cMaxZ = z + halfSize;
+    if (cMinX < slot.minX) slot.minX = cMinX;
+    if (cMaxX > slot.maxX) slot.maxX = cMaxX;
+    if (cMinZ < slot.minZ) slot.minZ = cMinZ;
+    if (cMaxZ > slot.maxZ) slot.maxZ = cMaxZ;
   };
 
   const archetypeRoll = hash2D(ix, iz, seed);
@@ -297,6 +317,15 @@ export function resolveCircleColumns(
     for (let iz = minIz; iz <= maxIz; iz++) {
       for (let ix = minIx; ix <= maxIx; ix++) {
         const cell = getOrGenerateMacroCell(ix, iz, seed);
+        if (
+          cell.count === 0 ||
+          rx + radius < cell.minX ||
+          rx - radius > cell.maxX ||
+          rz + radius < cell.minZ ||
+          rz - radius > cell.maxZ
+        ) {
+          continue;
+        }
         for (let i = 0; i < cell.count; i++) {
           const c = cell.cols[i];
           const minX = c.x - c.halfSize;
@@ -354,6 +383,7 @@ export function resolveCircleColumns(
         }
       }
     }
+    if (pass === 0 && !hit) break;
   }
 
   if (out) {
@@ -419,6 +449,15 @@ export function raycastColumns(
   for (let iz = minIz; iz <= maxIz; iz++) {
     for (let ix = minIx; ix <= maxIx; ix++) {
       const cell = getOrGenerateMacroCell(ix, iz, seed);
+      if (
+        cell.count === 0 ||
+        cell.maxX < segMinX ||
+        cell.minX > segMaxX ||
+        cell.maxZ < segMinZ ||
+        cell.minZ > segMaxZ
+      ) {
+        continue;
+      }
       for (let i = 0; i < cell.count; i++) {
         const c = cell.cols[i];
         const r = c.halfSize + padRadius;
@@ -510,24 +549,36 @@ export function raycastColumns(
 // Exact 1:1 CPU <-> GLSL continuous wave field for zero-popping infinite chasms
 // ============================================================
 
-function getColossalHoleOffsetX(seed: number): number {
-  const s = seed | 0;
-  const hx = (Math.imul(s ^ 0x9e3779b9, 2654435761) >>> 0) & 0xffff;
-  return (hx / 65535) * 420.0 - 210.0;
-}
+let _cachedHoleSeed = Number.NaN;
+let _cachedHoleOx = 0;
+let _cachedHoleOz = 0;
 
-function getColossalHoleOffsetZ(seed: number): number {
+function ensureColossalHoleOffset(seed: number): void {
   const s = seed | 0;
-  const hz = (Math.imul(s ^ 0x85ebca6b, 2246822519) >>> 0) & 0xffff;
-  return (hz / 65535) * 420.0 - 210.0;
+  if (s !== _cachedHoleSeed) {
+    _cachedHoleSeed = s;
+    const hx = (Math.imul(s ^ 0x9e3779b9, 2654435761) >>> 0) & 0xffff;
+    const hz = (Math.imul(s ^ 0x85ebca6b, 2246822519) >>> 0) & 0xffff;
+    _cachedHoleOx = (hx / 65535) * 420.0 - 210.0;
+    _cachedHoleOz = (hz / 65535) * 420.0 - 210.0;
+  }
 }
 
 export function getColossalHoleSeedOffset(seed: number): { ox: number; oz: number } {
+  ensureColossalHoleOffset(seed);
   return {
-    ox: getColossalHoleOffsetX(seed),
-    oz: getColossalHoleOffsetZ(seed),
+    ox: _cachedHoleOx,
+    oz: _cachedHoleOz,
   };
 }
+
+interface ColossalFieldGrad {
+  f: number;
+  gx: number;
+  gz: number;
+}
+
+const _colossalFieldGradScratch: ColossalFieldGrad = { f: 0, gx: 0, gz: 0 };
 
 /**
  * Evaluates the exact procedural hole scalar field (IDENTICAL to GLSL shader).
@@ -538,10 +589,9 @@ export function getColossalHoleSeedOffset(seed: number): { ox: number; oz: numbe
  * so islands, peninsulas, and void lagoons curve naturally without any artificial grid lines.
  */
 export function colossalHoleField(x: number, z: number, seed: number): number {
-  const ox = getColossalHoleOffsetX(seed);
-  const oz = getColossalHoleOffsetZ(seed);
-  const qx = x + ox;
-  const qz = z + oz;
+  ensureColossalHoleOffset(seed);
+  const qx = x + _cachedHoleOx;
+  const qz = z + _cachedHoleOz;
 
   const warpX =
     Math.sin(qz * 0.031 + qx * 0.017) * 9.5 +
@@ -569,16 +619,126 @@ export function colossalHoleField(x: number, z: number, seed: number): number {
 }
 
 /**
+ * Evaluates colossalHoleField AND its exact analytical partial derivatives (df/dx, df/dz)
+ * reusing the same sin/cos evaluations (zero allocations, strictly deterministic).
+ */
+export function colossalHoleFieldAndGrad(
+  x: number,
+  z: number,
+  seed: number,
+  out: ColossalFieldGrad = _colossalFieldGradScratch
+): ColossalFieldGrad {
+  ensureColossalHoleOffset(seed);
+  const qx = x + _cachedHoleOx;
+  const qz = z + _cachedHoleOz;
+
+  const sz = Math.sin(z * 0.09);
+  const cz = Math.cos(z * 0.09);
+  const sx = Math.sin(x * 0.09);
+  const cx = Math.cos(x * 0.09);
+  const u = x + sz * 2.2;
+  const v = z + cx * 2.2;
+  const distOrigin = Math.hypot(u, v);
+
+  if (distOrigin <= 14.5) {
+    out.f = -0.52;
+    out.gx = 0;
+    out.gz = 0;
+    return out;
+  }
+
+  const a1 = qz * 0.031 + qx * 0.017;
+  const s1 = Math.sin(a1);
+  const c1 = Math.cos(a1);
+  const a2 = qx * 0.023 - qz * 0.039;
+  const s2 = Math.sin(a2);
+  const c2 = Math.cos(a2);
+  const a3 = qx * 0.029 - qz * 0.019;
+  const s3 = Math.sin(a3);
+  const c3 = Math.cos(a3);
+  const a4 = qz * 0.021 + qx * 0.037;
+  const s4 = Math.sin(a4);
+  const c4 = Math.cos(a4);
+
+  const wx = qx + s1 * 9.5 + c2 * 6.2;
+  const wz = qz + c3 * 9.5 + s4 * 6.2;
+
+  const dwxDx = 1 + c1 * (9.5 * 0.017) - s2 * (6.2 * 0.023);
+  const dwxDz = c1 * (9.5 * 0.031) + s2 * (6.2 * 0.039);
+  const dwzDx = -s3 * (9.5 * 0.029) + c4 * (6.2 * 0.037);
+  const dwzDz = 1 + s3 * (9.5 * 0.019) + c4 * (6.2 * 0.021);
+
+  const b1 = wx * 0.043 + wz * 0.019;
+  const sb1 = Math.sin(b1);
+  const cb1 = Math.cos(b1);
+  const b2 = wx * 0.021 - wz * 0.047;
+  const sb2 = Math.sin(b2);
+  const cb2 = Math.cos(b2);
+  const b3 = wx * 0.056 - wz * 0.041 + 1.3;
+  const sb3 = Math.sin(b3);
+  const cb3 = Math.cos(b3);
+  const b4 = wx * 0.034 + wz * 0.062 - 0.8;
+  const sb4 = Math.sin(b4);
+  const cb4 = Math.cos(b4);
+  const b5 = wx * 0.082 + wz * 0.051 + 2.1;
+  const sb5 = Math.sin(b5);
+  const cb5 = Math.cos(b5);
+
+  const organic =
+    sb1 * 0.34 +
+    cb2 * 0.30 +
+    sb3 * 0.19 +
+    cb4 * 0.13 +
+    sb5 * 0.06 -
+    0.17;
+
+  const dorgDwx =
+    cb1 * (0.34 * 0.043) -
+    sb2 * (0.30 * 0.021) +
+    cb3 * (0.19 * 0.056) -
+    sb4 * (0.13 * 0.034) +
+    cb5 * (0.06 * 0.082);
+  const dorgDwz =
+    cb1 * (0.34 * 0.019) +
+    sb2 * (0.30 * 0.047) -
+    cb3 * (0.19 * 0.041) -
+    sb4 * (0.13 * 0.062) +
+    cb5 * (0.06 * 0.051);
+
+  const dorgDx = dorgDwx * dwxDx + dorgDwz * dwzDx;
+  const dorgDz = dorgDwx * dwxDz + dorgDwz * dwzDz;
+
+  if (distOrigin >= 27.0) {
+    out.f = organic;
+    out.gx = dorgDx;
+    out.gz = dorgDz;
+    return out;
+  }
+
+  const t = (distOrigin - 14.5) / 12.5;
+  const originSafe = t * t * (3 - 2 * t);
+  const dsDd = (6 * t * (1 - t)) / 12.5;
+  const duDz = cz * (2.2 * 0.09);
+  const dvDx = -sx * (2.2 * 0.09);
+  const invD = 1 / distOrigin;
+  const ddDx = (u + v * dvDx) * invD;
+  const ddDz = (u * duDz + v) * invD;
+  const delta = organic + 0.52;
+
+  out.f = -0.52 * (1 - originSafe) + organic * originSafe;
+  out.gx = dorgDx * originSafe + delta * dsDd * ddDx;
+  out.gz = dorgDz * originSafe + delta * dsDd * ddDz;
+  return out;
+}
+
+/**
  * First-order Euclidean Signed Distance (in meters) to the nearest carved hole edge.
  * <= 0 means solid base-map floor (-d meters from cliff edge), > 0 means inside a hole.
  */
 export function colossalTerrainSDF(x: number, z: number, seed: number): number {
-  const f = colossalHoleField(x, z, seed);
-  const eps = 0.25;
-  const gx = (colossalHoleField(x + eps, z, seed) - colossalHoleField(x - eps, z, seed)) / (2 * eps);
-  const gz = (colossalHoleField(x, z + eps, seed) - colossalHoleField(x, z - eps, seed)) / (2 * eps);
-  const gradLen = Math.max(0.045, Math.hypot(gx, gz));
-  return (f - COLOSSAL_HOLE_THRESHOLD) / gradLen;
+  const fg = colossalHoleFieldAndGrad(x, z, seed, _colossalFieldGradScratch);
+  const gradLen = Math.max(0.045, Math.hypot(fg.gx, fg.gz));
+  return (fg.f - COLOSSAL_HOLE_THRESHOLD) / gradLen;
 }
 
 export function isOnColossalTerrain(x: number, z: number, margin: number, seed: number): boolean {
@@ -1138,26 +1298,23 @@ export function constrainToArena(
 
     // Smooth analytical gradient projection -> frictionless 360° sliding along every curved hole rim!
     for (let iter = 0; iter < 5; iter++) {
-      const f = colossalHoleField(rx, rz, seed);
-      const eps = 0.22;
-      const gx = (colossalHoleField(rx + eps, rz, seed) - colossalHoleField(rx - eps, rz, seed)) / (2 * eps);
-      const gz = (colossalHoleField(rx, rz + eps, seed) - colossalHoleField(rx, rz - eps, seed)) / (2 * eps);
-      const gradLen = Math.max(0.055, Math.hypot(gx, gz));
-      const d = (f - COLOSSAL_HOLE_THRESHOLD) / gradLen;
+      const fg = colossalHoleFieldAndGrad(rx, rz, seed, _colossalFieldGradScratch);
+      const gradLen = Math.max(0.055, Math.hypot(fg.gx, fg.gz));
+      const d = (fg.f - COLOSSAL_HOLE_THRESHOLD) / gradLen;
       const pen = d + margin;
       if (pen <= 0) break;
 
       hit = true;
-      const inNx = -gx / gradLen;
-      const inNz = -gz / gradLen;
+      const inNx = -fg.gx / gradLen;
+      const inNz = -fg.gz / gradLen;
       rx += inNx * (pen + 0.02);
       rz += inNz * (pen + 0.02);
       outNx = inNx;
       outNz = inNz;
     }
 
-    // Hard anti-void guard: if still over a hole after projection, revert to previous safe position
-    if (colossalTerrainSDF(rx, rz, seed) > -margin * 0.5 && isOnColossalTerrain(_prevX, _prevZ, margin * 0.4, seed)) {
+    // Hard anti-void guard: skip when !hit (iter 0 already proved d <= -margin < -margin * 0.5)
+    if (hit && colossalTerrainSDF(rx, rz, seed) > -margin * 0.5 && isOnColossalTerrain(_prevX, _prevZ, margin * 0.4, seed)) {
       rx = _prevX;
       rz = _prevZ;
       hit = true;
@@ -1271,8 +1428,8 @@ export function computeColossalSteeringTarget(
         const nx = cx + cosP * stepLen;
         const nz = cz + sinP * stepLen;
         if (
-          isOnColossalTerrain(mx, mz, 0.65, seed) &&
-          isOnColossalTerrain(nx, nz, 0.65, seed)
+          isOnColossalTerrain(nx, nz, 0.65, seed) &&
+          isOnColossalTerrain(mx, mz, 0.65, seed)
         ) {
           cx = nx;
           cz = nz;
@@ -1292,8 +1449,8 @@ export function computeColossalSteeringTarget(
           const nx = cx + cosA * stepLen;
           const nz = cz + sinA * stepLen;
           if (
-            isOnColossalTerrain(mx, mz, 0.65, seed) &&
-            isOnColossalTerrain(nx, nz, 0.65, seed)
+            isOnColossalTerrain(nx, nz, 0.65, seed) &&
+            isOnColossalTerrain(mx, mz, 0.65, seed)
           ) {
             cx = nx;
             cz = nz;
@@ -1315,11 +1472,9 @@ export function computeColossalSteeringTarget(
     let tz: number;
     let score: number;
     if (validSteps === 0) {
-      const eps = 0.4;
-      const gx =
-        (colossalHoleField(ex + eps, ez, seed) - colossalHoleField(ex - eps, ez, seed)) / (2 * eps);
-      const gz =
-        (colossalHoleField(ex, ez + eps, seed) - colossalHoleField(ex, ez - eps, seed)) / (2 * eps);
+      const fg = colossalHoleFieldAndGrad(ex, ez, seed, _colossalFieldGradScratch);
+      const gx = fg.gx;
+      const gz = fg.gz;
       const gLen = Math.hypot(gx, gz) || 1;
       const tangX = (-gz / gLen) * side;
       const tangZ = (gx / gLen) * side;

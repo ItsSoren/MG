@@ -22,7 +22,7 @@ import type {
 export const WEAPON_TREE_STORAGE_KEY = 'magic_geometry_weapon_tree_v1';
 
 export const WEAPON_MASTERY_MAX_RANK = 15;
-export const WEAPON_MASTERY_POWER_MULTIPLIER = 2.5;
+export const WEAPON_MASTERY_POWER_MULTIPLIER = 0.5;
 
 /**
  * Unified max mastery rank across all weapons (Lv. 15).
@@ -91,13 +91,16 @@ export function hasUltimatePrerequisiteMet(
 }
 
 // =========================================================================
-// Exact 950,000-Polygon gameplay economy (order-independent):
-//   - Merits (170 normal-equivalent orbs):  34,000
-//   - Variants (28 purchasable):            60,000
-//   - Ultimates (53 purchasable, escal.):  264,740
-//   - Weapon Mastery (dynamic maxRank 5..8):591,260
-//   TOTAL PROGRESSION:                     950,000 exact
-// Plus 50,000 exact for all skins/cosmetics in progression.ts = 1,000,000!
+// Rebalanced Polygon progression economy (order-independent):
+//   - Merits (170 normal-equivalent orbs):     68,000  (MERIT_KILLS_COST = 400)
+//   - Variants (28 purchasable):               60,000
+//   - Ultimates (53 purchasable, escal.):     278,040
+//   - Weapon Mastery R1–R8 (200 ranks):       417,640  (core ~20h progression)
+//   Core gameplay subtotal:                   823,680
+//   - Weapon Mastery R9–R15 (175 ranks):    1,468,120  (long-term prestige)
+//   Total Mastery (375 ranks):              1,885,760
+//   TOTAL PROGRESSION (incl. R9–R15):       2,291,800
+// Plus 120,000 for 8 map styles (15,000 ea) + 50,000 Tesseract skins = 2,461,800 (Core+Cosmetics: 993,680).
 // =========================================================================
 const VARIANT_COST_BY_RARITY: Record<AbilityRarity, number> = {
   common: 800,
@@ -110,29 +113,29 @@ const ULTIMATE_COST_BY_RARITY: Record<AbilityRarity, number> = {
   common: 1000,
   rare: 1500,
   epic: 2400,
-  mythic: 3850,
+  mythic: 4800,
 };
 
 export const ULTIMATE_GLOBAL_ESCALATION = 80;
 export const ULTIMATE_WEAPON_ESCALATION = 1000;
 
-// Exponential mastery curve covering ranks 1..15 (2x cost on 1..8, smooth apex continuation 9..15).
+// Smooth monotonic mastery curve: R1..R8 core mastery (~16.7k avg/weapon), R9..R15 prestige.
 const BASE_MASTERY_RANK_COSTS: readonly number[] = [
-  400,
-  840,
-  1760,
-  3640,
-  7400,
-  14000,
-  26520,
-  45720,
-  64000,
-  84000,
-  106000,
-  130000,
-  156000,
-  184000,
-  215000,
+  200,
+  350,
+  600,
+  1000,
+  1600,
+  2400,
+  3500,
+  4800,
+  5400,
+  6000,
+  6600,
+  7200,
+  7800,
+  8500,
+  9300,
 ];
 
 const MASTERY_RARITY_SCALE: Record<AbilityRarity, number> = {
@@ -510,7 +513,7 @@ export function computeWeaponMasteryBonusAtRank(
     damageMult: 1 + scaledCumW * sc.dmgPerW,
     reloadBonus: scaledCumW * sc.reloadPerW,
     areaMult: 1 + scaledCumW * sc.areaPerW,
-    critChanceBonus: scaledCumW * sc.critChancePerW,
+    critChanceBonus: Math.min(0.45, scaledCumW * sc.critChancePerW),
     critDamageBonus: scaledCumW * sc.critDmgPerW,
     speedBonus: scaledCumW * sc.speedPerW,
     durationBonus: scaledCumW * sc.durationPerW,

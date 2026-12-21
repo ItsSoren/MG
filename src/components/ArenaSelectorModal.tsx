@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Compass, Eye, Lock, Play, Sparkles } from 'lucide-react';
+import { Check, Compass, Eye, Lock, Play } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { localizeEnemyCatalogEntry } from '../game/catalog';
 import type { Language, TranslationKey } from '../game/i18n';
-import { SPAWN_ARENAS, getUnlockKey, type SpawnArenaDef } from '../game/progression';
+import { SPAWN_ARENAS, getLocalizedArenaDef, getUnlockKey, type SpawnArenaDef } from '../game/progression';
 import { gameAudio } from '../game/sound';
 import type { PlayerProgressionStore, SpawnArenaId } from '../game/types';
 import { ChromeTiltButton } from './ChromeTiltCard';
@@ -48,10 +48,13 @@ export function ArenaPreviewGlyph({
 function ArenaTopologyStage({
   arena,
   unlocked,
+  lang,
 }: {
   arena: SpawnArenaDef;
   unlocked: boolean;
+  lang: Language;
 }) {
+  const localizedArena = getLocalizedArenaDef(arena.id, lang);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const gid = (name: string) => `mg_st_${uid}_${name}`;
   return (
@@ -444,7 +447,7 @@ function ArenaTopologyStage({
           0{arena.arenaIndex + 1} / 0{SPAWN_ARENAS.length}
         </span>
         <span className="px-2 py-0.5 border border-[#0E0E10] bg-[#FFFFFF]/95 text-[#0E0E10] text-[10px] font-mono font-extrabold tabular-nums">
-          {arena.difficultyBadge}
+          {localizedArena.difficultyBadge}
         </span>
       </div>
     </div>
@@ -461,6 +464,25 @@ interface ArenaSelectorModalProps {
   onAcknowledgeKeys: (keys: string[]) => void;
   onLaunchArena?: () => void;
   onClose: () => void;
+}
+
+const ARENA_ATMOSPHERE_FLAVOR: Record<SpawnArenaId, { fr: string; en: string }> = {
+  base: { fr: 'Visibilité 100% · Gravité stable', en: '100% Visibility · Stable gravity' },
+  fog_desert: { fr: 'Brume dorée légère · Vents porteurs', en: 'Golden mist · Tailwind currents' },
+  abyss: { fr: 'Pénombre lumineuse · Résonance annulaire', en: 'Twilight aura · Annular resonance' },
+  colossal_island: { fr: 'Sol fracturé · Flux prismatique', en: 'Fractured ground · Prismatic flux' },
+  columns_zone: { fr: 'Rayons-X actifs · Résonance d’ondes', en: 'Active X-Ray · Shockwave resonance' },
+  hourglass_sanctum: { fr: '100 % Élite (3–5 actifs) · Pouvoirs modulaires', en: '100% Elite (3–5 active) · Modular powers' },
+};
+
+function isLightAccent(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.45;
 }
 
 export function ArenaSelectorModal({
@@ -482,6 +504,11 @@ export function ArenaSelectorModal({
     () => SPAWN_ARENAS.find((a) => a.id === inspectedId) ?? SPAWN_ARENAS[0],
     [inspectedId]
   );
+  const inspectedLoc = useMemo(
+    () => getLocalizedArenaDef(inspected.id, lang),
+    [inspected.id, lang]
+  );
+  const inspectedLightAccent = isLightAccent(inspected.accentCss);
   const unlocked = effectiveLevel >= inspected.unlockLevel;
   const active = progression.selectedArena === inspected.id;
 
@@ -522,7 +549,7 @@ export function ArenaSelectorModal({
           peek3D ? 'max-w-lg' : 'max-w-4xl max-h-[92dvh] sm:max-h-[86dvh]'
         } flex flex-col bg-[#F7F7F5] text-[#0E0E10] border-[3px] border-[#0E0E10] chromatic-plinth overflow-hidden`}
       >
-        <div className="h-2 w-full border-b-[2.5px] border-[#0E0E10] prism-spectrum-bar shrink-0" />
+        <div className="h-1.5 w-full bg-[#0E0E10] shrink-0" />
 
         {/* Header */}
         <header className="px-3.5 sm:px-6 py-2.5 sm:py-3.5 border-b-[2.5px] border-[#0E0E10] bg-[#ECECE8] flex items-center justify-between gap-2 sm:gap-3 shrink-0">
@@ -531,7 +558,7 @@ export function ArenaSelectorModal({
               <Compass size={18} strokeWidth={2.2} />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-xl font-extrabold tracking-tight text-[#0E0E10] leading-tight chromatic-title">
+              <h2 className="text-sm sm:text-xl font-extrabold tracking-tight text-[#0E0E10] leading-snug py-0.5">
                 {t('arenaAtlasTitle')}
               </h2>
               <p className="hidden xs:block text-[11px] font-mono text-[#52525B] leading-snug">
@@ -548,6 +575,8 @@ export function ArenaSelectorModal({
                 setPeek3D((v) => !v);
               }}
               aria-pressed={peek3D}
+              aria-label={peek3D ? t('expandPanel') : t('peek3d')}
+              title={peek3D ? t('expandPanel') : t('peek3d')}
               className={`min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3 border-[2.5px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_3px_0_#0E0E10] active:translate-y-[1px] text-[10px] sm:text-[11px] font-mono font-extrabold uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 peek3D ? 'bg-[#0E0E10] text-[#FFFFFF]' : 'bg-[#FFFFFF] hover:bg-[#F7F7F5] text-[#0E0E10]'
               }`}
@@ -569,10 +598,11 @@ export function ArenaSelectorModal({
 
         {!peek3D && (
           <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[290px_1fr] lg:grid-rows-[1fr_auto] overflow-hidden">
-            {/* Left Rail: 5 Arenas */}
+            {/* Left Rail: Arenas */}
             <aside className="shrink-0 border-b-[2.5px] lg:border-b-0 lg:border-r-[2.5px] border-[#0E0E10] bg-[#ECECE8]/65 p-1.5 sm:p-2.5 lg:p-3.5 overflow-x-auto lg:overflow-x-hidden lg:overflow-y-auto brutal-scroll">
               <div className="flex lg:flex-col gap-1.5 sm:gap-2 min-w-max lg:min-w-0">
                 {SPAWN_ARENAS.map((arena) => {
+                  const arenaLoc = getLocalizedArenaDef(arena.id, lang);
                   const isUnlocked = effectiveLevel >= arena.unlockLevel;
                   const isEquipped = progression.selectedArena === arena.id;
                   const isSelected = inspected.id === arena.id;
@@ -600,17 +630,17 @@ export function ArenaSelectorModal({
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[11px] sm:text-xs font-extrabold text-[#0E0E10] truncate">
-                            {arena.name}
+                          <span className="text-[11px] sm:text-xs font-extrabold text-[#0E0E10] leading-snug">
+                            {arenaLoc.name}
                           </span>
                           {isUnseen && <NotifyBadge label="NEW" tone="amber" className="shrink-0" />}
                         </div>
-                        <div className="text-[10px] font-mono font-bold text-[#52525B] tabular-nums truncate">
+                        <div className="text-[10px] font-mono font-bold text-[#52525B] tabular-nums leading-snug">
                           {isUnlocked
-                            ? arena.difficultyBadge
+                            ? arenaLoc.difficultyBadge
                             : lang === 'fr'
-                              ? `P.${arena.unlockTier} · ${arena.difficultyBadge}`
-                              : `T.${arena.unlockTier} · ${arena.difficultyBadge}`}
+                              ? `P.${arena.unlockTier} · ${arenaLoc.difficultyBadge}`
+                              : `T.${arena.unlockTier} · ${arenaLoc.difficultyBadge}`}
                         </div>
                       </div>
                       {isEquipped && (
@@ -637,57 +667,63 @@ export function ArenaSelectorModal({
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                   className="space-y-2.5 sm:space-y-3.5"
                 >
-                  <ArenaTopologyStage arena={inspected} unlocked={unlocked} />
+                  <ArenaTopologyStage arena={inspected} unlocked={unlocked} lang={lang} />
 
                   {/* Title & Lore */}
                   <div className="space-y-0.5">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <h3 className="text-base sm:text-xl font-extrabold tracking-tight text-[#0E0E10] leading-tight">
-                        {inspected.name}
+                      <h3 className="text-base sm:text-xl font-extrabold tracking-tight text-[#0E0E10] leading-snug py-0.5">
+                        {inspectedLoc.name}
                       </h3>
                       <span
-                        className="text-[11px] font-mono font-extrabold tabular-nums"
-                        style={{ color: unlocked ? inspected.accentCss : '#52525B' }}
+                        className={`px-2 py-0.5 border text-[11px] font-mono font-extrabold tabular-nums ${
+                          !unlocked
+                            ? 'bg-[#E4E4E7] border-[#71717A] text-[#52525B]'
+                            : inspectedLightAccent
+                              ? 'bg-[#FEF3C7] border-[#B45309] text-[#78350F]'
+                              : 'bg-[#FFFFFF] border-[#0E0E10]'
+                        }`}
+                        style={unlocked && !inspectedLightAccent ? { color: inspected.accentCss } : undefined}
                       >
-                        {inspected.difficultyBadge}
+                        {inspectedLoc.difficultyBadge}
                       </span>
                     </div>
                     <p className="text-xs sm:text-sm font-semibold text-[#27272A] leading-snug">
-                      {inspected.subtitle}
+                      {inspectedLoc.subtitle}
                     </p>
                     <p className="text-[11px] sm:text-xs text-[#52525B] leading-snug">
-                      {inspected.mechanicHint}
+                      {inspectedLoc.mechanicHint}
                     </p>
                   </div>
 
                   {/* Compact Architectural 3-Column Spec Grid */}
-                  <div className="border-y-2 border-[#0E0E10]/15 py-2 sm:py-2.5 grid grid-cols-3 gap-2 sm:gap-3">
-                    <div className="space-y-0.5 pr-1.5 border-r border-[#0E0E10]/15">
-                      <div className="text-[9px] sm:text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#52525B] truncate">
+                  <div className="border-y-2 border-[#0E0E10]/15 py-2 sm:py-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
+                    <div className="space-y-0.5 pb-2 border-b sm:pb-0 sm:border-b-0 sm:pr-2 sm:border-r border-[#0E0E10]/15">
+                      <div className="text-[9.5px] sm:text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#52525B] leading-snug">
                         {t('arenaPassiveTitle')}
                       </div>
-                      <div className="text-[10.5px] sm:text-xs font-bold text-[#0E0E10] leading-tight">
-                        {inspected.passiveSummary}
+                      <div className="text-[11px] sm:text-xs font-bold text-[#0E0E10] leading-snug">
+                        {inspectedLoc.passiveSummary}
                       </div>
                     </div>
 
-                    <div className="space-y-0.5 px-1 border-r border-[#0E0E10]/15">
-                      <div className="text-[9px] sm:text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#52525B] truncate">
+                    <div className="space-y-0.5 pb-2 border-b sm:pb-0 sm:border-b-0 sm:px-1.5 sm:border-r border-[#0E0E10]/15">
+                      <div className="text-[9.5px] sm:text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#52525B] leading-snug">
                         {t('arenaEventTitle')}
                       </div>
-                      <div className="text-[10.5px] sm:text-xs font-bold text-[#0E0E10] leading-tight">
-                        {inspected.eventLabel}
+                      <div className="text-[11px] sm:text-xs font-bold text-[#0E0E10] leading-snug">
+                        {inspectedLoc.eventLabel}
                       </div>
                     </div>
 
-                    <div className="space-y-0.5 pl-1">
-                      <div className="text-[9px] sm:text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#52525B] truncate">
+                    <div className="space-y-0.5 sm:pl-1.5">
+                      <div className="text-[9.5px] sm:text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#52525B] leading-snug">
                         {t('arenaYieldTitle')}
                       </div>
-                      <div className="text-[10.5px] sm:text-xs font-extrabold font-mono tabular-nums text-[#0E0E10] leading-tight">
-                        {inspected.difficultyBadge}
+                      <div className="text-[11px] sm:text-xs font-extrabold font-mono tabular-nums text-[#0E0E10] leading-snug">
+                        {inspectedLoc.difficultyBadge}
                       </div>
-                      <div className="text-[9.5px] sm:text-[10.5px] font-mono text-[#52525B] leading-tight">
+                      <div className="text-[9.5px] sm:text-[10.5px] font-mono text-[#52525B] leading-snug">
                         {inspected.unlockTier === 0
                           ? lang === 'fr'
                             ? 'Libre'
@@ -699,23 +735,16 @@ export function ArenaSelectorModal({
                     </div>
                   </div>
 
-                  {/* Terrain Variables & Obstacle Collision Profile */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2.5 pb-1.5 border-b-2 border-[#0E0E10]/10">
-                    <div className="space-y-0.5">
-                      <div className="text-[9px] sm:text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#52525B]">
-                        {lang === 'fr' ? 'Variables de terrain' : 'Terrain variables'}
-                      </div>
-                      <div className="text-[10.5px] sm:text-xs font-bold text-[#0E0E10] leading-tight">
-                        {lang === 'fr' ? inspected.terrainVarsSummary : inspected.terrainVarsSummaryEn}
-                      </div>
+                  {/* Obstacles & Collision (+ concise non-redundant atmosphere note) */}
+                  <div className="pb-2 border-b-2 border-[#0E0E10]/10 space-y-0.5">
+                    <div className="text-[9.5px] sm:text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#52525B] leading-snug">
+                      {lang === 'fr' ? 'Collisions & Décors' : 'Obstacles & Collision'}
                     </div>
-                    <div className="space-y-0.5">
-                      <div className="text-[9px] sm:text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#52525B]">
-                        {lang === 'fr' ? 'Collisions & Décors' : 'Obstacles & Collision'}
-                      </div>
-                      <div className="text-[10.5px] sm:text-xs font-bold text-[#0E0E10] leading-tight">
-                        {lang === 'fr' ? inspected.collisionSummary : inspected.collisionSummaryEn}
-                      </div>
+                    <div className="text-[11px] sm:text-xs font-bold text-[#0E0E10] leading-snug">
+                      {inspectedLoc.collisionSummary}
+                    </div>
+                    <div className="text-[10.5px] sm:text-[11px] font-mono text-[#52525B] leading-snug">
+                      {ARENA_ATMOSPHERE_FLAVOR[inspected.id][lang]}
                     </div>
                   </div>
 
@@ -759,13 +788,17 @@ export function ArenaSelectorModal({
                 </div>
               ) : (
                 <div className="flex items-center gap-2 text-xs font-mono font-bold text-[#0E0E10]">
-                  <Sparkles size={14} style={{ color: inspected.accentCss }} />
+                  <span
+                    className="w-2.5 h-2.5 border border-[#0E0E10] shrink-0"
+                    style={{ backgroundColor: inspected.accentCss }}
+                    aria-hidden="true"
+                  />
                   <span>
                     {active
                       ? lang === 'fr'
-                        ? `${inspected.name} est prête en arrière-plan 3D.`
-                        : `${inspected.name} is active on the 3D stage.`
-                      : inspected.name}
+                        ? `${inspectedLoc.name} est prête en arrière-plan 3D.`
+                        : `${inspectedLoc.name} is active on the 3D stage.`
+                      : inspectedLoc.name}
                   </span>
                 </div>
               )}
@@ -803,8 +836,8 @@ export function ArenaSelectorModal({
                       onClose();
                       onLaunchArena();
                     }}
-                    style={{ backgroundColor: inspected.accentCss }}
-                    className="cta-prism-sweep min-h-[42px] px-4 text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] text-xs font-extrabold flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                    style={{ borderBottomColor: inspected.accentCss }}
+                    className="min-h-[42px] px-4 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-[2.5px] border-[#0E0E10] border-b-4 shadow-[0_3px_0_#0E0E10] text-xs font-extrabold flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                   >
                     <Play size={13} fill="currentColor" />
                     <span>{t('arenaLaunchBtn')}</span>

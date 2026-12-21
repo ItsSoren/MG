@@ -1,6 +1,6 @@
 import {getEnergyColorDef} from './progression';
 import { raycastArenaObstacles, type ColumnRaycastResult } from './arenaTopology';
-import {WEAPON_DEFS,getNormalizedWeaponRank,GUILLOTINE_ATTACK_SPEED,mineCount} from './catalog';
+import {WEAPON_DEFS,createRng,getNormalizedWeaponRank,GUILLOTINE_ATTACK_SPEED,mineCount} from './catalog';
 import type {CoopRemoteFireEvent} from './turbowarpCloud';
 import type {MonolithEngine} from './monolithEngine';
 
@@ -566,7 +566,8 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
       }
 
       case 'hyperfold': {
-        this.focus.cast(ox, oz, angle, isAwakened ? 6 : Math.min(5,effRank), 0, 1, undefined, evt.variant, false, true);
+        const castRng = createRng(`coop-${this.arenaSeed}-${remote.slot}-${weaponId}-${Math.round(ox * 10)}-${Math.round(oz * 10)}-${Math.round(angle * 100)}`);
+        this.focus.cast(ox, oz, angle, isAwakened ? 6 : Math.min(5,effRank), 0, 1, undefined, evt.variant, false, true, castRng);
         break;
       }
 
@@ -576,12 +577,14 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
       }
 
       case 'kaleideod': {
-        this.kaleideod.cast(ox, oz, effRank, 0, 1, undefined, evt.variant, true);
+        const castRng = createRng(`coop-${this.arenaSeed}-${remote.slot}-${weaponId}-${Math.round(ox * 10)}-${Math.round(oz * 10)}-${Math.round(angle * 100)}`);
+        this.kaleideod.cast(ox, oz, effRank, 0, 1, undefined, evt.variant, true, castRng);
         break;
       }
 
       case 'barrier_3d': {
-        this.barrier3d.cast(ox, oz, angle, effRank, 0, 1, undefined, evt.variant, true);
+        const castRng = createRng(`coop-${this.arenaSeed}-${remote.slot}-${weaponId}-${Math.round(ox * 10)}-${Math.round(oz * 10)}-${Math.round(angle * 100)}`);
+        this.barrier3d.cast(ox, oz, angle, effRank, 0, 1, undefined, evt.variant, true, 1, castRng);
         break;
       }
 

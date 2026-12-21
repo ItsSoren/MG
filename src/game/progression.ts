@@ -813,16 +813,22 @@ export interface SpawnArenaDef {
   accountXpMult: number;
   accountXpPct: number;
   name: string;
+  nameEn: string;
   subtitle: string;
+  subtitleEn: string;
   mechanicHint: string;
+  mechanicHintEn: string;
   passiveSummary: string;
+  passiveSummaryEn: string;
   eventLabel: string;
+  eventLabelEn: string;
   enemyPool: EnemyKind[];
   unlockLevel: number;
   unlockTier: number;
   accentCss: string;
   difficultyMult: number;
   difficultyBadge: string;
+  difficultyBadgeEn: string;
   collisionMode: 'none' | 'mixed' | 'strong';
   collisionSummary: string;
   collisionSummaryEn: string;
@@ -838,16 +844,22 @@ export const SPAWN_ARENAS: SpawnArenaDef[] = [
     accountXpMult: 1,
     accountXpPct: 100,
     name: 'Royaume des Cubes',
+    nameEn: 'Cube Realm',
     subtitle: 'Citadelle orthogonale · Cubes, éclaireurs & artilleurs',
+    subtitleEn: 'Orthogonal citadel · Cubes, scouts & artillery',
     mechanicHint: 'Surface orthogonale ouverte : décors cubiques sans collision et projectiles accélérés',
+    mechanicHintEn: 'Open orthogonal surface: non-colliding cube props and accelerated projectiles',
     passiveSummary: '+6% Cadence · +6% Critique · +8% Vit. projectiles',
+    passiveSummaryEn: '+6% Fire rate · +6% Crit · +8% Projectile speed',
     eventLabel: 'Brume & Éclipses équilibrées',
+    eventLabelEn: 'Balanced Mist & Eclipses',
     enemyPool: ['cube_scout', 'cube_heavy', 'cube_artillery', 'cube_fort'],
     unlockLevel: 1,
     unlockTier: 0,
     accentCss: '#2563EB',
     difficultyMult: 1.0,
     difficultyBadge: '×1.0 · Standard',
+    difficultyBadgeEn: '×1.0 · Standard',
     collisionMode: 'none',
     collisionSummary: 'Décors cubiques sans collision (champ libre)',
     collisionSummaryEn: 'Non-colliding cube props (open field)',
@@ -869,16 +881,22 @@ export const SPAWN_ARENAS: SpawnArenaDef[] = [
     accountXpMult: 1,
     accountXpPct: 100,
     name: 'Cité des Tétraèdres',
+    nameEn: 'Tetrahedron City',
     subtitle: 'Dunes pyramidales · Tétraèdres & flèches guidées',
+    subtitleEn: 'Pyramidal dunes · Tetrahedra & homing arrows',
     mechanicHint: 'Obélisques pyramidaux solides servant de couvert contre les flèches guidées + tétraèdres flottants libres',
+    mechanicHintEn: 'Solid pyramidal obelisks provide cover against homing arrows, plus floating pass-through tetrahedra',
     passiveSummary: '+12% Vitesse · +10% Zone · Couvert pyramidal',
+    passiveSummaryEn: '+12% Speed · +10% Area · Pyramidal cover',
     eventLabel: 'Rafale de Sable (+18% Vitesse & Brume dorée)',
+    eventLabelEn: 'Sand Squall (+18% Speed & Golden mist)',
     enemyPool: ['tetra_dart', 'spike_star', 'tetra_archer', 'tetra_laser', 'prism_turret'],
     unlockLevel: 5,
     unlockTier: 1,
     accentCss: '#D97706',
     difficultyMult: 1.25,
     difficultyBadge: '×1.25 · Modéré',
+    difficultyBadgeEn: '×1.25 · Moderate',
     collisionMode: 'mixed',
     collisionSummary: 'Pyramides obélisques (collision) & tétraèdres flottants (libre)',
     collisionSummaryEn: 'Pyramid obelisks (solid cover) & floating tetrahedra (pass-through)',
@@ -900,16 +918,22 @@ export const SPAWN_ARENAS: SpawnArenaDef[] = [
     accountXpMult: 1,
     accountXpPct: 100,
     name: 'Arène des Tores',
+    nameEn: 'Torus Arena',
     subtitle: 'Sanctuaire annulaire · Tores, anneaux & sentinelles',
+    subtitleEn: 'Annular sanctum · Toruses, rings & sentinels',
     mechanicHint: 'Pénombre nocturne illuminée par vos armes, monolithes toriques solides et anneaux orbitaux sans collision',
+    mechanicHintEn: 'Nocturnal twilight lit by your weapons, solid torus monoliths, and pass-through orbital rings',
     passiveSummary: '+18% Zone · +12% Critique · +25% Aimant',
+    passiveSummaryEn: '+18% Area · +12% Crit · +25% Magnet',
     eventLabel: 'Montée Annulaire (+22% Cadence & Surcharge)',
+    eventLabelEn: 'Annular Surge (+22% Fire rate & Overcharge)',
     enemyPool: ['torus_disc', 'torus_weaver', 'torus_sentinel', 'torus_healer'],
     unlockLevel: 10,
     unlockTier: 2,
     accentCss: '#6366F1',
     difficultyMult: 1.45,
     difficultyBadge: '×1.45 · Élevé',
+    difficultyBadgeEn: '×1.45 · High',
     collisionMode: 'mixed',
     collisionSummary: 'Sanctuaires toriques (collision) & anneaux orbitaux (libre)',
     collisionSummaryEn: 'Torus sanctums (solid) & orbital rings (pass-through)',
@@ -931,16 +955,22 @@ export const SPAWN_ARENAS: SpawnArenaDef[] = [
     accountXpMult: 1,
     accountXpPct: 100,
     name: 'Citadelle des Octaèdres',
+    nameEn: 'Octahedron Citadel',
     subtitle: 'Plateaux fracturés · Failles & cristaux octaédriques',
+    subtitleEn: 'Fractured plateaus · Rifts & octahedral crystals',
     mechanicHint: 'Plateaux suspendus entre des failles infranchissables, hérissés de cristaux octaédriques solides et d’éclats flottants',
+    mechanicHintEn: 'Suspended plateaus between impassable rifts, lined with solid octahedral crystals and floating shards',
     passiveSummary: '+18% Dégâts · +12% Cadence · +8% Critique',
+    passiveSummaryEn: '+18% Damage · +12% Fire rate · +8% Crit',
     eventLabel: 'Marées du Néant (+14% Vitesse & +18% Critique)',
+    eventLabelEn: 'Void Tides (+14% Speed & +18% Crit)',
     enemyPool: ['octa_drone', 'orb_caster', 'octa_prism', 'octa_summoner', 'octa_shielder', 'dodeca_guard'],
     unlockLevel: 15,
     unlockTier: 3,
     accentCss: '#059669',
     difficultyMult: 1.75,
     difficultyBadge: '×1.75 · Très Élevé',
+    difficultyBadgeEn: '×1.75 · Very High',
     collisionMode: 'mixed',
     collisionSummary: 'Failles du néant & cristaux octaédriques (collision) + éclats (libre)',
     collisionSummaryEn: 'Void rifts & octahedron crystals (solid) + hovering shards (pass-through)',
@@ -962,16 +992,22 @@ export const SPAWN_ARENAS: SpawnArenaDef[] = [
     accountXpMult: 1,
     accountXpPct: 100,
     name: 'Les Pylônes',
+    nameEn: 'The Pylons',
     subtitle: 'Forteresse finale · Pylônes géants, obélisques & gardiens',
+    subtitleEn: 'Final fortress · Giant pylons, obelisks & wardens',
     mechanicHint: 'Arène ultime parsemée de grands pylônes monolithiques (collision, Rayons-X, ricochets) et de flèches flottantes libres',
+    mechanicHintEn: 'Late-game arena filled with monumental pylon monoliths (solid, X-Ray, ricochets) and floating pass-through spires',
     passiveSummary: '+24% Dégâts · +15% Cadence · +14% Zone · Ricochets',
+    passiveSummaryEn: '+24% Damage · +15% Fire rate · +14% Area · Ricochets',
     eventLabel: 'Résonance des Pylônes (+18% Dégâts & +15% Zone)',
+    eventLabelEn: 'Pylon Resonance (+18% Damage & +15% Area)',
     enemyPool: ['pylon_spark', 'obelisk_colossus', 'chrono_sentinel', 'pylon_warden', 'pylon_tesla', 'pylon_amplifier'],
     unlockLevel: 20,
     unlockTier: 4,
     accentCss: '#E11D48',
     difficultyMult: 2.15,
     difficultyBadge: '×2.15 · Extrême',
+    difficultyBadgeEn: '×2.15 · Extreme',
     collisionMode: 'strong',
     collisionSummary: 'Grands pylônes monolithiques (collision, X-Ray) & flèches (libre)',
     collisionSummaryEn: 'Monumental pylons (solid, X-Ray, ricochet) & floating spires (pass-through)',
@@ -993,10 +1029,15 @@ export const SPAWN_ARENAS: SpawnArenaDef[] = [
     accountXpMult: 1,
     accountXpPct: 100,
     name: 'Les Gardiens du Temps',
+    nameEn: 'Time Guardians',
     subtitle: 'Sanctuaire des Sabliers · 100 % Élite (3–5 Gardiens tactiques)',
+    subtitleEn: 'Hourglass Sanctum · 100% Elite (3–5 tactical Guardians)',
     mechanicHint: 'Aucune horde : affrontez 3 à 5 Gardiens du Temps dotés de pouvoirs temporels modulaires (Rembobinage, Stase, Dash, Phase, Dilatation, Écho)',
+    mechanicHintEn: 'No hordes: face 3 to 5 Time Guardians with modular temporal powers (Rewind, Stasis, Dash, Phase, Dilation, Echo)',
     passiveSummary: '+22% Dégâts · +18% Cadence · +10% Vitesse · +12% Critique',
+    passiveSummaryEn: '+22% Damage · +18% Fire rate · +10% Speed · +12% Crit',
     eventLabel: 'Dérive Chronométrique (+20% Cadence & Poussière Dorée)',
+    eventLabelEn: 'Chronometric Drift (+20% Fire rate & Golden Dust)',
     enemyPool: [
       'chrono_warden',
       'chrono_sniper',
@@ -1005,11 +1046,12 @@ export const SPAWN_ARENAS: SpawnArenaDef[] = [
       'chrono_dialist',
       'chrono_echo',
     ],
-    unlockLevel: 1,
-    unlockTier: 0,
+    unlockLevel: 25,
+    unlockTier: 5,
     accentCss: '#D4AF37',
     difficultyMult: 2.35,
     difficultyBadge: '×2.35 · Temporel',
+    difficultyBadgeEn: '×2.35 · Temporal',
     collisionMode: 'none',
     collisionSummary: 'Astrolabes & sabliers dorés flottants (champ tactique dégagé)',
     collisionSummaryEn: 'Floating gilded hourglasses & astrolabes (open tactical field)',
@@ -2064,6 +2106,51 @@ export function getEnchantmentColorDef(id: EnchantmentColorId): EnchantmentColor
 
 export function getSpawnArenaDef(id: SpawnArenaId): SpawnArenaDef {
   return SPAWN_ARENAS.find((a) => a.id === id) ?? SPAWN_ARENAS[0];
+}
+
+export interface LocalizedArenaDef {
+  id: SpawnArenaId;
+  name: string;
+  subtitle: string;
+  mechanicHint: string;
+  passiveSummary: string;
+  eventLabel: string;
+  difficultyBadge: string;
+  collisionSummary: string;
+  terrainVarsSummary: string;
+}
+
+export function getLocalizedArenaDef(id: SpawnArenaId, lang: 'fr' | 'en'): LocalizedArenaDef {
+  const def = getSpawnArenaDef(id);
+  if (lang === 'en') {
+    return {
+      id: def.id,
+      name: def.nameEn,
+      subtitle: def.subtitleEn,
+      mechanicHint: def.mechanicHintEn,
+      passiveSummary: def.passiveSummaryEn,
+      eventLabel: def.eventLabelEn,
+      difficultyBadge: def.difficultyBadgeEn,
+      collisionSummary: def.collisionSummaryEn,
+      terrainVarsSummary: def.terrainVarsSummaryEn,
+    };
+  }
+  return {
+    id: def.id,
+    name: def.name,
+    subtitle: def.subtitle,
+    mechanicHint: def.mechanicHint,
+    passiveSummary: def.passiveSummary,
+    eventLabel: def.eventLabel,
+    difficultyBadge: def.difficultyBadge,
+    collisionSummary: def.collisionSummary,
+    terrainVarsSummary: def.terrainVarsSummary,
+  };
+}
+
+export function localizeArenaName(id: SpawnArenaId, lang: 'fr' | 'en'): string {
+  const def = getSpawnArenaDef(id);
+  return lang === 'en' ? def.nameEn : def.name;
 }
 
 const INTRO_COMPLETED_STORAGE_KEY = 'magic_geometry_intro_completed_v1';

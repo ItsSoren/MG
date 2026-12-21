@@ -114,8 +114,8 @@ export const DICTIONARIES = {
     score: 'SCORE',
     kills: 'ÉLIMINATIONS',
     elapsed: 'TEMPS',
-    shieldReady: 'ÉGIDE RÉACTIVE PRÊTE',
-    shieldRecharging: 'ÉGIDE EN RECHARGE',
+    shieldReady: 'BOUCLIER RÉACTIF PRÊT',
+    shieldRecharging: 'BOUCLIER EN RECHARGE',
     pause: 'PAUSE',
     resume: 'Reprendre',
     quitRun: 'Abandonner la run',
@@ -133,7 +133,7 @@ export const DICTIONARIES = {
 
     // Roadmap Atlas
     roadmapTitle: 'ATLAS DES MISSIONS',
-    roadmapSubtitle: 'Complétez les objectifs des 20 paliers pour débloquer armes, mérites et styles',
+    roadmapSubtitle: 'Complétez les objectifs des 30 paliers pour débloquer armes, mérites et styles',
     allCategories: 'Tout afficher',
     catWeapons: 'Armes',
     catArenas: 'Arènes',
@@ -182,7 +182,7 @@ export const DICTIONARIES = {
     // Google Cloud Account & 4D Leaderboard
     googleCloudSection: 'Compte Google & Classement 4D',
     googleCloudDesc:
-      'Liez votre compte Google pour synchroniser votre progression et accéder au Classement Global 4D ainsi qu’aux salons V2.',
+      'Liez votre compte Google pour synchroniser votre progression et accéder au Classement Global 4D ainsi qu’aux salons co-op.',
     googleLinkedAs: 'Compte lié',
     googleNotLinked: 'Aucun compte Google lié',
     googleSignInBtn: 'Lier un compte Google',
@@ -194,9 +194,10 @@ export const DICTIONARIES = {
     googleAuthError: 'Connexion Google annulée ou bloquée',
     leaderboardBtn: 'Classement 4D',
     leaderboardTitle: 'CLASSEMENT GLOBAL 4D',
-    leaderboardSubtitle: 'Top mondial synchronisé · Firebase × TurboWarp',
+    leaderboardSubtitle: 'Top 50 mondial en temps réel',
+    coopTabSubtitle: 'Salons jusqu’à 9 joueurs · Code à 6 chiffres',
     leaderboardTabGlobal: 'Top Global 4D',
-    leaderboardTabV2Relay: 'Relais V2 TurboWarp',
+    leaderboardTabV2Relay: 'Co-op 9 Joueurs',
     leaderboardSortKills: 'Kills totaux',
     leaderboardSortTime: 'Temps de jeu',
     leaderboardSortRuns: 'Parties',
@@ -209,11 +210,11 @@ export const DICTIONARIES = {
     leaderboardRefresh: 'Actualiser',
     leaderboardEmpty: 'Aucun score enregistré pour le moment. Terminez une partie pour apparaître !',
     leaderboardYouBadge: 'VOUS',
-    v2RelayTitle: 'Multijoueur Co-op V2 · Firebase × TurboWarp',
+    v2RelayTitle: 'Multijoueur Co-op · Jusqu’à 9 joueurs',
     v2RelayDesc:
-      'Mouvements, tirs, drops client et chaînes de résonance transitent à latence minimale sur TurboWarp WebSocket ; Firebase gère les salons à 6 chiffres et l’authentification.',
+      'Créez ou rejoignez un salon avec un code à 6 chiffres pour jouer ensemble en temps réel avec chaîne de résonance.',
     v2CreateRoomBtn: 'Créer un Salon 6 chiffres',
-    v2LivePulsesTitle: 'Flux Live TurboWarp (0 lecture Firestore)',
+    v2LivePulsesTitle: 'Parties en cours',
     v2ActiveRoomsTitle: 'Salons Publics Ouverts',
 
     // Co-op 9 Players Lobby & HUD
@@ -448,8 +449,8 @@ export const DICTIONARIES = {
     score: 'SCORE',
     kills: 'KILLS',
     elapsed: 'TIME',
-    shieldReady: 'REACTIVE AEGIS READY',
-    shieldRecharging: 'AEGIS RECHARGING',
+    shieldReady: 'REACTIVE SHIELD READY',
+    shieldRecharging: 'SHIELD RECHARGING',
     pause: 'PAUSE',
     resume: 'Resume',
     quitRun: 'Abandon Run',
@@ -467,7 +468,7 @@ export const DICTIONARIES = {
 
     // Roadmap Atlas
     roadmapTitle: 'MISSION TIERS ATLAS',
-    roadmapSubtitle: 'Complete objectives across 20 mission tiers to unlock weapons, merits, and styles',
+    roadmapSubtitle: 'Complete objectives across 30 mission tiers to unlock weapons, merits, and styles',
     allCategories: 'Show All',
     catWeapons: 'Weapons',
     catArenas: 'Arenas',
@@ -516,7 +517,7 @@ export const DICTIONARIES = {
     // Google Cloud Account & 4D Leaderboard
     googleCloudSection: 'Google Account & 4D Leaderboard',
     googleCloudDesc:
-      'Link your Google account to sync mission progress across devices and unlock the Global 4D Leaderboard and V2 co-op rooms.',
+      'Link your Google account to sync mission progress across devices and unlock the Global 4D Leaderboard and co-op rooms.',
     googleLinkedAs: 'Linked account',
     googleNotLinked: 'No Google account linked',
     googleSignInBtn: 'Link Google Account',
@@ -528,9 +529,10 @@ export const DICTIONARIES = {
     googleAuthError: 'Google sign-in canceled or blocked',
     leaderboardBtn: '4D Ranking',
     leaderboardTitle: '4D GLOBAL LEADERBOARD',
-    leaderboardSubtitle: 'Synced worldwide top players · Firebase × TurboWarp',
+    leaderboardSubtitle: 'Global Top 50 rankings',
+    coopTabSubtitle: 'Up to 9-player rooms · 6-digit code',
     leaderboardTabGlobal: '4D Global Top',
-    leaderboardTabV2Relay: 'V2 TurboWarp Relay',
+    leaderboardTabV2Relay: 'Co-op 9 Players',
     leaderboardSortKills: 'Total Kills',
     leaderboardSortTime: 'Play Time',
     leaderboardSortRuns: 'Total Runs',
@@ -538,16 +540,16 @@ export const DICTIONARIES = {
     leaderboardSortXp: 'Career Score',
     leaderboardNeedAuthTitle: 'Link your Google Account in Settings',
     leaderboardNeedAuthDesc:
-      'The Global 4D Leaderboard and Cloud Sync require a verified Google account to protect ranking integrity and prevent quota abuse.',
+      'The Global 4D Leaderboard and Cloud Sync require a verified Google account to protect ranking integrity.',
     leaderboardOpenSettingsBtn: 'Open Settings',
     leaderboardRefresh: 'Refresh',
     leaderboardEmpty: 'No ranked records yet. Complete a run to claim your 4D plinth!',
     leaderboardYouBadge: 'YOU',
-    v2RelayTitle: 'V2 Co-op Multiplayer · Firebase × TurboWarp',
+    v2RelayTitle: 'Co-op Multiplayer · Up to 9 Players',
     v2RelayDesc:
-      'Live positions, shots, diminished client drops, and resonance tethers stream over TurboWarp WebSockets at ultra-low latency, while Firebase secures 6-digit rooms and accounts.',
+      'Create or join a room with a 6-digit code to play together in real time with shared resonance chains.',
     v2CreateRoomBtn: 'Create 6-Digit Room',
-    v2LivePulsesTitle: 'TurboWarp Live Feed (0 Firestore reads)',
+    v2LivePulsesTitle: 'Live Runs',
     v2ActiveRoomsTitle: 'Open Public Rooms',
 
     // Co-op 9 Players Lobby & HUD
@@ -639,7 +641,7 @@ export const DICTIONARIES = {
     passiveModulesTitle: 'Passive Modules',
     autoSynergiesTitle: 'Automatic Synergies',
     synergiesHint: '9 global synergies (1 stat + 1 trade-off)',
-    synergiesEmptyHint: 'Pair passive modules (Might, Cadence, Amplitude, Hull, Precision, Siphon, Echo, Aegis, Plating) to unlock a dedicated synergy for every stat.',
+    synergiesEmptyHint: 'Pair passive modules (Might, Cadence, Amplitude, Hull, Precision, Siphon, Echo, Shield, Plating) to unlock a dedicated synergy for every stat.',
     telemetryTitle: 'Tesseract Telemetry',
     statGlobalDmg: 'Global Damage',
     statCadence: 'Attack Cadence',

@@ -202,18 +202,18 @@ export function createTrailGroundMaterial(): THREE.ShaderMaterial {
         canyonCol += energyCol * cliffBounce * 0.92;
 
         // Roaring incandescent plasma core at the bottom of the chasm
-        vec3 hdrCore = energyCol * (1.75 + surge * 0.65);
-        vec3 hotWhite = vec3(1.0, 0.995, 0.96) * 1.65;
-        canyonCol = mix(canyonCol, hdrCore, clamp(deepCoreMask * 0.95, 0.0, 1.0));
-        canyonCol = mix(canyonCol, hotWhite, clamp(deepRibbon * 0.92 + leadFlash * 0.75, 0.0, 1.0));
+        vec3 hdrCore = energyCol * (1.10 + surge * 0.35);
+        vec3 hotWhite = vec3(1.0, 0.97, 0.90) * 0.96;
+        canyonCol = mix(canyonCol, hdrCore, clamp(deepCoreMask * 0.90, 0.0, 1.0));
+        canyonCol = mix(canyonCol, hotWhite, clamp(deepRibbon * 0.72 + leadFlash * 0.48, 0.0, 0.85));
 
         // Soft ambient glow bleeding onto the fractured concrete lip
-        float lipGlow = exp(-absX * absX * 42.0) * openAmt * taper * 0.46;
-        vec3 col = mix(energyCol * 1.15, lipInk, clamp(lipBevel * 0.92, 0.0, 1.0));
+        float lipGlow = exp(-absX * absX * 42.0) * openAmt * taper * 0.38;
+        vec3 col = mix(energyCol * 0.92, lipInk, clamp(lipBevel * 0.92, 0.0, 1.0));
         col = mix(col, canyonCol, clamp(chasmMask, 0.0, 1.0));
-        col = mix(col, mix(lipInk, energyCol * 1.25, 0.25 + 0.35 * surge), floorCrack * 0.92);
+        col = mix(col, mix(lipInk, energyCol * 1.0, 0.25 + 0.30 * surge), floorCrack * 0.90);
         col = mix(col, lipInk, clamp(innerCliffRim * 0.78, 0.0, 1.0));
-        col += energyCol * (lipGlow * 0.36 + leadFlash * 0.45);
+        col += energyCol * (lipGlow * 0.26 + leadFlash * 0.30);
 
         float endFade = 1.0 - smoothstep(0.06, 1.0, abs(vTrailState.w));
         float rawAlpha = clamp(
@@ -328,13 +328,13 @@ export function createTrailCurtainMaterial(): THREE.ShaderMaterial {
             : isWeave > 0.5
               ? mix(vec3(0.72, 0.36, 1.0), vec3(0.16, 0.94, 0.84), 0.5 + 0.5 * sin(vUv.x * 14.0))
               : baseSpec;
-        vec3 tint = mix(modeTint, mix(modeTint, uEnergyColor * 1.25, 0.52), uHasTint) * 1.32;
+        vec3 tint = mix(modeTint, mix(modeTint, uEnergyColor * 1.0, 0.52), uHasTint) * 0.82;
 
-        vec3 col = tint * (0.72 + baseSeam * 0.55) + vec3(1.0, 0.995, 0.96) * (baseSeam * 0.42 + spark * 1.15);
+        vec3 col = tint * (0.64 + baseSeam * 0.38) + vec3(1.0, 0.97, 0.90) * (baseSeam * 0.22 + spark * 0.62);
 
         float endFade = 1.0 - smoothstep(0.06, 1.0, abs(vTrailState.w));
         float topSoftFade = smoothstep(1.0, 0.68, h);
-        float alpha = clamp((baseSeam * 0.56 + risingGlow * 0.42 + spark * 0.82) * topSoftFade * openAmt * endFade, 0.0, 0.82);
+        float alpha = clamp((baseSeam * 0.32 + risingGlow * 0.24 + spark * 0.48) * topSoftFade * openAmt * endFade, 0.0, 0.42);
         if (alpha < 0.01) discard;
 
         gl_FragColor = vec4(col, alpha);

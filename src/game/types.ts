@@ -963,6 +963,7 @@ export interface ActiveProjectile {
   spikeDist?: number;
   spikeLength?: number;
   spikeZapped?: boolean;
+  rank?: number;
   returnSpd?: number;
   isClone?: boolean;
   focusPhase?: 'focus' | 'travel';

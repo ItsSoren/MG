@@ -113,6 +113,14 @@ export class Barrier3DSystem {
   private nextWallId = 1;
   private queryBuf: Enemy[] = [];
   private contactCooldowns = new Map<number, number>();
+  private fallbackState = 0x3b47c29f;
+
+  private nextFallbackRand(): number {
+    this.fallbackState = (this.fallbackState + 0x6d2b79f5) | 0;
+    let t = Math.imul(this.fallbackState ^ (this.fallbackState >>> 15), 1 | this.fallbackState);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
 
   clear() {
     this.walls.length = 0;
@@ -137,8 +145,10 @@ export class Barrier3DSystem {
     branch?: WeaponVariantId,
     ult?: UltimateVariantId,
     isVisualOnly = false,
-    durationMult = 1
+    durationMult = 1,
+    rng?: () => number
   ): boolean {
+    const rand = rng ?? (() => this.nextFallbackRand());
     const effRank = Math.max(1, Math.min(6, Math.round(rank)));
     const spread = Math.max(0.85, Math.min(2.5, areaMult));
     const durScale = Math.max(0.8, Math.min(2.2, durationMult));
@@ -152,13 +162,13 @@ export class Barrier3DSystem {
     const isPerimeter = branch === 'barrier_var_perimeter';
     const isPrismCage = ult === 'barrier_ult_prism_cage';
 
-    let segmentCount = effRank; // 1..6 across ranks
+    let segmentCount = Math.min(OCTAGON_SIDES, effRank + 1); // 2..7 across ranks before modifiers
     if (isCitadel || isPerimeter) segmentCount += 1;
     if (isPrismCage) segmentCount = OCTAGON_SIDES;
     segmentCount = Math.max(1, Math.min(OCTAGON_SIDES, segmentCount));
 
-    // Destructible barrier HP: 100 HP at rank 1 + 100 HP per rank (Citadel reinforces wall HP by +35%)
-    const wallMaxHp = Math.round(effRank * 100 * (isCitadel ? 1.35 : 1.0));
+    // Destructible barrier HP: 140 HP at rank 1 + 140 HP per rank (Citadel reinforces wall HP by +35%)
+    const wallMaxHp = Math.round(effRank * 140 * (isCitadel ? 1.35 : 1.0));
     const isMirror = ult === 'barrier_ult_mirror';
     const eruptionDmg =
       baseDmg *
@@ -176,7 +186,7 @@ export class Barrier3DSystem {
       isPrismCage ||
       isCitadel ||
       segmentCount === 1 ||
-      (!isPerimeter && Math.random() < 0.55);
+      (!isPerimeter && rand() < 0.55);
 
     const chosenFaces: Array<{ faceIdx: number; groupId: number }> = [];
     let rotOffset = baseAngle;
@@ -188,14 +198,14 @@ export class Barrier3DSystem {
     } else if (useContiguous) {
       // Center the contiguous curved arc around baseAngle so the rampart rises facing oncoming enemies
       const centerShift = ((segmentCount - 1) * 0.5 * (Math.PI * 2)) / OCTAGON_SIDES;
-      rotOffset = baseAngle - centerShift + (Math.random() - 0.5) * 0.18;
+      rotOffset = baseAngle - centerShift + (rand() - 0.5) * 0.18;
       for (let i = 0; i < segmentCount; i++) {
         chosenFaces.push({ faceIdx: i, groupId: 0 });
       }
     } else {
       const pattern = DISPERSED_FACE_PATTERNS[segmentCount] ?? DISPERSED_FACE_PATTERNS[4];
       const faceSet = new Set<number>(pattern);
-      rotOffset = baseAngle + (Math.random() - 0.5) * 0.35;
+      rotOffset = baseAngle + (rand() - 0.5) * 0.35;
       // Assign connected contiguous runs the SAME groupId so adjacent corners seal flush with identical ringR
       const sorted = [...pattern].sort((a, b) => a - b);
       const groupByFace = new Map<number, number>();
@@ -233,8 +243,8 @@ export class Barrier3DSystem {
       let ringR = groupRadii.get(groupId);
       if (ringR === undefined) {
         ringR = isPrismCage
-          ? (6.4 + Math.random() * 1.4) * spread
-          : (5.4 + Math.random() * 2.8) * spread;
+          ? (6.4 + rand() * 1.4) * spread
+          : (5.4 + rand() * 2.8) * spread;
         groupRadii.set(groupId, ringR);
       }
 
@@ -424,12 +434,12 @@ export class Barrier3DSystem {
           let dealtContact = false;
           if (w.phase === 'rising' && !w.hitIds.has(e.id)) {
             w.hitIds.add(e.id);
-            this.contactCooldowns.set(e.id, 0.42);
-            onHit(e, w.damage * 0.42, false);
+            this.contactCooldowns.set(e.id, 0.32);
+            onHit(e, w.damage * 0.95, false);
             dealtContact = true;
           } else if (!this.contactCooldowns.has(e.id)) {
-            this.contactCooldowns.set(e.id, 0.42);
-            onHit(e, w.damage * 0.22, false);
+            this.contactCooldowns.set(e.id, 0.32);
+            onHit(e, w.damage * 0.52, false);
             dealtContact = true;
           }
 

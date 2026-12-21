@@ -50,9 +50,10 @@ export function ActiveMissionCard({
   const activeDef = MISSION_TIERS[activeTierIdx];
 
   const { objectives, doneCount, claimableTiers, claimablePolygons } = useMemo(() => {
+    const locale = lang === 'en' ? 'en-US' : 'fr-FR';
     const evals: EvaluatedMissionObjective[] = activeDef
       ? activeDef.objectives.map((o) =>
-          evaluateObjective(o, missionStore, meritStore, weaponTree, activeDef.tier)
+          evaluateObjective(o, missionStore, meritStore, weaponTree, activeDef.tier, locale)
         )
       : [];
     const done = evals.filter((o) => o.completed).length;
@@ -64,7 +65,7 @@ export function ActiveMissionCard({
       claimableTiers: claimable,
       claimablePolygons: polygonsEarned,
     };
-  }, [activeDef, missionStore, meritStore, weaponTree]);
+  }, [activeDef, missionStore, meritStore, weaponTree, lang]);
 
   const killProgress = useMemo(
     () => getKillTierProgress(missionStore.totalCareerKills ?? 0),
@@ -109,7 +110,7 @@ export function ActiveMissionCard({
                     ? `MISSION #${activeDef.tier}`
                     : `TIER #${activeDef.tier}`}
               </span>
-              <span className="text-[11px] font-extrabold text-[#0E0E10] leading-tight">
+              <span className="text-[11px] font-extrabold text-[#0E0E10] leading-snug py-[1px]">
                 {isFr ? activeDef.titleFr : activeDef.titleEn}
               </span>
             </div>
@@ -171,7 +172,7 @@ export function ActiveMissionCard({
           <div className="w-full h-1 bg-[#E4E4E7] border border-[#0E0E10]/50 overflow-hidden">
             <div
               className={`h-full transition-all duration-300 ${
-                allDone ? 'bg-[#10B981]' : 'prism-spectrum-bar'
+                allDone ? 'bg-[#059669]' : 'bg-[#D97706]'
               }`}
               style={{ width: `${overallPct}%` }}
             />
@@ -219,7 +220,7 @@ export function ActiveMissionCard({
         )}
         <div className="flex items-center justify-between gap-2 text-[9px] font-mono text-[#52525B] tabular-nums pt-0.5">
           <span className="truncate">
-            {isFr ? 'Kills toutes cités' : 'All-realm kills'} ({killProgress.currentTier}/{MAX_KILL_TIER})
+            {isFr ? 'Kills (toutes les cités)' : 'All-realm kills'} ({killProgress.currentTier}/{MAX_KILL_TIER})
           </span>
           <span className="font-bold text-[#3730A3] shrink-0">
             {formatCompactCount(killProgress.totalKills)} / {formatCompactCount(killProgress.nextThreshold)}
@@ -247,8 +248,8 @@ export function ActiveMissionCard({
       className="group w-full max-w-[332px] bg-[#F7F7F5]/95 hover:bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] text-left cursor-pointer transition-colors overflow-hidden"
     >
       <div
-        className={`h-1 w-full border-b border-[#0E0E10] ${
-          allDone ? 'bg-[#10B981]' : claimableTiers.length > 0 ? 'bg-[#FACC15]' : 'prism-spectrum-bar'
+        className={`h-[3px] w-full ${
+          allDone ? 'bg-[#059669]' : claimableTiers.length > 0 ? 'bg-[#D97706]' : 'bg-[#0E0E10]'
         }`}
       />
       <div className="px-3 py-2.5 space-y-2">
@@ -274,7 +275,7 @@ export function ActiveMissionCard({
                       : 'Active'}
                 </span>
               </div>
-              <div className="text-[12.5px] font-extrabold text-[#0E0E10] leading-tight truncate mt-0.5">
+              <div className="text-[12.5px] font-extrabold text-[#0E0E10] leading-snug py-[1px] truncate mt-0.5">
                 {isFr ? activeDef.titleFr : activeDef.titleEn}
               </div>
             </div>
@@ -361,7 +362,7 @@ export function ActiveMissionCard({
             <span className="font-bold text-[#3730A3] truncate">
               {isFr
                 ? `Kills Carrière (6 cités · P.${killProgress.currentTier}/${MAX_KILL_TIER})`
-                : `Career Kills (All realms · T.${killProgress.currentTier}/${MAX_KILL_TIER})`}
+                : `Career Kills (6 realms · T.${killProgress.currentTier}/${MAX_KILL_TIER})`}
             </span>
             <span className="font-extrabold text-[#0E0E10] shrink-0">
               {killProgress.totalKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')} /{' '}

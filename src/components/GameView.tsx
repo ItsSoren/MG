@@ -24,6 +24,8 @@ import {
   localizeArenaLabel,
   localizeArenaModifier,
   localizeDimensionProfile,
+  localizeEnemyCatalogEntry,
+  localizeEnemyModifierMeta,
   localizePassiveDef,
   localizePlayerFormDescription,
 } from '../game/catalog';
@@ -49,6 +51,7 @@ import {
   computeRunPolygons,
   getSkillPowerUnits,
   getTotalMeritCounts,
+  getMeritSkillText,
   loadMeritStore,
   saveMeritStore,
 } from '../game/merits';
@@ -142,12 +145,14 @@ import {
 } from '../game/weaponTree';
 import type {
   ArenaBestStat,
+  BossKind,
   CareerRecord,
   CodexStore,
   CoopMemberSnapshot,
   CoopRunConfig,
   DimensionRegime,
   EnemyKind,
+  EnemyModifierId,
   GameStatus,
   HudSnapshot,
   MapStyleId,
@@ -474,7 +479,7 @@ function localizeStatTag(tag: string, lang: 'fr' | 'en'): string {
     'Piercing return': 'Retour perçant',
     '+1 star': '+1 étoile',
     '+2 star': '+2 étoiles',
-    '0.4s arming mines': 'Mines 0.4s',
+    '0.40s arming mines': 'Mines 0,40s',
     '0.75s arming mines': 'Mines 0,75s',
     '+1 mine': '+1 mine',
     '+blast radius': '+rayon explosion',
@@ -495,9 +500,12 @@ function localizeStatTag(tag: string, lang: 'fr' | 'en'): string {
     '4D Compression': 'Compression 4D',
     '+10% DMG/foe': '+10% DÉG/cible',
     'Homing blast': 'Explosion guidée',
-    'Solar beam 4m': 'Rayon solaire 4 m',
+    'Solar beam 3.8m': 'Rayon solaire 3,8 m',
     '+22% DMG': '+22% DÉG',
     '-0.2s CD': '-0,2s CD',
+    '-0.35s CD': '-0,35s CD',
+    '140 HP wall': 'Mur 140 PV',
+    '+140 wall HP': '+140 PV mur',
     '13–15 glass shards': '13–15 éclats verre',
     '+1 glass shard': '+1 éclat verre',
     '+18% DMG': '+18% DÉG',
@@ -543,6 +551,13 @@ function localizeStatTag(tag: string, lang: 'fr' | 'en'): string {
   };
   if (exactMap[tag]) return exactMap[tag];
   return tag
+    .replace(/^\+(\d+) (cube|mine|poly)s?$/i, (_, n: string, unit: string) => {
+      const count = Number(n);
+      const u = unit.toLowerCase();
+      if (u === 'cube') return `+${n} ${count > 1 ? 'cubes' : 'cube'}`;
+      if (u === 'mine') return `+${n} ${count > 1 ? 'mines' : 'mine'}`;
+      return `+${n} poly`;
+    })
     .replace(/Variant Choices/g, 'Variantes')
     .replace(/Max Lv\./g, 'Max Niv.')
     .replace(/\bKnockback\b/g, 'Recul')
@@ -680,6 +695,31 @@ function formatClock(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function formatCompactKills(kills: number): string {
+  if (kills >= 10_000) return `${(kills / 1000).toFixed(1)}k`;
+  return String(kills);
+}
+
+function formatBossHudLabel(
+  kind: BossKind,
+  modifier: EnemyModifierId | undefined,
+  lang: 'fr' | 'en'
+): string {
+  const rawDesc = localizeEnemyCatalogEntry(kind, lang).description;
+  const baseName = rawDesc.replace(/^(?:Colosse|Colossus)\s*·\s*/i, '').trim() || rawDesc;
+  if (!modifier) return baseName;
+  const modLabel = localizeEnemyModifierMeta(modifier, lang).label.toUpperCase();
+  return `${baseName} [${modLabel}]`;
+}
+
+function syncEngineLang(engine: MonolithEngine | null, lang: 'fr' | 'en'): void {
+  if (!engine) return;
+  const maybe = engine as MonolithEngine & { setLang?: (l: 'fr' | 'en') => void };
+  if (typeof maybe.setLang === 'function') {
+    maybe.setLang(lang);
+  }
+}
+
 export function GameView() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const deathFlashRef = useRef<HTMLDivElement | null>(null);
@@ -753,6 +793,12 @@ export function GameView() {
   const rerollsRef = useRef<number>(2);
 
   const { t, lang } = useTranslation();
+  const langRef = useRef<'fr' | 'en'>(lang);
+  langRef.current = lang;
+  useEffect(() => {
+    syncEngineLang(engineRef.current, lang);
+  }, [lang]);
+  const [mobileCoopExpanded, setMobileCoopExpanded] = useState<boolean>(false);
   const [muted, setMuted] = useState<boolean>(() => gameAudio.isMuted());
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [settingsOpenCredits, setSettingsOpenCredits] = useState<boolean>(false);
@@ -1541,7 +1587,12 @@ export function GameView() {
 
   const handleSyncCloudNow = useCallback(async () => {
     if (isDebugSandboxActive()) {
-      showTimedToast('Synchronisation désactivée en mode Debug (F5 pour rejouer normalement).', 2800);
+      showTimedToast(
+        lang === 'fr'
+          ? 'Synchronisation désactivée en mode Debug (F5 pour rejouer normalement).'
+          : 'Cloud sync disabled in Debug mode (press F5 to play normally).',
+        2800
+      );
       return;
     }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -1719,8 +1770,8 @@ export function GameView() {
       setProgression(nextProg);
       showTimedToast(
         lang === 'fr'
-          ? `Cadeau réclamé : +${rewardPolygons.toLocaleString()} ◆ · Style Noël · Tesseract Rouge`
-          : `Gift claimed: +${rewardPolygons.toLocaleString()} ◆ · Christmas Style · Red Tesseract`,
+          ? `Cadeau réclamé : +${rewardPolygons.toLocaleString('fr-FR')} ◆ · Style Noël · Tesseract Rouge`
+          : `Gift claimed: +${rewardPolygons.toLocaleString('en-US')} ◆ · Christmas Style · Red Tesseract`,
         4200
       );
     },
@@ -2172,6 +2223,7 @@ export function GameView() {
         guidedEngine.shardBudgetScale =
           GRAPHICS_QUALITY_CONFIGS[graphicsQualityRef.current].engineShardScale;
         guidedEngine.suppressPlayerInput = false;
+        syncEngineLang(guidedEngine, langRef.current);
         engineRef.current = guidedEngine;
         setDimensionInput(cfg.dimensionWord);
         setSelectedWeapon('lance');
@@ -2325,6 +2377,7 @@ export function GameView() {
         const engine = new EngineCtor(cfg);
         engine.shardBudgetScale =
           GRAPHICS_QUALITY_CONFIGS[graphicsQualityRef.current].engineShardScale;
+        syncEngineLang(engine, langRef.current);
         engineRef.current = engine;
         runKillsBankedRef.current = false;
         runMissionsRecordedRef.current = false;
@@ -3139,6 +3192,7 @@ export function GameView() {
         godModeRef.current = customCfg.godMode;
         setGodMode(customCfg.godMode);
 
+        syncEngineLang(engine, langRef.current);
         engineRef.current = engine;
         runKillsBankedRef.current = false;
         runMissionsRecordedRef.current = false;
@@ -3590,6 +3644,7 @@ export function GameView() {
                 guidedEngine.shardBudgetScale =
                   GRAPHICS_QUALITY_CONFIGS[graphicsQualityRef.current].engineShardScale;
                 guidedEngine.suppressPlayerInput = true;
+                syncEngineLang(guidedEngine, langRef.current);
                 engineRef.current = guidedEngine;
                 setDimensionInput(cfg.dimensionWord);
                 setSelectedWeapon('lance');
@@ -3954,12 +4009,13 @@ export function GameView() {
           const vp = renderer.getCachedViewportSize();
           const aspect = vp.h > 0 ? vp.w / vp.h : 16 / 9;
 
-          // Support custom debug game speed (0.5x..4x) using safe sub-steps so physics never tunnel
-          const spd = engine.config.coop ? 1 : Math.max(0.25, Math.min(5, gameSpeedRef.current));
+          // Support custom debug game speed (0.5x..10x) using safe sub-steps so physics never tunnel
+          const spd = engine.config.coop ? 1 : Math.max(0.25, Math.min(10, gameSpeedRef.current));
           let remainingStep = dt * spd;
           let outcome = { leveledUp: false, levelsGained: 0, gameOver: false };
           let subGuard = 0;
-          while (remainingStep > 0.0001 && subGuard < 6) {
+          const maxSub = Math.min(16, Math.max(6, Math.ceil(spd * 2)));
+          while (remainingStep > 0.0001 && subGuard < maxSub) {
             const subDt = Math.min(0.034, remainingStep);
             remainingStep -= subDt;
             subGuard++;
@@ -4301,8 +4357,9 @@ export function GameView() {
           }
 
           if (deathFlashRef.current) {
+            const clampedFlash = Math.min(0.85, Math.max(0, engine.deathFlashAlpha));
             deathFlashRef.current.style.opacity =
-              engine.deathFlashAlpha > 0.002 ? engine.deathFlashAlpha.toFixed(3) : '0';
+              clampedFlash > 0.002 ? clampedFlash.toFixed(3) : '0';
           }
 
           const hudSyncInterval = GRAPHICS_QUALITY_CONFIGS[graphicsQualityRef.current].hudSyncMs;
@@ -4864,16 +4921,18 @@ export function GameView() {
 
       {/* Ephemeral Debug Sandbox Warning Banner */}
       {debugSandbox && (
-        <div className="fixed top-[max(0.5rem,env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-[105] flex items-center gap-2 bg-[#FEF3C7] text-[#78350F] border-2 border-[#D97706] shadow-[0_3px_0_#92400E] px-3 py-1 text-[11px] font-mono font-extrabold max-w-[94vw]">
-          <span className="truncate">
-            MODE DEBUG · Compte déconnecté & anonymisé · Recharger (F5) pour rejouer normalement
+        <div className="fixed bottom-2 left-1/2 -translate-x-1/2 z-[105] flex flex-wrap items-center justify-center gap-2 bg-[#FEF3C7] text-[#78350F] border-2 border-[#D97706] shadow-[0_3px_0_#92400E] px-2.5 py-0.5 text-[10px] sm:text-[11px] font-mono font-extrabold max-w-[94vw] leading-snug text-center">
+          <span>
+            {lang === 'fr' ? 'MODE DEBUG · Hors classement' : 'DEBUG MODE · Unranked'}
           </span>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="px-2 py-0.5 bg-[#D97706] hover:bg-[#B45309] text-[#FFFFFF] border border-[#0E0E10] text-[10px] font-extrabold shrink-0 cursor-pointer"
+            title={lang === 'fr' ? 'Recharger la page (F5)' : 'Reload page (F5)'}
+            aria-label={lang === 'fr' ? 'Recharger la page (F5)' : 'Reload page (F5)'}
+            className="px-1.5 py-0.5 bg-[#D97706] hover:bg-[#B45309] text-[#FFFFFF] border border-[#0E0E10] text-[10px] font-extrabold shrink-0 cursor-pointer leading-none"
           >
-            F5 · Recharger
+            F5
           </button>
         </div>
       )}
@@ -4882,15 +4941,11 @@ export function GameView() {
       {devToast && (
         <motion.div
           key={devToast}
-          initial={{ opacity: 0, y: -12, scale: 0.95 }}
+          initial={{ opacity: 0, y: 12, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -10, scale: 0.96 }}
+          exit={{ opacity: 0, y: 10, scale: 0.96 }}
           transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className={`fixed ${
-            debugSandbox
-              ? 'top-[max(3rem,calc(env(safe-area-inset-top,0px)+2.5rem))]'
-              : 'top-[max(1rem,calc(env(safe-area-inset-top,0px)+0.5rem))]'
-          } left-1/2 -translate-x-1/2 z-50 bg-[#0E0E10] text-[#FFFFFF] border-[2.5px] border-[#FFFFFF] shadow-[0_4px_0_#0E0E10] px-4 py-1.5 text-xs font-mono font-extrabold pointer-events-none whitespace-nowrap`}
+          className="fixed bottom-[max(5.5rem,calc(env(safe-area-inset-bottom,0px)+5rem))] left-1/2 -translate-x-1/2 z-50 max-w-[min(92vw,420px)] whitespace-normal text-center bg-[#0E0E10] text-[#FFFFFF] border-[2.5px] border-[#FFFFFF] shadow-[0_4px_0_#0E0E10] px-4 py-1.5 text-xs font-mono font-extrabold pointer-events-none leading-snug"
         >
           {devToast}
         </motion.div>
@@ -5771,11 +5826,11 @@ export function GameView() {
               </AnimatePresence>
 
               <div className="w-full flex items-end justify-center xl:grid xl:grid-cols-[1fr_auto_1fr] xl:items-end gap-4">
-                {/* Quiet unboxed personal best */}
-                <div className="hidden xl:flex items-center gap-2 text-[11px] font-mono font-bold text-[#F4F4F5]/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] tabular-nums shrink-0 whitespace-nowrap justify-self-start">
+                {/* Quiet personal best */}
+                <div className="hidden xl:flex items-center gap-2 text-[11px] font-mono font-bold text-[#0E0E10] bg-[#ECECE8]/85 px-2 py-0.5 border border-[#0E0E10]/20 tabular-nums shrink-0 whitespace-nowrap justify-self-start">
                   <span>{formatClock(career.bestTimeSec)}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{career.bestKills} {t('kills').toLowerCase()}</span>
+                  <span>{career.bestKills.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} {t('kills').toLowerCase()}</span>
                   <span aria-hidden="true">·</span>
                   <span>{career.bestBosses} boss</span>
                 </div>
@@ -5879,7 +5934,7 @@ export function GameView() {
                     setSettingsOpenCredits(true);
                     setSettingsOpen(true);
                   }}
-                  className="hidden xl:inline-block text-[11px] font-mono font-bold text-[#F4F4F5]/85 hover:text-[#FFFFFF] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] underline-offset-4 hover:underline transition-colors cursor-pointer shrink-0 whitespace-nowrap justify-self-end"
+                  className="hidden xl:inline-block text-[11px] font-mono font-bold text-[#0E0E10] bg-[#ECECE8]/85 hover:bg-[#FFFFFF] px-2 py-0.5 border border-[#0E0E10]/20 underline-offset-4 hover:underline transition-colors cursor-pointer shrink-0 whitespace-nowrap justify-self-end"
                 >
                   {t('creditsLink')}
                 </button>
@@ -6011,27 +6066,27 @@ export function GameView() {
           {hud && (!hud.deathPhase || hud.deathPhase === 'none') && (
             <div
               ref={hudWrapperRef}
-              className={`fixed inset-0 z-20 pointer-events-none flex flex-col justify-between safe-frame ui-hud-enter ${
-                lowHpSeverity > 0 && status === 'PLAYING' ? 'low-hp-hud-shake' : ''
-              }`}
+              className="fixed inset-0 z-20 isolate pointer-events-none flex flex-col justify-between safe-frame ui-hud-enter"
               style={
                 status === 'INTRO_CINEMATIC'
-                  ? { opacity: 0 }
-                  : lowHpSeverity > 0 && status === 'PLAYING'
-                    ? ({ '--low-hp-shake': `${(0.7 + lowHpSeverity * 2.6).toFixed(2)}px` } as React.CSSProperties)
-                    : undefined
+                  ? { opacity: 0, transform: 'translateZ(0)' }
+                  : { transform: 'translateZ(0)' }
               }
             >
               {/* Top Row */}
-              <div className="space-y-1.5 sm:space-y-0">
-                <div className="flex items-start justify-between gap-2 sm:gap-4">
+              <div className="space-y-1 sm:space-y-0">
+                <div className="flex items-start justify-between gap-1.5 sm:gap-4">
                   {/* Top-Left 3D Telemetry Plinth */}
                   <div
-                    className={`bg-[#F7F7F5]/95 border-2 sm:border-[3px] border-[#0E0E10] chromatic-plinth-sm px-2 py-1.5 sm:px-3.5 sm:py-2.5 space-y-1 sm:space-y-1.5 max-w-[238px] sm:max-w-[290px] ${
-                      lowHp ? 'ring-2 ring-[#E11D48]/65' : 'ring-1 ring-inset ring-white'
+                    className={`relative overflow-hidden bg-[#F7F7F5]/95 border-2 sm:border-[3px] border-[#0E0E10] chromatic-plinth-sm px-2 py-1 sm:px-3.5 sm:py-2.5 space-y-0.5 sm:space-y-1.5 max-w-[238px] sm:max-w-[290px] ${
+                      lowHpSeverity > 0 && status === 'PLAYING'
+                        ? 'low-hp-plinth-pulse ring-2 ring-[#E11D48]/70'
+                        : lowHp
+                          ? 'ring-2 ring-[#E11D48]/65'
+                          : 'ring-1 ring-inset ring-white'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs font-mono font-extrabold text-[#0E0E10] tabular-nums whitespace-nowrap">
+                    <div className="flex items-center gap-1 sm:gap-2 text-[10px] sm:text-xs font-mono font-extrabold text-[#0E0E10] tabular-nums whitespace-nowrap leading-none">
                       <span
                         className={`px-1 sm:px-1.5 py-0.5 border border-[#0E0E10] leading-none ${
                           hud.level >= hud.maxRunLevel
@@ -6048,27 +6103,43 @@ export function GameView() {
                       <span>{formatClock(hud.elapsedSec)}</span>
                       {(hud.overflowIntensity ?? 0) > 0 && (
                         <span
-                          className="overflow-hud-badge px-1.5 py-0.5 bg-[#0E0E10] text-[#00E5FF] border border-[#FF0099] text-[9px] font-mono font-black tracking-wider shrink-0"
-                          title="Dimensional Overflow · Sector 256"
+                          className="overflow-hud-badge px-1 sm:px-1.5 py-0.5 bg-[#0E0E10] text-[#00E5FF] border border-[#FF0099] text-[8.5px] sm:text-[9px] font-mono font-black tracking-wider shrink-0 leading-none"
+                          title={
+                            lang === 'fr'
+                              ? 'Débordement Dimensionnel · Secteur 256'
+                              : 'Dimensional Overflow · Sector 256'
+                          }
                         >
-                          0xFF·256
+                          <span className="sm:hidden">0xFF</span>
+                          <span className="hidden sm:inline">0xFF·256</span>
                         </span>
                       )}
                       <span className="text-[#9CA3AF]" aria-hidden="true">·</span>
                       <span className="text-[#BE123C]">
-                        {hud.kills}
+                        <span className="sm:hidden">{formatCompactKills(hud.kills)}</span>
                         <span className="hidden sm:inline">
-                          {' '}
-                          {lang === 'fr' ? 'élim.' : hud.kills === 1 ? 'kill' : 'kills'}
+                          {hud.kills} {lang === 'fr' ? 'élim.' : hud.kills === 1 ? 'kill' : 'kills'}
                         </span>
                       </span>
+                      {!hud.bossActive && hud.activeBosses.length === 0 && (
+                        <span
+                          className="sm:hidden text-[9px] text-[#52525B] shrink-0"
+                          title={lang === 'fr' ? 'Prochain Colosse' : 'Next Colossus'}
+                        >
+                          · {formatClock(Math.max(0, hud.nextBossSec - hud.elapsedSec))}
+                        </span>
+                      )}
                     </div>
 
                     {/* Semantic HP: Slim Bar on Mobile, Segmented Blocks on Desktop */}
-                    <div className="flex items-center gap-1.5 sm:gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2 pb-0.5 sm:pb-0">
                       <div
                         className="sm:hidden flex-1 h-2 bg-[#FFFFFF] border border-[#0E0E10] overflow-hidden"
-                        aria-label={`HP ${hud.hp} of ${hud.maxHp}`}
+                        aria-label={
+                          lang === 'fr'
+                            ? `PV ${hud.hp} sur ${hud.maxHp}`
+                            : `HP ${hud.hp} of ${hud.maxHp}`
+                        }
                       >
                         <div
                           className={`h-full transition-all duration-300 ease-out ${
@@ -6079,7 +6150,11 @@ export function GameView() {
                       </div>
                       <div
                         className="hidden sm:flex items-center gap-0.5"
-                        aria-label={`HP ${hud.hp} of ${hud.maxHp}`}
+                        aria-label={
+                          lang === 'fr'
+                            ? `PV ${hud.hp} sur ${hud.maxHp}`
+                            : `HP ${hud.hp} of ${hud.maxHp}`
+                        }
                       >
                         {Array.from({ length: 10 }).map((_, idx) => (
                           <span
@@ -6095,7 +6170,7 @@ export function GameView() {
                         ))}
                       </div>
                       <span
-                        className={`text-[10px] sm:text-[11px] font-mono font-extrabold tabular-nums whitespace-nowrap ${
+                        className={`text-[10px] sm:text-[11px] font-mono font-extrabold tabular-nums whitespace-nowrap leading-none ${
                           lowHp ? 'text-[#BE123C]' : 'text-[#15803D]'
                         }`}
                       >
@@ -6103,15 +6178,23 @@ export function GameView() {
                       </span>
                     </div>
 
-                    {/* Prismatic XP Bar + Dimension / Next Boss */}
-                    <div className="space-y-0.5 sm:space-y-1">
-                      <div className="w-full h-1.5 sm:h-2.5 bg-[#FFFFFF] border sm:border-2 border-[#0E0E10] overflow-hidden">
+                    {/* Mobile 2px XP hairline flush at bottom border */}
+                    <div className="sm:hidden absolute inset-x-0 bottom-0 h-[2px] bg-[#E4E4E7] overflow-hidden" aria-hidden="true">
+                      <div
+                        className="h-full bg-[#0284C7] transition-all duration-300 ease-out"
+                        style={{ width: `${xpPct}%` }}
+                      />
+                    </div>
+
+                    {/* Desktop Prismatic XP Bar + Dimension / Next Boss */}
+                    <div className="hidden sm:block space-y-1">
+                      <div className="w-full h-2.5 bg-[#FFFFFF] border-2 border-[#0E0E10] overflow-hidden">
                         <div
-                          className="h-full prism-spectrum-bar transition-all duration-300 ease-out"
+                          className="h-full bg-[#0284C7] transition-all duration-300 ease-out"
                           style={{ width: `${xpPct}%` }}
                         />
                       </div>
-                      <div className="flex items-center justify-between gap-2 text-[9px] sm:text-[10px] font-mono font-bold text-[#4C4E54] tabular-nums">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-mono font-bold text-[#4C4E54] tabular-nums">
                         <span
                           className="truncate font-extrabold"
                           style={{ color: activeConfig.biome.uiAccent }}
@@ -6146,7 +6229,7 @@ export function GameView() {
                         <div className="flex items-start justify-between gap-2 text-[11px] font-mono font-extrabold tabular-nums">
                           <div className="flex flex-col min-w-0 leading-tight">
                             <span className="text-[#BE123C] break-words">
-                              {hud.activeBosses[0].label}
+                              {formatBossHudLabel(hud.activeBosses[0].kind, hud.activeBosses[0].modifier, lang)}
                             </span>
                             <span className="text-[9px] text-[#52525B] uppercase tracking-wider">
                               {localizeArenaLabel(hud.activeBosses[0].arenaId, lang)}
@@ -6180,7 +6263,9 @@ export function GameView() {
                           <div key={boss.id} className="space-y-0.5">
                             <div className="flex items-start justify-between gap-2 text-[10px] font-mono font-extrabold tabular-nums">
                               <div className="flex flex-col min-w-0 leading-tight">
-                                <span className="text-[#BE123C] break-words">{boss.label}</span>
+                                <span className="text-[#BE123C] break-words">
+                                  {formatBossHudLabel(boss.kind, boss.modifier, lang)}
+                                </span>
                                 <span className="text-[8.5px] text-[#52525B] uppercase tracking-wider">
                                   {localizeArenaLabel(boss.arenaId, lang)}
                                 </span>
@@ -6327,7 +6412,7 @@ export function GameView() {
                                             ? 'bg-[#7C3AED]'
                                             : hud.atmosphericEvent.kind === 'chrono_drift'
                                               ? 'bg-[#D4AF37]'
-                                              : 'prism-spectrum-bar'
+                                              : 'bg-[#4F46E5]'
                               }`}
                             />
                             {hud.atmosphericEvent.kind === 'katnys'
@@ -6411,7 +6496,7 @@ export function GameView() {
                               hud.atmosphericEvent.kind === 'katnys'
                                 ? 'h-full bg-[#EC4899]'
                                 : hud.atmosphericEvent.kind === 'prismatic_storm'
-                                ? 'h-full prism-spectrum-bar'
+                                ? 'h-full bg-[#4F46E5]'
                                 : hud.atmosphericEvent.kind === 'eclipse'
                                   ? 'h-full bg-[#312E81]'
                                   : hud.atmosphericEvent.kind === 'sand_gust'
@@ -6451,7 +6536,7 @@ export function GameView() {
                         transition={{ duration: 0.18 }}
                         className="bg-[#FFFFFF] text-[#0E0E10] border-2 border-[#0E0E10] px-2.5 py-0.5 text-[10px] font-mono font-extrabold tracking-tight"
                       >
-                        REACTIVE AEGIS READY
+                        {t('shieldReady')}
                       </motion.div>
                     )}
 
@@ -6485,9 +6570,9 @@ export function GameView() {
                   </div>
 
                   {/* Top-Right 3D Utility Buttons + Co-op Squad Chip */}
-                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  <div className="flex flex-col items-end gap-1 sm:gap-1.5 shrink-0">
                     <div
-                      className={`flex items-center gap-1.5 sm:gap-2 ${
+                      className={`flex items-center gap-1 sm:gap-2 ${
                         status === 'PLAYING' || status === 'PAUSED'
                           ? 'pointer-events-auto'
                           : 'pointer-events-none'
@@ -6500,102 +6585,137 @@ export function GameView() {
                           setSettingsOpen(true);
                         }}
                         aria-label={t('settings')}
-                        className="w-11 h-11 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#F5F5F3] border-2 sm:border-[3px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[#0E0E10] flex items-center justify-center transition-all"
+                        className="w-9 h-9 sm:w-11 sm:h-11 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#F5F5F3] border-2 sm:border-[3px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[#0E0E10] flex items-center justify-center transition-all"
                       >
-                        <UiIcon kind="settings" size={17} />
+                        <UiIcon kind="settings" size={16} />
                       </button>
                       <button
                         type="button"
                         onClick={handleToggleMute}
                         aria-label={muted ? t('soundMuted') : t('soundUnmuted')}
-                        className="w-11 h-11 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#F5F5F3] border-2 sm:border-[3px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[#0E0E10] flex items-center justify-center transition-all"
+                        className="w-9 h-9 sm:w-11 sm:h-11 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#F5F5F3] border-2 sm:border-[3px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[#0E0E10] flex items-center justify-center transition-all"
                       >
-                        <UiIcon kind={muted ? 'sound_off' : 'sound_on'} size={17} />
+                        <UiIcon kind={muted ? 'sound_off' : 'sound_on'} size={16} />
                       </button>
                       <button
                         type="button"
                         onClick={handleTogglePause}
                         aria-label={status === 'PAUSED' ? t('resume') : t('pause')}
-                        className="w-11 h-11 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#F5F5F3] border-2 sm:border-[3px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[#0E0E10] flex items-center justify-center transition-all"
+                        className="w-9 h-9 sm:w-11 sm:h-11 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#F5F5F3] border-2 sm:border-[3px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[#0E0E10] flex items-center justify-center transition-all"
                       >
-                        <UiIcon kind={status === 'PAUSED' ? 'play' : 'pause'} size={16} />
+                        <UiIcon kind={status === 'PAUSED' ? 'play' : 'pause'} size={15} />
                       </button>
                     </div>
 
                     {hud.coopActive && (
-                      <div className="bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-2 py-1.5 text-[10px] font-mono tabular-nums space-y-1 min-w-[190px] max-w-[248px] sm:max-w-[264px]">
-                        <div className="flex items-center justify-between gap-1.5 flex-wrap font-extrabold text-[#0E0E10] leading-tight">
-                          <span className="whitespace-nowrap">
-                            #{hud.coopRoomCode} · {t('coopHudSquad')} {hud.coopPlayerCount ?? 1}/9
-                          </span>
-                          <span className="flex items-center gap-1 shrink-0">
-                            <span
-                              className={`px-1 border border-[#0E0E10] text-[8px] font-black uppercase ${
-                                hud.coopRelayStatus === 'connected'
-                                  ? 'bg-[#ECFDF5] text-[#065F46]'
-                                  : hud.coopRelayStatus === 'connecting' || hud.coopRelayStatus === 'reconnecting'
-                                    ? 'bg-[#FEF3C7] text-[#92400E]'
-                                    : 'bg-[#FFF1F2] text-[#BE123C]'
-                              }`}
-                            >
-                              {hud.coopRelayStatus === 'connected'
-                                ? 'LIVE'
+                      <div className="relative pointer-events-auto">
+                        {/* Mobile compact collapsible pill */}
+                        <button
+                          type="button"
+                          onClick={() => setMobileCoopExpanded((v) => !v)}
+                          className="sm:hidden inline-flex items-center gap-1 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-1.5 py-0.5 text-[9.5px] font-mono font-extrabold tabular-nums text-[#0E0E10] leading-none"
+                          aria-expanded={mobileCoopExpanded}
+                          aria-label={
+                            lang === 'fr'
+                              ? 'Afficher ou masquer l’escouade co-op'
+                              : 'Toggle co-op squad details'
+                          }
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              hud.coopRelayStatus === 'connected'
+                                ? 'bg-[#10B981]'
                                 : hud.coopRelayStatus === 'connecting' || hud.coopRelayStatus === 'reconnecting'
-                                  ? 'SYNC'
-                                  : 'OFF'}
+                                  ? 'bg-[#F59E0B]'
+                                  : 'bg-[#E11D48]'
+                            }`}
+                          />
+                          <span>#{hud.coopRoomCode}</span>
+                          <span className="text-[#71717A]">·</span>
+                          <span>{hud.coopPlayerCount ?? 1}/9</span>
+                        </button>
+
+                        {/* Desktop always-visible card / Mobile dropdown when toggled */}
+                        <div
+                          className={`${
+                            mobileCoopExpanded
+                              ? 'block absolute right-0 top-full mt-1 z-30'
+                              : 'hidden'
+                          } sm:block sm:static bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-2 py-1.5 text-[10px] font-mono tabular-nums space-y-1 min-w-[190px] max-w-[248px] sm:max-w-[264px]`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5 flex-wrap font-extrabold text-[#0E0E10] leading-tight">
+                            <span className="whitespace-nowrap">
+                              #{hud.coopRoomCode} · {t('coopHudSquad')} {hud.coopPlayerCount ?? 1}/9
                             </span>
-                            <span className="px-1 bg-[#0E0E10] text-[#FFFFFF]">
-                              ×{(hud.coopDifficultyMult ?? 1).toFixed(1)}
+                            <span className="flex items-center gap-1 shrink-0">
+                              <span
+                                className={`px-1 border border-[#0E0E10] text-[8px] font-black uppercase ${
+                                  hud.coopRelayStatus === 'connected'
+                                    ? 'bg-[#ECFDF5] text-[#065F46]'
+                                    : hud.coopRelayStatus === 'connecting' || hud.coopRelayStatus === 'reconnecting'
+                                      ? 'bg-[#FEF3C7] text-[#92400E]'
+                                      : 'bg-[#FFF1F2] text-[#BE123C]'
+                                }`}
+                              >
+                                {hud.coopRelayStatus === 'connected'
+                                  ? 'LIVE'
+                                  : hud.coopRelayStatus === 'connecting' || hud.coopRelayStatus === 'reconnecting'
+                                    ? 'SYNC'
+                                    : 'OFF'}
+                              </span>
+                              <span className="px-1 bg-[#0E0E10] text-[#FFFFFF]">
+                                ×{(hud.coopDifficultyMult ?? 1).toFixed(1)}
+                              </span>
                             </span>
-                          </span>
-                        </div>
-                        {(hud.coopTetherPct ?? 0) > 0 && (
-                          <div className="px-1.5 py-0.5 bg-[#ECFDF5] border border-[#059669] text-[#065F46] font-extrabold text-[9px] flex items-center justify-between gap-1">
-                            <span>{t('coopHudResonance')}</span>
-                            <span>+{hud.coopTetherPct}%</span>
                           </div>
-                        )}
-                        {(hud.coopAllies?.length ?? 0) > 0 && (
-                          <div className="flex flex-col gap-0.5 pt-0.5 border-t border-[#0E0E10]/15">
-                            {hud.coopAllies!.map((peer) => {
-                              const isPeerGhost =
-                                peer.status === 'ghost' ||
-                                (peer.hpPct <= 0 && peer.ghostRemainSec > 0);
-                              const isPeerShield = !isPeerGhost && peer.status === 'shield';
-                              return (
-                                <div
-                                  key={peer.slot}
-                                  className="flex items-center justify-between gap-1.5 text-[9px] font-bold"
-                                >
-                                  <span className="flex items-center gap-1 min-w-0">
-                                    <span
-                                      className="w-2 h-2 border border-[#0E0E10] shrink-0"
-                                      style={{ backgroundColor: isPeerGhost ? '#71717A' : peer.energyCss }}
-                                    />
-                                    <span className={`truncate ${isPeerGhost ? 'text-[#52525B]' : 'text-[#0E0E10]'}`}>
-                                      {peer.pseudo}
-                                    </span>
-                                  </span>
-                                  <span
-                                    className={`shrink-0 font-extrabold tabular-nums ${
-                                      isPeerGhost
-                                        ? 'px-1 bg-[#27272A] text-[#FACC15]'
-                                        : isPeerShield
-                                          ? 'text-[#D97706]'
-                                          : 'text-[#059669]'
-                                    }`}
+                          {(hud.coopTetherPct ?? 0) > 0 && (
+                            <div className="px-1.5 py-0.5 bg-[#ECFDF5] border border-[#059669] text-[#065F46] font-extrabold text-[9px] flex items-center justify-between gap-1">
+                              <span>{t('coopHudResonance')}</span>
+                              <span>+{hud.coopTetherPct}%</span>
+                            </div>
+                          )}
+                          {(hud.coopAllies?.length ?? 0) > 0 && (
+                            <div className="flex flex-col gap-0.5 pt-0.5 border-t border-[#0E0E10]/15">
+                              {hud.coopAllies!.map((peer) => {
+                                const isPeerGhost =
+                                  peer.status === 'ghost' ||
+                                  (peer.hpPct <= 0 && peer.ghostRemainSec > 0);
+                                const isPeerShield = !isPeerGhost && peer.status === 'shield';
+                                return (
+                                  <div
+                                    key={peer.slot}
+                                    className="flex items-center justify-between gap-1.5 text-[9px] font-bold"
                                   >
-                                    {isPeerGhost
-                                      ? `${t('coopHudGhostBadge')} · ${Math.max(1, Math.ceil(peer.ghostRemainSec))}s`
-                                      : isPeerShield
-                                        ? t('coopHudShieldBadge')
-                                        : `${Math.round(peer.hpPct)}%`}
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                                    <span className="flex items-center gap-1 min-w-0">
+                                      <span
+                                        className="w-2 h-2 border border-[#0E0E10] shrink-0"
+                                        style={{ backgroundColor: isPeerGhost ? '#71717A' : peer.energyCss }}
+                                      />
+                                      <span className={`truncate ${isPeerGhost ? 'text-[#52525B]' : 'text-[#0E0E10]'}`}>
+                                        {peer.pseudo}
+                                      </span>
+                                    </span>
+                                    <span
+                                      className={`shrink-0 font-extrabold tabular-nums ${
+                                        isPeerGhost
+                                          ? 'px-1 bg-[#27272A] text-[#FACC15]'
+                                          : isPeerShield
+                                            ? 'text-[#D97706]'
+                                            : 'text-[#059669]'
+                                      }`}
+                                    >
+                                      {isPeerGhost
+                                        ? `${t('coopHudGhostBadge')} · ${Math.max(1, Math.ceil(peer.ghostRemainSec))}s`
+                                        : isPeerShield
+                                          ? t('coopHudShieldBadge')
+                                          : `${Math.round(peer.hpPct)}%`}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -6618,20 +6738,22 @@ export function GameView() {
                       </span>
                       {hud.coopReviveBoosted && (
                         <span className="px-1.5 py-0.5 bg-[#059669] text-[#FFFFFF] text-[9px]">
-                          ENTRAIDE ×3
+                          {lang === 'fr' ? 'ENTRAIDE ×3' : 'ASSIST ×3'}
                         </span>
                       )}
                     </div>
                     <div className="text-[10px] font-mono text-[#D4D4D8]">
                       {hud.coopReviveBoosted
-                        ? 'Allié à proximité — réanimation accélérée ×3 !'
+                        ? lang === 'fr'
+                          ? 'Allié à proximité — réanimation accélérée ×3 !'
+                          : 'Ally nearby — revive speed ×3!'
                         : t('coopHudGhostSub')}
                     </div>
                   </motion.div>
                 )}
                 </AnimatePresence>
 
-                {/* Compact Mobile Status / Boss Strip */}
+                {/* Compact Mobile Status / Boss Strip (Row 2 + Row 3 + floating alert) */}
                 {(hud.activeBosses.length > 0 ||
                   hud.frenzySec > 0 ||
                   hud.chronosSec > 0 ||
@@ -6643,14 +6765,43 @@ export function GameView() {
                   hud.atmosphericEvent ||
                   hud.activeWaveLabel ||
                   hud.alertMessage) && (
-                  <div className="sm:hidden flex flex-col items-center gap-1 w-full">
-                    {hud.activeBosses.length > 0 && (
-                      <div className="bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-2.5 py-1 space-y-1 w-full max-w-[330px]">
-                        {hud.activeBosses.map((boss) => (
-                          <div key={boss.id} className="space-y-0.5">
-                            <div className="flex items-start justify-between gap-1.5 text-[10px] font-mono font-extrabold tabular-nums leading-tight">
-                              <span className="text-[#BE123C] break-words min-w-0">{boss.label}</span>
-                              <span className="text-[#0E0E10] shrink-0 whitespace-nowrap">{boss.hp} HP</span>
+                  <div className="sm:hidden relative flex flex-col items-center gap-1 w-full">
+                    {/* Row 2: Boss Strip (~28px max) */}
+                    {hud.activeBosses.length === 1 && (
+                      <div className="bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-2 py-0.5 space-y-0.5 w-full max-w-[366px]">
+                        <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono font-extrabold tabular-nums leading-none">
+                          <span className="text-[#BE123C] truncate min-w-0">
+                            {formatBossHudLabel(hud.activeBosses[0].kind, hud.activeBosses[0].modifier, lang)}
+                          </span>
+                          <span className="text-[#0E0E10] shrink-0 whitespace-nowrap">
+                            {hud.activeBosses[0].hp} HP
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 bg-[#FFFFFF] border border-[#0E0E10] overflow-hidden">
+                          <div
+                            className="h-full bg-[#E11D48]"
+                            style={{
+                              width: `${Math.max(0, Math.min(100, (hud.activeBosses[0].hp / Math.max(1, hud.activeBosses[0].maxHp)) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {hud.activeBosses.length > 1 && (
+                      <div className="grid grid-cols-2 gap-1 w-full max-w-[370px]">
+                        {hud.activeBosses.slice(0, 2).map((boss) => (
+                          <div
+                            key={boss.id}
+                            className="bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-1.5 py-0.5 space-y-0.5 min-w-0"
+                          >
+                            <div className="flex items-center justify-between gap-1 text-[9px] font-mono font-extrabold tabular-nums leading-none">
+                              <span className="text-[#BE123C] truncate min-w-0">
+                                {formatBossHudLabel(boss.kind, boss.modifier, lang)}
+                              </span>
+                              <span className="text-[#0E0E10] shrink-0 whitespace-nowrap">
+                                {formatCompactKills(boss.hp)}
+                              </span>
                             </div>
                             <div className="w-full h-1.5 bg-[#FFFFFF] border border-[#0E0E10] overflow-hidden">
                               <div
@@ -6665,6 +6816,7 @@ export function GameView() {
                       </div>
                     )}
 
+                    {/* Row 3: Single-line non-wrapping Buffs / Events Strip (~20–22px max) */}
                     {(hud.frenzySec > 0 ||
                       hud.chronosSec > 0 ||
                       hud.cloneSec > 0 ||
@@ -6673,45 +6825,45 @@ export function GameView() {
                       (hud.chronoStasisPct ?? 0) > 0 ||
                       hud.chronoDilationActive ||
                       hud.atmosphericEvent) && (
-                      <div className="flex items-center justify-center gap-1 flex-wrap">
+                      <div className="flex items-center justify-start gap-1 flex-nowrap overflow-x-auto no-scrollbar max-w-full px-0.5 pointer-events-auto">
                         {hud.frenzySec > 0 && (
-                          <span className="bg-[#FACC15] text-[#0E0E10] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
-                            ×3 · {hud.frenzySec.toFixed(1)}s
+                          <span className="shrink-0 whitespace-nowrap bg-[#FACC15] text-[#0E0E10] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums leading-none">
+                            ×3 {Math.ceil(hud.frenzySec)}s
                           </span>
                         )}
                         {hud.chronosSec > 0 && (
-                          <span className="bg-[#06B6D4] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
-                            {t('stasisBanner')} · {hud.chronosSec.toFixed(1)}s
+                          <span className="shrink-0 whitespace-nowrap bg-[#06B6D4] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums leading-none">
+                            {lang === 'fr' ? 'STASE' : 'STAS'} {Math.ceil(hud.chronosSec)}s
                           </span>
                         )}
                         {hud.cloneSec > 0 && (
-                          <span className="bg-[#9333EA] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
-                            {t('doubleBanner')} · {hud.cloneSec.toFixed(1)}s
+                          <span className="shrink-0 whitespace-nowrap bg-[#9333EA] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums leading-none">
+                            2× {Math.ceil(hud.cloneSec)}s
                           </span>
                         )}
                         {hud.aegisSec > 0 && (
-                          <span className="bg-[#2563EB] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
-                            {lang === 'fr' ? 'ÉGIDE' : 'AEGIS'} · {hud.aegisSec.toFixed(1)}s
+                          <span className="shrink-0 whitespace-nowrap bg-[#2563EB] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums leading-none">
+                            {lang === 'fr' ? 'BOUCLIER' : 'SHIELD'} {Math.ceil(hud.aegisSec)}s
                           </span>
                         )}
                         {hud.colossusSec > 0 && (
-                          <span className="bg-[#F97316] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
-                            +50% · {hud.colossusSec.toFixed(1)}s
+                          <span className="shrink-0 whitespace-nowrap bg-[#F97316] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums leading-none">
+                            +50% {Math.ceil(hud.colossusSec)}s
                           </span>
                         )}
                         {(hud.chronoStasisPct ?? 0) > 0 && (
-                          <span className="bg-[#0284C7] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
-                            STASE -{hud.chronoStasisPct}%
+                          <span className="shrink-0 whitespace-nowrap bg-[#0284C7] text-[#FFFFFF] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums leading-none">
+                            {lang === 'fr' ? 'STASE' : 'STASIS'} -{hud.chronoStasisPct}%
                           </span>
                         )}
                         {hud.chronoDilationActive && (
-                          <span className="bg-[#D4AF37] text-[#0E0E10] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums">
-                            DILATATION -30%
+                          <span className="shrink-0 whitespace-nowrap bg-[#D4AF37] text-[#0E0E10] border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums leading-none">
+                            {lang === 'fr' ? 'DILAT.' : 'DILATION'} -30%
                           </span>
                         )}
                         {hud.atmosphericEvent && (
                           <span
-                            className={`border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums ${
+                            className={`shrink-0 whitespace-nowrap border border-[#0E0E10] px-1.5 py-0.5 text-[9px] font-mono font-extrabold tabular-nums leading-none ${
                               hud.atmosphericEvent.kind === 'katnys'
                                 ? 'bg-[#FCE7F3] text-[#BE185D]'
                                 : 'bg-[#F7F7F5]/95 text-[#0E0E10]'
@@ -6720,41 +6872,51 @@ export function GameView() {
                             {hud.atmosphericEvent.kind === 'katnys'
                               ? '♥ KATNYS'
                               : hud.atmosphericEvent.kind === 'fog'
-                              ? lang === 'fr'
-                                ? 'Brouillard'
-                                : 'Fog'
-                              : hud.atmosphericEvent.kind === 'eclipse'
                                 ? lang === 'fr'
-                                  ? 'Éclipse'
-                                  : 'Eclipse'
-                                : hud.atmosphericEvent.kind === 'sand_gust'
-                                  ? 'Sable'
-                                  : hud.atmosphericEvent.kind === 'pillar_resonance'
-                                    ? 'Piliers'
-                                    : hud.atmosphericEvent.kind === 'abyss_surge'
-                                      ? 'Abysse'
-                                      : hud.atmosphericEvent.kind === 'void_tides'
-                                        ? 'Néant'
-                                        : hud.atmosphericEvent.kind === 'chrono_drift'
-                                          ? 'Temps'
-                                          : lang === 'fr'
-                                            ? 'Orage'
-                                            : 'Storm'}{' '}
-                            · {Math.ceil(hud.atmosphericEvent.remainingSec)}s
+                                  ? 'Brouil.'
+                                  : 'Fog'
+                                : hud.atmosphericEvent.kind === 'eclipse'
+                                  ? 'ECL'
+                                  : hud.atmosphericEvent.kind === 'sand_gust'
+                                    ? lang === 'fr'
+                                      ? 'Sable'
+                                      : 'Sand'
+                                    : hud.atmosphericEvent.kind === 'pillar_resonance'
+                                      ? lang === 'fr'
+                                        ? 'Piliers'
+                                        : 'Pillars'
+                                      : hud.atmosphericEvent.kind === 'abyss_surge'
+                                        ? lang === 'fr'
+                                          ? 'Abysse'
+                                          : 'Abyss'
+                                        : hud.atmosphericEvent.kind === 'void_tides'
+                                          ? lang === 'fr'
+                                            ? 'Néant'
+                                            : 'Void'
+                                          : hud.atmosphericEvent.kind === 'chrono_drift'
+                                            ? lang === 'fr'
+                                              ? 'Temps'
+                                              : 'Chrono'
+                                            : lang === 'fr'
+                                              ? 'Orage'
+                                              : 'Storm'}{' '}
+                            {Math.ceil(hud.atmosphericEvent.remainingSec)}s
                           </span>
                         )}
                       </div>
                     )}
 
-                    {hud.activeWaveLabel && (
-                      <div className="bg-[#0E0E10]/90 text-[#FFFFFF] border border-[#FFFFFF] px-2 py-0.5 text-[9px] font-mono font-extrabold">
+                    {/* Hide redundant wave box when an alert banner is already displayed */}
+                    {hud.activeWaveLabel && !hud.alertMessage && (
+                      <div className="bg-[#0E0E10]/90 text-[#FFFFFF] border border-[#FFFFFF] px-2 py-0.5 text-[9px] font-mono font-extrabold leading-none">
                         {hud.activeWaveLabel}
                       </div>
                     )}
 
+                    {/* Floating single-line alert overlay — never pushes Rows 1–3 down */}
                     {hud.alertMessage && (!hud.activeWaveLabel || !hud.alertMessage.includes(hud.activeWaveLabel)) && (
                       <div
-                        className="text-[#FFFFFF] border-2 border-[#0E0E10] px-2.5 py-0.5 text-[10px] font-extrabold max-w-[90vw] leading-tight text-center"
+                        className="absolute top-full mt-1 left-1/2 -translate-x-1/2 text-[#FFFFFF] border border-[#0E0E10] shadow-[0_2px_0_#0E0E10] px-2.5 py-0.5 text-[10px] font-extrabold max-w-[92vw] whitespace-nowrap truncate leading-tight text-center pointer-events-none"
                         style={{ backgroundColor: activeConfig.biome.uiAccent }}
                       >
                         {hud.alertMessage}
@@ -6937,7 +7099,7 @@ export function GameView() {
                         <div className="text-[10px] sm:text-[11px] font-mono font-extrabold uppercase tracking-[0.14em] text-[#4338CA]">
                           {lang === 'fr' ? 'Branche Variante' : 'Variant Branch'} · {wDef.shortName} Lv. {wDef.variantRank}/{wDef.maxRank}
                         </div>
-                        <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#0E0E10] chromatic-title mt-0.5">
+                        <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight leading-snug text-[#0E0E10] mt-0.5">
                           {lang === 'fr' ? 'Choisir une Variante' : 'Choose Structural Variant'}
                         </h2>
                       </div>
@@ -6979,7 +7141,7 @@ export function GameView() {
                                   <span className="px-1.5 py-0.5 border border-[#52525B] bg-[#18181B] text-[#A1A1AA]">
                                     {t('lockedBadge')}
                                   </span>
-                                  <span>{unlockCost.toLocaleString()} △</span>
+                                  <span>{unlockCost.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} △</span>
                                 </div>
 
                                 <span className="w-16 h-16 sm:w-24 sm:h-24 [@media(max-height:520px)]:w-14 [@media(max-height:520px)]:h-14 bg-[#18181B] border-2 sm:border-[3px] border-[#3F3F46] flex items-center justify-center shrink-0 opacity-60">
@@ -6997,7 +7159,7 @@ export function GameView() {
                                     {vText.description}
                                   </p>
                                   <div className="pt-1.5 border-t border-white/10 text-[10px] font-mono font-extrabold text-[#A1A1AA]">
-                                    {t('weaponTreeLockedHint')} · {unlockCost.toLocaleString()} △
+                                    {t('weaponTreeLockedHint')} · {unlockCost.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} △
                                   </div>
                                 </div>
                               </div>
@@ -7109,7 +7271,7 @@ export function GameView() {
                           ★ {lang === 'fr' ? 'ÉVEIL ULTIME' : 'ULTIMATE AWAKENING'} · {getWeaponBaseText(wDef, lang).shortName} Lv. {wDef.maxRank}/{wDef.maxRank}
                           {activeVar ? ` · ${getWeaponVariantText(activeVar, lang).name}` : ''}
                         </div>
-                        <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight text-[#0E0E10] chromatic-title mt-0.5">
+                        <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight leading-snug text-[#0E0E10] mt-0.5">
                           {lang === 'fr' ? 'Choisir la Forme Ultime' : 'Select Final Ultimate'}
                         </h2>
                       </div>
@@ -7152,7 +7314,7 @@ export function GameView() {
                                         ? 'AUTRE BRANCHE'
                                         : 'OTHER BRANCH'}
                                   </span>
-                                  {!unlockedInTree && <span>{unlockCost.toLocaleString()} △</span>}
+                                  {!unlockedInTree && <span>{unlockCost.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} △</span>}
                                 </div>
 
                                 <span className="w-16 h-16 sm:w-20 sm:h-20 [@media(max-height:520px)]:w-14 [@media(max-height:520px)]:h-14 bg-[#18181B] border-2 border-[#3F3F46] flex items-center justify-center shrink-0 opacity-55">
@@ -7173,9 +7335,9 @@ export function GameView() {
                                     {!unlockedInTree
                                       ? !prereqMet
                                         ? lang === 'fr'
-                                          ? `Requiert sa variante · ${unlockCost.toLocaleString()} △`
-                                          : `Requires parent variant · ${unlockCost.toLocaleString()} △`
-                                        : `${t('weaponTreeLockedHint')} · ${unlockCost.toLocaleString()} △`
+                                          ? `Requiert sa variante · ${unlockCost.toLocaleString('fr-FR')} △`
+                                          : `Requires parent variant · ${unlockCost.toLocaleString('en-US')} △`
+                                        : `${t('weaponTreeLockedHint')} · ${unlockCost.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} △`
                                       : lang === 'fr'
                                         ? 'Requiert une autre variante'
                                         : 'Requires another variant branch'}
@@ -7258,7 +7420,7 @@ export function GameView() {
                       </span>
                     )}
                   </div>
-                  <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#0E0E10] chromatic-title leading-tight mt-0.5">
+                  <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#0E0E10] leading-snug mt-0.5">
                     {t('selectEvolution')}
                   </h2>
                 </div>
@@ -7306,7 +7468,7 @@ export function GameView() {
                       <div
                         className={`w-2 sm:w-full shrink-0 border-r sm:border-r-0 sm:border-b-2 border-[#0E0E10] ${
                           choice.isAwakening
-                            ? 'sm:h-3 prism-spectrum-bar'
+                            ? 'sm:h-3 bg-[#D97706]'
                             : cardTier === 'mythic' ? 'sm:h-2.5 bg-gradient-to-r from-lime-500 to-yellow-300' : cardTier === 'epic'
                               ? 'sm:h-2.5 bg-gradient-to-r from-[#6D28D9] via-[#9333EA] to-[#EC4899]'
                               : cardTier === 'rare'
@@ -7464,7 +7626,7 @@ export function GameView() {
                 >
                   {activeConfig.dimensionWord} · {localizeRegimeLabel(activeConfig.dimension.regime, lang)}
                 </div>
-                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight chromatic-title">
+                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">
                   {t('pauseTitle')}
                 </h2>
                 <p className="text-xs text-[#383A40]">
@@ -7484,8 +7646,8 @@ export function GameView() {
                 <button
                   type="button"
                   onClick={handleTogglePause}
-                  style={{ backgroundColor: activeConfig.biome.uiAccent }}
-                  className="min-h-[38px] px-4 text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[2px] active:shadow-none text-xs font-extrabold transition-all"
+                  style={{ borderBottomColor: activeConfig.biome.uiAccent }}
+                  className="min-h-[38px] px-4 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-2 border-b-4 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[2px] active:shadow-none text-xs font-extrabold transition-all"
                 >
                   {t('resume')} [P]
                 </button>
@@ -7510,7 +7672,9 @@ export function GameView() {
               </div>
               <div>
                 <div className="text-[10px] font-bold uppercase text-[#52545A]">{t('kills')}</div>
-                <div className="text-sm font-extrabold text-[#BE123C]">{hud.kills}</div>
+                <div className="text-sm font-extrabold text-[#BE123C]">
+                  {hud.kills.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}
+                </div>
               </div>
               <div className="col-span-2 sm:col-span-1">
                 <div className="text-[10px] font-bold uppercase text-[#52545A]">{t('colossiSlainLabel')}</div>
@@ -7836,7 +8000,7 @@ export function GameView() {
             transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
             className="w-full max-w-lg max-h-full flex flex-col bg-[#F7F7F5] text-[#0E0E10] border-[2.5px] sm:border-[3px] border-[#0E0E10] chromatic-plinth overflow-hidden"
           >
-            <ScrollArea className="flex-1 min-h-0" contentClassName="p-4 sm:p-7 space-y-3.5 sm:space-y-5" fadeColor="#F7F7F5">
+            <ScrollArea className="flex-1 min-h-0" contentClassName="p-4 sm:p-5 space-y-3 sm:space-y-4" fadeColor="#F7F7F5">
             <div className="space-y-1">
                 <div
                 className="text-[10px] sm:text-[11px] font-mono font-extrabold uppercase tracking-[0.14em]"
@@ -7844,7 +8008,7 @@ export function GameView() {
               >
                 {t('tesseractFractured')} {activeConfig.dimensionWord}
               </div>
-              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight chromatic-title">
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight leading-snug">
                 {t('runTerminatedTitle')}
               </h2>
               <p className="text-xs text-[#383A40]">
@@ -7877,7 +8041,9 @@ export function GameView() {
               </div>
               <div>
                 <div className="text-[10px] font-bold uppercase text-[#52545A]">{t('kills')}</div>
-                <div className="text-base font-extrabold text-[#BE123C]">{hud.kills}</div>
+                <div className="text-base font-extrabold text-[#BE123C]">
+                  {hud.kills.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}
+                </div>
               </div>
               <div>
                 <div className="text-[10px] font-bold uppercase text-[#52545A]">{t('colossiSlainLabel')}</div>
@@ -7892,7 +8058,7 @@ export function GameView() {
                   <span>{lang === 'fr' ? 'Graine de la partie' : 'Run Seed'}</span>
                   <span>·</span>
                   <span className="text-[#0E0E10] font-extrabold">
-                    {getSpawnArenaDef(activeConfig.arenaId).name}
+                    {localizeArenaLabel(activeConfig.arenaId, lang)}
                   </span>
                 </div>
                 <div className="text-sm sm:text-base font-mono font-black tracking-[0.1em] text-[#0E0E10] select-all break-all leading-snug">
@@ -8037,7 +8203,7 @@ export function GameView() {
                           <div className="w-full h-2 bg-[#E4E4E7] border border-[#0E0E10] overflow-hidden">
                             <div
                               className={`h-full transition-all duration-300 ${
-                                obj.completed ? 'bg-[#10B981]' : 'prism-spectrum-bar'
+                                obj.completed ? 'bg-[#10B981]' : 'bg-[#D97706]'
                               }`}
                               style={{ width: `${pct}%` }}
                             />
@@ -8082,7 +8248,7 @@ export function GameView() {
                           className="px-2 py-0.5 bg-[#DCFCE7] text-[#14532D] border border-[#16A34A]"
                         >
                           {lang === 'fr' ? 'Arène débloquée :' : 'Arena Unlocked:'}{' '}
-                          {getSpawnArenaDef(aId).name}
+                          {localizeArenaLabel(aId, lang)}
                         </span>
                       ))}
                       {runMissionOutcome.unlockedStarters.map((w) => (
@@ -8131,7 +8297,7 @@ export function GameView() {
                           key={c}
                           className="px-2 py-0.5 bg-[#F3E8FF] text-[#6B21A8] border border-[#9333EA]"
                         >
-                          {lang === 'fr' ? 'Amélioration :' : 'Upgrade:'} {MERIT_SKILLS[c].shortName}
+                          {lang === 'fr' ? 'Amélioration :' : 'Upgrade:'} {getMeritSkillText(c, lang).shortName}
                         </span>
                       ))}
                     </div>
@@ -8184,7 +8350,9 @@ export function GameView() {
               )}
             </div>
 
-            <div className="space-y-2 pt-1">
+            </ScrollArea>
+
+            <div className="shrink-0 border-t-[2.5px] border-[#0E0E10] bg-[#ECECE8] px-4 py-3 sm:px-6 space-y-2">
               {(lastCoopRoom || hud.coopActive) ? (
                 <>
                   <button
@@ -8243,8 +8411,8 @@ export function GameView() {
                           activeConfig.regimeOverride
                         )
                       }
-                      style={{ backgroundColor: activeConfig.biome.uiAccent }}
-                      className="min-h-[44px] px-2 text-[#FFFFFF] border-[3px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer"
+                      style={{ borderBottomColor: activeConfig.biome.uiAccent }}
+                      className="min-h-[44px] px-2 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-[3px] border-b-[5px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer"
                     >
                       <UiIcon kind="dice" size={15} />
                       <span>{lang === 'fr' ? 'Nouvelle graine' : 'New Random Run'}</span>
@@ -8300,7 +8468,6 @@ export function GameView() {
                 </>
               )}
             </div>
-            </ScrollArea>
           </motion.div>
         </motion.div>
       )}

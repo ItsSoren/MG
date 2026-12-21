@@ -212,7 +212,7 @@ export function CodexModal({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 12, scale: 0.975 }}
         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-3xl max-h-[94dvh] sm:max-h-[88dvh] flex flex-col bg-[#F5F5F3] text-[#0E0E10] border-[2.5px] sm:border-[3px] border-[#0E0E10] chromatic-plinth rounded-sm overflow-hidden"
+        className="w-full max-w-3xl max-h-[94dvh] sm:max-h-[88dvh] flex flex-col bg-[#F5F5F3] text-[#0E0E10] border-[2.5px] sm:border-[3px] border-[#0E0E10] chromatic-plinth overflow-hidden"
       >
         {/* Header */}
         <div className="px-3.5 py-3 sm:px-6 sm:pt-5 sm:pb-4 flex items-center justify-between gap-3 sm:gap-4 bg-[#E6E6E3] border-b-[2.5px] sm:border-b-[3px] border-[#0E0E10] shrink-0">
@@ -221,10 +221,10 @@ export function CodexModal({
               <UiIcon kind="codex" size={16} />
             </span>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E0E10] chromatic-title truncate">
+              <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E0E10] leading-snug py-0.5">
                 {isFr ? 'Codex Polyédrique' : 'Polyhedral Codex'}
               </h2>
-              <p className="text-[11px] sm:text-xs text-[#4C4E54] truncate tabular-nums">
+              <p className="text-[11px] sm:text-xs text-[#4C4E54] leading-snug whitespace-normal tabular-nums">
                 <span className="text-[#18181B] font-bold">
                   {codex.discoveredEnemies.length}/{ENEMY_ORDER.length}
                 </span>{' '}
@@ -381,8 +381,8 @@ export function CodexModal({
                       <EnemySculptIcon kind={kind} unlocked={unlocked} size={32} />
                     </div>
                     <div className="min-w-0 space-y-1 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="text-sm font-bold text-[#0E0E10] leading-snug truncate">
+                      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                        <div className="text-sm font-bold text-[#0E0E10] leading-snug py-[1px] break-words min-w-0">
                           {unlocked
                             ? locEntry.description
                             : boss
@@ -480,15 +480,15 @@ export function CodexModal({
                     return (
                       <div
                         key={id}
-                        className="p-4 bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] space-y-2"
+                        className="p-4 bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] space-y-2 last:sm:col-span-2"
                       >
                         <div className="flex items-start gap-3">
                           <span className="w-9 h-9 bg-[#E6E6E3] border-2 border-[#0E0E10] flex items-center justify-center shrink-0">
                             <WeaponIcon id={id} size={20} isAwakened={awakened} />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="text-sm font-extrabold text-[#0E0E10] leading-snug truncate">
+                            <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                              <div className="text-sm font-extrabold text-[#0E0E10] leading-snug py-[1px] break-words min-w-0">
                                 {baseTxt.shortName}
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
@@ -572,7 +572,7 @@ export function CodexModal({
                     {isFr ? 'Niv. max 3–10 · Bonus directs' : 'Max Lv. 3–10 · Direct stat scaling'}
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {PASSIVE_ORDER.map((id) => {
                     const def = PASSIVE_DEFS[id];
                     const locP = localizePassiveDef(def, lang);
@@ -585,8 +585,8 @@ export function CodexModal({
                           <WeaponIcon id={id} size={18} />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="text-xs font-extrabold text-[#0E0E10]">{locP.shortName}</div>
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="text-xs font-extrabold text-[#0E0E10] break-words">{locP.shortName}</div>
                             <span className="text-[10px] font-mono font-extrabold text-[#3F3F46] bg-[#F4F4F5] border border-[#0E0E10]/30 px-1.5 py-0.2 tabular-nums shrink-0">
                               {isFr ? `Niv. max ${def.maxRank}` : `Max Lv. ${def.maxRank}`}
                             </span>
@@ -604,7 +604,7 @@ export function CodexModal({
                   {allSynergies.length}{' '}
                   {isFr ? 'Synergies Passives Indépendantes' : 'Independent Passive Synergies'}
                 </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {allSynergies.map((syn) => {
                     const found = codex.discoveredSynergies.includes(syn.id);
                     const isNewSyn =
@@ -794,7 +794,7 @@ export function CodexModal({
                   {CLAY_BIOMES.map((biome) => (
                     <div
                       key={biome.id}
-                      className="p-3.5 bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] flex items-center gap-3"
+                      className="p-3.5 bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] flex items-center gap-3 last:sm:col-span-2"
                     >
                       <span
                         className="w-7 h-7 border-2 border-[#0E0E10] shrink-0"
@@ -805,22 +805,6 @@ export function CodexModal({
                       <span className="text-xs font-bold text-[#0E0E10]">
                         {localizeBiomeDescription(biome.description, lang)}
                       </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              <section className="space-y-2.5">
-                <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#4C4E54]">
-                  {isFr ? 'Lois d’Arène' : 'Procedural Arena Laws'}
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {ARENA_MODIFIERS.map((mod) => (
-                    <div
-                      key={mod.id}
-                      className="p-3.5 bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] text-xs font-bold text-[#0E0E10]"
-                    >
-                      {localizeArenaModifier(mod, lang)}
                     </div>
                   ))}
                 </div>

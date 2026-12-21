@@ -8,10 +8,10 @@ export interface SolarBeamInstance {
   angle: number;
   baseAngle: number;
   phase: 'charging' | 'firing' | 'cooldown';
-  chargeTimer: number;   // 2.0s
-  fireTimer: number;     // 3.0s
+  chargeTimer: number;   // 1.1s
+  fireTimer: number;     // 3.2s
   cooldownTimer: number; // 5.0s
-  width: number;         // Base 4.0 units
+  width: number;         // Base 3.8 units (clamped <= 8.0)
   length: number;        // 96.0 units (3x extended range)
   tickInterval: number;  // 0.12s
   damage: number;
@@ -32,6 +32,7 @@ export interface SolarGroundScorch {
   life: number;
   maxLife: number;
   damage: number;
+  tickTimer: number;
   isVisualOnly?: boolean;
 }
 
@@ -40,6 +41,14 @@ export class SolarBeamSystem {
   scorches: SolarGroundScorch[] = [];
   private nextId = 1;
   private targetsBuffer: Enemy[] = [];
+  private fallbackState = 0x51a7b3d1;
+
+  private nextFallbackRand(): number {
+    this.fallbackState = (this.fallbackState + 0x6d2b79f5) | 0;
+    let t = Math.imul(this.fallbackState ^ (this.fallbackState >>> 15), 1 | this.fallbackState);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
 
   clear() {
     this.beams.length = 0;
@@ -58,14 +67,16 @@ export class SolarBeamSystem {
     isPlayer = true,
     isVisualOnly = false
   ): boolean {
-    // Width: base 4.0 units, expanded by areaMult, variant, or ultimate
-    let beamWidth = 4.0 * Math.max(0.8, Math.min(2.8, areaMult));
-    if (branch === 'solar_beam_var_focal') beamWidth *= 1.35;
-    if (ult === 'solar_beam_ult_bifrost') beamWidth *= 1.5; // up to 6.0 units
+    // Width: base 3.8 units (bifrost ~5.4), areaMult clamped <= 1.6, final width strictly <= 8.0 for mobile portrait clarity
+    const baseWidth = ult === 'solar_beam_ult_bifrost' ? 5.4 : 3.8;
+    const widthAreaFactor = Math.max(0.8, Math.min(1.6, areaMult));
+    let beamWidth = baseWidth * widthAreaFactor;
+    if (branch === 'solar_beam_var_focal') beamWidth *= 1.25;
+    beamWidth = Math.min(8.0, beamWidth);
 
-    // Damage scaling (doubled base Solar Ray punch)
+    // Damage scaling (tuned Solar Ray punch)
     const rankMult = 1.0 + (rank - 1) * 0.22;
-    const tickDmg = baseDmg * 0.84 * rankMult;
+    const tickDmg = baseDmg * 1.15 * rankMult;
 
     this.beams.push({
       id: this.nextId++,
@@ -74,8 +85,8 @@ export class SolarBeamSystem {
       angle,
       baseAngle: angle,
       phase: 'charging',
-      chargeTimer: 2.0,
-      fireTimer: 3.0,
+      chargeTimer: 1.1,
+      fireTimer: 3.2,
       cooldownTimer: 5.0,
       width: beamWidth,
       length: 96.0 * (branch === 'solar_beam_var_focal' ? 1.15 : 1.0) * Math.max(0.9, 1 + (areaMult - 1) * 0.28),
@@ -103,8 +114,10 @@ export class SolarBeamSystem {
     onHit: (e: Enemy, damage: number) => void,
     onFlash: (x: number, z: number, radius: number) => void,
     onShake?: (intensity: number) => void,
-    reloadMult = 1
+    reloadMult = 1,
+    rng?: () => number
   ) {
+    const rand = rng ?? (() => this.nextFallbackRand());
     const effReload = Math.max(0.25, reloadMult);
     // 1. Update ground scorches (lingering incandescent burns)
     for (let i = this.scorches.length - 1; i >= 0; i--) {
@@ -114,13 +127,15 @@ export class SolarBeamSystem {
         this.scorches.splice(i, 1);
         continue;
       }
-      // Deal periodic burn tick (local beams only)
-      if (!s.isVisualOnly && Math.random() < dt * 6.0) {
+      // Deterministic periodic burn tick (~6 Hz, frame-rate independent)
+      s.tickTimer -= dt;
+      if (!s.isVisualOnly && s.tickTimer <= 0) {
+        s.tickTimer += 1 / 6;
         const inRadius = grid.queryRadius(s.x, s.z, s.radius, this.targetsBuffer);
         for (let j = 0; j < inRadius.length; j++) {
           const e = inRadius[j];
           if (e.hp > 0) {
-            onHit(e, s.damage * dt * 2.5);
+            onHit(e, s.damage * (1 / 6) * 2.5);
             e.slowTimer = Math.max(e.slowTimer ?? 0, 0.25); // thermal stun / heat slow
           }
         }
@@ -138,7 +153,7 @@ export class SolarBeamSystem {
           // Trigger intense cinematic screen shake and muzzle shockwave on blast ignition
           if (!b.didShake && b.isPlayer) {
             b.didShake = true;
-            onShake?.(1.35);
+            onShake?.(3.0);
             onFlash(b.ox, b.oz, b.width * 2.1);
           }
         }
@@ -202,7 +217,7 @@ export class SolarBeamSystem {
                 e.slowTimer = Math.max(e.slowTimer ?? 0, 0.35);
 
                 // Variant: Éruption Coronaire creates persistent molten ground on hits/kills (3x marks)
-                if (b.branch === 'solar_beam_var_corona' && Math.random() < 0.75) {
+                if (b.branch === 'solar_beam_var_corona' && rand() < 0.75) {
                   if (this.scorches.length < 144) {
                     this.scorches.push({
                       x: e.x,
@@ -211,6 +226,7 @@ export class SolarBeamSystem {
                       life: 3.5,
                       maxLife: 3.5,
                       damage: b.damage * 0.45,
+                      tickTimer: 1 / 6,
                     });
                   }
                 }
@@ -219,17 +235,18 @@ export class SolarBeamSystem {
           }
 
           // Leave 3x more little scorch decal marks scattered along the beam corridor
-          const markCount = 1 + (Math.random() < 0.65 ? 1 : 0);
+          const markCount = 1 + (rand() < 0.65 ? 1 : 0);
           for (let mc = 0; mc < markCount && this.scorches.length < 144; mc++) {
-            const dist = 2.5 + Math.random() * (b.length - 5.0);
-            const sizeJitter = 0.75 + Math.random() * 0.55;
+            const dist = 2.5 + rand() * (b.length - 5.0);
+            const sizeJitter = 0.75 + rand() * 0.55;
             this.scorches.push({
-              x: b.ox + cosA * dist + (Math.random() - 0.5) * b.width * 0.9,
-              z: b.oz + sinA * dist + (Math.random() - 0.5) * b.width * 0.9,
+              x: b.ox + cosA * dist + (rand() - 0.5) * b.width * 0.9,
+              z: b.oz + sinA * dist + (rand() - 0.5) * b.width * 0.9,
               radius: 1.35 * sizeJitter * b.areaMult,
               life: b.branch === 'solar_beam_var_corona' ? 4.5 : 2.6,
               maxLife: b.branch === 'solar_beam_var_corona' ? 4.5 : 2.6,
               damage: b.isVisualOnly ? 0 : b.damage * 0.35,
+              tickTimer: 1 / 6,
               isVisualOnly: b.isVisualOnly,
             });
           }

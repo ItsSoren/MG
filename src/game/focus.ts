@@ -27,6 +27,15 @@ export class FocusSystem {
   shots: Shot[] = [];
   private targets: Enemy[] = [];
   private wells: { x: number; z: number; life: number; radius: number; damage: number }[] = [];
+  private fallbackState = 0x2d8e4f17;
+
+  private nextFallbackRand(): number {
+    this.fallbackState = (this.fallbackState + 0x6d2b79f5) | 0;
+    let t = Math.imul(this.fallbackState ^ (this.fallbackState >>> 15), 1 | this.fallbackState);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
   clear() {
     this.shots.length = this.wells.length = 0;
   }
@@ -41,7 +50,9 @@ export class FocusSystem {
     ult?: UltimateVariantId,
     follow = true,
     visual = false,
+    rng?: () => number,
   ) {
+    const rand = rng ?? (() => this.nextFallbackRand());
     const count = focusCount(rank);
     for (let i = 0; i < count && this.shots.length < 96; i++) {
       const a = angle + (i * Math.PI * 2) / count;
@@ -58,13 +69,14 @@ export class FocusSystem {
         follow,
         visual,
         areaScale: Math.max(0.85, Math.min(2.4, area)),
-        zigTimer: 0.03 + Math.random() * 0.09,
+        zigTimer: 0.03 + rand() * 0.09,
         zigAngle: 0,
         zigSign: (i & 1) === 0 ? 1 : -1,
       });
     }
   }
-  update(dt: number, x: number, z: number, grid: SpatialHashGrid, hit: Hit, flash: Impact) {
+  update(dt: number, x: number, z: number, grid: SpatialHashGrid, hit: Hit, flash: Impact, rng?: () => number) {
+    const rand = rng ?? (() => this.nextFallbackRand());
     for (let i = this.wells.length - 1; i >= 0; i--) {
       const w = this.wells[i];
       w.life -= dt;
@@ -93,10 +105,10 @@ export class FocusSystem {
       const step = Math.min(dt, p.age - 1);
       p.zigTimer = (p.zigTimer ?? 0) - step;
       if (p.zigTimer <= 0) {
-        p.zigTimer = p.mini ? 0.045 + Math.random() * 0.075 : 0.065 + Math.random() * 0.11;
-        const nextSign = Math.random() < 0.78 ? -(p.zigSign ?? 1) : (p.zigSign ?? 1);
+        p.zigTimer = p.mini ? 0.045 + rand() * 0.075 : 0.065 + rand() * 0.11;
+        const nextSign = rand() < 0.78 ? -(p.zigSign ?? 1) : (p.zigSign ?? 1);
         p.zigSign = nextSign;
-        const mag = (p.mini ? 0.56 : 0.46) + Math.random() * (p.mini ? 0.64 : 0.58);
+        const mag = (p.mini ? 0.56 : 0.46) + rand() * (p.mini ? 0.64 : 0.58);
         p.zigAngle = nextSign * mag;
       }
       const target = grid.queryNearest(p.x, p.z, 22, undefined, this.targets);
@@ -109,13 +121,13 @@ export class FocusSystem {
           const directAngle = Math.atan2(tz, tx);
           // Dampen lateral deflection at point-blank distance so jagged shots reliably snap onto the target
           const zigScale = Math.min(1, Math.max(0.14, (dist - 0.55) / 2.1));
-          const microJitter = (Math.random() - 0.5) * 0.34;
+          const microJitter = (rand() - 0.5) * 0.34;
           const desiredAngle = directAngle + zig * zigScale + microJitter;
           const d = desiredAngle - p.angle;
           const turn = step * (p.mini ? 24 : 16);
           p.angle += Math.max(-turn, Math.min(turn, Math.atan2(Math.sin(d), Math.cos(d))));
         } else {
-          const wander = (zig * 0.45 + (Math.random() - 0.5) * 0.5) * step * 3.2;
+          const wander = (zig * 0.45 + (rand() - 0.5) * 0.5) * step * 3.2;
           p.angle += wander;
         }
       }
@@ -172,8 +184,8 @@ export class FocusSystem {
             ult: undefined,
             damage: p.damage * 0.32,
             radius: p.radius * 0.55,
-            zigTimer: 0.02 + Math.random() * 0.05,
-            zigAngle: ((j & 1) === 0 ? 1 : -1) * (0.45 + Math.random() * 0.5),
+            zigTimer: 0.02 + rand() * 0.05,
+            zigAngle: ((j & 1) === 0 ? 1 : -1) * (0.45 + rand() * 0.5),
             zigSign: (j & 1) === 0 ? 1 : -1,
           });
         }

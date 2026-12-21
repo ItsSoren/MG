@@ -64,7 +64,7 @@ export function NewsInboxModal({
         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
         className="w-full max-w-2xl max-h-[90dvh] flex flex-col bg-[#F7F7F5] text-[#0E0E10] border-[3px] border-[#0E0E10] chromatic-plinth overflow-hidden"
       >
-        <div className="h-2 w-full border-b-[2.5px] border-[#0E0E10] prism-spectrum-bar shrink-0" />
+        <div className="h-1.5 w-full bg-[#0E0E10] shrink-0" />
 
         <header className="px-4 sm:px-6 py-3.5 border-b-[2.5px] border-[#0E0E10] bg-[#ECECE8] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0 flex items-center gap-3">
@@ -72,13 +72,13 @@ export function NewsInboxModal({
               <Newspaper size={18} strokeWidth={2.2} />
             </span>
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#0E0E10] leading-tight">
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#0E0E10] leading-snug py-0.5">
                 {isFr ? 'Boîte des News' : 'News Inbox'}
               </h2>
-              <p className="text-[11px] font-mono text-[#52525B] truncate">
+              <p className="text-[11px] font-mono text-[#52525B] leading-snug whitespace-normal">
                 {isFr
-                  ? 'Cadeaux temporaires et historique des mises à jour'
-                  : 'Limited-time gifts and update history'}
+                  ? 'Cadeaux temporaires et notes de mise à jour'
+                  : 'Limited-time gifts and patch notes'}
               </p>
             </div>
           </div>
@@ -115,10 +115,10 @@ export function NewsInboxModal({
                   className="bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_4px_0_#0E0E10] overflow-hidden"
                 >
                   <div
-                    className="h-1.5 w-full"
+                    className="h-1.5 w-full border-b-2 border-[#0E0E10]"
                     style={{
                       background:
-                        'linear-gradient(90deg, #DC2626 0%, #FACC15 36%, #15803D 70%, #38BDF8 100%)',
+                        'linear-gradient(90deg, #B91C1C 0%, #B91C1C 50%, #15803D 50%, #15803D 100%)',
                     }}
                   />
                   <div className="p-4 sm:p-5 space-y-3.5">

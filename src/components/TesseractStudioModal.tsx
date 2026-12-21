@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { Dices, Eye, Sparkles } from 'lucide-react';
+import { Dices, Eye, Gift, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Language, TranslationKey } from '../game/i18n';
 import {
@@ -35,6 +35,106 @@ import { NotifyBadge, ScrollArea } from './ScrollArea';
 
 export type CubeStudioTab = 'hue' | 'material' | 'energy' | 'aura' | 'style';
 
+const HUE_NAME_FR: Record<string, string> = {
+  obsidian: 'Noir Obsidienne',
+  slate_chalk: 'Craie Albâtre',
+  titanium_silver: 'Argent Titane',
+  bronze_forge: 'Bronze Forgé',
+  vermilion_lacquer: 'Laque Vermillon',
+  cobalt_steel: 'Acier Cobalt',
+  teal_patina: 'Patine Sarcelle',
+  emerald_jade: 'Jade Profond',
+  rose_quartz: 'Quartz Rose',
+  crimson_ruby: 'Rubis Carmin',
+  void_indigo: 'Indigo du Vide',
+  amethyst_royal: 'Améthyste Royale',
+  astral_platinum: 'Platine Astral',
+  terracotta_ochre: 'Ocre Sienne',
+  arctic_glacier: 'Glacier Arctique',
+  acid_chartreuse: 'Chartreuse Acide',
+  abyssal_coral: 'Corail Abyssal',
+  celestial_gold: 'Or Céleste',
+};
+
+const MATERIAL_NAME_FR: Record<string, string> = {
+  matte_clay: 'Argile mate',
+  satin_ceramic: 'Céramique satinée',
+  frosted_quartz: 'Quartz dépoli',
+  brushed_metal: 'Métal brossé',
+  anodized_chrome: 'Chrome anodisé',
+  translucent_crystal: 'Cristal translucide',
+  iridescent_prism: 'Prisme irisé',
+  obsidian: 'Obsidienne polie',
+  velvet_carbon: 'Carbone velours',
+  solar_mercury: 'Mercure liquide',
+};
+
+const MATERIAL_SUBTITLE_FR: Record<string, string> = {
+  matte_clay: 'Fini brut non réfléchissant',
+  satin_ceramic: 'Reflet doux et lisse',
+  frosted_quartz: 'Translucidité minérale diffuse',
+  brushed_metal: 'Reflets usinés tendus',
+  anodized_chrome: 'Alliage miroir liquide net',
+  translucent_crystal: 'Verre optique prismatique pur',
+  iridescent_prism: 'Film dichroïque réfringent',
+  obsidian: 'Verre volcanique spéculaire',
+  velvet_carbon: 'Reflet fibre de carbone mat',
+  solar_mercury: 'Alliage fondu chromatique',
+};
+
+const ENERGY_NAME_FR: Record<string, string> = {
+  prism_classic: 'Blanc prismatique',
+  cyan_flux: 'Cyan électrique',
+  emerald_pulse: 'Émeraude pure',
+  azure_plasma: 'Plasma azur',
+  amber_solar: 'Ambre solaire',
+  crimson_flare: 'Éclat carmin',
+  violet_astral: 'Violet astral',
+  frost_mint: 'Menthe givrée',
+  crimson_nova: 'Magenta stellaire',
+  coral_ignition: 'Ignition corail',
+  chartreuse_volt: 'Lime cinétique',
+  glacier_ice: 'Prisme glacier',
+  obsidian_eclipse: 'Ombre d’éclipse',
+  pure_gold: 'Or absolu',
+};
+
+const ENCHANT_NAME_FR: Record<string, string> = {
+  arcane_violet: 'Violet arcanique',
+  aether_cyan: 'Cyan éthéré',
+  emerald_rune: 'Rune émeraude',
+  bicolor_void_gold: 'Vide & Or solaire',
+  solar_gold: 'Or solaire',
+  crimson_curse: 'Malédiction carmin',
+  bicolor_cyber_magenta: 'Cyber & Magenta',
+  astral_rose: 'Rose astral',
+  frost_silver: 'Argent givré',
+  bicolor_astral_mint: 'Cobalt & Menthe givrée',
+  void_indigo: 'Indigo du Vide',
+  bicolor_solar_crimson: 'Ambre & Flamme carmin',
+  prismatic_glint: 'Reflet prismatique',
+};
+
+function getLocalizedHueName(id: string, fallback: string, lang: Language): string {
+  return lang === 'fr' ? (HUE_NAME_FR[id] ?? fallback) : fallback;
+}
+
+function getLocalizedMaterialName(id: string, fallback: string, lang: Language): string {
+  return lang === 'fr' ? (MATERIAL_NAME_FR[id] ?? fallback) : fallback;
+}
+
+function getLocalizedMaterialSubtitle(id: string, fallback: string, lang: Language): string {
+  return lang === 'fr' ? (MATERIAL_SUBTITLE_FR[id] ?? fallback) : fallback;
+}
+
+function getLocalizedEnergyName(id: string, fallback: string, lang: Language): string {
+  return lang === 'fr' ? (ENERGY_NAME_FR[id] ?? fallback) : fallback;
+}
+
+function getLocalizedEnchantName(id: string, fallback: string, lang: Language): string {
+  return lang === 'fr' ? (ENCHANT_NAME_FR[id] ?? fallback) : fallback;
+}
+
 function CubeSpecimenPreview({
   hullCss,
   materialGradient,
@@ -55,7 +155,7 @@ function CubeSpecimenPreview({
   return (
     <div className="relative w-14 h-14 border-[2.5px] border-[#0E0E10] bg-[#18181B] flex items-center justify-center shrink-0 overflow-hidden shadow-[0_3px_0_#0E0E10]">
       <div
-        className="absolute inset-0 opacity-65"
+        className="absolute inset-0 opacity-60"
         style={{
           background: `radial-gradient(circle at 50% 50%, ${energyPrimary} 0%, ${energySecondary}55 48%, transparent 78%)`,
         }}
@@ -83,7 +183,6 @@ function CubeSpecimenPreview({
           className="relative w-4 h-4 border-[1.5px] border-[#0E0E10] rotate-45"
           style={{
             background: `linear-gradient(135deg, ${energyPrimary} 0%, ${energySecondary} 100%)`,
-            boxShadow: `0 0 10px ${energyPrimary}`,
           }}
         />
       </div>
@@ -223,9 +322,9 @@ export function TesseractStudioModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-      className={`fixed inset-0 z-40 flex items-end justify-center lg:items-center lg:justify-end ${
+      className={`fixed inset-0 z-40 flex items-end justify-center lg:items-stretch lg:justify-end ${
         peek3D ? 'bg-transparent pointer-events-none' : 'bg-[#0E0E10]/15'
-      } safe-modal-backdrop lg:pr-7`}
+      } safe-modal-backdrop lg:pt-[88px]! lg:pb-[92px]! lg:pr-6!`}
       role="dialog"
       aria-modal="true"
       aria-label={t('cubeStudioTitle')}
@@ -236,15 +335,19 @@ export function TesseractStudioModal({
         animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
         exit={{ opacity: 0, x: 20, y: 10, scale: 0.98 }}
         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-        className="pointer-events-auto w-full max-w-xl max-h-[92dvh] sm:max-h-[86dvh] lg:max-h-[88dvh] flex flex-col bg-[#F7F7F5] text-[#0E0E10] border-[3px] border-[#0E0E10] chromatic-plinth overflow-hidden"
+        className={`pointer-events-auto w-full max-w-xl lg:w-[500px] xl:w-[540px] flex flex-col bg-[#F7F7F5] text-[#0E0E10] border-[3px] border-[#0E0E10] shadow-[0_6px_0_#0E0E10] overflow-hidden ${
+          peek3D
+            ? 'max-h-[92dvh] self-end lg:self-start'
+            : 'max-h-[92dvh] sm:max-h-[86dvh] lg:max-h-full'
+        }`}
       >
-        <div className="h-2 w-full border-b-[2.5px] border-[#0E0E10] prism-spectrum-bar shrink-0" />
+        <div className="h-1.5 w-full bg-[#0E0E10] shrink-0" />
 
         {/* Studio Header */}
-        <header className="px-3.5 sm:px-6 pt-2.5 sm:pt-3.5 pb-2 sm:pb-3 border-b-[2.5px] border-[#0E0E10] bg-[#ECECE8] space-y-2 sm:space-y-3 shrink-0">
+        <header className="px-3.5 sm:px-5 pt-2.5 sm:pt-3 pb-2.5 border-b-[2.5px] border-[#0E0E10] bg-[#ECECE8] space-y-2.5 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-xl font-extrabold tracking-tight text-[#0E0E10] leading-tight chromatic-title">
+              <h2 className="text-sm sm:text-xl font-extrabold tracking-tight text-[#0E0E10] leading-snug py-0.5">
                 {t('cubeStudioTitle')}
               </h2>
               <p className="hidden xs:block text-[11px] font-mono text-[#52525B] leading-snug">
@@ -254,7 +357,7 @@ export function TesseractStudioModal({
             <div className="flex items-center gap-1.5 shrink-0">
               <div
                 data-polygon-wallet="true"
-                className="h-10 px-2.5 bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] flex items-center gap-1.5 font-mono text-xs font-extrabold text-[#0E0E10] tabular-nums"
+                className="h-9 sm:h-10 px-2.5 bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] flex items-center gap-1.5 font-mono text-xs font-extrabold text-[#0E0E10] tabular-nums"
                 title={t('miniTesseractsUnit')}
               >
                 <PolygonResourceIcon size={13} animate={false} />
@@ -264,7 +367,8 @@ export function TesseractStudioModal({
                 type="button"
                 onClick={handleRandomize}
                 title={t('cubeRandomize')}
-                className="h-10 px-2.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                aria-label={t('cubeRandomize')}
+                className="h-9 sm:h-10 px-2.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[1px] text-[11px] font-extrabold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Dices size={14} />
               </button>
@@ -275,8 +379,9 @@ export function TesseractStudioModal({
                   setPeek3D((v) => !v);
                 }}
                 aria-pressed={peek3D}
+                aria-label={peek3D ? t('expandPanel') : t('peek3d')}
                 title={peek3D ? t('expandPanel') : t('peek3d')}
-                className={`h-10 px-2.5 border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] text-[11px] font-mono font-extrabold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`h-9 sm:h-10 px-2.5 border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] text-[11px] font-mono font-extrabold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   peek3D ? 'bg-[#0E0E10] text-[#FFFFFF]' : 'bg-[#FFFFFF] hover:bg-[#F7F7F5] text-[#0E0E10]'
                 }`}
               >
@@ -285,8 +390,8 @@ export function TesseractStudioModal({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close"
-                className="w-10 h-10 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                aria-label={t('close')}
+                className="w-9 h-9 sm:w-10 sm:h-10 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
               >
                 <UiIcon kind="close" size={16} />
               </button>
@@ -294,7 +399,7 @@ export function TesseractStudioModal({
           </div>
 
           {/* Live Composite Specimen Readout */}
-          <div className="bg-[#FFFFFF] border-2 border-[#0E0E10] p-2.5 flex items-center gap-3">
+          <div className="bg-[#FFFFFF] border-2 border-[#0E0E10] p-2.5 flex items-start sm:items-center gap-3">
             <CubeSpecimenPreview
               hullCss={activeColor.css}
               materialGradient={activeMaterial.swatchGradient}
@@ -304,23 +409,39 @@ export function TesseractStudioModal({
               enchantEnabled={progression.enchantEnabled}
               enchantGradient={activeEnchant.swatchGradient}
             />
-            <div className="min-w-0 flex-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
-              <div className="truncate">
-                <span className="font-mono text-[10px] text-[#52525B] mr-1">{t('cubeLayerHue')}:</span>
-                <span className="font-extrabold text-[#0E0E10]">{activeColor.name}</span>
-              </div>
-              <div className="truncate">
-                <span className="font-mono text-[10px] text-[#52525B] mr-1">{t('cubeLayerMat')}:</span>
-                <span className="font-extrabold text-[#0E0E10]">{activeMaterial.name}</span>
-              </div>
-              <div className="truncate">
-                <span className="font-mono text-[10px] text-[#52525B] mr-1">{t('cubeLayerEnergy')}:</span>
-                <span className="font-extrabold text-[#0E0E10]">{activeEnergy.name}</span>
-              </div>
-              <div className="truncate">
-                <span className="font-mono text-[10px] text-[#52525B] mr-1">{t('cubeLayerAura')}:</span>
+            <div className="min-w-0 flex-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[10.5px] sm:text-[11px] leading-snug">
+              <div className="min-w-0 break-words">
+                <span className="font-mono text-[9.5px] text-[#52525B] mr-1">{t('cubeLayerHue')}:</span>
                 <span className="font-extrabold text-[#0E0E10]">
-                  {progression.enchantEnabled ? activeEnchant.name : t('offState')}
+                  {getLocalizedHueName(activeColor.id, activeColor.name, lang)}
+                </span>
+              </div>
+              <div className="min-w-0 break-words">
+                <span className="font-mono text-[9.5px] text-[#52525B] mr-1">{t('cubeLayerMat')}:</span>
+                <span className="font-extrabold text-[#0E0E10]">
+                  {getLocalizedMaterialName(activeMaterial.id, activeMaterial.name, lang)}
+                </span>
+              </div>
+              <div className="min-w-0 break-words">
+                <span className="font-mono text-[9.5px] text-[#52525B] mr-1">{t('cubeLayerEnergy')}:</span>
+                <span className="font-extrabold text-[#0E0E10]">
+                  {getLocalizedEnergyName(activeEnergy.id, activeEnergy.name, lang)}
+                </span>
+              </div>
+              <div className="min-w-0 break-words">
+                <span className="font-mono text-[9.5px] text-[#52525B] mr-1">{t('cubeLayerAura')}:</span>
+                <span className="font-extrabold text-[#0E0E10]">
+                  {progression.enchantEnabled
+                    ? getLocalizedEnchantName(activeEnchant.id, activeEnchant.name, lang)
+                    : t('offState')}
+                </span>
+              </div>
+              <div className="col-span-2 min-w-0 break-words border-t border-[#0E0E10]/10 pt-1">
+                <span className="font-mono text-[9.5px] text-[#52525B] mr-1">
+                  {lang === 'fr' ? 'Carte' : 'Map'}:
+                </span>
+                <span className="font-extrabold text-[#0E0E10]">
+                  {lang === 'fr' ? activeMapStyle.nameFr : activeMapStyle.nameEn}
                 </span>
               </div>
             </div>
@@ -357,7 +478,7 @@ export function TesseractStudioModal({
                   },
                   {
                     id: 'style' as CubeStudioTab,
-                    label: lang === 'fr' ? 'Map' : 'Map',
+                    label: lang === 'fr' ? 'Cartes' : 'Maps',
                     count: `${tabStats.styleOwned}/${CUSTOM_MAP_STYLES.length}`,
                     unseen: 0,
                   },
@@ -372,22 +493,20 @@ export function TesseractStudioModal({
                       gameAudio.playUiClick();
                       setActiveTab(tab.id);
                     }}
-                    className={`relative min-h-[42px] px-1.5 py-1.5 border-2 border-[#0E0E10] transition-colors flex flex-col items-center justify-center leading-tight whitespace-nowrap cursor-pointer ${
+                    className={`relative min-h-[44px] px-1 py-1.5 border-2 border-[#0E0E10] overflow-visible transition-colors flex flex-col items-center justify-center leading-tight cursor-pointer ${
                       active
-                        ? 'text-[#FFFFFF] shadow-[0_2px_0_#0E0E10]'
+                        ? 'bg-[#0E0E10] text-[#FFFFFF] shadow-[0_2px_0_#0E0E10]'
                         : 'bg-[#FFFFFF] hover:bg-[#F7F7F5] text-[#0E0E10] shadow-[0_2px_0_#0E0E10]'
                     }`}
                   >
-                    {active && (
-                      <motion.span
-                        layoutId="cube-studio-tab"
-                        transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                        className="absolute inset-0 bg-[#0E0E10]"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="relative z-10 text-[11px] font-extrabold">{tab.label}</span>
-                    <span className={`relative z-10 text-[9px] font-mono tabular-nums ${active ? 'text-[#D4D4D8]' : 'text-[#52525B]'}`}>
+                    <span className="text-[10px] sm:text-[11px] font-extrabold tracking-tight leading-snug">
+                      {tab.label}
+                    </span>
+                    <span
+                      className={`text-[9px] font-mono tabular-nums leading-none mt-0.5 ${
+                        active ? 'text-[#D4D4D8]' : 'text-[#52525B]'
+                      }`}
+                    >
                       {tab.count}
                     </span>
                     {tab.unseen > 0 && (
@@ -417,17 +536,18 @@ export function TesseractStudioModal({
                   transition={{ duration: 0.15 }}
                   className="space-y-3"
                 >
-                  <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#52525B]">
+                  <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#52525B] gap-2">
                     <span>{t('forgeSkinsTitle')}</span>
-                    <span className="tabular-nums">{tabStats.hueOwned}/{TESSERACT_COLORS.length}</span>
+                    <span className="tabular-nums shrink-0">{tabStats.hueOwned}/{TESSERACT_COLORS.length}</span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-2 gap-2.5">
                     {TESSERACT_COLORS.map((c) => {
                       const active = progression.selectedTesseractColor === c.id;
                       const { state, cost, owned, levelMet } = getSkinState('color', c.id, c.unlockLevel, active);
                       const key = getUnlockKey('color', c.id);
                       const isUnseen = levelMet && unseenKeys.has(key);
                       const clickable = state === 'owned' || state === 'equipped' || state === 'affordable';
+                      const label = getLocalizedHueName(c.id, c.name, lang);
                       return (
                         <button
                           key={c.id}
@@ -445,7 +565,9 @@ export function TesseractStudioModal({
                               onAcknowledgeKeys([key]);
                             }
                           }}
-                          className={`relative p-3 border-[2.5px] text-left flex flex-col gap-2.5 transition-all ${getPurchaseSurfaceClasses(state)}`}
+                          className={`relative p-3 border-[2.5px] text-left flex flex-col gap-2.5 transition-colors ${getPurchaseSurfaceClasses(state)} ${
+                            state === 'locked' || state === 'unaffordable' ? 'opacity-100!' : ''
+                          }`}
                         >
                           {state === 'affordable' && (
                             <span className="absolute inset-x-0 top-0 h-1 bg-[#FACC15]" aria-hidden="true" />
@@ -453,18 +575,16 @@ export function TesseractStudioModal({
                           {isUnseen && (
                             <NotifyBadge label="NEW" tone="amber" className="absolute -top-2 -right-1.5 z-10" />
                           )}
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center justify-between gap-2 w-full">
                             <span
-                              className={`w-8 h-8 border-2 border-[#0E0E10] shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] ${
-                                state === 'locked' ? 'grayscale opacity-60' : ''
-                              }`}
+                              className="w-8 h-8 border-2 border-[#0E0E10] shrink-0"
                               style={{ backgroundColor: c.css }}
                             />
                             <PurchaseStateCornerGlyph state={state} unlockLevel={c.unlockLevel} />
                           </div>
-                          <div className="flex items-center justify-between gap-1.5">
-                            <div className="text-xs font-extrabold leading-tight truncate text-[#0E0E10]">
-                              {c.name}
+                          <div className="flex flex-col items-start gap-1.5 min-w-0 w-full">
+                            <div className="text-xs font-extrabold leading-snug break-words text-[#0E0E10]">
+                              {label}
                             </div>
                             {!owned && cost > 0 && (
                               <PolygonBadge
@@ -491,9 +611,9 @@ export function TesseractStudioModal({
                   transition={{ duration: 0.15 }}
                   className="space-y-3"
                 >
-                  <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#52525B]">
+                  <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#52525B] gap-2">
                     <span>{t('forgeMaterialsTitle')}</span>
-                    <span className="tabular-nums">{tabStats.matOwned}/{TESSERACT_MATERIALS.length}</span>
+                    <span className="tabular-nums shrink-0">{tabStats.matOwned}/{TESSERACT_MATERIALS.length}</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {TESSERACT_MATERIALS.map((m) => {
@@ -502,6 +622,8 @@ export function TesseractStudioModal({
                       const key = getUnlockKey('material', m.id);
                       const isUnseen = levelMet && unseenKeys.has(key);
                       const clickable = state === 'owned' || state === 'equipped' || state === 'affordable';
+                      const label = getLocalizedMaterialName(m.id, m.name, lang);
+                      const subtitle = getLocalizedMaterialSubtitle(m.id, m.subtitle, lang);
                       return (
                         <button
                           key={m.id}
@@ -519,7 +641,9 @@ export function TesseractStudioModal({
                               onAcknowledgeKeys([key]);
                             }
                           }}
-                          className={`relative p-3 border-[2.5px] text-left flex items-center justify-between gap-2.5 transition-all ${getPurchaseSurfaceClasses(state)}`}
+                          className={`relative p-3 border-[2.5px] text-left flex flex-col gap-2 transition-colors ${getPurchaseSurfaceClasses(state)} ${
+                            state === 'locked' || state === 'unaffordable' ? 'opacity-100!' : ''
+                          }`}
                         >
                           {state === 'affordable' && (
                             <span className="absolute inset-x-0 top-0 h-1 bg-[#FACC15]" aria-hidden="true" />
@@ -527,11 +651,9 @@ export function TesseractStudioModal({
                           {isUnseen && (
                             <NotifyBadge label="NEW" tone="amber" className="absolute -top-2 -right-1.5 z-10" />
                           )}
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex items-center justify-between gap-2 w-full">
                             <span
-                              className={`relative w-10 h-10 border-2 border-[#0E0E10] shrink-0 overflow-hidden ${
-                                state === 'locked' ? 'grayscale opacity-60' : ''
-                              }`}
+                              className="relative w-10 h-10 border-2 border-[#0E0E10] shrink-0 overflow-hidden"
                               style={{ backgroundColor: activeColor.css }}
                             >
                               <span
@@ -539,24 +661,24 @@ export function TesseractStudioModal({
                                 style={{ background: m.swatchGradient }}
                               />
                             </span>
-                            <div className="min-w-0">
-                              <div className="text-xs font-extrabold truncate text-[#0E0E10]">
-                                {m.name}
-                              </div>
-                              <div className="text-[10.5px] text-[#52525B] truncate mt-0.5">
-                                {m.subtitle}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex flex-col items-end gap-1 shrink-0">
                             <PurchaseStateCornerGlyph state={state} unlockLevel={m.unlockLevel} />
+                          </div>
+                          <div className="flex flex-col items-start gap-1 min-w-0 w-full">
+                            <div className="text-xs font-extrabold leading-snug break-words text-[#0E0E10]">
+                              {label}
+                            </div>
+                            <div className="text-[10.5px] leading-snug break-words text-[#52525B]">
+                              {subtitle}
+                            </div>
                             {!owned && cost > 0 && (
-                              <PolygonBadge
-                                amount={cost}
-                                variant={state === 'locked' ? 'locked' : state === 'affordable' ? 'affordable' : 'unaffordable'}
-                                size="xs"
-                                lang={lang}
-                              />
+                              <div className="pt-0.5">
+                                <PolygonBadge
+                                  amount={cost}
+                                  variant={state === 'locked' ? 'locked' : state === 'affordable' ? 'affordable' : 'unaffordable'}
+                                  size="xs"
+                                  lang={lang}
+                                />
+                              </div>
                             )}
                           </div>
                         </button>
@@ -575,17 +697,18 @@ export function TesseractStudioModal({
                   transition={{ duration: 0.15 }}
                   className="space-y-3"
                 >
-                  <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#52525B]">
+                  <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#52525B] gap-2">
                     <span>{t('forgeEnergyTitle')}</span>
-                    <span className="tabular-nums">{tabStats.energyOwned}/{ENERGY_COLORS.length}</span>
+                    <span className="tabular-nums shrink-0">{tabStats.energyOwned}/{ENERGY_COLORS.length}</span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-2 gap-2.5">
                     {ENERGY_COLORS.map((c) => {
                       const active = progression.selectedEnergyColor === c.id;
                       const { state, cost, owned, levelMet } = getSkinState('energy', c.id, c.unlockLevel, active);
                       const key = getUnlockKey('energy', c.id);
                       const isUnseen = levelMet && unseenKeys.has(key);
                       const clickable = state === 'owned' || state === 'equipped' || state === 'affordable';
+                      const label = getLocalizedEnergyName(c.id, c.name, lang);
                       return (
                         <button
                           key={c.id}
@@ -603,7 +726,9 @@ export function TesseractStudioModal({
                               onAcknowledgeKeys([key]);
                             }
                           }}
-                          className={`relative p-3 border-[2.5px] text-left flex flex-col gap-2.5 transition-all ${getPurchaseSurfaceClasses(state)}`}
+                          className={`relative p-3 border-[2.5px] text-left flex flex-col gap-2.5 transition-colors ${getPurchaseSurfaceClasses(state)} ${
+                            state === 'locked' || state === 'unaffordable' ? 'opacity-100!' : ''
+                          }`}
                         >
                           {state === 'affordable' && (
                             <span className="absolute inset-x-0 top-0 h-1 bg-[#FACC15]" aria-hidden="true" />
@@ -611,25 +736,20 @@ export function TesseractStudioModal({
                           {isUnseen && (
                             <NotifyBadge label="NEW" tone="amber" className="absolute -top-2 -right-1.5 z-10" />
                           )}
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`w-8 h-8 bg-[#0E0E10] border-2 border-[#0E0E10] flex items-center justify-center shrink-0 ${
-                                state === 'locked' ? 'opacity-55' : ''
-                              }`}
-                            >
+                          <div className="flex items-center justify-between gap-2 w-full">
+                            <span className="w-8 h-8 bg-[#0E0E10] border-2 border-[#0E0E10] flex items-center justify-center shrink-0">
                               <span
-                                className="w-4 h-4 rounded-full"
+                                className="w-4 h-4 rounded-full border border-[#FFFFFF]/25"
                                 style={{
                                   background: `radial-gradient(circle, ${c.palette.cssPrimary} 0%, ${c.palette.cssSecondary} 100%)`,
-                                  boxShadow: `0 0 8px ${c.palette.cssPrimary}`,
                                 }}
                               />
                             </span>
                             <PurchaseStateCornerGlyph state={state} unlockLevel={c.unlockLevel} />
                           </div>
-                          <div className="flex items-center justify-between gap-1.5">
-                            <div className="text-xs font-extrabold leading-tight truncate text-[#0E0E10]">
-                              {c.name}
+                          <div className="flex flex-col items-start gap-1.5 min-w-0 w-full">
+                            <div className="text-xs font-extrabold leading-snug break-words text-[#0E0E10]">
+                              {label}
                             </div>
                             {!owned && cost > 0 && (
                               <PolygonBadge
@@ -660,7 +780,7 @@ export function TesseractStudioModal({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0E0E10]">
                         <Sparkles size={14} className="text-[#7C3AED] shrink-0" />
-                        <span>{t('forgeEnchantTitle')}</span>
+                        <span className="leading-snug break-words">{t('forgeEnchantTitle')}</span>
                       </div>
                       <p className="text-[11px] text-[#52525B] mt-0.5 leading-snug">
                         {t('forgeEnchantDesc')}
@@ -683,7 +803,7 @@ export function TesseractStudioModal({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-2 gap-2.5">
                     {ENCHANTMENT_COLORS.map((ench) => {
                       const active =
                         progression.enchantEnabled &&
@@ -692,6 +812,7 @@ export function TesseractStudioModal({
                       const key = getUnlockKey('enchant', ench.id);
                       const isUnseen = levelMet && unseenKeys.has(key);
                       const clickable = state === 'owned' || state === 'equipped' || state === 'affordable';
+                      const label = getLocalizedEnchantName(ench.id, ench.name, lang);
                       return (
                         <button
                           key={ench.id}
@@ -712,7 +833,9 @@ export function TesseractStudioModal({
                               onAcknowledgeKeys([key]);
                             }
                           }}
-                          className={`relative p-3 border-[2.5px] text-left flex flex-col gap-2.5 transition-all ${getPurchaseSurfaceClasses(state)}`}
+                          className={`relative p-3 border-[2.5px] text-left flex flex-col gap-2.5 transition-colors ${getPurchaseSurfaceClasses(state)} ${
+                            state === 'locked' || state === 'unaffordable' ? 'opacity-100!' : ''
+                          }`}
                         >
                           {state === 'affordable' && (
                             <span className="absolute inset-x-0 top-0 h-1 bg-[#FACC15]" aria-hidden="true" />
@@ -720,18 +843,18 @@ export function TesseractStudioModal({
                           {isUnseen && (
                             <NotifyBadge label="NEW" tone="amber" className="absolute -top-2 -right-1.5 z-10" />
                           )}
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center justify-between gap-2 w-full">
                             <span
                               className={`w-8 h-8 border-2 border-[#0E0E10] shrink-0 ${
-                                owned ? 'enchant-swatch-glint' : state === 'locked' ? 'grayscale opacity-60' : ''
+                                owned ? 'enchant-swatch-glint' : ''
                               }`}
                               style={{ background: ench.swatchGradient }}
                             />
                             <PurchaseStateCornerGlyph state={state} unlockLevel={ench.unlockLevel} />
                           </div>
-                          <div className="flex items-center justify-between gap-1.5">
-                            <div className="text-xs font-extrabold leading-tight truncate text-[#0E0E10]">
-                              {ench.name}
+                          <div className="flex flex-col items-start gap-1.5 min-w-0 w-full">
+                            <div className="text-xs font-extrabold leading-snug break-words text-[#0E0E10]">
+                              {label}
                             </div>
                             {!owned && cost > 0 && (
                               <PolygonBadge
@@ -758,13 +881,13 @@ export function TesseractStudioModal({
                   transition={{ duration: 0.15 }}
                   className="space-y-3"
                 >
-                  <div className="flex items-center justify-between text-[11px] font-mono text-[#52525B] gap-2">
+                  <div className="flex flex-wrap items-center justify-between text-[11px] font-mono text-[#52525B] gap-x-2 gap-y-0.5">
                     <span className="font-bold">
                       {lang === 'fr'
-                        ? 'Styles de Map · Purement visuels'
+                        ? 'Styles de carte · Visuels uniquement'
                         : 'Map Styles · Purely visual'}
                     </span>
-                    <span className="truncate">
+                    <span className="break-words text-[#0E0E10] font-bold">
                       {lang === 'fr' ? activeMapStyle.nameFr : activeMapStyle.nameEn}
                     </span>
                   </div>
@@ -782,11 +905,15 @@ export function TesseractStudioModal({
                       const name = lang === 'fr' ? style.nameFr : style.nameEn;
                       const desc = lang === 'fr' ? style.descFr : style.descEn;
                       const decor = lang === 'fr' ? style.decorLabelFr : style.decorLabelEn;
+                      const unlockTier = getUnlockTierForLevel(style.unlockLevel);
+                      const isFreeUnowned = !owned && cost === 0;
+                      const isGiftOption = !owned && Boolean(style.isGiftable) && cost > 0 && state !== 'locked';
                       return (
                         <button
                           key={style.id}
                           type="button"
                           disabled={!clickable}
+                          style={state === 'locked' ? LOCKED_HATCH_STYLE : undefined}
                           onClick={() => {
                             if (owned) {
                               gameAudio.playUiSelect();
@@ -796,7 +923,9 @@ export function TesseractStudioModal({
                               onPurchaseCosmetic('style', style.id);
                             }
                           }}
-                          className={`relative p-2.5 border-[2.5px] text-left flex flex-col gap-2 transition-all ${getPurchaseSurfaceClasses(state)}`}
+                          className={`relative p-2.5 border-[2.5px] text-left flex flex-col gap-2 transition-colors ${getPurchaseSurfaceClasses(state)} ${
+                            state === 'locked' || state === 'unaffordable' ? 'opacity-100!' : ''
+                          }`}
                         >
                           {state === 'affordable' && (
                             <span className="absolute inset-x-0 top-0 h-1 bg-[#FACC15]" aria-hidden="true" />
@@ -814,43 +943,66 @@ export function TesseractStudioModal({
                                 />
                               ))}
                             </div>
-                            <PurchaseStateCornerGlyph state={state} unlockLevel={style.unlockLevel} />
+                            {isGiftOption && state === 'unaffordable' ? (
+                              <span
+                                className="inline-flex items-center justify-center w-5 h-5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706] shrink-0"
+                                aria-hidden="true"
+                              >
+                                <Gift size={12} />
+                              </span>
+                            ) : (
+                              <PurchaseStateCornerGlyph state={state} unlockLevel={style.unlockLevel} />
+                            )}
                           </div>
 
-                          <div className="space-y-1 min-w-0">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-extrabold text-[#0E0E10] truncate">
+                          <div className="space-y-1.5 min-w-0 w-full">
+                            <div className="flex flex-col items-start gap-1">
+                              <span className="text-xs font-extrabold leading-snug break-words text-[#0E0E10]">
                                 {name}
                               </span>
                               {!owned && cost > 0 && (
                                 <PolygonBadge
                                   amount={cost}
-                                  variant={state === 'affordable' ? 'affordable' : 'unaffordable'}
+                                  variant={
+                                    state === 'locked'
+                                      ? 'locked'
+                                      : state === 'affordable'
+                                        ? 'affordable'
+                                        : 'unaffordable'
+                                  }
                                   size="xs"
                                   lang={lang}
                                 />
                               )}
                             </div>
-                            <p className="text-[10.5px] leading-snug text-[#52525B] line-clamp-2">
+                            <p className="text-[10.5px] leading-snug break-words text-[#52525B]">
                               {desc}
                             </p>
-                            <div className="flex items-center justify-between text-[10px] font-mono text-[#3F3F46] pt-0.5 gap-2">
-                              <span className="truncate">{decor}</span>
-                              {state === 'locked' ? (
-                                <span className="font-extrabold text-[#71717A] shrink-0">
-                                  {lang === 'fr'
-                                    ? `Palier ${getUnlockTierForLevel(style.unlockLevel)}`
-                                    : `Tier ${getUnlockTierForLevel(style.unlockLevel)}`}
+                            <div className="flex flex-wrap items-center justify-between text-[10px] font-mono text-[#3F3F46] pt-0.5 gap-x-2 gap-y-1">
+                              <span className="leading-snug break-words">{decor}</span>
+                              {isEquipped ? (
+                                <span className="px-1.5 py-0.5 bg-[#0E0E10] text-[#FFFFFF] text-[9.5px] font-extrabold shrink-0">
+                                  {lang === 'fr' ? 'Équipé' : 'Equipped'}
                                 </span>
-                              ) : style.isGiftable && !owned ? (
-                                <span className="font-bold text-[#DC2626] shrink-0">
-                                  {lang === 'fr' ? 'Offert · Libre' : 'Free · Unlocked'}
+                              ) : owned ? (
+                                <span className="px-1.5 py-0.5 bg-[#ECFDF5] text-[#047857] border border-[#059669]/50 text-[9.5px] font-extrabold shrink-0">
+                                  {lang === 'fr' ? 'Débloqué' : 'Unlocked'}
                                 </span>
-                              ) : getUnlockTierForLevel(style.unlockLevel) > 0 && !owned ? (
+                              ) : state === 'locked' ? (
+                                <span className="font-extrabold text-[#52525B] shrink-0">
+                                  {lang === 'fr' ? `Palier ${unlockTier}` : `Tier ${unlockTier}`}
+                                </span>
+                              ) : isFreeUnowned ? (
+                                <span className="px-1.5 py-0.5 bg-[#ECFDF5] text-[#047857] border border-[#059669]/50 text-[9.5px] font-extrabold shrink-0">
+                                  {lang === 'fr' ? 'Gratuit' : 'Free'}
+                                </span>
+                              ) : isGiftOption ? (
+                                <span className="px-1.5 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#D97706]/50 text-[9.5px] font-bold shrink-0">
+                                  {lang === 'fr' ? 'Cadeau · News' : 'Gift · News'}
+                                </span>
+                              ) : unlockTier > 0 ? (
                                 <span className="font-bold text-[#15803D] shrink-0">
-                                  {lang === 'fr'
-                                    ? `Palier ${getUnlockTierForLevel(style.unlockLevel)} ✓`
-                                    : `Tier ${getUnlockTierForLevel(style.unlockLevel)} ✓`}
+                                  {lang === 'fr' ? `Palier ${unlockTier}` : `Tier ${unlockTier}`}
                                 </span>
                               ) : null}
                             </div>

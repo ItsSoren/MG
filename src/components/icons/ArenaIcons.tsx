@@ -8,7 +8,7 @@ export interface ArenaVectorIconProps {
 }
 
 /**
- * Detailed isometric 3D matte-clay emblems for the 5 arenas.
+ * Detailed isometric 3D matte-clay emblems for the 6 arenas.
  * Colors and architectural forms strictly mirror each arena's actual in-game biome palette.
  */
 export function ArenaVectorIcon({ arenaId, size = 24, className = '' }: ArenaVectorIconProps) {

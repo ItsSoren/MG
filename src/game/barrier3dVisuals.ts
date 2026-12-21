@@ -279,20 +279,21 @@ function createBarrierShellMaterial(): T.ShaderMaterial {
         vec3 H = normalize(lightDir + V);
         float spec = pow(max(dot(N, H), 0.0), 28.0);
 
-        vec3 col = mix(deepGlass, energyTint * 1.38, clamp(fresnel * 0.78 + hexLine * 0.48 + scanWave * 0.34, 0.0, 1.0));
-        col += energyTint * (baseWeld * 0.88 + topCrest * 0.72 + pulseArc * 0.42 + spec * 0.75);
-        col += vec3(1.0, 0.995, 0.97) * (pow(fresnel, 2.2) * 0.85 + baseWeld * 0.52 + topCrest * 0.55 + spec * 0.82 + hexLine * scanWave * 0.65);
+        vec3 col = mix(deepGlass, energyTint * 1.02, clamp(fresnel * 0.74 + hexLine * 0.44 + scanWave * 0.30, 0.0, 1.0));
+        col += energyTint * (baseWeld * 0.62 + topCrest * 0.50 + pulseArc * 0.30 + spec * 0.48);
+        col += vec3(1.0, 0.99, 0.95) * (pow(fresnel, 2.2) * 0.42 + baseWeld * 0.28 + topCrest * 0.30 + spec * 0.40 + hexLine * scanWave * 0.32);
+        col = min(col, vec3(1.05));
 
         float alpha = clamp(
-          0.34 +
-            fresnel * 0.44 +
-            hexLine * 0.32 +
-            baseWeld * 0.36 +
-            topCrest * 0.34 +
-            scanWave * 0.18 +
-            spec * 0.28,
-          0.28,
-          0.92
+          0.32 +
+            fresnel * 0.38 +
+            hexLine * 0.26 +
+            baseWeld * 0.28 +
+            topCrest * 0.26 +
+            scanWave * 0.14 +
+            spec * 0.20,
+          0.26,
+          0.78
         );
         gl_FragColor = vec4(col, alpha);
         #include <fog_fragment>
@@ -358,11 +359,11 @@ function createBarrierCoreMaterial(): T.ShaderMaterial {
         float diagChev = pow(0.5 + 0.5 * sin((abs(vUv.x - 0.5) * 14.0 - vUv.y * 7.0 + uTime * 5.0)), 6.0) * 0.55;
 
         vec3 prism = barrierSpectrum(vUv.x * 1.15 - vUv.y * 0.45 - uTime * 0.45);
-        vec3 tint = mix(prism, mix(prism, uEnergyColor * 1.3, 0.55), uHasTint) * 1.38;
+        vec3 tint = mix(prism, mix(prism, uEnergyColor * 1.02, 0.55), uHasTint) * 0.88;
 
-        float luma = railBot * 0.92 + railTop * 0.82 + pillars * 0.52 + horizSweep * 0.68 + diagChev;
-        vec3 col = tint * luma + vec3(1.0, 0.995, 0.96) * (railBot * 0.65 + railTop * 0.58 + horizSweep * 0.55);
-        float alpha = clamp(luma * 0.62 * xEdge * yEdge, 0.0, 0.86);
+        float luma = railBot * 0.72 + railTop * 0.64 + pillars * 0.42 + horizSweep * 0.52 + diagChev * 0.75;
+        vec3 col = tint * luma + vec3(1.0, 0.98, 0.92) * (railBot * 0.30 + railTop * 0.26 + horizSweep * 0.24);
+        float alpha = clamp(luma * 0.34 * xEdge * yEdge, 0.0, 0.44);
         if (alpha < 0.01) discard;
 
         gl_FragColor = vec4(col, alpha);
@@ -413,11 +414,11 @@ function createBarrierRimMaterial(): T.ShaderMaterial {
         float phase = vWorldPos.x * 0.28 + vWorldPos.z * 0.24 + vWorldPos.y * 0.42 - uTime * 0.95;
         float glint = smoothstep(0.25, 0.95, 0.5 + 0.5 * sin(phase * 3.2));
         vec3 ink = vec3(0.048, 0.052, 0.072);
-        vec3 prism = barrierSpectrum(phase * 0.25) * 1.45;
-        vec3 energy = mix(prism, mix(prism, uEnergyColor * 1.45, 0.55), uHasTint);
-        vec3 col = mix(ink, energy, 0.42 + glint * 0.58);
-        col += vec3(1.0, 0.995, 0.97) * pow(glint, 3.0) * 0.65;
-        gl_FragColor = vec4(col, 0.92);
+        vec3 prism = barrierSpectrum(phase * 0.25) * 1.05;
+        vec3 energy = mix(prism, mix(prism, uEnergyColor * 1.05, 0.55), uHasTint);
+        vec3 col = mix(ink, energy, 0.42 + glint * 0.50);
+        col += vec3(1.0, 0.98, 0.94) * pow(glint, 3.0) * 0.35;
+        gl_FragColor = vec4(col, 0.88);
         #include <fog_fragment>
       }
     `,
@@ -472,17 +473,18 @@ function createBarrierBaseFissureMaterial(): T.ShaderMaterial {
 
         float obsidianSlot = (1.0 - smoothstep(0.20, 0.34, az)) * endCap;
         float plasmaCore = exp(-az * az * 26.0) * endCap;
-        float outerGlow = exp(-az * az * 5.2) * endCap * 0.58;
-        float surge = 0.80 + 0.20 * sin(vUv.x * 22.0 - uTime * 8.0);
+        float outerGlow = exp(-az * az * 5.2) * endCap * 0.48;
+        float surge = 0.82 + 0.18 * sin(vUv.x * 22.0 - uTime * 8.0);
 
-        vec3 prism = barrierSpectrum(vUv.x * 1.25 - uTime * 0.55) * 1.45;
-        vec3 energy = mix(prism, mix(prism, uEnergyColor * 1.45, 0.55), uHasTint);
+        vec3 prism = barrierSpectrum(vUv.x * 1.25 - uTime * 0.55) * 1.05;
+        vec3 energy = mix(prism, mix(prism, uEnergyColor * 1.05, 0.55), uHasTint);
 
-        vec3 col = mix(energy * 0.95, vec3(0.035, 0.038, 0.052), obsidianSlot * 0.85);
-        col = mix(col, energy * 1.45 * surge, clamp(plasmaCore * 1.1, 0.0, 1.0));
-        col += vec3(1.0, 0.995, 0.97) * exp(-az * az * 68.0) * endCap * 0.95;
+        vec3 col = mix(energy * 0.85, vec3(0.035, 0.038, 0.052), obsidianSlot * 0.85);
+        col = mix(col, energy * 1.05 * surge, clamp(plasmaCore * 1.0, 0.0, 1.0));
+        col += vec3(1.0, 0.98, 0.94) * exp(-az * az * 68.0) * endCap * 0.48;
+        col = min(col, vec3(1.05));
 
-        float alpha = clamp(obsidianSlot * 0.85 + plasmaCore * 0.92 + outerGlow, 0.0, 0.95);
+        float alpha = clamp(obsidianSlot * 0.82 + plasmaCore * 0.78 + outerGlow, 0.0, 0.88);
         if (alpha < 0.01) discard;
         gl_FragColor = vec4(col, alpha);
         #include <fog_fragment>
@@ -536,9 +538,9 @@ function createPrismLinkMaterial(): T.ShaderMaterial {
         float endFade = smoothstep(0.0, 0.05, vUv.x) * smoothstep(1.0, 0.95, vUv.x);
 
         vec3 prism = barrierSpectrum(vUv.x * 1.4 - uTime * 0.9);
-        vec3 baseCol = mix(mix(vec3(0.32, 0.90, 1.0), prism, 0.48), uEnergyColor * 1.35, uHasTint);
-        vec3 col = baseCol * corona * 1.45 * surge + vec3(1.0, 0.995, 0.97) * core * 1.65;
-        float alpha = clamp((core * 0.98 + corona * 0.68) * endFade, 0.0, 0.96);
+        vec3 baseCol = mix(mix(vec3(0.32, 0.90, 1.0), prism, 0.48), uEnergyColor * 1.0, uHasTint);
+        vec3 col = baseCol * corona * 0.88 * surge + vec3(1.0, 0.98, 0.94) * core * 0.82;
+        float alpha = clamp((core * 0.56 + corona * 0.38) * endFade, 0.0, 0.50);
         if (alpha < 0.01) discard;
         gl_FragColor = vec4(col, alpha);
         #include <fog_fragment>
@@ -577,7 +579,7 @@ export class Barrier3DVisuals {
     this.damageCrackMat = new T.LineBasicMaterial({
       color: 0xfef9c3,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.50,
       depthWrite: false,
       blending: T.AdditiveBlending,
     });
@@ -693,6 +695,7 @@ export class Barrier3DVisuals {
     this.group.visible = true;
 
     let maxCrackFade = 0;
+    let maxDmgFlash = 0;
     for (let i = 0; i < this.items.length; i++) {
       const item = this.items[i];
       if (i >= walls.length) {
@@ -735,6 +738,8 @@ export class Barrier3DVisuals {
       let shakeX = 0;
       let shakeZ = 0;
       let fissureScaleZ = 0.85;
+      let preRetractScaleY = 1.0;
+      let showFlickerRim = true;
       if (w.phase === 'rising') {
         const easeOut = 1 - Math.pow(1 - w.riseProgress, 2.4);
         yOffset = -w.height * (1 - easeOut);
@@ -750,6 +755,12 @@ export class Barrier3DVisuals {
         if (fade > maxCrackFade) maxCrackFade = fade;
       } else {
         item.crackLines.visible = false;
+        if (w.life < 0.65 && w.life >= 0.26) {
+          // Subtle pre-retract flicker telegraphing imminent expiration
+          const blink = Math.sin(time * 28.0 + w.id * 2.3);
+          showFlickerRim = blink > -0.35;
+          preRetractScaleY = 0.96 + 0.04 * (0.5 + 0.5 * blink);
+        }
         if (w.life < 0.26) {
           const retract = 1 - Math.max(0, w.life / 0.26);
           yOffset = -w.height * (retract * retract);
@@ -760,10 +771,14 @@ export class Barrier3DVisuals {
       // Hit shudder + progressive crystalline stress fractures as wall HP drops
       const hpRatio = w.maxHp > 0 ? Math.max(0, Math.min(1, w.hp / w.maxHp)) : 1;
       const dmgFrac = 1 - hpRatio;
-      if (w.damageFlash > 0.01) {
-        const hitShake = w.damageFlash * 0.15;
+      const dmgFlash = Math.max(0, Math.min(1, w.damageFlash));
+      if (dmgFlash > maxDmgFlash) maxDmgFlash = dmgFlash;
+      let hitPunchZ = 1.0;
+      if (dmgFlash > 0.01) {
+        const hitShake = dmgFlash * 0.15;
         shakeX += Math.sin(time * 96.0 + w.id * 7.3) * hitShake;
         shakeZ += Math.cos(time * 104.0 + w.id * 4.1) * hitShake;
+        hitPunchZ = 1.0 + dmgFlash * 0.04;
       }
       if (dmgFrac > 0.15 && item.damageCrackGeo) {
         item.damageCrackLines.visible = true;
@@ -777,11 +792,14 @@ export class Barrier3DVisuals {
         item.damageCrackLines.visible = false;
       }
 
+      item.rimLines.visible = showFlickerRim;
+      item.rimLines.scale.set(1, 1, hitPunchZ);
       item.baseFissureMesh.scale.set(1, 1, fissureScaleZ);
       item.wallPivot.position.set(shakeX, yOffset, shakeZ);
-      item.wallPivot.scale.set(1, 1, 1);
+      item.wallPivot.scale.set(1, preRetractScaleY, hitPunchZ);
     }
     this.crackMat.opacity = maxCrackFade * 0.92;
+    this.damageCrackMat.opacity = Math.min(0.80, 0.42 + maxDmgFlash * 0.38);
 
     // Render Volumetric HDR Prismatic Enclosure laser beams bridging adjacent octagonal walls
     const linkCount = Math.min(MAX_PRISM_LINKS, system.links.length);

@@ -1,5 +1,9 @@
 import { MAP_STYLES } from './mapStyles';
 import {
+  DEFAULT_UNLOCKED_VARIANTS,
+  getDefaultUnlockedUltimates,
+} from './weaponTree';
+import {
   BOSS_CAREER_KILL_BONUS,
   CONSTELLATION_UNLOCK_LEVELS,
   ELITE_GUARDIAN_CAREER_KILL_BONUS,
@@ -144,9 +148,9 @@ export const MISSION_TIERS: MissionTierDef[] = [
         kind: 'cumulative_structures',
         category: 'management',
         icon: 'structure',
-        target: 45,
-        labelFr: 'Déployer 45 Barrières 3D ou Pylônes Tesla',
-        labelEn: 'Deploy 45 3D Barriers or Tesla Pylons',
+        target: 18,
+        labelFr: 'Déployer 18 Barrières 3D ou Pylônes Tesla',
+        labelEn: 'Deploy 18 3D Barriers or Tesla Pylons',
         shortFr: 'Structures',
         shortEn: 'Structures',
       },
@@ -981,7 +985,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Surpasser la nuée monolithique sous pression maximale',
     subtitleEn: 'Outpace the monolithic swarm under maximum pressure',
     primaryCategory: 'timed',
-    polygonReward: 27000,
+    polygonReward: 24000,
     objectives: [
       {
         id: 't17_timed_60',
@@ -1016,7 +1020,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Enchaîner 5 colosses en une run et perfectionner l’arsenal',
     subtitleEn: 'Chain 5 colossi in one run and master the weapon tree',
     primaryCategory: 'boss_hunt',
-    polygonReward: 34000,
+    polygonReward: 26000,
     objectives: [
       {
         id: 't18_run_bosses',
@@ -1050,7 +1054,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Abattre les colosses des 5 factions géométriques',
     subtitleEn: 'Defeat colossi across all 5 geometric factions',
     primaryCategory: 'hybrid',
-    polygonReward: 42000,
+    polygonReward: 29000,
     objectives: [
       {
         id: 't19_b1',
@@ -1119,10 +1123,10 @@ export const MISSION_TIERS: MissionTierDef[] = [
     icon: 'multi',
     titleFr: 'Serment du Monolithe · Apothéose',
     titleEn: 'Oath of the Monolith · Apotheosis',
-    subtitleFr: 'Domination totale des 5 arènes, 15 colosses et Constellation',
-    subtitleEn: 'Total mastery across all 5 arenas, 15 colossi, and Merits',
+    subtitleFr: 'Domination totale des 6 arènes, 17 colosses et Constellation',
+    subtitleEn: 'Total mastery across all 6 arenas, 17 colossi, and Merits',
     primaryCategory: 'hybrid',
-    polygonReward: 60000,
+    polygonReward: 32000,
     objectives: [
       {
         id: 't20_a1',
@@ -1219,7 +1223,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Dégâts ciblés, survie armée et déploiement intensif de Pylônes',
     subtitleEn: 'Targeted weapon damage, armed survival, and heavy Pylon deployment',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 18000,
+    polygonReward: 20000,
     objectives: [
       {
         id: 't21_w_dmg',
@@ -1338,7 +1342,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Barrières 3D, mortiers monolithiques et combat rapproché orbital',
     subtitleEn: '3D Barriers, monolithic mortars, and orbital melee dominance',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 20000,
+    polygonReward: 22000,
     objectives: [
       {
         id: 't22_w_barrier',
@@ -1457,7 +1461,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Maîtrise des faisceaux optiques, lentilles solaires et prismes',
     subtitleEn: 'Master optical beams, solar lenses, and refracting prisms',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 22000,
+    polygonReward: 24000,
     objectives: [
       {
         id: 't23_w_dmg',
@@ -1596,7 +1600,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Balayages du Pendule, lames tournoyantes et endurance agile',
     subtitleEn: 'Pendulum sweeps, spinning blades, and agile endurance',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 24000,
+    polygonReward: 26000,
     objectives: [
       {
         id: 't24_w_dmg',
@@ -1715,7 +1719,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Focus 4D, Singularités gravitationnelles et miroirs temporels',
     subtitleEn: 'Focus 4D, gravitational singularities, and temporal mirrors',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 27000,
+    polygonReward: 28000,
     objectives: [
       {
         id: 't25_w_dmg',
@@ -2752,8 +2756,17 @@ export function countSocketedMerits(meritStore: MeritStore): number {
   return count;
 }
 
+const DEFAULT_UNLOCKED_VARIANT_SET = new Set<string>(DEFAULT_UNLOCKED_VARIANTS);
+const DEFAULT_UNLOCKED_ULTIMATE_SET = new Set<string>(getDefaultUnlockedUltimates());
+
 export function countWeaponTreeNodes(weaponTree: WeaponTreeStore): number {
-  let total = weaponTree.unlockedVariants.length + weaponTree.unlockedUltimates.length;
+  let total = 0;
+  for (const v of weaponTree.unlockedVariants) {
+    if (!DEFAULT_UNLOCKED_VARIANT_SET.has(v)) total += 1;
+  }
+  for (const u of weaponTree.unlockedUltimates) {
+    if (!DEFAULT_UNLOCKED_ULTIMATE_SET.has(u)) total += 1;
+  }
   for (const r of Object.values(weaponTree.weaponRanks)) {
     if (typeof r === 'number' && r > 0) total += r;
   }
@@ -2782,7 +2795,8 @@ function evaluateLeaf(
   store: MissionProgressStore,
   meritStore: MeritStore,
   weaponTree: WeaponTreeStore,
-  forceCompleted: boolean
+  forceCompleted: boolean,
+  locale: 'fr-FR' | 'en-US' = 'fr-FR'
 ): LeafEval {
   if (forceCompleted) {
     if (kind === 'single_run_time_arena' || kind === 'weapon_survive_time') {
@@ -2804,7 +2818,7 @@ function evaluateLeaf(
         completed: true,
       };
     }
-    const fmt = target.toLocaleString('fr-FR');
+    const fmt = target.toLocaleString(locale);
     return {
       current: target,
       displayCurrent: fmt,
@@ -2817,19 +2831,19 @@ function evaluateLeaf(
   let current = 0;
   let completed = false;
   let displayCurrent = '0';
-  let displayTarget = target.toLocaleString('fr-FR');
+  let displayTarget = target.toLocaleString(locale);
 
   switch (kind) {
     case 'management_upgrades': {
       current = countWeaponTreeNodes(weaponTree);
       completed = current >= target;
-      displayCurrent = current.toLocaleString('fr-FR');
+      displayCurrent = current.toLocaleString(locale);
       break;
     }
     case 'management_merits_equipped': {
       current = countSocketedMerits(meritStore);
       completed = current >= target;
-      displayCurrent = current.toLocaleString('fr-FR');
+      displayCurrent = current.toLocaleString(locale);
       break;
     }
     case 'single_run_time_arena':
@@ -2851,7 +2865,7 @@ function evaluateLeaf(
     default: {
       current = Math.max(0, Math.floor(store.objectiveProgress[progressKey] ?? 0));
       completed = current >= target;
-      displayCurrent = Math.min(current, target).toLocaleString('fr-FR');
+      displayCurrent = Math.min(current, target).toLocaleString(locale);
       break;
     }
   }
@@ -2876,7 +2890,8 @@ export function evaluateObjective(
   store: MissionProgressStore,
   meritStore: MeritStore,
   weaponTree: WeaponTreeStore,
-  tierOverride?: number
+  tierOverride?: number,
+  locale: 'fr-FR' | 'en-US' = 'fr-FR'
 ): EvaluatedMissionObjective {
   const tierNum = tierOverride ?? OBJECTIVE_TIER_LOOKUP.get(obj.id);
   const tierAlreadyDone = tierNum !== undefined && store.completedTier >= tierNum;
@@ -2884,7 +2899,7 @@ export function evaluateObjective(
   if (obj.kind === 'choice_or' && obj.options && obj.options.length > 0) {
     const rawOpts: EvaluatedMissionChoiceOption[] = obj.options.map((opt) => {
       const key = optionProgressKey(obj.id, opt.id);
-      const ev = evaluateLeaf(key, opt.kind, opt.target, store, meritStore, weaponTree, false);
+      const ev = evaluateLeaf(key, opt.kind, opt.target, store, meritStore, weaponTree, false, locale);
       return {
         id: opt.id,
         icon: opt.icon,
@@ -2936,7 +2951,7 @@ export function evaluateObjective(
   }
 
   const leafKind = obj.kind as Exclude<MissionObjectiveKind, 'choice_or'>;
-  const ev = evaluateLeaf(obj.id, leafKind, obj.target, store, meritStore, weaponTree, tierAlreadyDone);
+  const ev = evaluateLeaf(obj.id, leafKind, obj.target, store, meritStore, weaponTree, tierAlreadyDone, locale);
   return {
     ...obj,
     ...ev,

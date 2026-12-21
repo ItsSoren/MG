@@ -1,6 +1,6 @@
 {
-  "name": "Magic Geometry — Jeu Roguelite 3D & Survie Géométrique 4D",
-  "description": "Magic Geometry : jeu roguelite 3D gratuit sur navigateur. Pilotez un tesseract 4D contre des hordes géométriques, débloquez 19 armes et des arènes infinies.",
+  "name": "Magic Geometry — Roguelite 3D de survie géométrique",
+  "description": "Jeu roguelite 3D gratuit sur navigateur. Pilotez un tesseract 4D en solo ou co-op jusqu'à 9 joueurs : 25 armes, 6 arènes, 17 boss et 30 paliers.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

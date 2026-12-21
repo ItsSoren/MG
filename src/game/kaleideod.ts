@@ -53,6 +53,14 @@ export class KaleideodSystem {
   private nextShardId = 1;
   private targetsBuffer: Enemy[] = [];
   private lastPlayerPos = { x: 0, z: 0 };
+  private fallbackState = 0x71c92a43;
+
+  private nextFallbackRand(): number {
+    this.fallbackState = (this.fallbackState + 0x6d2b79f5) | 0;
+    let t = Math.imul(this.fallbackState ^ (this.fallbackState >>> 15), 1 | this.fallbackState);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
 
   clear() {
     this.shards.length = 0;
@@ -69,8 +77,10 @@ export class KaleideodSystem {
     areaMult: number,
     branch?: WeaponVariantId,
     ult?: UltimateVariantId,
-    isVisualOnly = false
+    isVisualOnly = false,
+    rng?: () => number
   ): boolean {
+    const rand = rng ?? (() => this.nextFallbackRand());
     // 13 to 15 unique broken glass fragments descending from the sky
     const shardCount = Math.min(15, 13 + (rank >= 3 ? 1 : 0) + (rank >= 5 ? 1 : 0));
     const duration = 5.0;
@@ -81,48 +91,48 @@ export class KaleideodSystem {
     const spreadScale = Math.max(0.85, Math.min(2.4, areaMult));
 
     // Asymmetric off-center cloud drift so shards never form a neat symmetrical ring around the player
-    const cloudDriftAng = Math.random() * Math.PI * 2;
-    const cloudDriftDist = 1.4 + Math.random() * 2.6;
+    const cloudDriftAng = rand() * Math.PI * 2;
+    const cloudDriftDist = 1.4 + rand() * 2.6;
     const cloudCenterX = ox + Math.cos(cloudDriftAng) * cloudDriftDist;
     const cloudCenterZ = oz + Math.sin(cloudDriftAng) * cloudDriftDist;
 
     // Spawn broken glass fragments scattered organically across the sky (never a uniform circle)
     for (let i = 0; i < shardCount; i++) {
       const id = this.nextShardId++;
-      const angle = Math.random() * Math.PI * 2;
+      const angle = rand() * Math.PI * 2;
       // Non-uniform radial scatter from close overhead to wide flanks (irregular pockets & gaps)
-      const radialU = Math.pow(Math.random(), 0.72);
+      const radialU = Math.pow(rand(), 0.72);
       const dist = (1.6 + radialU * 13.8) * spreadScale;
-      const targetX = cloudCenterX + Math.cos(angle) * dist + (Math.random() - 0.5) * 3.2;
-      const targetZ = cloudCenterZ + Math.sin(angle) * dist + (Math.random() - 0.5) * 3.2;
-      const targetY = 9.0 + Math.random() * 5.6; // high irregular airspace (Y = 9.0 to 14.6)
+      const targetX = cloudCenterX + Math.cos(angle) * dist + (rand() - 0.5) * 3.2;
+      const targetZ = cloudCenterZ + Math.sin(angle) * dist + (rand() - 0.5) * 3.2;
+      const targetY = 9.0 + rand() * 5.6; // high irregular airspace (Y = 9.0 to 14.6)
 
       // Start high in the sky (Y = 25..36) with irregular horizontal drift
-      const skyY = 25.0 + Math.random() * 11.0;
-      const driftX = (Math.random() - 0.5) * 5.0;
-      const driftZ = (Math.random() - 0.5) * 5.0;
+      const skyY = 25.0 + rand() * 11.0;
+      const driftX = (rand() - 0.5) * 5.0;
+      const driftZ = (rand() - 0.5) * 5.0;
 
       this.shards.push({
         id,
-        seed: id * 17.31 + Math.random() * 1000,
-        scale: (0.78 + Math.random() * 0.46) * (1 + (spreadScale - 1) * 0.35),
+        seed: id * 17.31 + rand() * 1000,
+        scale: (0.78 + rand() * 0.46) * (1 + (spreadScale - 1) * 0.35),
         x: targetX + driftX,
         y: skyY,
         z: targetZ + driftZ,
         targetX,
         targetY,
         targetZ,
-        phaseTimer: 0.35 + Math.random() * 0.40,
+        phaseTimer: 0.35 + rand() * 0.40,
         blinkFlash: 0,
-        instabilityPhase: Math.random() * Math.PI * 2,
-        fireTimer: 0.18 + Math.random() * 0.32, // organic staggered opening volley
+        instabilityPhase: rand() * Math.PI * 2,
+        fireTimer: 0.18 + rand() * 0.32, // organic staggered opening volley
         life: duration,
         maxLife: duration,
         damage: needleDmg,
         areaMult: spreadScale,
         angle,
-        roll: (Math.random() - 0.5) * 1.15,
-        pitch: (Math.random() - 0.5) * 1.15,
+        roll: (rand() - 0.5) * 1.15,
+        pitch: (rand() - 0.5) * 1.15,
         shotTargetIds: new Set<number>(),
         isVisualOnly,
       });
@@ -140,8 +150,10 @@ export class KaleideodSystem {
     onFlash: (x: number, z: number, radius: number) => void,
     branch?: WeaponVariantId,
     ult?: UltimateVariantId,
-    reloadMult = 1
+    reloadMult = 1,
+    rng?: () => number
   ) {
+    const rand = rng ?? (() => this.nextFallbackRand());
     const effReload = Math.max(0.25, reloadMult);
     // 1. Update Refraction Bursts (harmonic resonance waves)
     for (let i = this.refractionBursts.length - 1; i >= 0; i--) {
@@ -159,7 +171,7 @@ export class KaleideodSystem {
     this.lastPlayerPos.x = playerX;
     this.lastPlayerPos.z = playerZ;
 
-    const playerTriggerChime = playerMoveSq > 0.08 && Math.random() < 0.12;
+    const playerTriggerChime = playerMoveSq > 0.08 && rand() < 0.12;
 
     // 3. Update active Shattered Glass Fragments
     const targetsHitThisTick = new Map<number, number>(); // EnemyId -> hit count for Refraction Burst
@@ -214,17 +226,17 @@ export class KaleideodSystem {
         }
 
         const phaseInterval = branch === 'kaleideod_var_fractal_phase' ? 0.28 : 0.48;
-        s.phaseTimer = phaseInterval + Math.random() * 0.30;
+        s.phaseTimer = phaseInterval + rand() * 0.30;
 
         // Compute chaotic asymmetric teleport destination (irregular distance & angle, never a clean ring)
-        const angleJump = (Math.random() - 0.5) * 2.4;
+        const angleJump = (rand() - 0.5) * 2.4;
         const newAngle = s.angle + angleJump;
-        const newDist = (2.0 + Math.random() * 13.0) * s.areaMult;
+        const newDist = (2.0 + rand() * 13.0) * s.areaMult;
         s.angle = newAngle;
 
-        let nextX = playerX + Math.cos(newAngle) * newDist + (Math.random() - 0.5) * 2.6;
-        let nextZ = playerZ + Math.sin(newAngle) * newDist + (Math.random() - 0.5) * 2.6;
-        const nextY = 9.0 + Math.random() * 5.6; // high irregular airspace
+        let nextX = playerX + Math.cos(newAngle) * newDist + (rand() - 0.5) * 2.6;
+        let nextZ = playerZ + Math.sin(newAngle) * newDist + (rand() - 0.5) * 2.6;
+        const nextY = 9.0 + rand() * 5.6; // high irregular airspace
 
         // If already descended, snap-teleport immediately by a chaotic short hop (2.0..5.2u)
         if (!isDescending) {
@@ -232,7 +244,7 @@ export class KaleideodSystem {
           const dz = nextZ - s.z;
           const dist = Math.hypot(dx, dz);
           if (dist > 5.4) {
-            const hop = 2.4 + Math.random() * 2.8;
+            const hop = 2.4 + rand() * 2.8;
             nextX = s.x + (dx / dist) * hop;
             nextZ = s.z + (dz / dist) * hop;
           }
@@ -240,11 +252,11 @@ export class KaleideodSystem {
           s.y = nextY;
           s.z = nextZ;
           // Small post-blink drift target so the shard feels erratic and unsettled
-          s.targetX = nextX + (Math.random() - 0.5) * 1.4;
-          s.targetY = Math.max(8.8, Math.min(14.8, nextY + (Math.random() - 0.5) * 1.2));
-          s.targetZ = nextZ + (Math.random() - 0.5) * 1.4;
-          s.roll += (Math.random() - 0.5) * 1.1;
-          s.pitch += (Math.random() - 0.5) * 1.1;
+          s.targetX = nextX + (rand() - 0.5) * 1.4;
+          s.targetY = Math.max(8.8, Math.min(14.8, nextY + (rand() - 0.5) * 1.2));
+          s.targetZ = nextZ + (rand() - 0.5) * 1.4;
+          s.roll += (rand() - 0.5) * 1.1;
+          s.pitch += (rand() - 0.5) * 1.1;
           s.blinkFlash = 1.0;
 
           if (branch === 'kaleideod_var_fractal_phase') {
@@ -281,7 +293,7 @@ export class KaleideodSystem {
         if (best) {
           const minCd = branch === 'kaleideod_var_prism_chime' ? 0.30 : 0.40;
           const maxCd = branch === 'kaleideod_var_prism_chime' ? 0.48 : 0.60;
-          s.fireTimer = minCd + Math.random() * (maxCd - minCd);
+          s.fireTimer = minCd + rand() * (maxCd - minCd);
 
           // Permanently record this target on the shard so it is never shot twice
           s.shotTargetIds.add(best.id);

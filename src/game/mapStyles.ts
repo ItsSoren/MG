@@ -57,7 +57,7 @@ export interface MapStyleDef {
   ambientParticleHex: number;
 }
 
-export const MAP_STYLE_COST = 50_000;
+export const MAP_STYLE_COST = 15_000;
 
 export const MAP_STYLES: MapStyleDef[] = [
   {

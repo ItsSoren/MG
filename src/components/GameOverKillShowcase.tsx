@@ -175,13 +175,13 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
     scene.add(rimLight);
 
     const geometries: Record<ShowcaseShapeKind, THREE.BufferGeometry> = {
-      cube: new THREE.BoxGeometry(0.42, 0.42, 0.42),
-      tetrahedron: new THREE.TetrahedronGeometry(0.36),
-      torus: new THREE.TorusGeometry(0.26, 0.095, 6, 12),
-      octahedron: new THREE.OctahedronGeometry(0.34),
-      pylon: new THREE.CylinderGeometry(0.14, 0.25, 0.52, 6),
-      hourglass: new THREE.OctahedronGeometry(0.36, 0),
-      boss: new THREE.DodecahedronGeometry(0.46),
+      cube: new THREE.BoxGeometry(0.28, 0.28, 0.28),
+      tetrahedron: new THREE.TetrahedronGeometry(0.26),
+      torus: new THREE.TorusGeometry(0.2, 0.07, 6, 12),
+      octahedron: new THREE.OctahedronGeometry(0.25),
+      pylon: new THREE.CylinderGeometry(0.11, 0.19, 0.38, 6),
+      hourglass: new THREE.OctahedronGeometry(0.26, 0),
+      boss: new THREE.DodecahedronGeometry(0.34),
     };
 
     const edgeGeometries: Record<ShowcaseShapeKind, THREE.EdgesGeometry> = {
@@ -194,21 +194,21 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       boss: new THREE.EdgesGeometry(geometries.boss, 20),
     };
 
-    // High-contrast brutalist ink-and-pigment materials tailored to light #FFFFFF drafting paper
+    // Shaded, slightly translucent drafting-pigment materials so shapes catch lights cleanly
     const materials: Record<ShowcaseShapeKind, THREE.Material> = {
-      cube: new THREE.MeshToonMaterial({ color: 0xe11d48 }),
-      tetrahedron: new THREE.MeshToonMaterial({ color: 0xd97706 }),
-      torus: new THREE.MeshToonMaterial({ color: 0x7c3aed }),
-      octahedron: new THREE.MeshToonMaterial({ color: 0x0284c7 }),
-      pylon: new THREE.MeshToonMaterial({ color: 0x059669 }),
-      hourglass: new THREE.MeshToonMaterial({ color: 0xb45309 }),
-      boss: new THREE.MeshToonMaterial({ color: 0xf59e0b }),
+      cube: new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
+      tetrahedron: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
+      torus: new THREE.MeshStandardMaterial({ color: 0x7c3aed, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
+      octahedron: new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
+      pylon: new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
+      hourglass: new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
+      boss: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.18, transparent: true, opacity: 0.85 }),
     };
 
     const inkEdgeMat = new THREE.LineBasicMaterial({
       color: 0x0e0e10,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.45,
     });
 
     const enemyDistribution: ShowcaseShapeKind[] = [];
@@ -227,11 +227,11 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       enemyDistribution.push('cube', 'tetrahedron', 'octahedron', 'hourglass');
     }
 
-    // Always render visible perimeter specimens (6–72 burst trophies + 4 continuous ambient guards)
+    // Tasteful outer-margin specimens (6–22 burst trophies + 4 continuous ambient guards)
     const burstCount =
       runKills <= 0
         ? 0
-        : Math.max(6, Math.min(isSoftwareGl ? 24 : 64, Math.round(runKills / 4)));
+        : Math.max(6, Math.min(isSoftwareGl ? 12 : 22, Math.round(runKills / 4)));
     const ambientCount = 4;
     const totalMeshes = burstCount + ambientCount;
 
@@ -247,30 +247,33 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         materials[kind],
         inkEdgeMat
       );
-      group.scale.setScalar(isAmbientGuard ? 0.86 : 0);
+      group.scale.setScalar(isAmbientGuard ? 0.82 : 0);
       scene.add(group);
 
-      // Frame the outer left/right upper perimeter so center counter and sub-panels remain unobstructed
+      // Deterministic golden-angle dispersion along outer left/right vertical lanes (-1.6 to +2.8)
       const side = i % 2 === 0 ? -1 : 1;
+      const slotIdx = Math.floor(i / 2);
+      const goldenY = ((i * 0.61803398875) % 1);
+      const goldenX = ((slotIdx * 0.38196601125 + 0.17) % 1);
       const laneProgress = isAmbientGuard
         ? ((i - burstCount) / ambientCount) * Math.PI * 2
         : (i / Math.max(1, burstCount)) * Math.PI * 2;
-      const startX = side * (2.55 + (i % 3) * 0.55 + Math.random() * 0.35);
-      const startY = 1.85 + (i % 3) * 0.52 + (Math.random() - 0.5) * 0.3;
-      const startZ = 0.25 + (Math.random() - 0.5) * 0.4;
+      const startX = side * (3.15 + goldenX * 1.45);
+      const startY = -1.6 + goldenY * 4.4;
+      const startZ = -0.35 + ((i * 0.29) % 1) * 0.6;
 
-      const controlX = startX * 0.85 + side * 0.35;
-      const controlY = startY + 0.75 + Math.random() * 0.45;
-      const controlZ = 1.65;
+      const controlX = startX * 0.96 + side * 0.45;
+      const controlY = startY + 0.45 + goldenX * 0.4;
+      const controlZ = 0.85;
 
       const barX = -2.2 + ((i + 0.5) / Math.max(1, burstCount || 1)) * 4.4;
-      const barY = -0.85;
-      const barZ = 0.55;
+      const barY = -0.95;
+      const barZ = -0.25;
 
-      const delaySec = isAmbientGuard ? 0 : (i / Math.max(1, burstCount)) * 1.15;
-      const spawnDurationSec = 0.16;
-      const idleDurationSec = 0.18 + Math.random() * 0.22;
-      const flightDurationSec = 0.5 + Math.random() * 0.18;
+      const delaySec = isAmbientGuard ? 0 : (i / Math.max(1, burstCount)) * 1.25;
+      const spawnDurationSec = 0.2;
+      const idleDurationSec = 0.24 + goldenX * 0.24;
+      const flightDurationSec = 0.56 + goldenY * 0.18;
 
       particles.push({
         group,
@@ -283,15 +286,15 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         idleDurationSec,
         flightDurationSec,
         rotSpeed: new THREE.Vector3(
-          (Math.random() - 0.5) * 3.4,
-          (Math.random() - 0.5) * 3.8,
-          (Math.random() - 0.5) * 3.0
+          (goldenX - 0.5) * 2.6,
+          (goldenY - 0.5) * 3.0,
+          (((i * 0.7548776) % 1) - 0.5) * 2.2
         ),
-        baseScale: kind === 'boss' ? 1.18 : 0.92 + (Math.random() - 0.5) * 0.16,
+        baseScale: kind === 'boss' ? 1.05 : 0.82 + (goldenX - 0.5) * 0.2,
         impacted: false,
         isAmbientGuard,
         orbitAngle: laneProgress,
-        orbitSpeed: side * (0.42 + (i % 2) * 0.14),
+        orbitSpeed: side * (0.34 + (i % 2) * 0.12),
         orbitSide: side,
       });
     }
@@ -362,18 +365,18 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       // Compute visible horizontal spread based on current camera aspect so shapes frame mobile & desktop cleanly
       const halfFrustumH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * camera.position.z;
       const halfFrustumW = halfFrustumH * camera.aspect;
-      const marginX = Math.max(2.35, halfFrustumW * 0.76);
+      const marginX = Math.max(2.9, halfFrustumW * 0.82);
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
 
         if (p.isAmbientGuard) {
           const phase = totalElapsedSec * p.orbitSpeed + p.orbitAngle;
-          const x = p.orbitSide * (marginX + Math.sin(phase) * 0.24);
-          const y = 2.35 + Math.cos(phase * 1.1) * 0.75;
-          const z = 0.3 + Math.sin(phase * 0.7) * 0.35;
+          const x = p.orbitSide * (marginX + Math.sin(phase) * 0.22);
+          const y = 0.6 + Math.cos(phase * 0.9) * 1.65;
+          const z = -0.35 + Math.sin(phase * 0.7) * 0.35;
           p.group.position.set(x, y, z);
-          p.group.scale.setScalar(0.84);
+          p.group.scale.setScalar(0.8);
           p.group.rotation.x += dt * 0.85;
           p.group.rotation.y += dt * 1.15;
           continue;
@@ -531,17 +534,17 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         <div className="w-8 h-full bg-[#D97706]" />
       </div>
 
-      {/* Responsive 3D Specimen Canvas (rendered above sub-panels with pointer-events disabled so 3D kills are never hidden behind UI cards) */}
+      {/* Responsive 3D Specimen Canvas (rendered behind content in outer margin lanes so text is never obscured) */}
       <div
         ref={canvasMountRef}
-        className="absolute inset-0 z-20 pointer-events-none overflow-hidden"
+        className="absolute inset-0 z-0 pointer-events-none overflow-hidden"
         aria-hidden="true"
       />
 
       {/* Content Layer */}
       <div className="relative z-10 p-4 sm:p-5 flex flex-col items-center justify-between space-y-3.5">
         {/* Top Header: Counter & Run Statistics */}
-        <div className="flex flex-col items-center text-center space-y-1">
+        <div className="flex flex-col items-center text-center space-y-1 bg-[#FFFFFF]/82 backdrop-blur-[1px] px-4 py-1.5 border border-[#0E0E10]/10">
           <div className="text-[10px] sm:text-[11px] font-mono font-extrabold uppercase tracking-[0.14em] text-[#52545A]">
             {isFr ? 'Éliminations de la partie' : 'Run Enemies Slain'}
           </div>
@@ -551,11 +554,11 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
           </div>
 
           <div className="text-[11px] font-mono text-[#52545A] tabular-nums">
-            {isFr ? 'Carrière (toutes cités + Boss) :' : 'Career (all realms + Bosses):'}{' '}
+            {isFr ? 'Carrière (toutes les cités + Boss) :' : 'Career (all realms + Bosses):'}{' '}
             <span className="text-[#0E0E10] font-extrabold">
               {displayedCareerKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
             </span>{' '}
-            / 1 000 000
+            / {(1_000_000).toLocaleString(isFr ? 'fr-FR' : 'en-US')}
           </div>
         </div>
 

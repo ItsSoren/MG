@@ -3,7 +3,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
-  Cpu,
   Database,
   Gauge,
   Play,
@@ -16,15 +15,16 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { PASSIVE_DEFS, PASSIVE_ORDER, WEAPON_DEFS, WEAPON_ORDER } from '../game/catalog';
+import { PASSIVE_DEFS, PASSIVE_ORDER, WEAPON_DEFS, WEAPON_ORDER, localizePassiveDef } from '../game/catalog';
 import {
   estimateDailyFirebaseQuota,
   getFirebaseQuotaSnapshot,
-  SPARK_ENTERPRISE_LIMITS,
   type FirebaseQuotaSnapshot,
 } from '../game/firebaseQuota';
-import { SPAWN_ARENAS } from '../game/progression';
+import { useTranslation } from '../game/i18n';
+import { SPAWN_ARENAS, getLocalizedArenaDef } from '../game/progression';
 import { PassiveId, SpawnArenaId, WeaponId } from '../game/types';
+import { getWeaponBaseText } from '../game/weaponLocalization';
 
 export interface CustomDebugRunConfig {
   arenaId: SpawnArenaId;
@@ -78,7 +78,7 @@ interface DebugPanelModalProps {
   getRenderStats?: () => DebugRenderStats;
 }
 
-const SPEED_OPTIONS = [0.5, 1, 1.5, 2, 3, 4] as const;
+const SPEED_OPTIONS = [0.5, 1, 1.5, 2, 3, 4, 6, 8, 10] as const;
 const LEVEL_PRESETS = [1, 15, 30, 45, 60] as const;
 const MINUTE_PRESETS = [0, 3, 5, 8, 10, 14] as const;
 
@@ -106,6 +106,10 @@ export const DebugPanelModal: React.FC<DebugPanelModalProps> = ({
   onClearEnemies,
   getRenderStats,
 }) => {
+  const { lang } = useTranslation();
+  const isFr = lang === 'fr';
+  const numLoc = isFr ? 'fr-FR' : 'en-US';
+
   const [tab, setTab] = useState<'custom' | 'give' | 'perf_quota'>('custom');
   const [arenaId, setArenaId] = useState<SpawnArenaId>(initialArenaId);
   const [startingWeapon, setStartingWeapon] = useState<WeaponId>(initialWeaponId);
@@ -174,6 +178,8 @@ export const DebugPanelModal: React.FC<DebugPanelModalProps> = ({
     });
   };
 
+  const selectedArenaLoc = getLocalizedArenaDef(arenaId, lang);
+
   return (
     <AnimatePresence>
       {open && (
@@ -183,7 +189,7 @@ export const DebugPanelModal: React.FC<DebugPanelModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-zinc-950/55"
+          className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-[#0E0E10]/65"
           onClick={onClose}
         >
           <motion.div
@@ -192,99 +198,112 @@ export const DebugPanelModal: React.FC<DebugPanelModalProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.975 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="w-full max-w-[540px] max-h-[90vh] flex flex-col bg-[#F5F4F0] text-zinc-900 border border-zinc-900/20 shadow-2xl overflow-hidden"
+            className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-[#F5F4F0] text-[#0E0E10] border-[2.5px] border-[#0E0E10] shadow-[0_6px_0_#0E0E10] rounded-none overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-900/12 bg-white">
+            <div className="flex items-center justify-between px-4 py-3 border-b-[2.5px] border-[#0E0E10] bg-[#ECECE8]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <Sliders className="w-4 h-4 text-zinc-800 shrink-0" />
-                <h2 className="text-sm font-semibold tracking-tight text-zinc-900 truncate">
-                  Debug &amp; Partie Custom
+                <Sliders className="w-4 h-4 text-[#0E0E10] shrink-0" />
+                <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-[#0E0E10] leading-snug py-0.5 truncate">
+                  {isFr ? 'Debug & Partie Custom' : 'Debug & Custom Match'}
                 </h2>
-                <span className="text-[11px] font-mono text-zinc-500 whitespace-nowrap shrink-0">
+                <span className="text-[11px] font-mono font-bold text-[#52525B] whitespace-nowrap shrink-0">
                   · Ctrl+Alt+S
                 </span>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Fermer le panneau debug"
-                className="w-8 h-8 flex items-center justify-center text-zinc-600 hover:text-zinc-950 hover:bg-zinc-900/5 transition-colors cursor-pointer"
+                aria-label={isFr ? 'Fermer le panneau debug' : 'Close debug panel'}
+                className="w-8 h-8 flex items-center justify-center bg-[#FFFFFF] text-[#0E0E10] border-2 border-[#0E0E10] hover:bg-[#0E0E10] hover:text-[#FFFFFF] transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Sandbox Isolation Warning Banner */}
-            <div className="px-4 py-2.5 bg-amber-100 border-b border-amber-900/25 text-amber-950 flex items-start gap-2.5">
-              <Shield className="w-4 h-4 text-amber-800 shrink-0 mt-0.5" />
-              <div className="text-[11px] leading-snug">
-                <span className="font-bold">Mode Sandbox / Debug actif :</span> votre compte en ligne est temporairement déconnecté et anonymisé pour protéger le classement.{' '}
-                <span className="font-semibold">Rechargez la page (F5)</span> pour quitter le debug, annuler tous les dons et reconnecter votre compte.
+            <div className="px-4 py-2.5 bg-[#FEF3C7] border-b-2 border-[#0E0E10] text-[#78350F] flex items-start gap-2.5">
+              <Shield className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+              <div className="text-[11px] leading-relaxed">
+                {isFr ? (
+                  <>
+                    <span className="font-bold">Mode Sandbox / Debug actif :</span> votre compte en ligne est temporairement déconnecté et anonymisé pour protéger le classement.{' '}
+                    <span className="font-semibold">Rechargez la page (F5)</span> pour quitter le debug, annuler tous les dons et reconnecter votre compte.
+                  </>
+                ) : (
+                  <>
+                    <span className="font-bold">Sandbox / Debug mode active:</span> your online account is temporarily disconnected and anonymized to protect leaderboard integrity.{' '}
+                    <span className="font-semibold">Reload the page (F5)</span> to exit debug mode, revert grants, and reconnect your account.
+                  </>
+                )}
               </div>
             </div>
 
             {/* Segmented Tab Bar */}
-            <div className="grid grid-cols-3 gap-1 p-1.5 bg-zinc-900/5 border-b border-zinc-900/10">
+            <div className="grid grid-cols-3 gap-1.5 p-1.5 bg-[#ECECE8] border-b-[2.5px] border-[#0E0E10]">
               <button
                 type="button"
                 onClick={() => setTab('custom')}
-                className={`relative py-2 px-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer text-center ${
+                className={`relative overflow-hidden py-2 px-2 text-xs font-mono font-extrabold uppercase tracking-wide border-2 transition-colors whitespace-nowrap cursor-pointer text-center ${
                   tab === 'custom'
-                    ? 'text-white'
-                    : 'text-zinc-700 hover:bg-white/70'
+                    ? 'text-[#FFFFFF] border-[#0E0E10]'
+                    : 'bg-[#FFFFFF] text-[#0E0E10] border-[#0E0E10]/30 hover:border-[#0E0E10]'
                 }`}
               >
                 {tab === 'custom' && (
                   <motion.span
                     layoutId="debug-tab-active"
                     transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    className="absolute inset-0 bg-zinc-900"
+                    className="absolute inset-0 bg-[#0E0E10]"
                     aria-hidden="true"
                   />
                 )}
-                <span className="relative z-10">Partie Custom</span>
+                <span className="relative z-10">
+                  {isFr ? 'Partie Custom' : 'Custom Run'}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setTab('give')}
-                className={`relative py-2 px-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer text-center ${
+                className={`relative overflow-hidden py-2 px-2 text-xs font-mono font-extrabold uppercase tracking-wide border-2 transition-colors whitespace-nowrap cursor-pointer text-center ${
                   tab === 'give'
-                    ? 'text-white'
-                    : 'text-zinc-700 hover:bg-white/70'
+                    ? 'text-[#FFFFFF] border-[#0E0E10]'
+                    : 'bg-[#FFFFFF] text-[#0E0E10] border-[#0E0E10]/30 hover:border-[#0E0E10]'
                 }`}
               >
                 {tab === 'give' && (
                   <motion.span
                     layoutId="debug-tab-active"
                     transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    className="absolute inset-0 bg-zinc-900"
+                    className="absolute inset-0 bg-[#0E0E10]"
                     aria-hidden="true"
                   />
                 )}
-                <span className="relative z-10">Give &amp; Outils</span>
+                <span className="relative z-10">
+                  {isFr ? 'Give & Outils' : 'Give & Tools'}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setTab('perf_quota')}
-                className={`relative py-2 px-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer text-center ${
+                className={`relative overflow-hidden py-2 px-2 text-xs font-mono font-extrabold uppercase tracking-wide border-2 transition-colors whitespace-nowrap cursor-pointer text-center ${
                   tab === 'perf_quota'
-                    ? 'text-white'
-                    : 'text-zinc-700 hover:bg-white/70'
+                    ? 'text-[#FFFFFF] border-[#0E0E10]'
+                    : 'bg-[#FFFFFF] text-[#0E0E10] border-[#0E0E10]/30 hover:border-[#0E0E10]'
                 }`}
               >
                 {tab === 'perf_quota' && (
                   <motion.span
                     layoutId="debug-tab-active"
                     transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    className="absolute inset-0 bg-zinc-900"
+                    className="absolute inset-0 bg-[#0E0E10]"
                     aria-hidden="true"
                   />
                 )}
                 <span className="relative z-10 flex items-center justify-center gap-1">
-                  <Activity className="w-3 h-3" />
-                  Perf &amp; Quotas
+                  <Activity className="w-3 h-3 shrink-0" />
+                  <span>{isFr ? 'Perf & Quotas' : 'Perf & Quotas'}</span>
                 </span>
               </button>
             </div>
@@ -292,759 +311,871 @@ export const DebugPanelModal: React.FC<DebugPanelModalProps> = ({
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               <AnimatePresence mode="wait">
-              {tab === 'custom' ? (
-                <motion.div
-                  key="debug-custom"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="space-y-4"
-                >
-              {/* Arena / Map Selection */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-semibold text-zinc-700">
-                  <span>Map / Arène</span>
-                  <span className="font-mono text-[11px] text-zinc-500">
-                    {SPAWN_ARENAS.find((a) => a.id === arenaId)?.difficultyBadge}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                  {SPAWN_ARENAS.map((arena) => {
-                    const active = arenaId === arena.id;
-                    return (
-                      <button
-                        key={arena.id}
-                        type="button"
-                        onClick={() => setArenaId(arena.id)}
-                        className={`px-2.5 py-2 text-left text-xs border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-zinc-900 text-white border-zinc-900 font-semibold'
-                            : 'bg-white text-zinc-800 border-zinc-900/15 hover:border-zinc-900/40'
-                        }`}
+                {tab === 'custom' ? (
+                  <motion.div
+                    key="debug-custom"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    className="space-y-4"
+                  >
+                    {/* Arena / Map Selection */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[#0E0E10]">
+                        <span>{isFr ? 'Map / Arène' : 'Map / Arena'}</span>
+                        <span className="font-mono text-[11px] text-[#52525B] tabular-nums">
+                          {selectedArenaLoc.difficultyBadge}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {SPAWN_ARENAS.map((arena) => {
+                          const loc = getLocalizedArenaDef(arena.id, lang);
+                          const active = arenaId === arena.id;
+                          return (
+                            <button
+                              key={arena.id}
+                              type="button"
+                              onClick={() => setArenaId(arena.id)}
+                              className={`px-3 py-2 text-left text-xs border-2 transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[#0E0E10] text-[#FFFFFF] border-[#0E0E10] font-bold shadow-[0_2px_0_#D97706]'
+                                  : 'bg-[#FFFFFF] text-[#0E0E10] border-[#0E0E10]/30 hover:border-[#0E0E10]'
+                              }`}
+                            >
+                              <div className="leading-snug font-semibold">{loc.name}</div>
+                              <div className={`text-[10px] font-mono leading-snug tabular-nums ${active ? 'text-[#FDE68A]' : 'text-[#52525B]'}`}>
+                                {loc.difficultyBadge}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Starting Weapon */}
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-extrabold text-[#0E0E10]">
+                        {isFr ? 'Arme primaire de départ' : 'Starting primary weapon'}
+                      </label>
+                      <select
+                        value={startingWeapon}
+                        onChange={(e) => setStartingWeapon(e.target.value as WeaponId)}
+                        className="w-full px-3 py-2 text-xs bg-[#FFFFFF] border-2 border-[#0E0E10] text-[#0E0E10] focus:outline-none focus:ring-2 focus:ring-[#D97706]"
                       >
-                        <div className="truncate">{arena.name}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                        {WEAPON_ORDER.map((wid) => {
+                          const wText = getWeaponBaseText(WEAPON_DEFS[wid], lang);
+                          return (
+                            <option key={wid} value={wid}>
+                              {wText.shortName} — {wText.title}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
 
-              {/* Starting Weapon */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-zinc-700">
-                  Arme primaire de départ
-                </label>
-                <select
-                  value={startingWeapon}
-                  onChange={(e) => setStartingWeapon(e.target.value as WeaponId)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-zinc-900/20 text-zinc-900 focus:outline-none focus:border-zinc-900"
-                >
-                  {WEAPON_ORDER.map((wid) => (
-                    <option key={wid} value={wid}>
-                      {WEAPON_DEFS[wid].shortName} — {WEAPON_DEFS[wid].title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Starting Level (triggers sequential card picks!) */}
-              <div className="space-y-2 pt-1 border-t border-zinc-900/10">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-700">
-                    Niveau de départ
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-zinc-500 font-mono tabular-nums">
-                      {startLevel > 1
-                        ? `${startLevel} cartes d'affilée`
-                        : 'Départ standard'}
-                    </span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={75}
-                      value={startLevel}
-                      onChange={(e) =>
-                        setStartLevel(Math.max(1, Math.min(75, Number(e.target.value) || 1)))
-                      }
-                      className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-right bg-white border border-zinc-900/20"
-                    />
-                  </div>
-                </div>
-                <input
-                  type="range"
-                  min={1}
-                  max={75}
-                  value={startLevel}
-                  onChange={(e) => setStartLevel(Number(e.target.value))}
-                  className="w-full accent-zinc-900 cursor-pointer"
-                />
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {LEVEL_PRESETS.map((lv) => (
-                    <button
-                      key={lv}
-                      type="button"
-                      onClick={() => setStartLevel(lv)}
-                      className={`px-2.5 py-1 text-[11px] font-mono tabular-nums border cursor-pointer transition-colors ${
-                        startLevel === lv
-                          ? 'bg-zinc-900 text-white border-zinc-900'
-                          : 'bg-white text-zinc-700 border-zinc-900/15 hover:border-zinc-900/40'
-                      }`}
-                    >
-                      Niv. {lv}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Starting Minute */}
-              <div className="space-y-2 pt-1 border-t border-zinc-900/10">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-700">
-                    Minute de jeu
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-zinc-500 font-mono tabular-nums">
-                      {startMinute >= 9 ? 'Director adaptatif actif' : 'Scaling normal'}
-                    </span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={60}
-                      value={startMinute}
-                      onChange={(e) =>
-                        setStartMinute(Math.max(0, Math.min(60, Number(e.target.value) || 0)))
-                      }
-                      className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-right bg-white border border-zinc-900/20"
-                    />
-                  </div>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={40}
-                  value={Math.min(40, startMinute)}
-                  onChange={(e) => setStartMinute(Number(e.target.value))}
-                  className="w-full accent-zinc-900 cursor-pointer"
-                />
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {MINUTE_PRESETS.map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setStartMinute(m)}
-                      className={`px-2.5 py-1 text-[11px] font-mono tabular-nums border cursor-pointer transition-colors ${
-                        startMinute === m
-                          ? 'bg-zinc-900 text-white border-zinc-900'
-                          : 'bg-white text-zinc-700 border-zinc-900/15 hover:border-zinc-900/40'
-                      }`}
-                    >
-                      {m} min
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Game Speed + God Mode */}
-              <div className="space-y-2 pt-1 border-t border-zinc-900/10">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-700">
-                    Vitesse de jeu
-                  </span>
-                  <span className="text-xs font-mono tabular-nums text-zinc-600">
-                    ×{customSpeed}
-                  </span>
-                </div>
-                <div className="grid grid-cols-6 gap-1">
-                  {SPEED_OPTIONS.map((spd) => (
-                    <button
-                      key={spd}
-                      type="button"
-                      onClick={() => setCustomSpeed(spd)}
-                      className={`py-1.5 text-xs font-mono tabular-nums border cursor-pointer transition-colors ${
-                        customSpeed === spd
-                          ? 'bg-zinc-900 text-white border-zinc-900 font-semibold'
-                          : 'bg-white text-zinc-800 border-zinc-900/15 hover:border-zinc-900/40'
-                      }`}
-                    >
-                      ×{spd}
-                    </button>
-                  ))}
-                </div>
-
-                <label className="flex items-center justify-between pt-2 cursor-pointer select-none">
-                  <span className="text-xs text-zinc-700 font-medium">
-                    Activer l&apos;invincibilité (God Mode)
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={customGodMode}
-                    onChange={(e) => setCustomGodMode(e.target.checked)}
-                    className="w-4 h-4 accent-zinc-900 cursor-pointer"
-                  />
-                </label>
-              </div>
-
-              {/* Primary Launch CTA */}
-              <button
-                type="button"
-                onClick={handleLaunch}
-                className="w-full py-3 px-4 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                <span>
-                  Démarrer la partie custom
-                  {startLevel > 1 ? ` (${startLevel} cartes)` : ''}
-                </span>
-              </button>
-                </motion.div>
-              ) : tab === 'give' ? (
-                <motion.div
-                  key="debug-give"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="space-y-4"
-                >
-              {/* Account / Meta Gives */}
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-zinc-700">
-                  Progression &amp; Compte
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={onGrantAccountMax}
-                    className="px-3 py-2.5 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-medium text-left transition-colors cursor-pointer"
-                  >
-                    Niv. 100 &amp; Skins
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onGrantMaxMerits}
-                    className="px-3 py-2.5 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-medium text-left transition-colors cursor-pointer"
-                  >
-                    Max Mérites
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onUnlockAllCodex}
-                    className="px-3 py-2.5 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-medium text-left transition-colors cursor-pointer"
-                  >
-                    Tout le Codex
-                  </button>
-                </div>
-              </div>
-
-              {/* Live Run Tools */}
-              <div className="space-y-3 pt-2 border-t border-zinc-900/12">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-700">
-                    En partie (en direct)
-                  </span>
-                  {!inRun && (
-                    <span className="text-[11px] text-zinc-500">
-                      Lance une partie pour utiliser ces outils
-                    </span>
-                  )}
-                </div>
-
-                {/* Live Speed */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] text-zinc-600">
-                    <span>Vitesse de jeu actuelle</span>
-                    <span className="font-mono tabular-nums font-semibold">×{currentSpeed}</span>
-                  </div>
-                  <div className="grid grid-cols-6 gap-1">
-                    {SPEED_OPTIONS.map((spd) => (
-                      <button
-                        key={spd}
-                        type="button"
-                        onClick={() => onChangeGameSpeed(spd)}
-                        className={`py-1.5 text-xs font-mono tabular-nums border cursor-pointer transition-colors ${
-                          currentSpeed === spd
-                            ? 'bg-zinc-900 text-white border-zinc-900 font-semibold'
-                            : 'bg-white text-zinc-800 border-zinc-900/15 hover:border-zinc-900/40'
-                        }`}
-                      >
-                        ×{spd}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Quick Card Gives & God Mode */}
-                <div className={`grid grid-cols-2 sm:grid-cols-4 gap-1.5 ${!inRun ? 'opacity-45 pointer-events-none' : ''}`}>
-                  <button
-                    type="button"
-                    onClick={() => onQueueCards(1)}
-                    className="px-2.5 py-2 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-mono cursor-pointer transition-colors"
-                  >
-                    +1 Carte
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onQueueCards(5)}
-                    className="px-2.5 py-2 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-mono cursor-pointer transition-colors"
-                  >
-                    +5 Cartes
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onQueueCards(10)}
-                    className="px-2.5 py-2 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-mono cursor-pointer transition-colors"
-                  >
-                    +10 Cartes
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onFullHeal}
-                    className="px-2.5 py-2 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-medium cursor-pointer transition-colors"
-                  >
-                    Soin 100%
-                  </button>
-                </div>
-
-                {/* God Mode Toggle */}
-                <div className={!inRun ? 'opacity-45 pointer-events-none' : ''}>
-                  <button
-                    type="button"
-                    onClick={onToggleGodMode}
-                    className={`w-full py-2 px-3 border text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors ${
-                      godMode
-                        ? 'bg-zinc-900 text-white border-zinc-900'
-                        : 'bg-white text-zinc-800 border-zinc-900/20 hover:border-zinc-900/45'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Shield className="w-3.5 h-3.5" />
-                      Invincibilité (God Mode)
-                    </span>
-                    <span className="font-mono text-[11px]">
-                      {godMode ? 'ACTIF' : 'INACTIF'}
-                    </span>
-                  </button>
-                </div>
-
-                {/* Give Specific Weapon */}
-                <div className={`space-y-1.5 ${!inRun ? 'opacity-45 pointer-events-none' : ''}`}>
-                  <div className="text-[11px] font-semibold text-zinc-600">Give Arme</div>
-                  <div className="flex items-center gap-1.5">
-                    <select
-                      value={giveWeaponId}
-                      onChange={(e) => setGiveWeaponId(e.target.value as WeaponId)}
-                      className="flex-1 min-w-0 px-2.5 py-2 text-xs bg-white border border-zinc-900/20 text-zinc-900"
-                    >
-                      {WEAPON_ORDER.map((wid) => (
-                        <option key={wid} value={wid}>
-                          {WEAPON_DEFS[wid].shortName}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => onGrantWeapon(giveWeaponId, false)}
-                      className="px-3 py-2 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                    >
-                      +1 Rang
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onGrantWeapon(giveWeaponId, true)}
-                      className="px-3 py-2 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors flex items-center gap-1"
-                    >
-                      <Swords className="w-3.5 h-3.5" />
-                      Max
-                    </button>
-                  </div>
-                </div>
-
-                {/* Give Specific Passive */}
-                <div className={`space-y-1.5 ${!inRun ? 'opacity-45 pointer-events-none' : ''}`}>
-                  <div className="text-[11px] font-semibold text-zinc-600">Give Passif</div>
-                  <div className="flex items-center gap-1.5">
-                    <select
-                      value={givePassiveId}
-                      onChange={(e) => setGivePassiveId(e.target.value as PassiveId)}
-                      className="flex-1 min-w-0 px-2.5 py-2 text-xs bg-white border border-zinc-900/20 text-zinc-900"
-                    >
-                      {PASSIVE_ORDER.map((pid) => (
-                        <option key={pid} value={pid}>
-                          {PASSIVE_DEFS[pid].shortName}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => onGrantPassive(givePassiveId)}
-                      className="px-3 py-2 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors flex items-center gap-1"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      +1 Rang
-                    </button>
-                  </div>
-                </div>
-
-                {/* Time / Boss / Wave / Clear */}
-                <div className={`grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 ${!inRun ? 'opacity-45 pointer-events-none' : ''}`}>
-                  <button
-                    type="button"
-                    onClick={() => onAdvanceMinutes(2)}
-                    className="px-2.5 py-2 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Timer className="w-3.5 h-3.5" />
-                    +2 min
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onSpawnBoss}
-                    className="px-2.5 py-2 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-medium cursor-pointer transition-colors"
-                  >
-                    Spawn Boss
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onTriggerSpecialWave}
-                    className="px-2.5 py-2 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Zap className="w-3.5 h-3.5" />
-                    Vague Spé.
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onClearEnemies}
-                    className="px-2.5 py-2 bg-white hover:bg-zinc-900 hover:text-white border border-zinc-900/20 text-xs font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Nettoyer
-                  </button>
-                </div>
-              </div>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="debug-perf-quota"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="space-y-4"
-                >
-                  {/* Section A: Live 3D Engine & Adaptive 40 FPS DPR */}
-                  <div className="p-3 bg-white border border-zinc-900/15 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
-                        <Gauge className="w-4 h-4 text-emerald-600" />
-                        <span>Moteur 3D &amp; Cible 40 FPS</span>
+                    {/* Starting Level (triggers sequential card picks!) */}
+                    <div className="space-y-2 pt-2 border-t-2 border-[#0E0E10]/15">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-xs font-extrabold text-[#0E0E10]">
+                          {isFr ? 'Niveau de départ' : 'Starting level'}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-[#52525B] font-mono tabular-nums">
+                            {startLevel > 1
+                              ? isFr
+                                ? `${startLevel} cartes d’affilée`
+                                : `${startLevel} cards in a row`
+                              : isFr
+                                ? 'Départ standard'
+                                : 'Standard start'}
+                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={75}
+                            value={startLevel}
+                            onChange={(e) =>
+                              setStartLevel(Math.max(1, Math.min(75, Number(e.target.value) || 1)))
+                            }
+                            className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-right bg-[#FFFFFF] border-2 border-[#0E0E10]"
+                          />
+                        </div>
                       </div>
-                      <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-emerald-100 text-emerald-900 border border-emerald-300">
-                        Régulation Auto DPR
+                      <input
+                        type="range"
+                        min={1}
+                        max={75}
+                        value={startLevel}
+                        onChange={(e) => setStartLevel(Number(e.target.value))}
+                        className="w-full accent-[#0E0E10] cursor-pointer"
+                      />
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {LEVEL_PRESETS.map((lv) => (
+                          <button
+                            key={lv}
+                            type="button"
+                            onClick={() => setStartLevel(lv)}
+                            className={`px-2.5 py-1 text-[11px] font-mono tabular-nums border-2 cursor-pointer transition-colors ${
+                              startLevel === lv
+                                ? 'bg-[#0E0E10] text-[#FFFFFF] border-[#0E0E10] font-bold'
+                                : 'bg-[#FFFFFF] text-[#0E0E10] border-[#0E0E10]/30 hover:border-[#0E0E10]'
+                            }`}
+                          >
+                            {isFr ? 'Niv.' : 'Lv.'} {lv}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Starting Minute */}
+                    <div className="space-y-2 pt-2 border-t-2 border-[#0E0E10]/15">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-xs font-extrabold text-[#0E0E10]">
+                          {isFr ? 'Minute de jeu' : 'Starting minute'}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-[#52525B] font-mono tabular-nums">
+                            {startMinute >= 9
+                              ? isFr
+                                ? 'Director adaptatif actif'
+                                : 'Adaptive director active'
+                              : isFr
+                                ? 'Scaling normal'
+                                : 'Standard scaling'}
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={60}
+                            value={startMinute}
+                            onChange={(e) =>
+                              setStartMinute(Math.max(0, Math.min(60, Number(e.target.value) || 0)))
+                            }
+                            className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-right bg-[#FFFFFF] border-2 border-[#0E0E10]"
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={40}
+                        value={Math.min(40, startMinute)}
+                        onChange={(e) => setStartMinute(Number(e.target.value))}
+                        className="w-full accent-[#0E0E10] cursor-pointer"
+                      />
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {MINUTE_PRESETS.map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setStartMinute(m)}
+                            className={`px-2.5 py-1 text-[11px] font-mono tabular-nums border-2 cursor-pointer transition-colors ${
+                              startMinute === m
+                                ? 'bg-[#0E0E10] text-[#FFFFFF] border-[#0E0E10] font-bold'
+                                : 'bg-[#FFFFFF] text-[#0E0E10] border-[#0E0E10]/30 hover:border-[#0E0E10]'
+                            }`}
+                          >
+                            {m} min
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Game Speed + God Mode */}
+                    <div className="space-y-2 pt-2 border-t-2 border-[#0E0E10]/15">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold text-[#0E0E10]">
+                          {isFr ? 'Vitesse de jeu' : 'Game speed'}
+                        </span>
+                        <span className="text-xs font-mono font-bold tabular-nums text-[#0E0E10]">
+                          ×{customSpeed}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-5 sm:grid-cols-9 gap-1">
+                        {SPEED_OPTIONS.map((spd) => (
+                          <button
+                            key={spd}
+                            type="button"
+                            onClick={() => setCustomSpeed(spd)}
+                            className={`py-1.5 text-xs font-mono tabular-nums border-2 cursor-pointer transition-colors ${
+                              customSpeed === spd
+                                ? 'bg-[#0E0E10] text-[#FFFFFF] border-[#0E0E10] font-bold'
+                                : 'bg-[#FFFFFF] text-[#0E0E10] border-[#0E0E10]/30 hover:border-[#0E0E10]'
+                            }`}
+                          >
+                            ×{spd}
+                          </button>
+                        ))}
+                      </div>
+
+                      <label className="flex items-center justify-between pt-2 cursor-pointer select-none">
+                        <span className="text-xs text-[#0E0E10] font-semibold">
+                          {isFr
+                            ? 'Activer l’invincibilité (God Mode)'
+                            : 'Enable invincibility (God Mode)'}
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={customGodMode}
+                          onChange={(e) => setCustomGodMode(e.target.checked)}
+                          className="w-4 h-4 accent-[#0E0E10] cursor-pointer"
+                        />
+                      </label>
+                    </div>
+
+                    {/* Primary Launch CTA */}
+                    <button
+                      type="button"
+                      onClick={handleLaunch}
+                      className="w-full py-3 px-4 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_3px_0_#D97706] text-xs font-mono font-extrabold uppercase tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Play className="w-4 h-4 fill-current" />
+                      <span>
+                        {isFr ? 'Démarrer la partie custom' : 'Start custom run'}
+                        {startLevel > 1
+                          ? isFr
+                            ? ` (${startLevel} cartes)`
+                            : ` (${startLevel} cards)`
+                          : ''}
                       </span>
+                    </button>
+                  </motion.div>
+                ) : tab === 'give' ? (
+                  <motion.div
+                    key="debug-give"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    className="space-y-4"
+                  >
+                    {/* Account / Meta Gives */}
+                    <div className="space-y-2">
+                      <div className="text-xs font-extrabold text-[#0E0E10]">
+                        {isFr ? 'Progression & Compte' : 'Progression & Account'}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={onGrantAccountMax}
+                          className="px-3 py-2.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-xs font-bold text-left transition-colors cursor-pointer"
+                        >
+                          {isFr ? 'Niv. 100 & Skins' : 'Lv. 100 & Skins'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onGrantMaxMerits}
+                          className="px-3 py-2.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-xs font-bold text-left transition-colors cursor-pointer"
+                        >
+                          {isFr ? 'Max Mérites' : 'Max Merits'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onUnlockAllCodex}
+                          className="px-3 py-2.5 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-xs font-bold text-left transition-colors cursor-pointer"
+                        >
+                          {isFr ? 'Tout le Codex' : 'Unlock Codex'}
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      <div className="p-2 bg-zinc-50 border border-zinc-200">
-                        <div className="text-[10px] font-medium text-zinc-500 uppercase">Framerate</div>
-                        <div className="flex items-baseline gap-1 mt-0.5">
-                          <span className={`text-base font-bold font-mono ${
-                            (liveRenderStats?.fps ?? 60) >= 40
-                              ? 'text-emerald-600'
-                              : (liveRenderStats?.fps ?? 60) >= 32
-                                ? 'text-amber-600'
-                                : 'text-rose-600'
-                          }`}>
-                            {liveRenderStats ? Math.round(liveRenderStats.fps) : '--'}
+                    {/* Live Run Tools */}
+                    <div className="space-y-3 pt-2 border-t-2 border-[#0E0E10]/15">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-xs font-extrabold text-[#0E0E10]">
+                          {isFr ? 'En partie (en direct)' : 'In-run (live)'}
+                        </span>
+                        {!inRun && (
+                          <span className="text-[11px] text-[#52525B]">
+                            {isFr
+                              ? 'Lance une partie pour utiliser ces outils'
+                              : 'Start a run to use these tools'}
                           </span>
-                          <span className="text-[10px] text-zinc-500 font-mono">FPS</span>
+                        )}
+                      </div>
+
+                      {/* Live Speed */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] text-[#52525B]">
+                          <span>{isFr ? 'Vitesse de jeu actuelle' : 'Current game speed'}</span>
+                          <span className="font-mono tabular-nums font-bold text-[#0E0E10]">×{currentSpeed}</span>
                         </div>
-                        <div className="text-[10px] text-zinc-500 font-mono mt-0.5">
-                          {liveRenderStats ? `${liveRenderStats.frameMs.toFixed(1)}ms` : '--'}
+                        <div className="grid grid-cols-5 sm:grid-cols-9 gap-1">
+                          {SPEED_OPTIONS.map((spd) => (
+                            <button
+                              key={spd}
+                              type="button"
+                              onClick={() => onChangeGameSpeed(spd)}
+                              className={`py-1.5 text-xs font-mono tabular-nums border-2 cursor-pointer transition-colors ${
+                                currentSpeed === spd
+                                  ? 'bg-[#0E0E10] text-[#FFFFFF] border-[#0E0E10] font-bold'
+                                  : 'bg-[#FFFFFF] text-[#0E0E10] border-[#0E0E10]/30 hover:border-[#0E0E10]'
+                              }`}
+                            >
+                              ×{spd}
+                            </button>
+                          ))}
                         </div>
                       </div>
 
-                      <div className="p-2 bg-zinc-50 border border-zinc-200">
-                        <div className="text-[10px] font-medium text-zinc-500 uppercase">Résolution DPR</div>
-                        <div className="flex items-baseline gap-1 mt-0.5">
-                          <span className="text-base font-bold font-mono text-zinc-900">
-                            {liveRenderStats ? `${liveRenderStats.effectiveDpr.toFixed(2)}×` : '--'}
+                      {/* Quick Card Gives & God Mode */}
+                      <div className={`grid grid-cols-2 sm:grid-cols-4 gap-1.5 ${!inRun ? 'opacity-45 pointer-events-none' : ''}`}>
+                        <button
+                          type="button"
+                          onClick={() => onQueueCards(1)}
+                          className="px-2.5 py-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10]/40 hover:border-[#0E0E10] text-xs font-mono font-bold cursor-pointer transition-colors"
+                        >
+                          {isFr ? '+1 Carte' : '+1 Card'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onQueueCards(5)}
+                          className="px-2.5 py-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10]/40 hover:border-[#0E0E10] text-xs font-mono font-bold cursor-pointer transition-colors"
+                        >
+                          {isFr ? '+5 Cartes' : '+5 Cards'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onQueueCards(10)}
+                          className="px-2.5 py-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10]/40 hover:border-[#0E0E10] text-xs font-mono font-bold cursor-pointer transition-colors"
+                        >
+                          {isFr ? '+10 Cartes' : '+10 Cards'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onFullHeal}
+                          className="px-2.5 py-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10]/40 hover:border-[#0E0E10] text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          {isFr ? 'Soin 100%' : 'Full Heal'}
+                        </button>
+                      </div>
+
+                      {/* God Mode Toggle */}
+                      <div className={!inRun ? 'opacity-45 pointer-events-none' : ''}>
+                        <button
+                          type="button"
+                          onClick={onToggleGodMode}
+                          className={`w-full py-2 px-3 border-2 text-xs font-bold flex items-center justify-between cursor-pointer transition-colors ${
+                            godMode
+                              ? 'bg-[#0E0E10] text-[#FFFFFF] border-[#0E0E10]'
+                              : 'bg-[#FFFFFF] text-[#0E0E10] border-[#0E0E10]/40 hover:border-[#0E0E10]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <Shield className="w-3.5 h-3.5" />
+                            {isFr ? 'Invincibilité (God Mode)' : 'Invincibility (God Mode)'}
                           </span>
-                          <span className="text-[10px] text-zinc-500 font-mono">
-                            {liveRenderStats ? `(${Math.round(liveRenderStats.dynamicScale * 100)}%)` : ''}
+                          <span className="font-mono text-[11px]">
+                            {godMode ? (isFr ? 'ACTIF' : 'ON') : isFr ? 'INACTIF' : 'OFF'}
+                          </span>
+                        </button>
+                      </div>
+
+                      {/* Give Specific Weapon */}
+                      <div className={`space-y-1.5 ${!inRun ? 'opacity-45 pointer-events-none' : ''}`}>
+                        <div className="text-[11px] font-bold text-[#52525B]">
+                          {isFr ? 'Donner une arme' : 'Give Weapon'}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={giveWeaponId}
+                            onChange={(e) => setGiveWeaponId(e.target.value as WeaponId)}
+                            className="flex-1 min-w-0 px-2.5 py-2 text-xs bg-[#FFFFFF] border-2 border-[#0E0E10] text-[#0E0E10]"
+                          >
+                            {WEAPON_ORDER.map((wid) => {
+                              const wText = getWeaponBaseText(WEAPON_DEFS[wid], lang);
+                              return (
+                                <option key={wid} value={wid}>
+                                  {wText.shortName} — {wText.title}
+                                </option>
+                              );
+                            })}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => onGrantWeapon(giveWeaponId, false)}
+                            className="px-3 py-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                          >
+                            {isFr ? '+1 Rang' : '+1 Rank'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onGrantWeapon(giveWeaponId, true)}
+                            className="px-3 py-2 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-2 border-[#0E0E10] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors flex items-center gap-1"
+                          >
+                            <Swords className="w-3.5 h-3.5" />
+                            Max
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Give Specific Passive */}
+                      <div className={`space-y-1.5 ${!inRun ? 'opacity-45 pointer-events-none' : ''}`}>
+                        <div className="text-[11px] font-bold text-[#52525B]">
+                          {isFr ? 'Donner un passif' : 'Give Passive'}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={givePassiveId}
+                            onChange={(e) => setGivePassiveId(e.target.value as PassiveId)}
+                            className="flex-1 min-w-0 px-2.5 py-2 text-xs bg-[#FFFFFF] border-2 border-[#0E0E10] text-[#0E0E10]"
+                          >
+                            {PASSIVE_ORDER.map((pid) => (
+                              <option key={pid} value={pid}>
+                                {localizePassiveDef(PASSIVE_DEFS[pid], lang).shortName}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => onGrantPassive(givePassiveId)}
+                            className="px-3 py-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors flex items-center gap-1"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            {isFr ? '+1 Rang' : '+1 Rank'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Time / Boss / Wave / Clear */}
+                      <div className={`grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 ${!inRun ? 'opacity-45 pointer-events-none' : ''}`}>
+                        <button
+                          type="button"
+                          onClick={() => onAdvanceMinutes(2)}
+                          className="px-2.5 py-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10]/40 hover:border-[#0E0E10] text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Timer className="w-3.5 h-3.5" />
+                          +2 min
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onSpawnBoss}
+                          className="px-2.5 py-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10]/40 hover:border-[#0E0E10] text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          {isFr ? 'Spawn Boss' : 'Spawn Boss'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onTriggerSpecialWave}
+                          className="px-2.5 py-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10]/40 hover:border-[#0E0E10] text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Zap className="w-3.5 h-3.5" />
+                          {isFr ? 'Vague Spé.' : 'Special Wave'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onClearEnemies}
+                          className="px-2.5 py-2 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-2 border-[#0E0E10]/40 hover:border-[#0E0E10] text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          {isFr ? 'Nettoyer' : 'Clear'}
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="debug-perf-quota"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    className="space-y-4"
+                  >
+                    {/* Section A: Live 3D Engine & Adaptive 40 FPS DPR */}
+                    <div className="p-3 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0E0E10]">
+                          <Gauge className="w-4 h-4 text-[#059669]" />
+                          <span>
+                            {isFr ? 'Moteur 3D & Cible 40 FPS' : '3D Engine & 40 FPS Target'}
                           </span>
                         </div>
-                        <div className="text-[10px] text-zinc-500 font-mono mt-0.5 truncate">
-                          {liveRenderStats?.canvasWidth && liveRenderStats?.canvasHeight
-                            ? `${liveRenderStats.canvasWidth}×${liveRenderStats.canvasHeight}`
-                            : 'Plancher 50%'}
-                        </div>
-                      </div>
-
-                      <div className="p-2 bg-zinc-50 border border-zinc-200">
-                        <div className="text-[10px] font-medium text-zinc-500 uppercase">Preset Qualité</div>
-                        <div className="text-xs font-bold font-mono text-zinc-800 mt-1 truncate">
-                          {liveRenderStats?.qualityPreset ?? 'Normal'}
-                        </div>
-                        <div className="text-[10px] text-zinc-500 font-mono mt-0.5 truncate">
-                          {liveRenderStats
-                            ? `${liveRenderStats.shadowsActive ? 'Ombres ON' : 'Ombres OFF'} · ${liveRenderStats.postFxActive ? 'Post ON' : 'Post OFF'}`
-                            : 'Ombres dynamiques'}
-                        </div>
-                      </div>
-
-                      <div className="p-2 bg-zinc-50 border border-zinc-200">
-                        <div className="text-[10px] font-medium text-zinc-500 uppercase">Draw Calls</div>
-                        <div className="text-xs font-bold font-mono text-zinc-900 mt-1">
-                          {liveRenderStats?.drawCalls ?? '--'}
-                        </div>
-                        <div className="text-[10px] text-zinc-500 font-mono mt-0.5">
-                          {liveRenderStats ? `${(liveRenderStats.triangles / 1000).toFixed(1)}k tris` : '--'}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="text-[11px] leading-relaxed text-zinc-600 bg-zinc-100/70 p-2 border border-zinc-200 font-mono truncate">
-                      GPU: {liveRenderStats?.gpuRenderer ?? '--'}
-                      {liveRenderStats?.isSoftwareGl ? ' (SOFTWARE)' : ''}
-                    </div>
-                  </div>
-
-                  {/* Section B: Session Telemetry (Firebase & TurboWarp) */}
-                  <div className="p-3 bg-white border border-zinc-900/15 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
-                        <Database className="w-4 h-4 text-sky-600" />
-                        <span>Télémétrie Session · Firebase &amp; TurboWarp</span>
-                      </div>
-                      <span className="text-[10px] font-mono text-zinc-500">Temps réel</span>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      <div className="p-2 bg-zinc-50 border border-zinc-200">
-                        <div className="text-[10px] font-medium text-zinc-500 uppercase">Lectures Firestore</div>
-                        <div className="text-base font-bold font-mono text-sky-700 mt-0.5">
-                          {liveQuotaSnap.reads}
-                        </div>
-                        <div className="text-[10px] text-zinc-500">Quota: 50 000/j</div>
-                      </div>
-
-                      <div className="p-2 bg-zinc-50 border border-zinc-200">
-                        <div className="text-[10px] font-medium text-zinc-500 uppercase">Écritures &amp; Del</div>
-                        <div className="text-base font-bold font-mono text-amber-700 mt-0.5">
-                          {liveQuotaSnap.writes}
-                        </div>
-                        <div className="text-[10px] text-zinc-500">
-                          {liveQuotaSnap.deletes > 0 ? `(${liveQuotaSnap.deletes} del)` : 'Quota: 40 000/j'}
-                        </div>
-                      </div>
-
-                      <div className="p-2 bg-zinc-50 border border-zinc-200">
-                        <div className="text-[10px] font-medium text-zinc-500 uppercase">Pushes Firestore</div>
-                        <div className="text-base font-bold font-mono text-zinc-800 mt-0.5">
-                          {liveQuotaSnap.realtimePushes}
-                        </div>
-                        <div className="text-[10px] text-zinc-500">Écoutes: {liveQuotaSnap.activeListeners}</div>
-                      </div>
-
-                      <div className="p-2 bg-zinc-50 border border-zinc-200">
-                        <div className="text-[10px] font-medium text-zinc-500 uppercase">Relais TurboWarp</div>
-                        <div className="text-xs font-bold font-mono text-emerald-700 mt-1">
-                          ↑{liveQuotaSnap.twPacketsSent} · ↓{liveQuotaSnap.twPacketsReceived}
-                        </div>
-                        <div className="text-[10px] text-zinc-500">Paquets relais</div>
-                      </div>
-                    </div>
-
-                    {/* Breakdown by category */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-mono bg-zinc-50 p-2 border border-zinc-200">
-                      <div>
-                        <span className="text-zinc-500">Profil: </span>
-                        <span className="font-semibold text-zinc-800">
-                          {liveQuotaSnap.byCategory.profile.reads}r/{liveQuotaSnap.byCategory.profile.writes}w
+                        <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#ECFDF5] text-[#065F46] border border-[#059669]">
+                          {isFr ? 'Régulation Auto DPR' : 'Auto DPR Scaling'}
                         </span>
                       </div>
-                      <div>
-                        <span className="text-zinc-500">Leaderboard: </span>
-                        <span className="font-semibold text-zinc-800">
-                          {liveQuotaSnap.byCategory.leaderboard.reads}r/{liveQuotaSnap.byCategory.leaderboard.writes}w
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="p-2.5 bg-[#F5F4F0] border border-[#0E0E10]/25">
+                          <div className="text-[10px] font-bold text-[#52525B] uppercase">
+                            {isFr ? 'Framerate' : 'Framerate'}
+                          </div>
+                          <div className="flex items-baseline gap-1 mt-0.5">
+                            <span
+                              className={`text-base font-bold font-mono tabular-nums ${
+                                (liveRenderStats?.fps ?? 60) >= 40
+                                  ? 'text-[#059669]'
+                                  : (liveRenderStats?.fps ?? 60) >= 32
+                                    ? 'text-[#D97706]'
+                                    : 'text-[#BE123C]'
+                              }`}
+                            >
+                              {liveRenderStats ? Math.round(liveRenderStats.fps) : '--'}
+                            </span>
+                            <span className="text-[10px] text-[#52525B] font-mono">FPS</span>
+                          </div>
+                          <div className="text-[10px] text-[#52525B] font-mono mt-0.5 tabular-nums leading-snug">
+                            {liveRenderStats ? `${liveRenderStats.frameMs.toFixed(1)} ms` : '--'}
+                          </div>
+                        </div>
+
+                        <div className="p-2.5 bg-[#F5F4F0] border border-[#0E0E10]/25">
+                          <div className="text-[10px] font-bold text-[#52525B] uppercase">
+                            {isFr ? 'Résolution DPR' : 'DPR Resolution'}
+                          </div>
+                          <div className="flex items-baseline gap-1 mt-0.5">
+                            <span className="text-base font-bold font-mono text-[#0E0E10] tabular-nums">
+                              {liveRenderStats ? `${liveRenderStats.effectiveDpr.toFixed(2)}×` : '--'}
+                            </span>
+                            <span className="text-[10px] text-[#52525B] font-mono tabular-nums">
+                              {liveRenderStats ? `(${Math.round(liveRenderStats.dynamicScale * 100)}%)` : ''}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-[#52525B] font-mono mt-0.5 whitespace-normal leading-snug tabular-nums">
+                            {liveRenderStats?.canvasWidth && liveRenderStats?.canvasHeight
+                              ? `${liveRenderStats.canvasWidth}×${liveRenderStats.canvasHeight}`
+                              : isFr
+                                ? 'Plancher 50%'
+                                : 'Floor 50%'}
+                          </div>
+                        </div>
+
+                        <div className="p-2.5 bg-[#F5F4F0] border border-[#0E0E10]/25">
+                          <div className="text-[10px] font-bold text-[#52525B] uppercase">
+                            {isFr ? 'Preset Qualité' : 'Quality Preset'}
+                          </div>
+                          <div className="text-xs font-bold font-mono text-[#0E0E10] mt-1 leading-snug">
+                            {liveRenderStats?.qualityPreset ?? 'Normal'}
+                          </div>
+                          <div className="text-[10px] text-[#52525B] font-mono mt-0.5 whitespace-normal leading-snug">
+                            {liveRenderStats
+                              ? isFr
+                                ? `Ombres: ${liveRenderStats.shadowsActive ? 'ON' : 'OFF'} / Post: ${liveRenderStats.postFxActive ? 'ON' : 'OFF'}`
+                                : `Shadows: ${liveRenderStats.shadowsActive ? 'ON' : 'OFF'} / Post: ${liveRenderStats.postFxActive ? 'ON' : 'OFF'}`
+                              : isFr
+                                ? 'Ombres dynamiques'
+                                : 'Dynamic shadows'}
+                          </div>
+                        </div>
+
+                        <div className="p-2.5 bg-[#F5F4F0] border border-[#0E0E10]/25">
+                          <div className="text-[10px] font-bold text-[#52525B] uppercase">
+                            Draw Calls
+                          </div>
+                          <div className="text-xs font-bold font-mono text-[#0E0E10] mt-1 tabular-nums">
+                            {liveRenderStats?.drawCalls ?? '--'}
+                          </div>
+                          <div className="text-[10px] text-[#52525B] font-mono mt-0.5 tabular-nums leading-snug">
+                            {liveRenderStats ? `${(liveRenderStats.triangles / 1000).toFixed(1)}k tris` : '--'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-[10px] leading-snug text-[#3F3F46] bg-[#F5F4F0] p-2 border border-[#0E0E10]/25 font-mono break-all whitespace-normal">
+                        GPU: {liveRenderStats?.gpuRenderer ?? '--'}
+                        {liveRenderStats?.isSoftwareGl ? ' (SOFTWARE)' : ''}
+                      </div>
+                    </div>
+
+                    {/* Section B: Session Telemetry (Firebase & TurboWarp) */}
+                    <div className="p-3 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0E0E10]">
+                          <Database className="w-4 h-4 text-[#0284C7]" />
+                          <span>
+                            {isFr
+                              ? 'Télémétrie Session · Firebase & TurboWarp'
+                              : 'Session Telemetry · Firebase & TurboWarp'}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-mono text-[#52525B]">
+                          {isFr ? 'Temps réel' : 'Realtime'}
                         </span>
                       </div>
-                      <div>
-                        <span className="text-zinc-500">Salons: </span>
-                        <span className="font-semibold text-zinc-800">
-                          {liveQuotaSnap.byCategory.rooms.reads}r/{liveQuotaSnap.byCategory.rooms.writes}w
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="p-2 bg-[#F5F4F0] border border-[#0E0E10]/25">
+                          <div className="text-[10px] font-bold text-[#52525B] uppercase">
+                            {isFr ? 'Lectures Firestore' : 'Firestore Reads'}
+                          </div>
+                          <div className="text-base font-bold font-mono text-[#0369A1] mt-0.5 tabular-nums">
+                            {liveQuotaSnap.reads}
+                          </div>
+                          <div className="text-[10px] text-[#52525B] tabular-nums">
+                            {isFr ? 'Quota : 50 000/j' : 'Quota: 50,000/day'}
+                          </div>
+                        </div>
+
+                        <div className="p-2 bg-[#F5F4F0] border border-[#0E0E10]/25">
+                          <div className="text-[10px] font-bold text-[#52525B] uppercase">
+                            {isFr ? 'Écritures & Del' : 'Writes & Deletes'}
+                          </div>
+                          <div className="text-base font-bold font-mono text-[#B45309] mt-0.5 tabular-nums">
+                            {liveQuotaSnap.writes}
+                          </div>
+                          <div className="text-[10px] text-[#52525B] tabular-nums">
+                            {liveQuotaSnap.deletes > 0
+                              ? `(${liveQuotaSnap.deletes} del)`
+                              : isFr
+                                ? 'Quota : 40 000/j'
+                                : 'Quota: 40,000/day'}
+                          </div>
+                        </div>
+
+                        <div className="p-2 bg-[#F5F4F0] border border-[#0E0E10]/25">
+                          <div className="text-[10px] font-bold text-[#52525B] uppercase">
+                            {isFr ? 'Pushes Firestore' : 'Firestore Pushes'}
+                          </div>
+                          <div className="text-base font-bold font-mono text-[#0E0E10] mt-0.5 tabular-nums">
+                            {liveQuotaSnap.realtimePushes}
+                          </div>
+                          <div className="text-[10px] text-[#52525B] tabular-nums">
+                            {isFr ? 'Écoutes' : 'Listeners'}: {liveQuotaSnap.activeListeners}
+                          </div>
+                        </div>
+
+                        <div className="p-2 bg-[#F5F4F0] border border-[#0E0E10]/25">
+                          <div className="text-[10px] font-bold text-[#52525B] uppercase">
+                            {isFr ? 'Relais TurboWarp' : 'TurboWarp Relay'}
+                          </div>
+                          <div className="text-xs font-bold font-mono text-[#059669] mt-1 tabular-nums">
+                            ↑{liveQuotaSnap.twPacketsSent} · ↓{liveQuotaSnap.twPacketsReceived}
+                          </div>
+                          <div className="text-[10px] text-[#52525B]">
+                            {isFr ? 'Paquets relais' : 'Relay packets'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Breakdown by category */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-mono bg-[#F5F4F0] p-2 border border-[#0E0E10]/25 tabular-nums">
+                        <div>
+                          <span className="text-[#52525B]">{isFr ? 'Profil' : 'Profile'}: </span>
+                          <span className="font-bold text-[#0E0E10]">
+                            {liveQuotaSnap.byCategory.profile.reads}r/{liveQuotaSnap.byCategory.profile.writes}w
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#52525B]">Leaderboard: </span>
+                          <span className="font-bold text-[#0E0E10]">
+                            {liveQuotaSnap.byCategory.leaderboard.reads}r/{liveQuotaSnap.byCategory.leaderboard.writes}w
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#52525B]">{isFr ? 'Salons' : 'Rooms'}: </span>
+                          <span className="font-bold text-[#0E0E10]">
+                            {liveQuotaSnap.byCategory.rooms.reads}r/{liveQuotaSnap.byCategory.rooms.writes}w
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#52525B]">{isFr ? 'Membres' : 'Members'}: </span>
+                          <span className="font-bold text-[#0E0E10]">
+                            {liveQuotaSnap.byCategory.members.reads}r/{liveQuotaSnap.byCategory.members.writes}w
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* TurboWarp Buffer Digits */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-[#ECFDF5] text-[#065F46] p-2 border border-[#059669]">
+                        <span>
+                          {isFr ? 'Paquet Joueur (P1..P9) : ' : 'Player Packet (P1..P9): '}
+                          <strong className="font-mono">
+                            {isFr ? '169 / 256 chiffres' : '169 / 256 digits'}
+                          </strong>
+                        </span>
+                        <span>
+                          {isFr ? 'Signal Host : ' : 'Host Signal: '}
+                          <strong className="font-mono">
+                            {isFr ? '90-122 / 256 chiffres' : '90-122 / 256 digits'}
+                          </strong>
                         </span>
                       </div>
-                      <div>
-                        <span className="text-zinc-500">Membres: </span>
-                        <span className="font-semibold text-zinc-800">
-                          {liveQuotaSnap.byCategory.members.reads}r/{liveQuotaSnap.byCategory.members.writes}w
+                    </div>
+
+                    {/* Section C: Spark Quota Estimator & Legacy Comparison */}
+                    <div className="p-3 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] space-y-3">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0E0E10]">
+                          <BarChart3 className="w-4 h-4 text-[#4F46E5]" />
+                          <span>
+                            {isFr
+                              ? 'Simulateur de Quotas Firebase Spark (Plan Gratuit)'
+                              : 'Firebase Spark Quota Estimator (Free Tier)'}
+                          </span>
+                        </div>
+                        <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#EEF2FF] text-[#3730A3] border border-[#4F46E5]">
+                          50k reads · 40k writes
                         </span>
                       </div>
-                    </div>
 
-                    {/* TurboWarp Buffer Digits */}
-                    <div className="flex items-center justify-between text-[11px] bg-emerald-50 text-emerald-950 p-2 border border-emerald-200">
-                      <span>Taille paquet Joueur (P1..P9) : <strong className="font-mono">169 / 256 chiffres</strong></span>
-                      <span>Signal Host : <strong className="font-mono">90-122 / 256 chiffres</strong></span>
-                    </div>
-                  </div>
-
-                  {/* Section C: Spark Quota Estimator & Legacy Comparison */}
-                  <div className="p-3 bg-white border border-zinc-900/15 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
-                        <BarChart3 className="w-4 h-4 text-indigo-600" />
-                        <span>Simulateur de Quotas Firebase Spark (Plan Gratuit)</span>
-                      </div>
-                      <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-indigo-100 text-indigo-900 border border-indigo-300">
-                        50k reads · 40k writes
-                      </span>
-                    </div>
-
-                    {/* Interactive Parameter Controls */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[11px]">
-                          <span className="text-zinc-600 font-medium">Joueurs actifs (DAU)</span>
-                          <span className="font-mono font-bold text-zinc-900">{estDau}</span>
+                      {/* Interactive Parameter Controls */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px] gap-1">
+                            <span className="text-[#52525B] font-semibold">
+                              {isFr ? 'Joueurs actifs (DAU)' : 'Active users (DAU)'}
+                            </span>
+                            <span className="font-mono font-bold text-[#0E0E10] tabular-nums">{estDau}</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="10"
+                            max="300"
+                            step="10"
+                            value={estDau}
+                            onChange={(e) => setEstDau(Number(e.target.value))}
+                            className="w-full accent-[#0E0E10] cursor-pointer"
+                          />
                         </div>
-                        <input
-                          type="range"
-                          min="10"
-                          max="300"
-                          step="10"
-                          value={estDau}
-                          onChange={(e) => setEstDau(Number(e.target.value))}
-                          className="w-full accent-zinc-900 cursor-pointer"
-                        />
-                      </div>
 
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[11px]">
-                          <span className="text-zinc-600 font-medium">Parties / joueur / jour</span>
-                          <span className="font-mono font-bold text-zinc-900">{estRunsPerUser}</span>
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px] gap-1">
+                            <span className="text-[#52525B] font-semibold">
+                              {isFr ? 'Parties / joueur / j' : 'Runs / user / day'}
+                            </span>
+                            <span className="font-mono font-bold text-[#0E0E10] tabular-nums">{estRunsPerUser}</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="1"
+                            max="8"
+                            step="1"
+                            value={estRunsPerUser}
+                            onChange={(e) => setEstRunsPerUser(Number(e.target.value))}
+                            className="w-full accent-[#0E0E10] cursor-pointer"
+                          />
                         </div>
-                        <input
-                          type="range"
-                          min="1"
-                          max="8"
-                          step="1"
-                          value={estRunsPerUser}
-                          onChange={(e) => setEstRunsPerUser(Number(e.target.value))}
-                          className="w-full accent-zinc-900 cursor-pointer"
-                        />
-                      </div>
 
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[11px]">
-                          <span className="text-zinc-600 font-medium">Part Co-op multijoueur</span>
-                          <span className="font-mono font-bold text-zinc-900">{Math.round(estCoopShare * 100)}%</span>
-                        </div>
-                        <input
-                          type="range"
-                          min="0.1"
-                          max="0.8"
-                          step="0.05"
-                          value={estCoopShare}
-                          onChange={(e) => setEstCoopShare(Number(e.target.value))}
-                          className="w-full accent-zinc-900 cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[11px]">
-                          <span className="text-zinc-600 font-medium">Attente salon 3D</span>
-                          <span className="font-mono font-bold text-zinc-900">{estLobbyMin} min</span>
-                        </div>
-                        <input
-                          type="range"
-                          min="0.5"
-                          max="6"
-                          step="0.5"
-                          value={estLobbyMin}
-                          onChange={(e) => setEstLobbyMin(Number(e.target.value))}
-                          className="w-full accent-zinc-900 cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="space-y-1 sm:col-span-2">
-                        <div className="flex justify-between text-[11px]">
-                          <span className="text-zinc-600 font-medium">Joueurs moyens par salon</span>
-                          <span className="font-mono font-bold text-zinc-900">{estPartySize} joueurs</span>
-                        </div>
-                        <input
-                          type="range"
-                          min="2"
-                          max="6"
-                          step="1"
-                          value={estPartySize}
-                          onChange={(e) => setEstPartySize(Number(e.target.value))}
-                          className="w-full accent-zinc-900 cursor-pointer"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Comparison Cards: Current Optimized vs Legacy Polling */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                      <div className="p-2.5 bg-emerald-50/80 border border-emerald-300 space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px] font-bold text-emerald-950">
-                          <span>Architecture Hybride (Actuelle)</span>
-                          <span className="px-1.5 py-0.2 bg-emerald-200 text-emerald-950 text-[10px]">Optimisée</span>
-                        </div>
-                        <div className="space-y-0.5 text-xs font-mono">
-                          <div className="flex justify-between">
-                            <span className="text-zinc-600">Lectures / jour :</span>
-                            <span className="font-bold text-emerald-800">
-                              {optimizedProjection.dailyReads.toLocaleString('fr-FR')} ({optimizedProjection.readPct}% quota)
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px] gap-1">
+                            <span className="text-[#52525B] font-semibold">
+                              {isFr ? 'Part Co-op' : 'Co-op share'}
+                            </span>
+                            <span className="font-mono font-bold text-[#0E0E10] tabular-nums">
+                              {Math.round(estCoopShare * 100)}%
                             </span>
                           </div>
-                          <div className="flex justify-between">
-                            <span className="text-zinc-600">Écritures / jour :</span>
-                            <span className="font-bold text-emerald-800">
-                              {optimizedProjection.dailyWrites.toLocaleString('fr-FR')} ({optimizedProjection.writePct}% quota)
+                          <input
+                            type="range"
+                            min="0.1"
+                            max="0.8"
+                            step="0.05"
+                            value={estCoopShare}
+                            onChange={(e) => setEstCoopShare(Number(e.target.value))}
+                            className="w-full accent-[#0E0E10] cursor-pointer"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px] gap-1">
+                            <span className="text-[#52525B] font-semibold">
+                              {isFr ? 'Attente salon 3D' : '3D lobby wait'}
+                            </span>
+                            <span className="font-mono font-bold text-[#0E0E10] tabular-nums">{estLobbyMin} min</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="0.5"
+                            max="6"
+                            step="0.5"
+                            value={estLobbyMin}
+                            onChange={(e) => setEstLobbyMin(Number(e.target.value))}
+                            className="w-full accent-[#0E0E10] cursor-pointer"
+                          />
+                        </div>
+
+                        <div className="space-y-1 sm:col-span-2">
+                          <div className="flex justify-between text-[11px] gap-1">
+                            <span className="text-[#52525B] font-semibold">
+                              {isFr ? 'Joueurs moyens par salon' : 'Avg players per room'}
+                            </span>
+                            <span className="font-mono font-bold text-[#0E0E10] tabular-nums">
+                              {estPartySize} {isFr ? 'joueurs' : 'players'}
                             </span>
                           </div>
-                          <div className="flex justify-between pt-1 border-t border-emerald-200 text-[11px]">
-                            <span className="text-zinc-600">DAU max gratuit :</span>
-                            <span className="font-bold text-zinc-900">~{optimizedProjection.maxSafeDau} DAU</span>
+                          <input
+                            type="range"
+                            min="2"
+                            max="6"
+                            step="1"
+                            value={estPartySize}
+                            onChange={(e) => setEstPartySize(Number(e.target.value))}
+                            className="w-full accent-[#0E0E10] cursor-pointer"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Comparison Cards: Current Optimized vs Legacy Polling */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                        <div className="p-2.5 bg-[#ECFDF5] border-2 border-[#059669] space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-[#065F46]">
+                            <span>{isFr ? 'Architecture Hybride' : 'Hybrid Architecture'}</span>
+                            <span className="px-1.5 py-0.5 bg-[#A7F3D0] text-[#064E3B] text-[10px]">
+                              {isFr ? 'Optimisée' : 'Optimized'}
+                            </span>
+                          </div>
+                          <div className="space-y-0.5 text-xs font-mono tabular-nums">
+                            <div className="flex justify-between gap-2">
+                              <span className="text-[#52525B]">{isFr ? 'Lectures / jour :' : 'Reads / day:'}</span>
+                              <span className="font-bold text-[#065F46]">
+                                {optimizedProjection.dailyReads.toLocaleString(numLoc)} ({optimizedProjection.readPct}%)
+                              </span>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <span className="text-[#52525B]">{isFr ? 'Écritures / jour :' : 'Writes / day:'}</span>
+                              <span className="font-bold text-[#065F46]">
+                                {optimizedProjection.dailyWrites.toLocaleString(numLoc)} ({optimizedProjection.writePct}%)
+                              </span>
+                            </div>
+                            <div className="flex justify-between pt-1 border-t border-[#059669]/30 text-[11px]">
+                              <span className="text-[#52525B]">{isFr ? 'DAU max gratuit :' : 'Max free DAU:'}</span>
+                              <span className="font-bold text-[#0E0E10]">~{optimizedProjection.maxSafeDau} DAU</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="p-2.5 bg-[#FFF1F2] border-2 border-[#BE123C] space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-[#9F1239]">
+                            <span>{isFr ? 'Ancien Polling 4.5s' : 'Legacy 4.5s Polling'}</span>
+                            <span className="px-1.5 py-0.5 bg-[#FECDD3] text-[#881337] text-[10px]">Legacy</span>
+                          </div>
+                          <div className="space-y-0.5 text-xs font-mono tabular-nums">
+                            <div className="flex justify-between gap-2">
+                              <span className="text-[#52525B]">{isFr ? 'Lectures / jour :' : 'Reads / day:'}</span>
+                              <span className="font-bold text-[#9F1239]">
+                                {legacyProjection.dailyReads.toLocaleString(numLoc)} ({legacyProjection.readPct}%)
+                              </span>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <span className="text-[#52525B]">{isFr ? 'Écritures / jour :' : 'Writes / day:'}</span>
+                              <span className="font-bold text-[#9F1239]">
+                                {legacyProjection.dailyWrites.toLocaleString(numLoc)} ({legacyProjection.writePct}%)
+                              </span>
+                            </div>
+                            <div className="flex justify-between pt-1 border-t border-[#BE123C]/30 text-[11px]">
+                              <span className="text-[#52525B]">{isFr ? 'DAU max avant saturation :' : 'Max DAU before cap:'}</span>
+                              <span className="font-bold text-[#881337]">~{legacyProjection.maxSafeDau} DAU</span>
+                            </div>
                           </div>
                         </div>
                       </div>
 
-                      <div className="p-2.5 bg-rose-50/80 border border-rose-300 space-y-1.5 opacity-90">
-                        <div className="flex items-center justify-between text-[11px] font-bold text-rose-950">
-                          <span>Ancien Polling 4.5s (Supprimé)</span>
-                          <span className="px-1.5 py-0.2 bg-rose-200 text-rose-950 text-[10px]">Legacy</span>
-                        </div>
-                        <div className="space-y-0.5 text-xs font-mono">
-                          <div className="flex justify-between">
-                            <span className="text-zinc-600">Lectures / jour :</span>
-                            <span className="font-bold text-rose-800">
-                              {legacyProjection.dailyReads.toLocaleString('fr-FR')} ({legacyProjection.readPct}% quota)
-                            </span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-zinc-600">Écritures / jour :</span>
-                            <span className="font-bold text-rose-800">
-                              {legacyProjection.dailyWrites.toLocaleString('fr-FR')} ({legacyProjection.writePct}% quota)
-                            </span>
-                          </div>
-                          <div className="flex justify-between pt-1 border-t border-rose-200 text-[11px]">
-                            <span className="text-zinc-600">DAU max avant saturation :</span>
-                            <span className="font-bold text-rose-900">~{legacyProjection.maxSafeDau} DAU</span>
-                          </div>
-                        </div>
+                      <div className="text-[11px] leading-relaxed text-[#3F3F46] bg-[#F5F4F0] p-2 border border-[#0E0E10]/25">
+                        {isFr ? (
+                          <>
+                            <strong>Bilan :</strong> L’utilisation des variables TurboWarp pour les mouvements, cosmétiques et statuts en direct réduit de plus de <strong>88 % les requêtes Firestore</strong> en phase d’attente (~{optimizedProjection.maxSafeDau} DAU gratuits sous Spark).
+                          </>
+                        ) : (
+                          <>
+                            <strong>Summary:</strong> Using TurboWarp relay variables for live movement, cosmetics, and status reduces <strong>Firestore requests by over 88%</strong> in lobbies (~{optimizedProjection.maxSafeDau} free DAU under Spark).
+                          </>
+                        )}
                       </div>
                     </div>
-
-                    <div className="text-[11px] leading-relaxed text-zinc-700 bg-zinc-100 p-2 border border-zinc-200">
-                      <strong>Bilan :</strong> L'utilisation intégrale des variables TurboWarp pour la circulation, les cosmétiques et les statuts live élimine plus de <strong>88% des requêtes Firestore</strong> en phase d'attente, permettant à ~{optimizedProjection.maxSafeDau} joueurs quotidiens de jouer gratuitement sous le quota Spark Enterprise.
-                    </div>
-                  </div>
-                </motion.div>
-              )}
+                  </motion.div>
+                )}
               </AnimatePresence>
             </div>
           </motion.div>

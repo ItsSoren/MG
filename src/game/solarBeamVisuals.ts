@@ -82,6 +82,7 @@ export class SolarBeamVisuals {
   private pSize: Float32Array;
   private pCursor = 0;
   private lastTime: number | null = null;
+  private readonly activeIds = new Set<number>();
   private readonly _pMat = new T.Matrix4();
   private readonly _pPos = new T.Vector3();
   private readonly _pQuat = new T.Quaternion();
@@ -123,22 +124,22 @@ export class SolarBeamVisuals {
 
           float ringDist = abs(r - 0.60);
           float shimmer = 0.88 + 0.14 * sin(ang * 14.0 - uTime * 11.5) * cos(ang * 6.0 + uTime * 5.2);
-          float crispRing = exp(-ringDist * ringDist * 220.0) * 1.95 * shimmer;
-          float innerGlow = exp(-ringDist * 9.5) * 0.82;
-          float outerCorona = exp(-ringDist * 4.2) * 0.42 * smoothstep(1.0, 0.52, r);
-          float innerMist = exp(-r * r * 2.8) * 0.24;
+          float crispRing = exp(-ringDist * ringDist * 220.0) * 0.85 * shimmer;
+          float innerGlow = exp(-ringDist * 9.5) * 0.40;
+          float outerCorona = exp(-ringDist * 4.2) * 0.22 * smoothstep(1.0, 0.52, r);
+          float innerMist = exp(-r * r * 2.8) * 0.12;
 
-          float luma = crispRing + innerGlow + outerCorona + innerMist;
+          float luma = min(crispRing + innerGlow + outerCorona + innerMist, 0.90);
           float mask = smoothstep(1.0, 0.68, r);
 
           vec3 amber = vec3(1.0, 0.42, 0.04);
-          vec3 gold = vec3(1.0, 0.82, 0.20);
-          vec3 whiteHot = vec3(1.0, 0.98, 0.86);
+          vec3 gold = vec3(1.0, 0.80, 0.18);
+          vec3 whiteHot = vec3(1.0, 0.95, 0.78);
 
-          vec3 col = mix(amber, gold, clamp(innerGlow * 1.2 + outerCorona, 0.0, 1.0));
-          col = mix(col, whiteHot, clamp(crispRing * 0.78, 0.0, 1.0));
+          vec3 col = mix(amber, gold, clamp(innerGlow * 1.4 + outerCorona, 0.0, 1.0));
+          col = mix(col, whiteHot, clamp(crispRing * 0.62, 0.0, 0.72));
 
-          float alpha = clamp(luma * mask, 0.0, 1.0);
+          float alpha = clamp(luma * mask, 0.0, 0.78);
           if (alpha < 0.01) discard;
           gl_FragColor = vec4(col * luma, alpha);
         }
@@ -148,7 +149,7 @@ export class SolarBeamVisuals {
     this.lensGlassMat = new T.MeshBasicMaterial({
       color: 0xfdba74,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.14,
       side: T.DoubleSide,
       blending: T.AdditiveBlending,
       depthWrite: false,
@@ -159,7 +160,7 @@ export class SolarBeamVisuals {
     this.flareMat = new T.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
-        uScale: { value: 8.6 },
+        uScale: { value: 4.8 },
         uIntensity: { value: 1.0 },
       },
       transparent: true,
@@ -187,22 +188,22 @@ export class SolarBeamVisuals {
           float r = length(p);
           float ang = atan(p.y, p.x);
 
-          float core = exp(-r * r * 20.0) * 1.85 + exp(-r * 5.2) * 0.85;
-          float rays1 = pow(abs(cos(ang * 16.0 + uTime * 0.6)), 10.0) * 0.88;
-          float rays2 = pow(abs(sin(ang * 32.0 - uTime * 0.9)), 14.0) * 0.55;
-          float rays3 = pow(abs(cos(ang * 8.0)), 6.0) * 0.72;
+          float core = exp(-r * r * 20.0) * 0.72 + exp(-r * 5.2) * 0.34;
+          float rays1 = pow(abs(cos(ang * 16.0 + uTime * 0.6)), 10.0) * 0.40;
+          float rays2 = pow(abs(sin(ang * 32.0 - uTime * 0.9)), 14.0) * 0.25;
+          float rays3 = pow(abs(cos(ang * 8.0)), 6.0) * 0.32;
           float starburst = (rays1 + rays2 + rays3) * exp(-r * 2.4);
-          float anamorph = exp(-abs(p.y) * 38.0) * exp(-abs(p.x) * 0.55) * 1.55;
-          float halo = smoothstep(0.07, 0.0, abs(r - 0.44)) * 0.52;
+          float anamorph = exp(-abs(p.y) * 38.0) * exp(-abs(p.x) * 0.55) * 0.65;
+          float halo = smoothstep(0.07, 0.0, abs(r - 0.44)) * 0.24;
 
-          float luma = (core + starburst + anamorph + halo) * uIntensity;
+          float luma = min((core + starburst + anamorph + halo) * uIntensity, 0.95);
           float mask = smoothstep(1.0, 0.30, r);
 
-          vec3 warmCol = mix(vec3(1.0, 0.42, 0.04), vec3(1.0, 0.95, 0.72), clamp(core * 0.85 + anamorph * 0.5, 0.0, 1.0));
-          vec3 streakCol = mix(vec3(1.0, 0.68, 0.14), vec3(1.0, 0.99, 0.90), exp(-abs(p.y) * 65.0));
+          vec3 warmCol = mix(vec3(1.0, 0.42, 0.04), vec3(1.0, 0.90, 0.62), clamp(core * 0.85 + anamorph * 0.5, 0.0, 1.0));
+          vec3 streakCol = mix(vec3(1.0, 0.64, 0.12), vec3(1.0, 0.95, 0.80), exp(-abs(p.y) * 65.0));
           vec3 finalCol = mix(warmCol, streakCol, clamp(anamorph * 0.45, 0.0, 1.0));
 
-          gl_FragColor = vec4(finalCol * luma, clamp(luma * mask, 0.0, 1.0));
+          gl_FragColor = vec4(finalCol * luma, clamp(luma * mask, 0.0, 0.72));
         }
       `,
     });
@@ -290,13 +291,13 @@ export class SolarBeamVisuals {
           float h = vColumn.y;
           float d = clamp(abs(x), 0.0, 1.0);
 
-          vec3 pureSolarWhite = vec3(1.0, 0.995, 0.92);
+          vec3 pureSolarWhite = vec3(1.0, 0.96, 0.84);
 
-          // Prism optical spine & spectral edge structure, supercharged for maximum solar violence
+          // Prism optical spine & spectral edge structure, balanced for rich solar contrast without whiteout
           float hotSpine = exp(-d * d * 17.5);
           float coreBody = exp(-d * d * 4.2);
           float rimFade = 1.0 - smoothstep(0.70, 0.99, d);
-          float surge = 0.86 + 0.16 * sin(h * 88.0 - uTime * 42.0) * cos(h * 34.0 - uTime * 19.0);
+          float surge = 0.86 + 0.14 * sin(h * 88.0 - uTime * 42.0) * cos(h * 34.0 - uTime * 19.0);
 
           // Fast roaring plasma shock-rings shooting down the beam
           float ring1 = exp(-abs(fract(h * 16.0 - uTime * 7.2) - 0.5) * 15.0);
@@ -307,15 +308,15 @@ export class SolarBeamVisuals {
           vec3 solarHue = solarSpectrum(specU);
 
           float fringeBand = smoothstep(0.06, 0.54, d) * (1.0 - hotSpine * 0.85);
-          vec3 col = mix(pureSolarWhite * surge, solarHue * surge * 1.18, fringeBand * 0.95);
-          col = mix(col, pureSolarWhite * 1.12, clamp(hotSpine * 1.25 + rings * 0.38 * coreBody, 0.0, 1.0));
+          vec3 col = mix(pureSolarWhite * surge * 0.88, solarHue * surge * 0.88, fringeBand * 0.95);
+          col = mix(col, pureSolarWhite * 0.86, clamp(hotSpine * 0.95 + rings * 0.28 * coreBody, 0.0, 0.85));
 
           float originBloom = smoothstep(0.11, 0.0, h);
-          col = mix(col, pureSolarWhite * 1.15, originBloom * 0.55);
+          col = mix(col, pureSolarWhite * 0.86, originBloom * 0.40);
 
           float closeFade = smoothstep(0.0, 0.14, uProgress);
           float endFade = smoothstep(0.0, 0.010, h) * smoothstep(1.0, 0.92, h);
-          float alpha = clamp((coreBody * 0.98 + hotSpine * 1.0 + rings * 0.32) * rimFade * closeFade * endFade, 0.0, 0.99);
+          float alpha = clamp((coreBody * 0.84 + hotSpine * 0.78 + rings * 0.22) * rimFade * closeFade * endFade, 0.0, 0.86);
           if (alpha < 0.02) discard;
           gl_FragColor = vec4(col, alpha);
         }
@@ -378,9 +379,9 @@ export class SolarBeamVisuals {
 
           float closeFade = smoothstep(0.0, 0.16, uProgress);
           float endFade = smoothstep(0.0, 0.015, h) * smoothstep(1.0, 0.88, h);
-          float alpha = clamp(plasma * 0.68 * closeFade * endFade, 0.0, 0.78);
+          float alpha = clamp(plasma * 0.30 * closeFade * endFade, 0.0, 0.36);
           if (alpha < 0.015) discard;
-          gl_FragColor = vec4(col * 1.15, alpha);
+          gl_FragColor = vec4(col * 0.78, alpha);
         }
       `,
     });
@@ -408,8 +409,8 @@ export class SolarBeamVisuals {
           vec2 p = vUv * 2.0 - 1.0;
           float r = length(p);
           float ring = smoothstep(0.55, 0.78, r) * smoothstep(1.0, 0.84, r);
-          vec3 col = mix(vec3(1.0, 0.48, 0.06), vec3(1.0, 0.92, 0.48), ring);
-          gl_FragColor = vec4(col * 1.35, ring * 0.85);
+          vec3 col = mix(vec3(1.0, 0.48, 0.06), vec3(1.0, 0.90, 0.42), ring);
+          gl_FragColor = vec4(col * 0.82, ring * 0.48);
         }
       `,
     });
@@ -511,9 +512,9 @@ export class SolarBeamVisuals {
           float hotCore = exp(-r * r * 11.0);
           float glow = (exp(-r * r * 5.2) + ember * 0.6) * mask;
 
-          vec3 col = mix(vec3(0.95, 0.22, 0.04), vec3(1.0, 0.72, 0.18), clamp(glow * 1.4, 0.0, 1.0));
-          col = mix(col, vec3(1.0, 0.96, 0.84), clamp(hotCore * 0.75, 0.0, 1.0));
-          gl_FragColor = vec4(col * (glow * 1.2 + hotCore * 0.45), clamp(glow * 0.88, 0.0, 1.0));
+          vec3 col = mix(vec3(0.95, 0.22, 0.04), vec3(1.0, 0.72, 0.18), clamp(glow * 1.25, 0.0, 1.0));
+          col = mix(col, vec3(1.0, 0.92, 0.72), clamp(hotCore * 0.52, 0.0, 0.65));
+          gl_FragColor = vec4(col * (glow * 0.65 + hotCore * 0.25), clamp(glow * 0.56, 0.0, 0.56));
         }
       `,
     });
@@ -579,6 +580,7 @@ export class SolarBeamVisuals {
           col = mix(col, solarOrng, smoothstep(0.32, 0.66, heat));
           col = mix(col, whiteGold, smoothstep(0.62, 0.96, heat));
           col += vec3(0.35, 0.25, 0.08) * hotCore * smoothstep(0.35, 0.95, heat);
+          col = min(col, vec3(1.05));
 
           // Darkens visibly around heat 0.08..0.32, then fades alpha cleanly to zero
           float coolFade = smoothstep(0.0, 0.24, heat);
@@ -691,7 +693,9 @@ export class SolarBeamVisuals {
     const dt = this.lastTime === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, time - this.lastTime));
     this.lastTime = time;
 
-    const activeIds = new Set<number>();
+    const activeIds = this.activeIds;
+    activeIds.clear();
+    this.flareMat.uniforms.uIntensity.value = 1.0;
 
     for (let i = 0; i < system.beams.length; i++) {
       const b = system.beams[i];
@@ -726,8 +730,7 @@ export class SolarBeamVisuals {
         );
 
         lens.flare.visible = chargeProgress > 0.25;
-        lens.flare.scale.setScalar(chargeProgress * 1.45 * widthScale);
-        this.flareMat.uniforms.uIntensity.value = chargeProgress * 1.6;
+        lens.flare.scale.setScalar((0.55 + chargeProgress * 0.90) * widthScale);
 
         // 2x swirling converging solar sparks around the charging ring
         const chargeSpawns = Math.max(2, Math.round((8 + chargeProgress * 8) * Math.min(1.5, dt * 60)));
@@ -751,8 +754,7 @@ export class SolarBeamVisuals {
         lens.group.scale.set(vibrate, vibrate, vibrate);
 
         lens.flare.visible = true;
-        lens.flare.scale.setScalar((1.85 + (Math.random() - 0.5) * 0.32) * widthScale);
-        this.flareMat.uniforms.uIntensity.value = 2.1 * fireProgress;
+        lens.flare.scale.setScalar((1.35 + fireProgress * 0.50 + (Math.random() - 0.5) * 0.24) * widthScale);
 
         // 2x roaring ember sparks ejected along the solar ray & nozzle that cool down into dark cinders
         const cosA = Math.cos(b.angle);

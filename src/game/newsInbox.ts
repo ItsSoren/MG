@@ -65,6 +65,32 @@ export const NEWS_ENTRIES: NewsEntry[] = [
     },
   },
   {
+    id: 'upd_2026_12_21_v3_rebalance',
+    dateLabelFr: '21 déc. 2026',
+    dateLabelEn: 'Dec 21, 2026',
+    version: 'v03.00.000',
+    categoryFr: 'Mise à jour majeure V3',
+    categoryEn: 'Major V3 Update',
+    titleFr: 'V3 : Rééquilibrage Global, Sanctuaire des Sabliers & Refonte Visuelle',
+    titleEn: 'V3: Global Rebalance, Hourglass Sanctum & Weapon Visual Rework',
+    summaryFr:
+      'La grande V3 rééquilibre l’ensemble de la progression et des armes, corrige la lisibilité et l’exposition sur mobile portrait, plafonne les boss simultanés et enrichit le ressenti visuel et sonore des armes.',
+    summaryEn:
+      'V3 globally rebalances progression and weapons, fixes mobile portrait readability and overexposure, caps simultaneous bosses, and elevates weapon visuals, telegraphs, and audio feel.',
+    highlightsFr: [
+      'Nouveau royaume : Sanctuaire des Sabliers et équilibrage global Mérites / Maîtrises / dégâts',
+      'Plafond de 2 boss simultanés, meilleure fenêtre d’invulnérabilité et HUD mobile portrait compact',
+      'Rendu filmique anti-surexposition : halos adoucis, Prisme calibré et écran de fin nettoyé',
+      'Refonte visuelle & sonore : Salve cubique évolutive (R1 → Ultime), Guillotine lestée, anneau de Mortier, mines Tesseract armées, retour Étoile et Barrière 3D réactive',
+    ],
+    highlightsEn: [
+      'New realm: Hourglass Sanctum plus global Merit / Mastery / damage curve rebalance',
+      '2 simultaneous boss cap, fairer invulnerability window, and compact mobile portrait HUD',
+      'Filmic anti-overexposure tone curve: moderated halos, calibrated Prism Beam, and layered Game Over showcase',
+      'Weapon visual & SFX overhaul: escalating Cube Volley (R1 → Ult), weighty Guillotine snap, Mortar landing ring, armed Tesseract mines, Star return trail, and reactive 3D Barrier',
+    ],
+  },
+  {
     id: 'upd_2026_12_19_map_styles',
     dateLabelFr: '19 déc. 2026',
     dateLabelEn: 'Dec 19, 2026',
@@ -74,16 +100,16 @@ export const NEWS_ENTRIES: NewsEntry[] = [
     titleFr: '8 Styles de Map & Boîte des News',
     titleEn: '8 Map Styles & News Inbox',
     summaryFr:
-      'Une nouvelle section du Studio permet de transformer visuellement toutes vos arènes avec palettes complètes, lumières, brouillard et décors 3D sur mesure.',
+      'Une nouvelle section du Studio permet de changer la palette, l’éclairage, le brouillard et les décors 3D de chaque arène.',
     summaryEn:
-      'A new Studio section lets you transform every arena with custom palettes, lighting, fog depth, and bespoke 3D decorations.',
+      'A new Studio section lets you change every arena’s palette, lighting, fog, and 3D props.',
     highlightsFr: [
-      '8 styles déblocables à 50 000 Polygones (purement visuels)',
+      '8 styles déblocables à 15 000 Polygones (purement visuels)',
       'Noël, Sakura, Aurore, Obsidienne, Synthwave, Marbre & Or, Bio-Nébuleuse, Blueprint',
       'Nouvelle Boîte des News pour suivre les mises à jour et récupérer vos cadeaux',
     ],
     highlightsEn: [
-      '8 unlockable styles at 50,000 Polygons each (cosmetic only)',
+      '8 unlockable styles at 15,000 Polygons each (cosmetic only)',
       'Christmas, Sakura, Aurora, Obsidian, Synthwave, Gilded, Bio Nebula, Blueprint',
       'New News Inbox to follow game updates and claim gifts',
     ],
@@ -148,16 +174,16 @@ export const NEWS_ENTRIES: NewsEntry[] = [
     titleFr: 'Tesseract Blanc & Effets de dépense',
     titleEn: 'White Tesseract & Spend VFX',
     summaryFr:
-      'Les reliques blanches deviennent de véritables cataclysmes et chaque amélioration déclenche une envolée cinématique de Polygones.',
+      'Les reliques blanches gagnent une onde de choc plus large et chaque achat anime les Polygones dépensés.',
     summaryEn:
-      'White Tesseract relics now unleash massive shockwaves and every upgrade fires a cinematic stream of flying Polygons.',
+      'White Tesseract relics now trigger a much wider shockwave, and each upgrade animates spent Polygons flying outward.',
     highlightsFr: [
       'Explosion du Tesseract Blanc ×3 en portée (45 m) : réduit les ennemis à 50 % PV',
-      'Animation cinématique de Polygones envolés lors des achats (coût ÷ 10)',
+      'Animation des Polygones dépensés à chaque achat (coût ÷ 10)',
     ],
     highlightsEn: [
       'White Tesseract nova range ×3 (45 m), cutting enemies inside to 50% max HP',
-      'Cinematic flying Polygon spend animation on every upgrade (cost ÷ 10)',
+      'Flying Polygon spend animation on every upgrade (cost ÷ 10)',
     ],
   },
   {
@@ -249,12 +275,12 @@ export const NEWS_ENTRIES: NewsEntry[] = [
       'Three major geometric weapons join the arsenal with dedicated variants and ultimate evolutions.',
     highlightsFr: [
       'Barrière 3D octogonale bloquant et ricochant les tirs ennemis',
-      'KaléideoD à téléportations organiques et rayons prismatiques rapides',
+      'KaléideoD avec téléportations rapides et rayons prismatiques',
       'Salve Cubique ajoutée à la progression des armes de départ',
     ],
     highlightsEn: [
       'Octagonal 3D Barrier physically blocking and ricocheting enemy shots',
-      'KaleideoD with organic teleports and crisp prismatic beams',
+      'KaleideoD with fast teleports and sharp prismatic beams',
       'Cubic Volley added to the starter weapon unlock track',
     ],
   },
@@ -289,19 +315,19 @@ export const NEWS_ENTRIES: NewsEntry[] = [
     version: 'v02.09.000',
     categoryFr: 'Monde & Classement',
     categoryEn: 'World & Leaderboard',
-    titleFr: '5 Arènes, Codex & Classement Mondial',
-    titleEn: '5 Arenas, Codex & Global Leaderboard',
+    titleFr: '6 Arènes, Codex & Classement Mondial',
+    titleEn: '6 Arenas, Codex & Global Leaderboard',
     summaryFr:
-      'Introduction des 5 arènes uniques avec multiplicateurs d’XP, du Codex récompensé et du classement en ligne.',
+      'Introduction des 6 arènes uniques avec multiplicateurs d’XP, du Codex récompensé et du classement en ligne.',
     summaryEn:
-      'Introduced 5 distinct arenas with XP multipliers, the rewarded Codex, and global online leaderboards.',
+      'Introduced 6 distinct arenas with XP multipliers, the rewarded Codex, and global online leaderboards.',
     highlightsFr: [
-      'Base, Désert de Brume, Zone des Colonnes, Abysse et Île Colossale',
+      'Base, Désert de Brume, Zone des Colonnes, Abysse, Île Colossale et Sanctuaire des Sabliers',
       'Codex complet des formes ennemies avec primes en Polygones',
       'Studio du Tesseract : couleurs, matières PBR, énergies et enchantements',
     ],
     highlightsEn: [
-      'Base, Fog Desert, Columns Zone, Abyss, and Colossal Island',
+      'Base, Fog Desert, Columns Zone, Abyss, Colossal Island, and Hourglass Sanctum',
       'Complete enemy shape Codex with Polygon discovery bounties',
       'Tesseract Studio: colors, PBR materials, energies, and enchantments',
     ],

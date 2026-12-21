@@ -93,7 +93,7 @@ export function createPrismColumn(guide: boolean): THREE.ShaderMaterial {
         float age = vColumn.z;
         float d = clamp(abs(x), 0.0, 1.0);
 
-        vec3 pureWhite = vec3(1.0, 0.996, 0.99);
+        vec3 pureWhite = vec3(0.92, 0.90, 0.90);
         ${
           guide
             ? `
@@ -110,15 +110,15 @@ export function createPrismColumn(guide: boolean): THREE.ShaderMaterial {
 
         vec3 spectrum = prismSpectrum(h * 0.5 - uTime * 0.4 + d * 0.3);
         vec3 rayHue = mix(mix(vec3(0.22, 0.86, 1.0), spectrum, 0.55), uEnergyColor, uHasTint * 0.85);
-        vec3 tint = mix(rayHue, pureWhite, clamp(spine * (0.65 + 0.35 * charge) + pulse * 0.7 + anchors * 0.75, 0.0, 1.0));
+        vec3 tint = mix(rayHue, pureWhite, clamp(spine * (0.45 + 0.25 * charge) + pulse * 0.45 + anchors * 0.50, 0.0, 0.82));
 
-        float alpha = clamp(spine * (0.72 + 0.25 * charge) + sheath * 0.38 + pulse * 0.62 + anchors * 0.82, 0.0, 0.95);
+        float alpha = clamp(spine * (0.58 + 0.20 * charge) + sheath * 0.30 + pulse * 0.45 + anchors * 0.62, 0.0, 0.75);
         alpha *= smoothstep(0.0, 0.16, age);
         if (alpha < 0.02) discard;
         gl_FragColor = vec4(tint, alpha);
         `
             : `
-        // Optical Prismatic Beam: pure-white core spine + vibrant spectral dispersion fringes
+        // Optical Prismatic Beam: crisp core spine + vivid spectral dispersion fringes (M2 luminance budget)
         float drop = 1.0 - h;
         float t = age;
 
@@ -132,21 +132,21 @@ export function createPrismColumn(guide: boolean): THREE.ShaderMaterial {
 
         float specU = d * 0.85 + drop * 0.28 - uTime * 0.85 + vFacet * 0.12;
         vec3 rainbow = prismSpectrum(specU);
-        vec3 tintedEdge = mix(rainbow, mix(uEnergyColor * 1.15, pureWhite, 0.25), uHasTint);
+        vec3 tintedEdge = mix(rainbow, mix(uEnergyColor * 0.90, pureWhite, 0.18), uHasTint);
 
         float fringeBand = smoothstep(0.08, 0.58, d) * (1.0 - hotSpine);
-        vec3 col = mix(pureWhite * wave, tintedEdge * wave, fringeBand * 0.92);
-        col = mix(col, pureWhite, clamp(hotSpine * 1.18 + ring * 0.28 * coreBody, 0.0, 1.0));
+        vec3 col = mix(pureWhite * wave * 0.92, tintedEdge * wave, fringeBand * 0.92);
+        col = mix(col, pureWhite, clamp(hotSpine * 0.72 + ring * 0.22 * coreBody, 0.0, 0.88));
 
-        // Intense base impact brightening once the beam reaches the arena floor (or sharp leading spear tip in flight)
+        // Calibrated base impact glow once the beam reaches the arena floor (or sharp leading spear tip in flight)
         float baseBloom = smoothstep(0.16, 0.0, h);
-        col = mix(col, pureWhite, baseBloom * (0.28 + 0.32 * vGroundHit));
+        col = mix(col, pureWhite, baseBloom * (0.18 + 0.22 * vGroundHit));
 
         float tipH = clamp(vTipH, 0.35, 0.98);
         float closeFade = 1.0 - smoothstep(0.86, 1.0, t);
         float topFade = 1.0 - smoothstep(tipH, 1.0, h);
         float endFade = smoothstep(0.0, 0.025, h) * topFade;
-        float alpha = clamp((coreBody * 0.94 + hotSpine * 0.98 + ring * 0.24) * rimFade * closeFade * endFade, 0.0, 0.98);
+        float alpha = clamp((coreBody * 0.76 + hotSpine * 0.80 + ring * 0.18) * rimFade * closeFade * endFade, 0.0, 0.80);
         if (alpha < 0.02) discard;
         gl_FragColor = vec4(col, alpha);
         `

@@ -1,29 +1,35 @@
 {
-  "name": "Magic Geometry — 4D Polyhedral Roguelite",
+  "id": "./",
+  "name": "Magic Geometry — Roguelite 3D & Survie Géométrique",
   "short_name": "Magic Geometry",
-  "description": "Jeu roguelite 3D de survie géométrique sur navigateur : pilotez un tesseract 4D contre des hordes de polyèdres.",
+  "description": "Jeu roguelite 3D gratuit sur navigateur : pilotez un tesseract 4D en solo ou co-op jusqu'à 9 joueurs avec 25 armes, 6 arènes, 17 boss et 30 paliers.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#0E0E10",
   "theme_color": "#0E0E10",
   "lang": "fr",
+  "dir": "ltr",
   "categories": ["games", "entertainment"],
   "icons": [
     {
       "src": "./favicon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "./apple-touch-icon.png",
       "sizes": "180x180",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "./logo.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }

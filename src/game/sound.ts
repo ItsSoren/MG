@@ -1308,6 +1308,8 @@ class DimensionalAudio {
   private lastDiapasonAt = 0;
   private lastGuillotineAt = 0;
   private lastMinkowskiAt = 0;
+  private lastMortarAt = 0;
+  private lastBarrierShatterAt = 0;
 
   /** Foucault Pendulum: low Doppler air sweep + metallic counterweight impact */
   playPendulumWhoosh(heavy = false): void {
@@ -1544,6 +1546,89 @@ class DimensionalAudio {
     hGain.connect(this.getDest(ctx));
     harm.start(t);
     harm.stop(t + 1.0);
+  }
+
+  /** Monolith Mortar: low-passed sub-thump + dry stone crack */
+  playMortarImpact(heavy = false): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = performance.now();
+    if (now - this.lastMortarAt < 85) return;
+    this.lastMortarAt = now;
+    const t = ctx.currentTime;
+
+    // Low-passed stone sub-thump
+    const sub = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const sGain = ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(heavy ? 128 : 152, t);
+    sub.frequency.exponentialRampToValueAtTime(heavy ? 30 : 38, t + (heavy ? 0.34 : 0.24));
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(heavy ? 360 : 440, t);
+    sGain.gain.setValueAtTime(heavy ? 0.22 : 0.16, t);
+    sGain.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.38 : 0.27));
+    sub.connect(lp);
+    lp.connect(sGain);
+    sGain.connect(this.getDest(ctx));
+    sub.start(t);
+    sub.stop(t + (heavy ? 0.4 : 0.3));
+
+    // Short stone crack burst
+    const crack = ctx.createBufferSource();
+    crack.buffer = this.getNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(heavy ? 780 : 1040, t);
+    bp.Q.setValueAtTime(1.4, t);
+    const cGain = ctx.createGain();
+    cGain.gain.setValueAtTime(heavy ? 0.14 : 0.10, t);
+    cGain.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.16 : 0.11));
+    crack.connect(bp);
+    bp.connect(cGain);
+    cGain.connect(this.getDest(ctx));
+    crack.start(t);
+    crack.stop(t + 0.18);
+  }
+
+  /** 3D Barrier: short high-band crystal crunch + glassy chime decay */
+  playBarrierShatter(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = performance.now();
+    if (now - this.lastBarrierShatterAt < 110) return;
+    this.lastBarrierShatterAt = now;
+    const t = ctx.currentTime;
+
+    const crunch = ctx.createBufferSource();
+    crunch.buffer = this.getNoiseBuffer(ctx);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(2200, t);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.11, t);
+    nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    crunch.connect(hp);
+    hp.connect(nGain);
+    nGain.connect(this.getDest(ctx));
+    crunch.start(t);
+    crunch.stop(t + 0.16);
+
+    const freqs = [1567.98, 2093.0, 2637.02];
+    for (let i = 0; i < freqs.length; i++) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const start = t + i * 0.018;
+      osc.frequency.setValueAtTime(freqs[i], start);
+      osc.frequency.exponentialRampToValueAtTime(freqs[i] * 0.86, start + 0.18);
+      gain.gain.setValueAtTime(0.036, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
+      osc.connect(gain);
+      gain.connect(this.getDest(ctx));
+      osc.start(start);
+      osc.stop(start + 0.22);
+    }
   }
 }
 

@@ -316,8 +316,8 @@ function createFocusTrailMaterial(): T.ShaderMaterial {
         float bodyMask = 1.0 - smoothstep(0.38, 1.0, across);
         float coreMask = 1.0 - smoothstep(0.0, 0.34, across);
         float alongFade = pow(max(0.0, 1.0 - vUv.y), 1.55) * smoothstep(0.0, 0.12, vUv.y);
-        vec3 col = mix(vColor, vec3(0.98, 0.99, 1.0), coreMask * 0.58);
-        float alpha = clamp(bodyMask * alongFade * 0.42, 0.0, 0.42);
+        vec3 col = mix(vColor, vec3(0.96, 0.98, 1.0), coreMask * 0.44);
+        float alpha = clamp(bodyMask * alongFade * 0.34, 0.0, 0.34);
         if (alpha < 0.005) discard;
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
@@ -415,7 +415,7 @@ export class FocusVisuals {
     new T.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.26,
       depthWrite: false,
       toneMapped: false,
       blending: T.AdditiveBlending,
@@ -427,7 +427,7 @@ export class FocusVisuals {
     new T.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.32,
       depthWrite: false,
       toneMapped: false,
     }),

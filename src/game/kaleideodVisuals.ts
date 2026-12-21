@@ -255,11 +255,11 @@ function createShatteredGlassMaterial(): T.ShaderMaterial {
         vec3 tintCol = mix(rainbow, mix(uEnergyColor, vec3(0.95), 0.16), uHasTint * 0.82);
 
         // Translucent chromatic crystal interior + vivid dichroic edges + sharp specular glint
-        vec3 baseGlass = mix(vec3(0.68, 0.84, 0.98), tintCol, 0.62);
-        vec3 col = mix(baseGlass, tintCol * 1.28, fresnel * 0.82);
-        col = mix(col, vec3(0.98, 0.99, 1.0), clamp(spec * 0.78 + fresnel * 0.24, 0.0, 0.85));
+        vec3 baseGlass = mix(vec3(0.62, 0.78, 0.94), tintCol, 0.66);
+        vec3 col = mix(baseGlass, tintCol * 1.0, fresnel * 0.78);
+        col = mix(col, vec3(0.95, 0.97, 1.0), clamp(spec * 0.52 + fresnel * 0.16, 0.0, 0.62));
 
-        float alpha = clamp(0.50 + fresnel * 0.42 + spec * 0.32, 0.0, 0.94);
+        float alpha = clamp(0.46 + fresnel * 0.36 + spec * 0.24, 0.0, 0.82);
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -367,24 +367,24 @@ function createMiniPrismBeamMaterial(): T.ShaderMaterial {
         float specU = d * 0.92 + drop * 0.38 - uTime * 1.1 + vFacet * 0.16;
         vec3 rainbow = prismSpectrum(specU);
         vec3 secondBand = prismSpectrum(specU + 0.24);
-        vec3 tintedBody = mix(rainbow, uEnergyColor * 1.08, uHasTint * 0.85);
-        vec3 tintedCore = mix(secondBand, mix(uEnergyColor * 1.25, vec3(0.96, 0.98, 1.0), 0.28), uHasTint * 0.85);
+        vec3 tintedBody = mix(rainbow, uEnergyColor * 0.96, uHasTint * 0.85);
+        vec3 tintedCore = mix(secondBand, mix(uEnergyColor * 1.04, vec3(0.94, 0.97, 1.0), 0.22), uHasTint * 0.85);
 
         // Saturated chromatic core transitioning into deep spectral fringes
         float fringeBand = smoothstep(0.14, 0.68, d);
-        vec3 col = mix(tintedCore * 1.15, tintedBody * 0.98, fringeBand) * wave;
+        vec3 col = mix(tintedCore * 0.92, tintedBody * 0.88, fringeBand) * wave;
 
         // Subtle luminous filament along the very center (tinted, not blinding pure white)
-        vec3 spineTint = mix(tintedCore * 1.32, vec3(0.96, 0.98, 1.0), 0.38);
-        col = mix(col, spineTint, clamp(hotSpine * 0.62 + ring * 0.32 * coreBody, 0.0, 0.78));
+        vec3 spineTint = mix(tintedCore * 1.0, vec3(0.94, 0.96, 1.0), 0.28);
+        col = mix(col, spineTint, clamp(hotSpine * 0.52 + ring * 0.28 * coreBody, 0.0, 0.68));
 
         // Chromatic impact & origin brightening without blowing out to white
-        float endBloom = smoothstep(0.14, 0.0, h) + smoothstep(0.88, 1.0, h) * 0.55;
-        col = mix(col, spineTint * 1.12, clamp(endBloom * 0.32, 0.0, 0.45));
+        float endBloom = smoothstep(0.14, 0.0, h) + smoothstep(0.88, 1.0, h) * 0.45;
+        col = mix(col, spineTint * 0.95, clamp(endBloom * 0.26, 0.0, 0.36));
 
         float closeFade = 1.0 - smoothstep(0.76, 1.0, t);
         float endFade = smoothstep(0.0, 0.03, h) * smoothstep(1.0, 0.94, h);
-        float alpha = clamp((coreBody * 0.92 + hotSpine * 0.55 + ring * 0.28) * rimFade * closeFade * endFade, 0.0, 0.96);
+        float alpha = clamp((coreBody * 0.76 + hotSpine * 0.44 + ring * 0.22) * rimFade * closeFade * endFade, 0.0, 0.76);
         if (alpha < 0.02) discard;
 
         gl_FragColor = vec4(col, alpha);
@@ -400,6 +400,9 @@ export class KaleideodVisuals {
   private group: T.Group;
   private shardMeshes: Map<number, ShardVisualItem> = new Map();
   private domeLines: T.LineSegments | null = null;
+  private domeLineAttr: T.Float32BufferAttribute | null = null;
+  private readonly activeIds = new Set<number>();
+  private readonly shardPosScratch: T.Vector3[] = [];
 
   // Shared materials & instanced prism beam pool
   private glassMat: T.ShaderMaterial;
@@ -426,7 +429,7 @@ export class KaleideodVisuals {
     this.crackMat = new T.LineBasicMaterial({
       color: 0xa5f3fc,
       transparent: true,
-      opacity: 0.70,
+      opacity: 0.38,
       blending: T.AdditiveBlending,
       depthWrite: false,
     });
@@ -445,7 +448,7 @@ export class KaleideodVisuals {
     this.domeMat = new T.LineBasicMaterial({
       color: 0x67e8f9,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.40,
       blending: T.AdditiveBlending,
       depthWrite: false,
     });
@@ -463,14 +466,14 @@ export class KaleideodVisuals {
     this.glassMat.uniforms.uTime.value = time;
     this.beamMat.uniforms.uTime.value = time;
 
-    const activeIds = new Set<number>();
-    const shardPositions: T.Vector3[] = [];
+    this.activeIds.clear();
+    let shardPosCount = 0;
     let beamIdx = 0;
 
     // --- 1. RENDER 13-15 SMALL UNSTABLE SHATTERED GLASS FRAGMENTS ---
     for (let i = 0; i < system.shards.length; i++) {
       const s = system.shards[i];
-      activeIds.add(s.id);
+      this.activeIds.add(s.id);
 
       let item = this.shardMeshes.get(s.id);
       if (!item) {
@@ -553,7 +556,12 @@ export class KaleideodVisuals {
       }
 
       if (isCathedral) {
-        shardPositions.push(new T.Vector3(renderX, hoverY, renderZ));
+        if (shardPosCount >= this.shardPosScratch.length) {
+          this.shardPosScratch.push(new T.Vector3(renderX, hoverY, renderZ));
+        } else {
+          this.shardPosScratch[shardPosCount].set(renderX, hoverY, renderZ);
+        }
+        shardPosCount++;
       }
 
       // --- 2. 2x THICKER CHROMATIC PRISM LASER COLUMNS (Shard -> Target) ---
@@ -592,7 +600,7 @@ export class KaleideodVisuals {
 
     // Clean up & properly dispose unique geometries of expired shards
     for (const [id, item] of this.shardMeshes.entries()) {
-      if (!activeIds.has(id)) {
+      if (!this.activeIds.has(id)) {
         this.group.remove(item.root);
         item.plateGeo.dispose();
         item.rimGeo.dispose();
@@ -602,21 +610,44 @@ export class KaleideodVisuals {
     }
 
     // --- 4. ULTIMATE CATHEDRAL LASER DOME ---
-    if (isCathedral && shardPositions.length >= 3) {
+    if (isCathedral && shardPosCount >= 3) {
+      const vertCount = shardPosCount * 4;
+      const neededFloats = vertCount * 3;
       if (!this.domeLines) {
+        const initialFloats = Math.max(32 * 12, neededFloats);
         const domeGeo = new T.BufferGeometry();
+        this.domeLineAttr = new T.Float32BufferAttribute(new Float32Array(initialFloats), 3);
+        this.domeLineAttr.setUsage(T.DynamicDrawUsage);
+        domeGeo.setAttribute('position', this.domeLineAttr);
         this.domeLines = new T.LineSegments(domeGeo, this.domeMat);
         this.domeLines.renderOrder = 10;
         this.group.add(this.domeLines);
+      } else if (!this.domeLineAttr || neededFloats > this.domeLineAttr.array.length) {
+        const nextFloats = Math.max(neededFloats, (this.domeLineAttr?.array.length ?? 0) * 2);
+        this.domeLineAttr = new T.Float32BufferAttribute(new Float32Array(nextFloats), 3);
+        this.domeLineAttr.setUsage(T.DynamicDrawUsage);
+        this.domeLines.geometry.setAttribute('position', this.domeLineAttr);
       }
-      const coords: number[] = [];
-      for (let i = 0; i < shardPositions.length; i++) {
-        const p1 = shardPositions[i];
-        const p2 = shardPositions[(i + 1) % shardPositions.length];
-        coords.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
-        coords.push(p1.x, p1.y, p1.z, p1.x, 0.05, p1.z);
+      const arr = this.domeLineAttr.array as Float32Array;
+      let o = 0;
+      for (let i = 0; i < shardPosCount; i++) {
+        const p1 = this.shardPosScratch[i];
+        const p2 = this.shardPosScratch[(i + 1) % shardPosCount];
+        arr[o++] = p1.x;
+        arr[o++] = p1.y;
+        arr[o++] = p1.z;
+        arr[o++] = p2.x;
+        arr[o++] = p2.y;
+        arr[o++] = p2.z;
+        arr[o++] = p1.x;
+        arr[o++] = p1.y;
+        arr[o++] = p1.z;
+        arr[o++] = p1.x;
+        arr[o++] = 0.05;
+        arr[o++] = p1.z;
       }
-      this.domeLines.geometry.setAttribute('position', new T.Float32BufferAttribute(coords, 3));
+      this.domeLineAttr.needsUpdate = true;
+      this.domeLines.geometry.setDrawRange(0, vertCount);
       this.domeLines.visible = true;
     } else if (this.domeLines) {
       this.domeLines.visible = false;
@@ -641,10 +672,13 @@ export class KaleideodVisuals {
       item.crackGeo.dispose();
     }
     this.shardMeshes.clear();
+    this.activeIds.clear();
+    this.shardPosScratch.length = 0;
     if (this.domeLines) {
       this.domeLines.geometry.dispose();
       this.domeLines = null;
     }
+    this.domeLineAttr = null;
     this.glassMat.dispose();
     this.rimMat.dispose();
     this.crackMat.dispose();

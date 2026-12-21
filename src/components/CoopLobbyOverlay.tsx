@@ -24,10 +24,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useTranslation } from '../game/i18n';
 import {
   getEnergyColorDef,
   getSpawnArenaDef,
   getTesseractColorDef,
+  localizeArenaName,
 } from '../game/progression';
 import { gameAudio } from '../game/sound';
 import type {
@@ -109,14 +111,14 @@ interface MergedRosterEntry {
 }
 
 const EMOTE_DEFS = [
-  { id: 1, label: 'Salut !', key: '1', Icon: Hand, accent: '#0284C7', angleDeg: -90 },
-  { id: 2, label: 'Suivez-moi', key: '2', Icon: Navigation, accent: '#7C3AED', angleDeg: -45 },
-  { id: 3, label: 'Attendez', key: '3', Icon: Clock, accent: '#D97706', angleDeg: 0 },
-  { id: 4, label: 'Restez ici', key: '4', Icon: MapPin, accent: '#0891B2', angleDeg: 45 },
-  { id: 5, label: 'Merci !', key: '5', Icon: Heart, accent: '#EC4899', angleDeg: 90 },
-  { id: 6, label: 'Aide !', key: '6', Icon: AlertTriangle, accent: '#E11D48', angleDeg: 135 },
-  { id: 7, label: 'Content', key: '7', Icon: Smile, accent: '#10B981', angleDeg: 180 },
-  { id: 8, label: 'Pas content', key: '8', Icon: Frown, accent: '#F97316', angleDeg: -135 },
+  { id: 1, labelFr: 'Salut !', labelEn: 'Hello!', key: '1', Icon: Hand, accent: '#0284C7', angleDeg: -90 },
+  { id: 2, labelFr: 'Suivez-moi', labelEn: 'Follow me', key: '2', Icon: Navigation, accent: '#7C3AED', angleDeg: -45 },
+  { id: 3, labelFr: 'Attendez', labelEn: 'Wait', key: '3', Icon: Clock, accent: '#D97706', angleDeg: 0 },
+  { id: 4, labelFr: 'Restez ici', labelEn: 'Stay here', key: '4', Icon: MapPin, accent: '#0891B2', angleDeg: 45 },
+  { id: 5, labelFr: 'Merci !', labelEn: 'Thanks!', key: '5', Icon: Heart, accent: '#EC4899', angleDeg: 90 },
+  { id: 6, labelFr: 'Aide !', labelEn: 'Help!', key: '6', Icon: AlertTriangle, accent: '#E11D48', angleDeg: 135 },
+  { id: 7, labelFr: 'Content', labelEn: 'Happy', key: '7', Icon: Smile, accent: '#10B981', angleDeg: 180 },
+  { id: 8, labelFr: 'Pas content', labelEn: 'Upset', key: '8', Icon: Frown, accent: '#F97316', angleDeg: -135 },
 ] as const;
 
 function getEmoteById(id: number) {
@@ -144,6 +146,8 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
   launchCountdown,
   onTouchSteer,
 }) => {
+  const { lang } = useTranslation();
+  const isFr = lang === 'fr';
   const [copiedCode, setCopiedCode] = useState(false);
   const [mapDrawerOpen, setMapDrawerOpen] = useState(false);
   const [rosterOpenMobile, setRosterOpenMobile] = useState(false);
@@ -152,10 +156,11 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
   const [joystickActive, setJoystickActive] = useState(false);
   const [joystickPos, setJoystickPos] = useState({ x: 0, y: 0 });
 
-  const arenaDef = getSpawnArenaDef(session.room.arenaId);
+  const arenaName = localizeArenaName(session.room.arenaId, lang);
   const maxPlayers = Math.max(2, session.room.maxPlayers || 9);
+  const travelerFallback = isFr ? 'Voyageur' : 'Traveler';
 
-  // Merge Firestore members + live TurboWarp peers + local player into one authoritative roster
+  // Merge Firestore members + live relay peers + local player into one authoritative roster
   const roster = useMemo<MergedRosterEntry[]>(() => {
     const map = new Map<number, MergedRosterEntry>();
     const hostMemberSlot =
@@ -164,7 +169,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
     for (const m of session.members) {
       map.set(m.slot, {
         slot: m.slot,
-        pseudo: m.pseudo || `Voyageur-${m.slot}`,
+        pseudo: m.pseudo || `${travelerFallback}-${m.slot}`,
         accountLevel: m.accountLevel ?? 1,
         isHost: m.uid === session.room.hostUid || m.slot === hostMemberSlot,
         isLocal: m.slot === session.mySlot,
@@ -181,7 +186,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
       const existing = map.get(rp.slot);
       map.set(rp.slot, {
         slot: rp.slot,
-        pseudo: rp.pseudo || existing?.pseudo || `Voyageur-${rp.slot}`,
+        pseudo: rp.pseudo || existing?.pseudo || `${travelerFallback}-${rp.slot}`,
         accountLevel: rp.accountLevel || existing?.accountLevel || 1,
         isHost: Boolean(existing?.isHost || rp.isHost || rp.slot === hostMemberSlot),
         isLocal: false,
@@ -195,7 +200,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
     const existingMe = map.get(session.mySlot);
     map.set(session.mySlot, {
       slot: session.mySlot,
-      pseudo: localPseudo || existingMe?.pseudo || `Voyageur-${session.mySlot}`,
+      pseudo: localPseudo || existingMe?.pseudo || `${travelerFallback}-${session.mySlot}`,
       accountLevel: accountLevel || existingMe?.accountLevel || 1,
       isHost,
       isLocal: true,
@@ -220,6 +225,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
     session.members,
     session.mySlot,
     session.room.hostUid,
+    travelerFallback,
   ]);
 
   const guestEntries = useMemo(() => roster.filter((p) => !p.isHost), [roster]);
@@ -295,10 +301,23 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
 
   const statusMeta =
     twStatus === 'connected'
-      ? { label: 'En direct', dot: 'bg-[#10B981]' }
+      ? { label: isFr ? 'En direct' : 'Live', dot: 'bg-[#10B981]' }
       : twStatus === 'connecting' || twStatus === 'reconnecting'
-        ? { label: 'Synchro...', dot: 'bg-[#F59E0B] animate-pulse' }
-        : { label: 'Hors ligne', dot: 'bg-[#E11D48]' };
+        ? { label: isFr ? 'Synchro...' : 'Syncing...', dot: 'bg-[#F59E0B] animate-pulse' }
+        : { label: isFr ? 'Hors ligne' : 'Offline', dot: 'bg-[#E11D48]' };
+
+  const readyCountLabel =
+    guestEntries.length > 0
+      ? isFr
+        ? `${readyGuestCount}/${guestEntries.length} prêt${readyGuestCount > 1 ? 's' : ''}`
+        : `${readyGuestCount}/${guestEntries.length} ready`
+      : isFr
+        ? 'Hôte seul'
+        : 'Host solo';
+
+  const levelPrefix = isFr ? 'Niv.' : 'Lv.';
+  const compactLevelPrefix = isFr ? 'N' : 'L';
+  const defaultSeedLabel = isFr ? 'INFINI' : 'INFINITE';
 
   return (
     <div
@@ -374,7 +393,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                     className="px-2 py-0.5 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#FFFFFF] shadow-[2px_2px_0_#0E0E10] flex items-center gap-1 text-[10px] font-mono font-extrabold uppercase tracking-wide"
                   >
                     <emoteDef.Icon size={11} style={{ color: emoteDef.accent }} />
-                    <span>{emoteDef.label}</span>
+                    <span>{isFr ? emoteDef.labelFr : emoteDef.labelEn}</span>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -393,7 +412,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                     lbl.isLocal ? 'text-[#A1A1AA]' : 'text-[#52525B]'
                   }`}
                 >
-                  N{entry?.accountLevel ?? lbl.accountLevel ?? 1}
+                  {compactLevelPrefix}{entry?.accountLevel ?? lbl.accountLevel ?? 1}
                 </span>
               </div>
 
@@ -406,7 +425,17 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                       : 'bg-[#F7F7F5] text-[#52525B]'
                 }`}
               >
-                {displayHost ? 'Hôte' : displayReady ? 'Prêt' : 'Attente'}
+                {displayHost
+                  ? isFr
+                    ? 'Hôte'
+                    : 'Host'
+                  : displayReady
+                    ? isFr
+                      ? 'Prêt'
+                      : 'Ready'
+                    : isFr
+                      ? 'Attente'
+                      : 'Waiting'}
               </div>
               </div>
             );
@@ -424,16 +453,20 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
           <button
             type="button"
             onClick={handleCopyCode}
-            title="Copier le code du salon"
+            title={isFr ? 'Copier le code du salon' : 'Copy room code'}
             className="h-9 px-3 bg-[#F7F7F5] hover:bg-[#FFFFFF] active:translate-y-[1px] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[3px_3px_0_#0E0E10] flex items-center gap-2 font-mono text-xs font-extrabold transition-colors cursor-pointer"
           >
-            <span className="text-[#71717A] text-[10px] uppercase tracking-wider">Salon</span>
+            <span className="text-[#71717A] text-[10px] uppercase tracking-wider">
+              {isFr ? 'Salon' : 'Room'}
+            </span>
             <span className="tracking-[0.14em] tabular-nums">{session.room.roomId}</span>
             <span className="pl-1.5 border-l border-[#D4D4D8] flex items-center gap-1 text-[10px] text-[#52525B]">
               {copiedCode ? (
                 <>
                   <Check size={12} className="text-[#059669]" />
-                  <span className="text-[#059669] hidden sm:inline">Copié</span>
+                  <span className="text-[#059669] hidden sm:inline">
+                    {isFr ? 'Copié' : 'Copied'}
+                  </span>
                 </>
               ) : (
                 <Copy size={12} />
@@ -456,10 +489,10 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
           {/* Active Arena Tag (Desktop) */}
           <div className="hidden lg:flex h-9 px-3 bg-[#0E0E10] text-[#F7F7F5] border-2 border-[#0E0E10] shadow-[3px_3px_0_rgba(14,14,16,0.3)] items-center gap-2 font-mono text-[11px] font-bold">
             <MapIcon size={12} className="text-[#F59E0B]" />
-            <span>{arenaDef.name}</span>
+            <span>{arenaName}</span>
             <span className="text-[#71717A]">·</span>
             <span className="text-[#38BDF8] tabular-nums tracking-wide">
-              {session.room.dimensionWord || 'INFINI'}
+              {session.room.dimensionWord || defaultSeedLabel}
             </span>
           </div>
         </div>
@@ -474,7 +507,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
           className="pointer-events-auto h-9 px-3 bg-[#F7F7F5] hover:bg-[#FEE2E2] active:translate-y-[1px] text-[#B91C1C] border-2 border-[#0E0E10] shadow-[3px_3px_0_#0E0E10] font-mono text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
         >
           <LogOut size={13} />
-          <span className="hidden sm:inline">Quitter</span>
+          <span className="hidden sm:inline">{isFr ? 'Quitter' : 'Leave'}</span>
         </button>
       </div>
 
@@ -488,7 +521,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
             className="sm:hidden px-2.5 py-1.5 bg-[#F7F7F5] border-2 border-[#0E0E10] shadow-[2px_2px_0_#0E0E10] font-mono text-[10px] font-extrabold uppercase tracking-wider text-[#0E0E10] flex items-center gap-1.5"
           >
             <Users size={12} />
-            <span>Escouade {roster.length}/{maxPlayers}</span>
+            <span>{isFr ? 'Escouade' : 'Squad'} {roster.length}/{maxPlayers}</span>
             {rosterOpenMobile ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </button>
 
@@ -500,12 +533,10 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
             <div className="px-3 py-2 bg-[#0E0E10] text-[#F7F7F5] flex items-center justify-between font-mono text-[10px] font-black uppercase tracking-widest">
               <span className="flex items-center gap-1.5">
                 <Users size={12} />
-                Escouade · {roster.length}/{maxPlayers}
+                {isFr ? 'Escouade' : 'Squad'} · {roster.length}/{maxPlayers}
               </span>
               <span className="text-[#10B981] tabular-nums">
-                {guestEntries.length > 0
-                  ? `${readyGuestCount}/${guestEntries.length} prêt${readyGuestCount > 1 ? 's' : ''}`
-                  : 'Hôte seul'}
+                {readyCountLabel}
               </span>
             </div>
 
@@ -541,12 +572,16 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 font-mono text-[9px] font-bold text-[#71717A] tabular-nums">
-                          <span>Niv.{member.accountLevel}</span>
+                          <span>{levelPrefix}{member.accountLevel}</span>
                           {member.isLocal && (
-                            <span className="text-[#0E0E10] uppercase">· Vous</span>
+                            <span className="text-[#0E0E10] uppercase">
+                              · {isFr ? 'Vous' : 'You'}
+                            </span>
                           )}
                           {!member.liveConnected && !member.isLocal && (
-                            <span className="text-[#D97706] uppercase">· Synchro</span>
+                            <span className="text-[#D97706] uppercase">
+                              · {isFr ? 'Synchro' : 'Sync'}
+                            </span>
                           )}
                         </div>
                       </div>
@@ -561,7 +596,17 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                             : 'bg-[#E4E4E7] text-[#52525B]'
                       }`}
                     >
-                      {member.isHost ? 'Hôte' : member.isReady ? 'Prêt' : 'Attente'}
+                      {member.isHost
+                        ? isFr
+                          ? 'Hôte'
+                          : 'Host'
+                        : member.isReady
+                          ? isFr
+                            ? 'Prêt'
+                            : 'Ready'
+                          : isFr
+                            ? 'Attente'
+                            : 'Waiting'}
                     </span>
                   </div>
                 );
@@ -580,7 +625,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
               {chatWheelOpen && (
                 <>
                   <div
-                    className="fixed inset-0 z-10 pointer-events-auto"
+                    className="fixed inset-0 z-10 bg-[#0E0E10]/55 pointer-events-auto"
                     onClick={() => setChatWheelOpen(false)}
                     aria-hidden="true"
                   />
@@ -589,7 +634,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.75 }}
                     transition={{ type: 'spring', stiffness: 460, damping: 28 }}
-                    className="absolute left-12 sm:left-16 bottom-12 sm:bottom-16 z-20 w-[236px] h-[236px] sm:w-[260px] sm:h-[260px] -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-[#0E0E10] bg-[#0E0E10]/20 backdrop-blur-[2px] flex items-center justify-center pointer-events-auto"
+                    className="absolute left-12 sm:left-16 bottom-12 sm:bottom-16 z-20 w-[236px] h-[236px] sm:w-[260px] sm:h-[260px] -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-[#0E0E10] bg-[#0E0E10]/55 flex items-center justify-center pointer-events-auto"
                   >
                     <div className="absolute inset-4 rounded-full border border-dashed border-[#FFFFFF]/65 pointer-events-none" />
                     <button
@@ -598,12 +643,13 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                         gameAudio.playUiClick();
                         setChatWheelOpen(false);
                       }}
-                      aria-label="Fermer"
+                      aria-label={isFr ? 'Fermer' : 'Close'}
                       className="relative z-10 w-10 h-10 rounded-full bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#FFFFFF] shadow-[0_3px_0_rgba(14,14,16,0.45)] flex items-center justify-center cursor-pointer hover:bg-[#27272A]"
                     >
                       <X size={16} />
                     </button>
-                    {EMOTE_DEFS.map(({ id, label, key, Icon, accent, angleDeg }) => {
+                    {EMOTE_DEFS.map(({ id, labelFr, labelEn, key, Icon, accent, angleDeg }) => {
+                      const label = isFr ? labelFr : labelEn;
                       const rad = (angleDeg * Math.PI) / 180;
                       const rPct = 39;
                       const leftPct = 50 + Math.cos(rad) * rPct;
@@ -650,14 +696,18 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
               }`}
             >
               <MessageCircle size={13} className={chatWheelOpen ? 'text-[#38BDF8]' : 'text-[#0284C7]'} />
-              <span>Messages</span>
+              <span>{isFr ? 'Messages' : 'Emotes'}</span>
               <span className="text-[9px] opacity-65">8</span>
             </button>
           </div>
 
           <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 bg-[#F7F7F5]/90 border-2 border-[#0E0E10] font-mono text-[10px] font-bold text-[#52525B]">
             <Move size={11} className="text-[#0E0E10]" />
-            <span>ZQSD / Flèches pour explorer le sanctuaire</span>
+            <span>
+              {isFr
+                ? 'ZQSD / Flèches pour explorer le sanctuaire'
+                : 'WASD / Arrows to explore the sanctuary'}
+            </span>
           </div>
         </div>
 
@@ -675,19 +725,21 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
               <div className="flex items-center justify-between font-mono text-[11px] font-black uppercase tracking-wider text-[#0E0E10]">
                 <span className="flex items-center gap-1.5">
                   <MapIcon size={13} />
-                  Choisir l’arène
+                  {isFr ? 'Choisir l’arène' : 'Choose arena'}
                 </span>
                 <button
                   type="button"
                   onClick={() => setMapDrawerOpen(false)}
+                  aria-label={isFr ? 'Fermer' : 'Close'}
                   className="p-0.5 hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] cursor-pointer"
                 >
                   <X size={13} />
                 </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
                 {ARENA_ORDER.map((aid) => {
                   const def = getSpawnArenaDef(aid);
+                  const locName = localizeArenaName(aid, lang);
                   const isUnlocked = accountLevel >= def.unlockLevel;
                   const isSelected = session.room.arenaId === aid;
                   return (
@@ -707,15 +759,19 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                             : 'border-[#D4D4D8] bg-[#E4E4E7] text-[#71717A] cursor-not-allowed'
                       }`}
                     >
-                      <div className="font-mono text-[11px] font-extrabold truncate">
-                        {def.name}
+                      <div className="font-mono text-[11px] font-extrabold leading-snug">
+                        {locName}
                       </div>
                       <div
                         className={`font-mono text-[9.5px] font-bold tabular-nums ${
                           isSelected ? 'text-[#F59E0B]' : 'text-[#71717A]'
                         }`}
                       >
-                        {isUnlocked ? `Diff. ×${def.difficultyMult}` : `Débloque Niv. ${def.unlockLevel}`}
+                        {isUnlocked
+                          ? `Diff. ×${def.difficultyMult}`
+                          : isFr
+                            ? `Débloque Niv. ${def.unlockLevel}`
+                            : `Unlocks Lv. ${def.unlockLevel}`}
                       </div>
                     </button>
                   );
@@ -739,33 +795,41 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                   className="h-10 px-3 bg-[#FFFFFF] hover:bg-[#FEF3C7] active:translate-y-[1px] text-[#0E0E10] border-2 border-[#0E0E10] font-mono text-xs font-extrabold flex items-center gap-2 cursor-pointer transition-colors"
                 >
                   <MapIcon size={14} className="text-[#D97706]" />
-                  <span className="hidden sm:inline text-[#71717A] uppercase text-[10px]">Arène</span>
-                  <span>{arenaDef.name}</span>
+                  <span className="hidden sm:inline text-[#71717A] uppercase text-[10px]">
+                    {isFr ? 'Arène' : 'Arena'}
+                  </span>
+                  <span>{arenaName}</span>
                   {mapDrawerOpen ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
                 </button>
 
                 <button
                   type="button"
                   onClick={onRandomizeSeed}
-                  title="Nouvelle graine dimensionnelle"
+                  title={isFr ? 'Nouvelle graine dimensionnelle' : 'New dimensional seed'}
                   className="h-10 px-3 bg-[#FFFFFF] hover:bg-[#E0F2FE] active:translate-y-[1px] text-[#0E0E10] border-2 border-[#0E0E10] font-mono text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Dices size={14} className="text-[#0284C7]" />
-                  <span className="hidden sm:inline text-[#71717A] uppercase text-[10px]">Graine</span>
+                  <span className="hidden sm:inline text-[#71717A] uppercase text-[10px]">
+                    {isFr ? 'Graine' : 'Seed'}
+                  </span>
                   <span className="truncate max-w-[110px] tracking-wide">
-                    {session.room.dimensionWord || 'INFINI'}
+                    {session.room.dimensionWord || defaultSeedLabel}
                   </span>
                 </button>
               </>
             ) : (
               <div className="flex items-center gap-2 font-mono text-xs font-bold text-[#0E0E10] px-1">
                 <MapIcon size={14} className="text-[#D97706] shrink-0" />
-                <span className="font-extrabold">{arenaDef.name}</span>
+                <span className="font-extrabold">{arenaName}</span>
                 <span className="text-[#A1A1AA]">·</span>
                 <span className="text-[#52525B] text-[11px]">
                   {isLocalReady
-                    ? 'Prêt — en attente du lancement'
-                    : 'Confirmez quand vous êtes prêt'}
+                    ? isFr
+                      ? 'Prêt — en attente du lancement'
+                      : 'Ready — waiting for launch'
+                    : isFr
+                      ? 'Confirmez quand vous êtes prêt'
+                      : 'Confirm when you are ready'}
                 </span>
               </div>
             )}
@@ -786,12 +850,20 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                 <Play size={14} className={canHostLaunch ? 'fill-[#0E0E10]' : ''} />
                 <span>
                   {launchCountdown !== null
-                    ? `Départ ${launchCountdown}...`
+                    ? isFr
+                      ? `Départ ${launchCountdown}...`
+                      : `Starting ${launchCountdown}...`
                     : canHostLaunch
                       ? guestEntries.length === 0
-                        ? 'Lancer (solo)'
-                        : `Lancer (${readyGuestCount + 1}/${roster.length})`
-                      : `En attente (${readyGuestCount}/${guestEntries.length} prêt${readyGuestCount > 1 ? 's' : ''})`}
+                        ? isFr
+                          ? 'Lancer (solo)'
+                          : 'Launch (solo)'
+                        : isFr
+                          ? `Lancer (${readyGuestCount + 1}/${roster.length})`
+                          : `Launch (${readyGuestCount + 1}/${roster.length})`
+                      : isFr
+                        ? `En attente (${readyGuestCount}/${guestEntries.length} prêt${readyGuestCount > 1 ? 's' : ''})`
+                        : `Waiting (${readyGuestCount}/${guestEntries.length} ready)`}
                 </span>
               </button>
             ) : (
@@ -806,7 +878,15 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                 }`}
               >
                 {isLocalReady ? <Check size={15} /> : <ShieldCheck size={15} />}
-                <span>{isLocalReady ? 'Prêt · Annuler' : 'Je suis prêt'}</span>
+                <span>
+                  {isLocalReady
+                    ? isFr
+                      ? 'Prêt · Annuler'
+                      : 'Ready · Cancel'
+                    : isFr
+                      ? 'Je suis prêt'
+                      : 'I’m ready'}
+                </span>
               </button>
             )}
           </div>
@@ -820,7 +900,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-40 flex items-center justify-center bg-[#0E0E10]/45 pointer-events-auto"
+            className="fixed inset-0 z-40 flex items-center justify-center bg-[#0E0E10]/55 pointer-events-auto"
           >
             <motion.div
               key={launchCountdown}
@@ -830,7 +910,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
               className="px-10 py-7 bg-[#F7F7F5] border-[3px] border-[#0E0E10] shadow-[8px_8px_0_#0E0E10] text-center min-w-[260px]"
             >
               <div className="font-mono text-[10px] font-black uppercase tracking-[0.24em] text-[#71717A] mb-1">
-                {arenaDef.name}
+                {arenaName}
               </div>
               <div className="font-mono text-7xl sm:text-8xl font-black text-[#0E0E10] tabular-nums leading-none">
                 {launchCountdown > 0 ? launchCountdown : 'GO'}
@@ -844,7 +924,13 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
                 />
               </div>
               <div className="mt-2 font-mono text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#0E0E10]">
-                {launchCountdown > 0 ? 'Synchronisation des joueurs' : 'Immersion !'}
+                {launchCountdown > 0
+                  ? isFr
+                    ? 'Synchronisation des joueurs'
+                    : 'Synchronizing players'
+                  : isFr
+                    ? 'Immersion !'
+                    : 'Go!'}
               </div>
             </motion.div>
           </motion.div>
