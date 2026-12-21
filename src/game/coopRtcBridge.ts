@@ -76,6 +76,8 @@ const STANDARD_ENEMY_KINDS: readonly StandardEnemyKind[] = [
   'chrono_phantom',
   'chrono_dialist',
   'chrono_echo',
+  'chrono_summoner',
+  'chrono_mini',
 ];
 
 const BOSS_KINDS: readonly BossKind[] = [

@@ -1045,6 +1045,8 @@ export const SPAWN_ARENAS: SpawnArenaDef[] = [
       'chrono_phantom',
       'chrono_dialist',
       'chrono_echo',
+      'chrono_summoner',
+      'chrono_mini',
     ],
     unlockLevel: 25,
     unlockTier: 5,

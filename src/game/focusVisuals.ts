@@ -644,7 +644,7 @@ export class FocusVisuals {
       if (p.mini) {
         if (this.mini.count >= 96) continue;
         const areaMult = p.areaScale ?? 1;
-        const mSize = 0.24 * areaMult;
+        const mSize = 0.276 * areaMult;
         d.position.set(p.x, 1.12, p.z);
         d.rotation.order = 'YXZ';
         d.rotation.set(0, Math.PI / 2 - p.angle, p.age * 15 + sIdx);
@@ -663,7 +663,7 @@ export class FocusVisuals {
       const formation = assembling ? T.MathUtils.clamp(p.age, 0, 1) : 1;
       const emerge = assembling ? easeOutBack(T.MathUtils.clamp(p.age / 0.22, 0, 1)) : 1;
       const areaMult = p.areaScale ?? 1;
-      const size = 0.45 * areaMult;
+      const size = 0.5175 * areaMult;
       if (emerge <= 0.001) continue;
 
       const yPos = assembling

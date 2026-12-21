@@ -676,4 +676,120 @@ export class Barrier3DSystem {
     }
     return { hit: false, wallId: 0, qx: 0, qz: 0, nx: 0, nz: 0 };
   }
+
+  /**
+   * Tests a 2D segment (x1,z1) -> (x2,z2) against every standing barrier wall OBB (expanded by padding).
+   * Used to clip hostile lasers, intercept enemy projectiles/lobs, and block hostile explosions behind walls.
+   */
+  clipSegment(
+    x1: number,
+    z1: number,
+    x2: number,
+    z2: number,
+    padding = 0.08,
+    maxWallHeightCheck?: number
+  ): { hit: boolean; wallId: number; t: number; x: number; z: number; nx: number; nz: number } {
+    if (this.walls.length === 0) {
+      return { hit: false, wallId: 0, t: 1, x: x2, z: z2, nx: 0, nz: 0 };
+    }
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    let bestT = Infinity;
+    let bestWallId = 0;
+    let bestNx = 0;
+    let bestNz = 0;
+
+    for (let i = 0; i < this.walls.length; i++) {
+      const w = this.walls[i];
+      if (w.isVisualOnly || w.life <= 0.12) continue;
+      const age = w.maxLife - w.life;
+      if (age < 0.16) continue;
+      if (maxWallHeightCheck !== undefined && maxWallHeightCheck > w.height * w.riseProgress + 0.65) {
+        continue;
+      }
+
+      // Transform segment into wall local frame: u along tangent, v along outward normal
+      const relX = x1 - w.cx;
+      const relZ = z1 - w.cz;
+      const u0 = relX * w.tx + relZ * w.tz;
+      const v0 = relX * w.nx + relZ * w.nz;
+      const du = dx * w.tx + dz * w.tz;
+      const dv = dx * w.nx + dz * w.nz;
+
+      const halfU = w.length * 0.5 + padding;
+      const halfV = w.halfThick + padding;
+
+      let tMin = 0;
+      let tMax = 1;
+      let hitAxis: 'u' | 'v' = 'v';
+      let hitSign = v0 >= 0 ? 1 : -1;
+
+      if (Math.abs(du) < 1e-7) {
+        if (u0 < -halfU || u0 > halfU) continue;
+      } else {
+        let t1 = (-halfU - u0) / du;
+        let t2 = (halfU - u0) / du;
+        let sign = -1;
+        if (t1 > t2) {
+          const tmp = t1;
+          t1 = t2;
+          t2 = tmp;
+          sign = 1;
+        }
+        if (t1 > tMin) {
+          tMin = t1;
+          hitAxis = 'u';
+          hitSign = sign;
+        }
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) continue;
+      }
+
+      if (Math.abs(dv) < 1e-7) {
+        if (v0 < -halfV || v0 > halfV) continue;
+      } else {
+        let t1 = (-halfV - v0) / dv;
+        let t2 = (halfV - v0) / dv;
+        let sign = -1;
+        if (t1 > t2) {
+          const tmp = t1;
+          t1 = t2;
+          t2 = tmp;
+          sign = 1;
+        }
+        if (t1 > tMin) {
+          tMin = t1;
+          hitAxis = 'v';
+          hitSign = sign;
+        }
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) continue;
+      }
+
+      if (tMin >= 0 && tMin <= 1 && tMin < bestT) {
+        bestT = tMin;
+        bestWallId = w.id;
+        if (hitAxis === 'v') {
+          bestNx = w.nx * hitSign;
+          bestNz = w.nz * hitSign;
+        } else {
+          bestNx = w.tx * hitSign;
+          bestNz = w.tz * hitSign;
+        }
+      }
+    }
+
+    if (bestWallId !== 0 && bestT <= 1) {
+      return {
+        hit: true,
+        wallId: bestWallId,
+        t: bestT,
+        x: x1 + dx * bestT,
+        z: z1 + dz * bestT,
+        nx: bestNx,
+        nz: bestNz,
+      };
+    }
+    return { hit: false, wallId: 0, t: 1, x: x2, z: z2, nx: 0, nz: 0 };
+  }
 }

@@ -763,25 +763,25 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
         id: 'vortex_binary',
         weaponId: 'vortex',
         name: 'Binary Singularities',
-        tagline: 'Twin black holes + tidal shear beam',
-        description: 'Two singularity spheres orbit each other, linked by a destructive tidal beam.',
-        tags: ['2 black holes', 'Tidal beam', 'Double pull'],
+        tagline: 'Twin orbital black holes + tidal shear + final merger',
+        description: 'Two orbital singularities spiral inward linked by a gravimetric shear beam before colliding in a twin implosion.',
+        tags: ['2 orbital cores', 'Shear beam', 'Merger blast'],
       },
       {
         id: 'vortex_supernova',
         weaponId: 'vortex',
         name: 'Voracious Supernova',
-        tagline: 'Pulses shock rings · Devours shots → 3D nova',
-        description: 'Radiates gravitational shock rings while devouring shots and foes before erupting in a giant 3D nova.',
-        tags: ['0.7s pulse rings', 'Absorbs shots', 'Cross-branch'],
+        tagline: 'Prismatic accretion well · Grows on feed → colossal 3D nova',
+        description: 'Tilted 3D accretion rings absorb enemy shots and victims to swell the core before detonating in a massive 3D supernova.',
+        tags: ['Accretion rings', 'Grows on feed', 'Colossal 3D nova'],
       },
       {
         id: 'vortex_wormhole',
         weaponId: 'vortex',
-        name: 'Wormhole Catapult',
-        tagline: 'Linked portals · Violent missile slam AoE',
-        description: 'Draws enemies into an entry portal and catapults them from the linked exit in explosive shockwaves.',
-        tags: ['2 linked portals', 'Catapult slam', 'AoE crash'],
+        name: 'Spacetime Catapult',
+        tagline: '3D linked portals · Launches enemies as explosive missiles',
+        description: 'A luminous 3D conduit links entry and exit portals, launching sucked foes as high-velocity explosive projectiles.',
+        tags: ['3D portal link', 'Living missiles', 'Impact AoE'],
       },
     ],
   },
@@ -2240,8 +2240,8 @@ export const ENEMY_CATALOG: Record<EnemyKind, { description: string; trait: stri
     arenaId: 'hourglass_sanctum',
   },
   chrono_sniper: {
-    description: 'Time Guardian · Chrono-Sniper',
-    trait: 'Holds 10–15 m range firing a rapid stasis beam every 0.3s: stacking -1% fire rate, speed & stats (clears in 1s on death).',
+    description: 'Time Guardian · Stasis Hourglass',
+    trait: 'Engages within 7 m firing a rapid stasis beam every 0.3s: stacking -1% fire rate, speed & stats (clears in 1s on death).',
     arenaId: 'hourglass_sanctum',
   },
   chrono_lancer: {
@@ -2262,6 +2262,16 @@ export const ENEMY_CATALOG: Record<EnemyKind, { description: string; trait: stri
   chrono_echo: {
     description: 'Time Guardian · Past Echo',
     trait: 'Past Echo: manifests a spectral silhouette replaying exact movement and its last attack with a 2s delay.',
+    arenaId: 'hourglass_sanctum',
+  },
+  chrono_summoner: {
+    description: 'Time Guardian · Temporal Summoner',
+    trait: 'Conjures packs of fast, fragile mini-hourglasses every 3.6s that rush and slow the player on contact.',
+    arenaId: 'hourglass_sanctum',
+  },
+  chrono_mini: {
+    description: 'Time Guardian · Mini-Hourglass',
+    trait: 'Fast, fragile summoned hourglass that slows player movement (-32% for 1.8s) on contact.',
     arenaId: 'hourglass_sanctum',
   },
   boss_chronos_sovereign: {
@@ -3793,8 +3803,8 @@ export function localizeEnemyCatalogEntry(
       trait: 'Rembobinage (1 à 5 charges) : sous 50 % PV, se téléporte 10 m en arrière avec glitch temporel et regagne +25 % PV max.',
     },
     chrono_sniper: {
-      description: 'Gardien · Chrono-Sniper',
-      trait: 'Reste à 10–15 m et tire un rayon de stase toutes les 0,3 s : malus cumulable -1 % cadence, vitesse et stats (dissipé en 1 s à sa mort).',
+      description: 'Gardien · Sablier de Stase',
+      trait: 'Engage à 7 m et tire un rayon de stase toutes les 0,3 s : malus cumulable -1 % cadence, vitesse et stats (dissipé en 1 s à sa mort).',
     },
     chrono_lancer: {
       description: 'Gardien · Sablier Fulgu-Dash',
@@ -3811,6 +3821,14 @@ export function localizeEnemyCatalogEntry(
     chrono_echo: {
       description: 'Gardien · Sablier Rémanent',
       trait: 'Écho du Passé : génère une silhouette spectrale rejouant ses déplacements et sa dernière attaque avec 2 s de décalage.',
+    },
+    chrono_summoner: {
+      description: 'Gardien · Invocateur Temporel',
+      trait: 'Invoque des essaims de mini-sabliers rapides et fragiles toutes les 3,6 s qui ralentissent le joueur au contact.',
+    },
+    chrono_mini: {
+      description: 'Gardien · Mini-Sablier',
+      trait: 'Mini-sablier rapide et fragile invoqué qui ralentit le joueur (-32 % pendant 1,8 s) au contact.',
     },
     boss_chronos_sovereign: {
       description: 'Colosse · Souverain des Sabliers',

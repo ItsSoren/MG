@@ -131,6 +131,8 @@ const ENEMY_ORDER: EnemyKind[] = [
   'chrono_phantom',
   'chrono_dialist',
   'chrono_echo',
+  'chrono_summoner',
+  'chrono_mini',
   ...BOSS_ORDER,
 ];
 

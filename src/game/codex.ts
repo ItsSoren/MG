@@ -75,6 +75,8 @@ export const CODEX_ENEMY_BOUNTIES: Record<
   chrono_phantom: { xp: 410, polygons: 2200, difficultyTier: 5 },
   chrono_dialist: { xp: 420, polygons: 2280, difficultyTier: 5 },
   chrono_echo: { xp: 440, polygons: 2400, difficultyTier: 5 },
+  chrono_summoner: { xp: 430, polygons: 2350, difficultyTier: 5 },
+  chrono_mini: { xp: 140, polygons: 700, difficultyTier: 2 },
   boss_chronos_sovereign: { xp: 1850, polygons: 12000, difficultyTier: 5 },
   boss_paradox_astrolabe: { xp: 1950, polygons: 12800, difficultyTier: 5 },
 };

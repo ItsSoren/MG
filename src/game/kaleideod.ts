@@ -85,9 +85,9 @@ export class KaleideodSystem {
     const shardCount = Math.min(15, 13 + (rank >= 3 ? 1 : 0) + (rank >= 5 ? 1 : 0));
     const duration = 5.0;
     const rankMult = 1.0 + (rank - 1) * 0.18;
-    // Damage reduced by an additional 30% (0.152 * 0.70 = 0.1064)
+    // Calibrated so Rank 1 base damage is 6 (up from ~3) and scales normally with ranks & bonuses
     const ultBoost = ult === 'kaleideod_ult_supernova' ? 1.22 : ult === 'kaleideod_ult_cathedral' ? 1.15 : 1.0;
-    const needleDmg = baseDmg * 0.1064 * rankMult * ultBoost;
+    const needleDmg = baseDmg * 0.2662 * rankMult * ultBoost;
     const spreadScale = Math.max(0.85, Math.min(2.4, areaMult));
 
     // Asymmetric off-center cloud drift so shards never form a neat symmetrical ring around the player

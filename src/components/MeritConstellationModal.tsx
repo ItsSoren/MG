@@ -38,6 +38,7 @@ import {
   getWeaponVariantText,
   isCrossBranchUltimate,
 } from '../game/catalog';
+import { WEAPON_ROLE_TEXT_CLASS } from '../game/weaponLocalization';
 import {
   SANCTUARY_WEAPON_EDGES,
   SANCTUARY_WEAPON_NODE_MAP,
@@ -2721,15 +2722,10 @@ export function MeritConstellationModal({
                           {vTxt.name}
                         </div>
                         <div
-                          className={`text-[8.5px] sm:text-[10px] lg:text-[11px] xl:text-xs font-mono font-bold leading-snug lg:line-clamp-2 ${
-                            unlocked ? 'text-[#3730A3]' : 'text-[#4338CA]'
-                          }`}
+                          className={`text-[9px] sm:text-[10px] lg:text-[11px] xl:text-xs font-mono font-bold leading-snug truncate ${WEAPON_ROLE_TEXT_CLASS[vTxt.role]}`}
                         >
-                          {vTxt.tagline}
+                          {vTxt.keywords}
                         </div>
-                        <p className="hidden xl:line-clamp-2 text-[11px] leading-snug pt-0.5 text-[#3F3F46]">
-                          {vTxt.description}
-                        </p>
                         {!unlocked && (
                           <div className="mt-1 pt-1 border-t border-[#0E0E10]/15 flex items-center justify-end">
                             <PolygonBadge
@@ -2869,17 +2865,12 @@ export function MeritConstellationModal({
                           {uTxt.name}
                         </div>
                         <div
-                          className={`${isDenseUlt ? 'text-[8.5px] sm:text-[9.5px] lg:text-[10.5px] truncate' : 'text-[8.5px] sm:text-[10px] lg:text-[11px] xl:text-xs leading-snug lg:line-clamp-2'} font-mono font-bold ${
-                            unlocked ? 'text-[#92400E]' : ultVisualState === 'locked' ? 'text-[#52525B]' : 'text-[#B45309]'
+                          className={`${isDenseUlt ? 'text-[8.5px] sm:text-[9.5px] lg:text-[10.5px]' : 'text-[9px] sm:text-[10px] lg:text-[11px] xl:text-xs'} font-mono font-bold truncate ${
+                            ultVisualState === 'locked' ? 'text-[#52525B]' : WEAPON_ROLE_TEXT_CLASS[uTxt.role]
                           }`}
                         >
-                          {uTxt.tagline}
+                          {uTxt.keywords}
                         </div>
-                        {!isDenseUlt && tn.rowCount <= 4 && (
-                          <p className="hidden xl:line-clamp-2 text-[11px] leading-snug text-[#3F3F46]">
-                            {uTxt.description}
-                          </p>
-                        )}
                         {!unlocked && (
                           <div className={`${isDenseUlt ? 'mt-0.5 pt-0.5' : 'mt-1 pt-1'} border-t border-[#0E0E10]/15 flex items-center justify-between gap-1.5 min-w-0`}>
                             {!prereqMet && prereqVars.length > 0 ? (
@@ -3005,9 +2996,9 @@ export function MeritConstellationModal({
                           </button>
                         </div>
                       </div>
-                      <div className="text-[11.5px] sm:text-xs font-extrabold truncate">{vt.name}</div>
-                      <div className="text-[10px] sm:text-[10.5px] font-mono font-bold text-[#4338CA] truncate">{vt.tagline}</div>
-                      <p className="text-[10px] sm:text-[11px] text-[#3F3F46] leading-tight line-clamp-2">{vt.description}</p>
+                      <div className="text-[11.5px] sm:text-xs font-extrabold truncate text-[#0E0E10]">{vt.name}</div>
+                      <p className="text-[10.5px] sm:text-[11px] text-[#27272A] leading-snug">{vt.description}</p>
+                      <div className={`text-[10px] font-mono font-extrabold tracking-wide ${WEAPON_ROLE_TEXT_CLASS[vt.role]}`}>{vt.keywords}</div>
                       {!varOpen && (
                         <div className="pt-0.5 flex items-center justify-end">
                           <ChromeTiltButton
@@ -3079,9 +3070,9 @@ export function MeritConstellationModal({
                           </button>
                         </div>
                       </div>
-                      <div className="text-[11.5px] sm:text-xs font-extrabold truncate">{ut.name}</div>
-                      <div className="text-[10px] sm:text-[10.5px] font-mono font-bold text-[#B45309] truncate">{ut.tagline}</div>
-                      <p className="text-[10px] sm:text-[11px] text-[#3F3F46] leading-tight line-clamp-2">{ut.description}</p>
+                      <div className="text-[11.5px] sm:text-xs font-extrabold truncate text-[#0E0E10]">{ut.name}</div>
+                      <p className="text-[10.5px] sm:text-[11px] text-[#27272A] leading-snug">{ut.description}</p>
+                      <div className={`text-[10px] font-mono font-extrabold tracking-wide ${WEAPON_ROLE_TEXT_CLASS[ut.role]}`}>{ut.keywords}</div>
                       {!ultOpen && !ultPrereqMet && ultPrereqVars.length > 0 && (
                         <div className="text-[9.5px] sm:text-[10px] font-mono font-bold text-[#4338CA] bg-[#EEF2FF] border border-[#4338CA]/35 px-1.5 py-0.5 truncate">
                           ↳ {ultPrereqVars.map((pv) => getWeaponVariantText(pv, lang).name).join(' / ')}

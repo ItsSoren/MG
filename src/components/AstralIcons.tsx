@@ -318,30 +318,27 @@ export function MeritOrbVisual({ tier, size = 24 }: MeritOrbVisualProps) {
   const palette =
     tier === 'ultimate'
       ? {
-          core: '#F5D0FE',
-          mid: '#D946EF',
-          edge: '#9333EA',
-          halo: 'rgba(217, 70, 239, 0.52)',
-          ink: '#0E0E10',
+          glow: '#D946EF',
+          glowDeep: '#9333EA',
+          halo: 'rgba(217, 70, 239, 0.82)',
+          glyph: '#701A75',
         }
       : tier === 'powerful'
         ? {
-            core: '#E0F2FE',
-            mid: '#38BDF8',
-            edge: '#0284C7',
-            halo: 'rgba(56, 189, 248, 0.48)',
-            ink: '#0E0E10',
+            glow: '#38BDF8',
+            glowDeep: '#0284C7',
+            halo: 'rgba(56, 189, 248, 0.80)',
+            glyph: '#075985',
           }
         : {
-            core: '#CCFBF1',
-            mid: '#2DD4BF',
-            edge: '#0D9488',
-            halo: 'rgba(45, 212, 191, 0.45)',
-            ink: '#0E0E10',
+            glow: '#2DD4BF',
+            glowDeep: '#0D9488',
+            halo: 'rgba(45, 212, 191, 0.78)',
+            glyph: '#115E59',
           };
 
-  const gradId = `merit-orb-sphere-${tier}`;
   const auraId = `merit-orb-aura-${tier}`;
+  const ballId = `merit-orb-white-${tier}`;
 
   return (
     <svg
@@ -350,56 +347,40 @@ export function MeritOrbVisual({ tier, size = 24 }: MeritOrbVisualProps) {
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
-      className="inline-block shrink-0"
-      style={{ filter: `drop-shadow(0 0 ${Math.max(2, Math.round(size * 0.18))}px ${palette.halo})` }}
+      className="inline-block shrink-0 overflow-visible"
+      style={{
+        filter: `drop-shadow(0 0 ${Math.max(3, Math.round(size * 0.22))}px ${palette.halo})`,
+      }}
     >
       <defs>
         <radialGradient id={auraId} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={palette.mid} stopOpacity="0.65" />
-          <stop offset="68%" stopColor={palette.mid} stopOpacity="0.22" />
-          <stop offset="100%" stopColor={palette.mid} stopOpacity="0" />
+          <stop offset="46%" stopColor={palette.glow} stopOpacity="0.95" />
+          <stop offset="70%" stopColor={palette.glowDeep} stopOpacity="0.55" />
+          <stop offset="100%" stopColor={palette.glow} stopOpacity="0" />
         </radialGradient>
-        <radialGradient id={gradId} cx="36%" cy="32%" r="68%" fx="34%" fy="30%">
+        <radialGradient id={ballId} cx="42%" cy="38%" r="62%">
           <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="28%" stopColor={palette.core} />
-          <stop offset="72%" stopColor={palette.mid} />
-          <stop offset="100%" stopColor={palette.edge} />
+          <stop offset="78%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#F4F4F5" />
         </radialGradient>
       </defs>
-      {/* Soft luminous radial aura */}
-      <circle cx="12" cy="12" r="11.4" fill={`url(#${auraId})`} />
-      {/* Luminous sphere core */}
-      <circle
-        cx="12"
-        cy="12"
-        r="9.2"
-        fill={`url(#${gradId})`}
-        stroke={palette.ink}
-        strokeWidth="1.5"
-      />
-      {/* Specular gleam */}
-      <ellipse
-        cx="9.2"
-        cy="7.8"
-        rx="3.1"
-        ry="1.55"
-        transform="rotate(-24 9.2 7.8)"
-        fill="#FFFFFF"
-        fillOpacity="0.68"
-      />
-      {/* Crisp double-struck "M" emblem matching 3D floor orbs */}
-      <g transform="translate(12 12) scale(0.68) translate(-12 -12)">
+      {/* Vibrant colored outer glow around the white orb */}
+      <circle cx="12" cy="12" r="11.8" fill={`url(#${auraId})`} />
+      {/* Pure white glowing orb */}
+      <circle cx="12" cy="12" r="7.4" fill={`url(#${ballId})`} />
+      {/* Centered double-struck "M" strictly contained inside the white ball */}
+      <g transform="translate(12 12) scale(0.46) translate(-12 -12)">
         <path
           d="M4.5 19V5H6.8L12 14.5L17.2 5H19.5V19"
-          stroke={palette.ink}
-          strokeWidth="2.1"
+          stroke={palette.glyph}
+          strokeWidth="2.3"
           strokeLinecap="square"
           strokeLinejoin="miter"
         />
         <path
           d="M6.7 19V7.8M17.3 19V7.8M3.3 5H7.5M16.5 5H20.7M3.3 19H7.7M16.3 19H20.7"
-          stroke={palette.ink}
-          strokeWidth="1.55"
+          stroke={palette.glyph}
+          strokeWidth="1.65"
           strokeLinecap="square"
         />
       </g>

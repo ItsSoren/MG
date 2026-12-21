@@ -1,7 +1,7 @@
 import { WEAPON_ORDER, WEAPON_DEFS } from './catalog';
 import type { Enemy, WeaponId, UltimateVariantId, StandardEnemyKind } from './types';
 
-export const dodgeDuration = (rank:number) => rank > 0 ? Number((1 + (rank-1)*0.3).toFixed(2)) : 0;
+export const dodgeDuration = (rank:number) => rank > 0 ? Number((0.5 + (rank-1)*0.15).toFixed(2)) : 0;
 export type FireSample = {
   seq:number; weaponId:WeaponId; rank:number; tier:0|1|2;
   angle:number; targetDist:number; radius:number; variant?:UltimateVariantId;

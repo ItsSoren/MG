@@ -362,6 +362,8 @@ export type EnemyKind =
   | 'chrono_phantom'
   | 'chrono_dialist'
   | 'chrono_echo'
+  | 'chrono_summoner'
+  | 'chrono_mini'
   | BossKind;
 
 export type StandardEnemyKind = Exclude<EnemyKind, BossKind>;
@@ -572,6 +574,10 @@ export interface Enemy {
   bossDirRad?: number;
   bossFarTimer?: number;
   bossWarpCd?: number;
+  catapultTimer?: number;
+  catapultVx?: number;
+  catapultVz?: number;
+  catapultDamage?: number;
 }
 
 export type DimensionFloorStyle =
@@ -844,6 +850,10 @@ export interface RunMissionOutcome {
   completedTiersInRun: number[];
   activeTierAfter: number | null;
   activeObjectives: RunMissionObjectiveOutcome[];
+  showcaseTier?: number;
+  showcasePrevKills?: number;
+  showcaseNextKills?: number;
+  showcaseTargetKills?: number;
   oldCareerKills: number;
   newCareerKills: number;
   oldKillTier: number;
@@ -1098,6 +1108,9 @@ export interface ActiveZone {
   vortexCollapseTimer?: number;
   vortexMaxCollapseTimer?: number;
   vortexIsCollapsing?: boolean;
+  vortexOrbitPhase?: number;
+  vortexOrbitRadius?: number;
+  vortexChargeEnergy?: number;
 }
 
 export interface ActiveBeam {

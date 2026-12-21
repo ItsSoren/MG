@@ -369,6 +369,23 @@ export function EnemySculptIcon({
           <circle cx="13" cy="16" r="2.1" fill="#FFFFFF" stroke={ink} strokeWidth="1.1" />
         </>
       )}
+      {kind === 'chrono_summoner' && (
+        <>
+          <circle cx="16" cy="16" r="11.5" fill="none" stroke="#F59E0B" strokeWidth="1.6" strokeDasharray="3 2" />
+          <polygon points="10,6 22,6 16,16" fill="#D97706" stroke={ink} strokeWidth="1.8" />
+          <polygon points="16,16 22,26 10,26" fill="#0284C7" stroke={ink} strokeWidth="1.8" />
+          <polygon points="4,13 8,16 4,19" fill="#38BDF8" stroke={ink} strokeWidth="1.2" />
+          <polygon points="28,13 24,16 28,19" fill="#38BDF8" stroke={ink} strokeWidth="1.2" />
+          <circle cx="16" cy="16" r="2.4" fill="#FEF08A" stroke={ink} strokeWidth="1.2" />
+        </>
+      )}
+      {kind === 'chrono_mini' && (
+        <>
+          <polygon points="11,8 21,8 16,16" fill="#38BDF8" stroke={ink} strokeWidth="1.7" />
+          <polygon points="16,16 21,24 11,24" fill="#D4AF37" stroke={ink} strokeWidth="1.7" />
+          <circle cx="16" cy="16" r="1.9" fill="#FFFFFF" stroke={ink} strokeWidth="1.1" />
+        </>
+      )}
       {kind === 'boss_architect' && (
         <>
           <rect x="4" y="13" width="24" height="5" fill={mid} stroke={ink} strokeWidth="2" />
