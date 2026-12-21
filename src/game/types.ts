@@ -854,6 +854,11 @@ export interface RunMissionOutcome {
   showcasePrevKills?: number;
   showcaseNextKills?: number;
   showcaseTargetKills?: number;
+  oldTierPct?: number;
+  newTierPct?: number;
+  activeTierKillEquivOld?: number;
+  activeTierKillEquivNew?: number;
+  activeTierKillEquivTarget?: number;
   oldCareerKills: number;
   newCareerKills: number;
   oldKillTier: number;

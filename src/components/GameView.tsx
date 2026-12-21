@@ -74,9 +74,7 @@ import {
 import {
   MISSION_CATEGORY_LABELS,
   MISSION_TIERS,
-  claimKillTiers,
   claimMissionTiers,
-  getClaimableKillTiers,
   getClaimableMissionTiers,
   grantAllMissionTiers,
   loadMissionStore,
@@ -96,7 +94,6 @@ import {
   getCosmeticKey,
   getEnchantmentColorDef,
   getEnergyColorDef,
-  getKillTierForTotalKills,
   getSpawnArenaDef,
   getTesseractColorDef,
   getTesseractMaterialDef,
@@ -1272,27 +1269,6 @@ export function GameView() {
     },
     [lang, showTimedToast]
   );
-  const handleClaimKillTiers = useCallback(
-    (tiers: number[]) => {
-      if (tiers.length === 0) return;
-      const { nextStore, polygonsEarned, claimedNow } = claimKillTiers(
-        missionStoreRef.current,
-        tiers
-      );
-      if (claimedNow.length === 0 || polygonsEarned <= 0) return;
-      missionStoreRef.current = nextStore;
-      setMissionStore(nextStore);
-      setMerits((prev) => addKillsToMeritBank(prev, polygonsEarned));
-      gameAudio.playTierAdvance();
-      showTimedToast(
-        lang === 'fr'
-          ? `Paliers Kills · +${polygonsEarned.toLocaleString('fr-FR')} Polygones réclamés !`
-          : `Kill Tiers · +${polygonsEarned.toLocaleString('en-US')} Polygons claimed!`,
-        2600
-      );
-    },
-    [lang, showTimedToast]
-  );
   const runKillsBankedRef = useRef<boolean>(false);
   const runMissionsRecordedRef = useRef<boolean>(false);
 
@@ -1878,14 +1854,11 @@ export function GameView() {
     () => computeUnseenUnlockInfo(progression, codex, effectiveMissionTier),
     [progression, codex, effectiveMissionTier]
   );
-  const claimableRoadmapCount = useMemo(
-    () => getClaimableMissionTiers(missionStore).length,
+  const claimableMissionTiers = useMemo(
+    () => getClaimableMissionTiers(missionStore),
     [missionStore]
   );
-  const claimableKillTiers = useMemo(
-    () => getClaimableKillTiers(missionStore),
-    [missionStore]
-  );
+  const claimableRoadmapCount = claimableMissionTiers.length;
 
   const acknowledgeUnlockKeys = useCallback((keys: string[]) => {
     if (keys.length === 0) return;
@@ -2321,9 +2294,7 @@ export function GameView() {
           enchantColorId: prog.selectedEnchantColor,
         }),
         weaponTree: weaponTreeRef.current,
-        killTierBonuses: computeKillTierBonuses(
-          getKillTierForTotalKills(missionStoreRef.current.totalCareerKills ?? 0)
-        ),
+        killTierBonuses: computeKillTierBonuses(missionStoreRef.current.completedTier),
         mapStyleId: coopOverride?.coop
           ? coopOverride.coop.isHost
             ? (prog.selectedMapStyle ?? 'default')
@@ -3159,9 +3130,7 @@ export function GameView() {
           enchantColorId: prog.selectedEnchantColor,
         }),
         weaponTree: weaponTreeRef.current,
-        killTierBonuses: computeKillTierBonuses(
-          getKillTierForTotalKills(missionStoreRef.current.totalCareerKills ?? 0)
-        ),
+        killTierBonuses: computeKillTierBonuses(missionStoreRef.current.completedTier),
       };
 
       setDebugPanelOpen(false);
@@ -6186,19 +6155,19 @@ export function GameView() {
                       </span>
                     </div>
 
-                    {/* Mobile 2px XP hairline flush at bottom border */}
-                    <div className="sm:hidden absolute inset-x-0 bottom-0 h-[2px] bg-[#E4E4E7] overflow-hidden" aria-hidden="true">
+                    {/* Mobile vivid prismatic liquid XP bar flush at bottom border */}
+                    <div className="sm:hidden absolute inset-x-0 bottom-0 h-[5px] bg-[#18181B] border-t border-[#0E0E10] overflow-hidden" aria-hidden="true">
                       <div
-                        className="h-full bg-[#0284C7] transition-all duration-300 ease-out"
+                        className="h-full xp-liquid-bar transition-all duration-300 ease-out"
                         style={{ width: `${xpPct}%` }}
                       />
                     </div>
 
-                    {/* Desktop Prismatic XP Bar + Dimension / Next Boss */}
+                    {/* Desktop Prismatic Liquid XP Bar + Dimension / Next Boss */}
                     <div className="hidden sm:block space-y-1">
-                      <div className="w-full h-2.5 bg-[#FFFFFF] border-2 border-[#0E0E10] overflow-hidden">
+                      <div className="w-full h-3.5 bg-[#18181B] border-2 border-[#0E0E10] overflow-hidden shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]">
                         <div
-                          className="h-full bg-[#0284C7] transition-all duration-300 ease-out"
+                          className="h-full xp-liquid-bar transition-all duration-300 ease-out"
                           style={{ width: `${xpPct}%` }}
                         />
                       </div>
@@ -8025,16 +7994,21 @@ export function GameView() {
               </p>
             </div>
 
-            {/* 3D Kill Counter & Career Kill Progression Showcase */}
+            {/* 3D Kill Counter & Active Mission Tier Progression Showcase */}
             <GameOverKillShowcase
               runKills={hud.kills}
               killsByKind={runMissionOutcome?.runKillsByKind}
-              totalCareerKills={missionStore.totalCareerKills ?? 0}
-              previousCareerKills={runMissionOutcome?.oldCareerKills}
-              newlyReachedKillTiers={runMissionOutcome?.newlyReachedKillTiers}
+              completedTier={missionStore.completedTier}
+              showcaseTier={runMissionOutcome?.showcaseTier}
+              previousTierPct={runMissionOutcome?.oldTierPct}
+              newTierPct={runMissionOutcome?.newTierPct}
+              previousEquivKills={runMissionOutcome?.activeTierKillEquivOld}
+              newEquivKills={runMissionOutcome?.activeTierKillEquivNew}
+              targetEquivKills={runMissionOutcome?.activeTierKillEquivTarget}
+              completedTiersInRun={runMissionOutcome?.completedTiersInRun}
               lang={lang}
-              onClaimKillTiers={handleClaimKillTiers}
-              claimableKillTiers={claimableKillTiers}
+              onClaimMissionTiers={handleClaimMissionTiers}
+              claimableMissionTiers={claimableMissionTiers}
               onOpenRoadmap={() => setRoadmapOpen(true)}
             />
 
@@ -8551,7 +8525,6 @@ export function GameView() {
           weaponTree={weaponTree}
           unseenKeys={unseenInfo.unseenKeys}
           onClaimMissionTiers={handleClaimMissionTiers}
-          onClaimKillTiers={handleClaimKillTiers}
           onOpenConstellation={() => openConstellation('TITLE_MENU')}
           onClose={() => {
             gameAudio.playUiModal(false);

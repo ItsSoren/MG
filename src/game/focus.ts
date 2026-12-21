@@ -62,7 +62,7 @@ export class FocusSystem {
         angle: a,
         age: 0,
         speed: branch === 'focus_var_resonance' ? 25 : 20,
-        radius: Math.min(12, 2.4 * area * (branch === 'focus_var_prism' ? 1.35 : 1)),
+        radius: Math.min(12, 2.4 * 1.15 * area * (branch === 'focus_var_prism' ? 1.35 : 1)),
         damage: damage * 2.2,
         ult,
         mini: false,
@@ -144,7 +144,7 @@ export class FocusSystem {
           0,
           Math.min(1, ((e.x - p.x) * dx + (e.z - p.z) * dz) / (dx * dx + dz * dz || 1)),
         );
-        if ((p.x + dx * u - e.x) ** 2 + (p.z + dz * u - e.z) ** 2 <= (e.radius + (p.mini ? 0.16 : 0.255) * (p.areaScale ?? 1)) ** 2) {
+        if ((p.x + dx * u - e.x) ** 2 + (p.z + dz * u - e.z) ** 2 <= (e.radius + (p.mini ? 0.16 : 0.255) * 1.15 * (p.areaScale ?? 1)) ** 2) {
           travel = Math.min(travel, u);
           contact = true;
         }
@@ -164,6 +164,29 @@ export class FocusSystem {
           e.fractureDebuffTimer = Math.max(e.fractureDebuffTimer ?? 0, 2.5);
         }
         if (!chain) chain = e;
+      }
+      if (!p.mini) {
+        // Opposite-direction fragmentation burst: emits 3 shards backwards away from impact point for 50% damage
+        const backAngle = p.angle + Math.PI;
+        for (let f = 0; f < 3 && this.shots.length < 96; f++) {
+          const spread = (f - 1) * 0.42;
+          const fa = backAngle + spread;
+          this.shots.push({
+            ...p,
+            x: p.x + Math.cos(fa) * 0.6,
+            z: p.z + Math.sin(fa) * 0.6,
+            angle: fa,
+            age: 1.15,
+            mini: true,
+            ult: undefined,
+            speed: p.speed * 1.05,
+            damage: p.damage * 0.5,
+            radius: p.radius * 0.58,
+            zigTimer: 0.04 + rand() * 0.06,
+            zigAngle: (f === 1 ? 0 : f === 0 ? -1 : 1) * (0.28 + rand() * 0.25),
+            zigSign: f === 0 ? -1 : 1,
+          });
+        }
       }
       if (p.ult === 'focus_ult_hypernova' && chain) {
         flash(chain.x, chain.z, p.radius * 1.6);

@@ -6,11 +6,7 @@ import {
   getClaimableMissionTiers,
   type EvaluatedMissionObjective,
 } from '../game/missions';
-import {
-  MAX_KILL_TIER,
-  MAX_MISSION_TIER,
-  getKillTierProgress,
-} from '../game/progression';
+import { MAX_MISSION_TIER } from '../game/progression';
 import type { MeritStore, MissionProgressStore, WeaponTreeStore } from '../game/types';
 import { PolygonResourceIcon } from './AstralIcons';
 import { MissionCategoryGlyph, MissionGlyph, MissionObjectiveIcon } from './MissionGlyphs';
@@ -66,11 +62,6 @@ export function ActiveMissionCard({
       claimablePolygons: polygonsEarned,
     };
   }, [activeDef, missionStore, meritStore, weaponTree, lang]);
-
-  const killProgress = useMemo(
-    () => getKillTierProgress(missionStore.totalCareerKills ?? 0),
-    [missionStore.totalCareerKills]
-  );
 
   if (!activeDef) return null;
 
@@ -218,20 +209,12 @@ export function ActiveMissionCard({
             </button>
           </div>
         )}
-        <div className="flex items-center justify-between gap-2 text-[9px] font-mono text-[#52525B] tabular-nums pt-0.5">
-          <span className="truncate">
-            {isFr ? 'Kills (toutes les cités)' : 'All-realm kills'} ({killProgress.currentTier}/{MAX_KILL_TIER})
-          </span>
-          <span className="font-bold text-[#3730A3] shrink-0">
-            {formatCompactCount(killProgress.totalKills)} / {formatCompactCount(killProgress.nextThreshold)}
-          </span>
-        </div>
       </div>
     );
   }
 
   // Desktop floating Active Mission Dock (sits cleanly beneath top header on the left)
-  const visibleObjectives = objectives.slice(0, 4);
+  const visibleObjectives = objectives.slice(0, 5);
   const hiddenCount = Math.max(0, objectives.length - visibleObjectives.length);
 
   return (
@@ -354,27 +337,6 @@ export function ActiveMissionCard({
                 : `+${hiddenCount} more objective(s) · View all ↗`}
             </div>
           )}
-        </div>
-
-        {/* Career All-Realms Kill Ladder Line */}
-        <div className="pt-1.5 border-t border-[#0E0E10]/12 space-y-1">
-          <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono tabular-nums">
-            <span className="font-bold text-[#3730A3] truncate">
-              {isFr
-                ? `Kills Carrière (6 cités · P.${killProgress.currentTier}/${MAX_KILL_TIER})`
-                : `Career Kills (6 realms · T.${killProgress.currentTier}/${MAX_KILL_TIER})`}
-            </span>
-            <span className="font-extrabold text-[#0E0E10] shrink-0">
-              {killProgress.totalKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')} /{' '}
-              {killProgress.nextThreshold.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
-            </span>
-          </div>
-          <div className="w-full h-1 bg-[#E4E4E7] border border-[#0E0E10]/30 overflow-hidden">
-            <div
-              className="h-full bg-[#4F46E5] transition-all duration-300"
-              style={{ width: `${killProgress.pct}%` }}
-            />
-          </div>
         </div>
       </div>
     </div>

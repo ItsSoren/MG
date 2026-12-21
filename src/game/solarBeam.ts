@@ -74,9 +74,9 @@ export class SolarBeamSystem {
     if (branch === 'solar_beam_var_focal') beamWidth *= 1.25;
     beamWidth = Math.min(8.0, beamWidth);
 
-    // Damage scaling (tuned Solar Ray punch)
+    // Damage scaling (calibrated to 33 damage/tick at Lv.1, scaling with ranks & bonuses)
     const rankMult = 1.0 + (rank - 1) * 0.22;
-    const tickDmg = baseDmg * 1.15 * rankMult;
+    const tickDmg = baseDmg * 1.3744 * rankMult;
 
     this.beams.push({
       id: this.nextId++,

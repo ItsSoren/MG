@@ -167,7 +167,7 @@ for (const branch of WEAPON_DEFS.hyperfold.variants)
       () => hits++,
       () => {},
     );
-    if (ult.endsWith('supercluster')) assert.equal(e.focus.shots.length, 3);
+    if (ult.endsWith('supercluster')) assert.equal(e.focus.shots.length, 6);
     if (ult.endsWith('singularity')) assert.equal(e.focus.wells.length, 1);
     if (ult.endsWith('hypernova')) assert.equal(hits, 2);
     if (ult.endsWith('chronostasis')) eq(target.stunTimer, 2.5);
@@ -184,7 +184,7 @@ e.debugGrantPassive('passive_dimensional_dodge');
 e.rng = () => 0;
 e.invulnTimer = 0;
 e.takePlayerHit(10, 0, 1, { id: 55 });
-eq(e.shiftSeconds, 1);
+eq(e.shiftSeconds, 0.5);
 eq(e.hostileDt(1), 2);
 eq(e.computeStats().speedMult / base.speedMult, 1.4 * 2);
 assert.equal(e.markedId, 55);
@@ -314,7 +314,7 @@ for (const id of ['trail', 'vortex', 'prism_array', 'scythe', 'hyperfold', 'star
   const e = make();
   fire(e, 'trail');
   const z = e.zones.find((z) => z.kind === 'trail_tile');
-  eq(z.maxLife, 7.5 * e.computeStats().areaMult);
+  eq(z.maxLife, 4.5 * e.computeStats().areaMult);
   e.playerX += 2;
   fire(e, 'trail');
   const z2 = e.zones.filter((z) => z.kind === 'trail_tile')[1];
@@ -326,9 +326,9 @@ for (const id of ['trail', 'vortex', 'prism_array', 'scythe', 'hyperfold', 'star
   eLong.debugGrantPassive('passive_area');
   fire(eLong, 'trail', 5);
   const zLong = eLong.zones.find((zz) => zz.kind === 'trail_tile');
-  assert.ok(zLong.maxLife > 7.5 * 1.5, 'expected upgrades to lengthen Sillage trail duration');
+  assert.ok(zLong.maxLife > 4.5 * 1.5, 'expected upgrades to lengthen Sillage trail duration');
   eq(zLong.radius, 1.75);
-  console.log('Trail: joined endpoints, 7.5 s (+50%), upgrades lengthen instead of widening');
+  console.log('Trail: joined endpoints, 4.5 s base, upgrades lengthen instead of widening');
   // Cage Cristalline (trail_inferno): 2.5s persistent prism cage + pull + implosion
   const cage = make();
   cage.weaponVariants.trail = 'trail_var_scorch';
@@ -531,7 +531,7 @@ console.log('Aegis: four single-blade ultimates, moving pivot and turn smoothing
   eq(a.projectiles.find(p=>p.kind==='scythe_wave').spin,1.2);
   const b=make();
   fire(b,'star_boomerang');
-  eq(b.projectiles.find(p=>p.kind==='star_boomerang').damage, 24.5 * getWeaponPowerRating('star_boomerang').damageScale * b.computeStats().damageMult * 2.05 * 0.67);
+  eq(b.projectiles.find(p=>p.kind==='star_boomerang').damage, 24.5 * getWeaponPowerRating('star_boomerang').damageScale * b.computeStats().damageMult * 2.05 * 0.67 * 1.15);
   console.log('Vortex: cooldown, radius, cap and sink. Aegis aim and shuriken damage OK');
 }
 
@@ -542,7 +542,7 @@ console.log('Aegis: four single-blade ultimates, moving pivot and turn smoothing
   e.weaponUltimates.guillotine='guillotine_grid';
   fire(e,'guillotine',WEAPON_DEFS.guillotine.maxRank);
   const grid=e.zones.find(z=>z.kind==='guillotine_frame');
-  eq(grid.radius, 6.4 * e.computeStats().areaMult);
+  eq(grid.radius, 6.4 * 0.85 * e.computeStats().areaMult);
   assert.ok(grid.isGrid);
   for(const kind of ['tesla_wire','trail_tile','pendulum_breach']){
     const t=make();
@@ -1274,9 +1274,12 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   e.enemies.push(...targets);
   for (const t of targets) e.grid.insert(t);
   fire(e, 'familiar', 6);
+  const immediateBolts = e.projectiles.filter((p) => p.kind === 'familiar_bolt');
+  assert.ok(immediateBolts.length >= 1 && immediateBolts.length < 4, 'drones must fire asynchronously instead of all in lockstep');
+  for (let i = 0; i < 40; i++) e.step(1 / 60, 16 / 9);
   const bolts = e.projectiles.filter((p) => p.kind === 'familiar_bolt');
-  assert.equal(bolts.length, 4);
-  const aimAngles = new Set(bolts.map((b) => Math.round(b.spin * 1000)));
+  assert.ok(bolts.length >= 4, `expected at least 4 drone bolts after desync flush, got ${bolts.length}`);
+  const aimAngles = new Set(bolts.slice(0, 4).map((b) => Math.round(b.spin * 1000)));
   assert.equal(aimAngles.size, 4, 'each drone must pick an independent target');
 
   // Verify Prisme lock speed is 50% faster (12.75 u/s) and firing follow speed is 2x slower (6.375 u/s)
@@ -1363,7 +1366,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     assert.ok(mCategories.has(cat), `missing mission category ${cat}`);
   }
   const tier20Arenas = new Set(MISSION_TIERS[19].objectives.map((o) => o.arenaId).filter(Boolean));
-  assert.equal(tier20Arenas.size, 5, 'final mission tier 20 must cover all 5 arenas');
+  assert.ok(tier20Arenas.size >= 5, `mission tier 20 must cover at least all 5 classic arenas (got ${tier20Arenas.size})`);
   const choiceObjectives = MISSION_TIERS.flatMap((t) => t.objectives.filter((o) => o.kind === 'choice_or'));
   assert.ok(choiceObjectives.length >= 6, `expected at least 6 choice_or objectives, got ${choiceObjectives.length}`);
   for (const co of choiceObjectives) {
@@ -1379,7 +1382,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     sb.weaponUltimates = { solar_beam: 'solar_beam_ult_bifrost' };
     sb.solarBeam.cast(0, 0, 0, 6, 100, 1.0, undefined, 'solar_beam_ult_bifrost', true, false);
     const beam = sb.solarBeam.beams[0];
-    assert.equal(beam.damage, 100 * 1.15 * (1 + 5 * 0.22), 'Solar Ray base tick damage must match rebalanced 1.15');
+    assert.equal(beam.damage, 100 * 1.3744 * (1 + 5 * 0.22), 'Solar Ray base tick damage must match calibrated 1.3744 (33/tick at Lv.1)');
     beam.phase = 'firing';
     beam.chargeTimer = 0;
     assert.equal(sb.solarBeam.blocksPoint(10, 0, 0.4), true, 'Firing Solar Ray blocks hostile projectile on centerline');
@@ -1997,7 +2000,18 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(arrow && (arrow.homingTurnRate ?? 0) > 0, 'tetra_archer must fire fast curving enemy_arrow after ~2s laser aim');
 
   // 5. Sequential Mission Progression flow (Tier 1 unlocks fog_desert, Tier 2 unlocks abyss)
-  let ms = createDefaultMissionStore();
+  // Seed pre-existing faction kills to cover the merged faction quotas (Tier 1: 1,250x4 + 13 Guardians; Tier 2: 2,500x4 + 25 Guardians)
+  let ms = {
+    ...createDefaultMissionStore(),
+    cumulativeArenaKills: {
+      base: 2_500,
+      fog_desert: 2_500,
+      abyss: 2_500,
+      colossal_island: 0,
+      columns_zone: 2_500,
+      hourglass_sanctum: 25,
+    },
+  };
   const merits = createDefaultMeritStore();
   const tree = createDefaultWeaponTreeStore();
   const run1 = recordRunMissions(
@@ -2018,7 +2032,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     tree
   );
   ms = run1.nextStore;
-  assert.equal(ms.completedTier, 1, 'Mission Tier 1 must complete after 600+ Cube Realm kills, 1 boss & 18 structures');
+  assert.equal(ms.completedTier, 1, 'Mission Tier 1 must complete after 600+ Cube Realm kills, 1 boss, 18 structures & faction quotas');
   assert.deepEqual(run1.outcome.completedTiersInRun, [1]);
   assert.deepEqual(run1.outcome.unlockedArenas, ['fog_desert'], 'Completing Tier 1 must unlock Arena 2 (fog_desert)');
   const claimed = claimMissionTiers(ms, [1]);
@@ -2044,7 +2058,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     merits,
     tree
   );
-  assert.equal(run2.nextStore.completedTier, 2, 'Mission Tier 2 must complete after 900+ Arena 2 kills, 1 boss & 2 mastery upgrades');
+  assert.equal(run2.nextStore.completedTier, 2, 'Mission Tier 2 must complete after 900+ Arena 2 kills, 1 boss, 2 mastery upgrades & faction quotas');
   assert.deepEqual(run2.outcome.unlockedArenas, ['abyss'], 'Completing Tier 2 must unlock Arena 3 (abyss)');
 
   // 6. Sequential carryover & choice_or rollover verification
@@ -2219,7 +2233,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     abyss: new Set(['torus_disc', 'torus_weaver', 'torus_sentinel', 'torus_healer', ...ARENA_BOSSES.abyss]),
     colossal_island: new Set(['octa_drone', 'prism_turret', 'dodeca_guard', 'octa_prism', 'octa_summoner', 'octa_shielder', ...ARENA_BOSSES.colossal_island]),
     columns_zone: new Set(['pylon_spark', 'obelisk_colossus', 'chrono_sentinel', 'pylon_warden', 'pylon_tesla', 'pylon_amplifier', ...ARENA_BOSSES.columns_zone]),
-    hourglass_sanctum: new Set(['chrono_warden', 'chrono_sniper', 'chrono_lancer', 'chrono_phantom', 'chrono_dialist', 'chrono_echo', ...ARENA_BOSSES.hourglass_sanctum]),
+    hourglass_sanctum: new Set(['chrono_warden', 'chrono_sniper', 'chrono_lancer', 'chrono_phantom', 'chrono_dialist', 'chrono_echo', 'chrono_summoner', 'chrono_mini', ...ARENA_BOSSES.hourglass_sanctum]),
   };
   for (const [arenaId, allowed] of Object.entries(ALLOWED_BY_ARENA)) {
     const ea = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId }));
@@ -2866,7 +2880,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   eSnip.weaponRanks = {};
   eSnip.enemies.length = 0;
   const baseStatsBeforeStasis = eSnip.computeStats();
-  const sniper = eSnip.spawnEnemyAt('chrono_sniper', 12.5, 0, false, false, {
+  const sniper = eSnip.spawnEnemyAt('chrono_sniper', 3.5, 0, false, false, {
     disableRandomModifier: true,
     forcedTemporalPowers: ['chrono_sniper'],
     forcedTemporalCharges: 3,
@@ -3049,24 +3063,45 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(localizeArenaLabel('hourglass_sanctum', 'en'), 'Time Guardians');
   assert.equal(SPAWN_ARENAS[5].name, 'Les Gardiens du Temps');
 
-  for (let tierNum = 21; tierNum <= 30; tierNum++) {
+  // All 30 tiers carry 4 equal-share classic faction kill quotas + Time Guardians ÷100
+  for (let tierNum = 1; tierNum <= 30; tierNum++) {
     const tierDef = MISSION_TIERS.find((t) => t.tier === tierNum);
     assert.ok(tierDef, `Mission Tier ${tierNum} must exist`);
-    const killObj = tierDef.objectives.find((o) => o.id === `t${tierNum}_kills`);
-    assert.ok(killObj && killObj.kind === 'choice_or', `Tier ${tierNum} must include choice_or kill objective t${tierNum}_kills`);
-    assert.ok((killObj.options?.length ?? 0) >= 2, `Tier ${tierNum} t${tierNum}_kills must offer >= 2 realm options`);
-  }
-  for (const tierNum of [23, 26, 27, 29, 30]) {
-    const tierDef = MISSION_TIERS.find((t) => t.tier === tierNum);
-    const killObj = tierDef.objectives.find((o) => o.id === `t${tierNum}_kills`);
     assert.ok(
-      killObj.options?.some((opt) => opt.id === 'guardians' && opt.arenaId === 'hourglass_sanctum'),
-      `Tier ${tierNum} t${tierNum}_kills must include hourglass_sanctum Time Guardians option`
+      !tierDef.objectives.some((o) => o.id === `t${tierNum}_kills`),
+      `Tier ${tierNum} must replace legacy t${tierNum}_kills with explicit faction quotas`
+    );
+    const cubes = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_cubes`);
+    const tetra = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_tetra`);
+    const torus = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_torus`);
+    const pylon = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_pylon`);
+    const guard = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_guardians`);
+    assert.ok(cubes && tetra && torus && pylon && guard, `Tier ${tierNum} must include all 5 faction kill objectives`);
+    assert.equal(cubes.target, tetra.target, `Tier ${tierNum} Cubes and Tetrahedra targets must match`);
+    assert.equal(cubes.target, torus.target, `Tier ${tierNum} Cubes and Toruses targets must match`);
+    assert.equal(cubes.target, pylon.target, `Tier ${tierNum} Cubes and Pylons targets must match`);
+    assert.equal(
+      guard.target,
+      Math.max(1, Math.round(cubes.target / 100)),
+      `Tier ${tierNum} Time Guardians quota must be 100x smaller than classic factions`
     );
   }
+  const tier30 = MISSION_TIERS.find((t) => t.tier === 30);
+  assert.equal(tier30.objectives.find((o) => o.id === 't30_f_cubes').target, 250_000, 'Tier 30 Cubes must be 250k');
+  assert.equal(tier30.objectives.find((o) => o.id === 't30_f_tetra').target, 250_000, 'Tier 30 Tetrahedra must be 250k');
+  assert.equal(tier30.objectives.find((o) => o.id === 't30_f_torus').target, 250_000, 'Tier 30 Toruses must be 250k');
+  assert.equal(tier30.objectives.find((o) => o.id === 't30_f_pylon').target, 250_000, 'Tier 30 Pylons must be 250k');
+  assert.equal(tier30.objectives.find((o) => o.id === 't30_f_guardians').target, 2_500, 'Tier 30 Time Guardians must be 2,500 (÷100)');
 
   const careerRes = applyMissionRunBudget(
-    createDefaultMissionStore(),
+    {
+      ...createDefaultMissionStore(),
+      totalCareerKills: 1_500,
+      cumulativeArenaKills: {
+        ...createDefaultMissionStore().cumulativeArenaKills,
+        base: 1_500,
+      },
+    },
     {
       arenaId: 'hourglass_sanctum',
       kills: 10,
@@ -3086,14 +3121,16 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     createDefaultMeritStore(),
     createDefaultWeaponTreeStore()
   );
-  const expectedCareerKills = 10 + 2 * BOSS_CAREER_KILL_BONUS + 10 * ELITE_GUARDIAN_CAREER_KILL_BONUS;
+  assert.equal(careerRes.nextStore.cumulativeArenaKills.base, 1_500, 'Existing saved base kills must be preserved');
+  assert.equal(careerRes.nextStore.cumulativeArenaKills.hourglass_sanctum, 10, 'Hourglass kills must accumulate');
+  const expectedCareerKills = 1_500 + 10 + 2 * BOSS_CAREER_KILL_BONUS + 10 * ELITE_GUARDIAN_CAREER_KILL_BONUS;
   assert.equal(
     careerRes.nextStore.totalCareerKills,
     expectedCareerKills,
-    `Career Kills must add raw kills + ${BOSS_CAREER_KILL_BONUS}/boss + ${ELITE_GUARDIAN_CAREER_KILL_BONUS}/guardian`
+    `Legacy career counter remains consistent during transition`
   );
 
-  console.log('Tiers 21-30 Kill Objectives, Career Kill Boss/Guardian Equivalence & Time Guardians Naming OK');
+  console.log('Unified 30-Tier Faction Quotas (25%x4 + Guardians ÷100) & Save Preservation OK');
 }
 
 // Les Pylônes solid columns + energy-colored stencil X-ray & zero circles/names on Mini-Boss / Modifiers

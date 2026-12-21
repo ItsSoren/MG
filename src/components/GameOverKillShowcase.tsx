@@ -2,11 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   KILL_PROGRESSION_TIERS,
-  MAX_KILL_TIER,
-  getKillTierForTotalKills,
-  getKillTierProgress,
-  type KillProgressionTierDef,
+  MAX_MISSION_TIER,
 } from '../game/progression';
+import { MISSION_TIERS } from '../game/missions';
 import type { EnemyKind } from '../game/types';
 import { gameAudio } from '../game/sound';
 import { PolygonBadge } from './PolygonUi';
@@ -14,12 +12,17 @@ import { PolygonBadge } from './PolygonUi';
 export interface GameOverKillShowcaseProps {
   runKills: number;
   killsByKind?: Partial<Record<EnemyKind, number>>;
-  totalCareerKills: number;
-  previousCareerKills?: number;
-  newlyReachedKillTiers?: number[];
+  completedTier: number;
+  showcaseTier?: number;
+  previousTierPct?: number;
+  newTierPct?: number;
+  previousEquivKills?: number;
+  newEquivKills?: number;
+  targetEquivKills?: number;
+  completedTiersInRun?: number[];
   lang: 'fr' | 'en';
-  onClaimKillTiers?: (tiers: number[]) => void;
-  claimableKillTiers?: number[];
+  onClaimMissionTiers?: (tiers: number[]) => void;
+  claimableMissionTiers?: number[];
   onOpenRoadmap?: () => void;
 }
 
@@ -83,33 +86,54 @@ function buildOutlinedTrophyGroup(
 export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
   runKills,
   killsByKind,
-  totalCareerKills,
-  previousCareerKills,
-  newlyReachedKillTiers = [],
+  completedTier,
+  showcaseTier,
+  previousTierPct = 0,
+  newTierPct,
+  previousEquivKills = 0,
+  newEquivKills,
+  targetEquivKills,
+  completedTiersInRun = [],
   lang,
-  onClaimKillTiers,
-  claimableKillTiers = [],
+  onClaimMissionTiers,
+  claimableMissionTiers = [],
   onOpenRoadmap,
 }) => {
   const isFr = lang === 'fr';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
 
-  const prevCareerKills = Math.max(0, previousCareerKills ?? Math.max(0, totalCareerKills - runKills));
+  const isMaxTier = completedTier >= MAX_MISSION_TIER;
+  const resolvedTier = Math.max(
+    1,
+    Math.min(MAX_MISSION_TIER, showcaseTier ?? (isMaxTier ? MAX_MISSION_TIER : completedTier + 1))
+  );
+  const resolvedMissionDef = MISSION_TIERS[resolvedTier - 1];
+  const resolvedTargetEquiv = Math.max(
+    1,
+    targetEquivKills ?? KILL_PROGRESSION_TIERS[resolvedTier - 1]?.requiredKills ?? 5_000
+  );
+  const resolvedPrevEquiv = Math.max(0, Math.min(resolvedTargetEquiv, previousEquivKills));
+  const resolvedNewEquiv = Math.max(
+    resolvedPrevEquiv,
+    Math.min(resolvedTargetEquiv, newEquivKills ?? resolvedPrevEquiv)
+  );
+  const resolvedPrevPct = Math.max(0, Math.min(100, previousTierPct));
+  const resolvedNewPct = Math.max(
+    0,
+    Math.min(100, newTierPct ?? (isMaxTier ? 100 : resolvedPrevPct))
+  );
 
   const [displayedRunKills, setDisplayedRunKills] = useState<number>(runKills);
-  const [displayedCareerKills, setDisplayedCareerKills] = useState<number>(prevCareerKills);
-  const [activeTierBanner, setActiveTierBanner] = useState<KillProgressionTierDef | null>(null);
+  const [displayedEquivKills, setDisplayedEquivKills] = useState<number>(resolvedPrevEquiv);
+  const [displayedPct, setDisplayedPct] = useState<number>(resolvedPrevPct);
+  const [activeCompletedTierNum, setActiveCompletedTierNum] = useState<number | null>(null);
   const [impactFlash, setImpactFlash] = useState<boolean>(false);
 
   const prefersReducedMotion = useMemo(() => {
     if (typeof window === 'undefined') return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }, []);
-
-  const currentTierProgress = useMemo(() => {
-    return getKillTierProgress(displayedCareerKills);
-  }, [displayedCareerKills]);
 
   const playedTierAudioRef = useRef<Set<number>>(new Set());
 
@@ -120,10 +144,10 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
 
     if (prefersReducedMotion) {
       setDisplayedRunKills(runKills);
-      setDisplayedCareerKills(totalCareerKills);
-      if (newlyReachedKillTiers.length > 0) {
-        const top = KILL_PROGRESSION_TIERS[newlyReachedKillTiers[newlyReachedKillTiers.length - 1] - 1];
-        if (top) setActiveTierBanner(top);
+      setDisplayedEquivKills(resolvedNewEquiv);
+      setDisplayedPct(resolvedNewPct);
+      if (completedTiersInRun.length > 0) {
+        setActiveCompletedTierNum(completedTiersInRun[completedTiersInRun.length - 1]);
       }
       return;
     }
@@ -311,7 +335,8 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
     let softGlAccum = 0;
 
     setDisplayedRunKills(0);
-    setDisplayedCareerKills(prevCareerKills);
+    setDisplayedEquivKills(resolvedPrevEquiv);
+    setDisplayedPct(resolvedPrevPct);
 
     const animate = (nowMs: number) => {
       if (isDisposed) return;
@@ -335,29 +360,32 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       const easedProgress = 1 - Math.pow(1 - counterProgress, 3);
       const currentRunKills =
         counterProgress >= 1 ? runKills : Math.round(runKills * easedProgress);
-      const currentCareerKills =
+      const currentEquivKills =
         counterProgress >= 1
-          ? totalCareerKills
-          : Math.round(prevCareerKills + (totalCareerKills - prevCareerKills) * easedProgress);
+          ? resolvedNewEquiv
+          : Math.round(resolvedPrevEquiv + (resolvedNewEquiv - resolvedPrevEquiv) * easedProgress);
+      const currentPct =
+        counterProgress >= 1
+          ? resolvedNewPct
+          : resolvedPrevPct + (resolvedNewPct - resolvedPrevPct) * easedProgress;
 
       if (currentRunKills !== lastShownRun) {
         lastShownRun = currentRunKills;
         setDisplayedRunKills(currentRunKills);
       }
-      if (currentCareerKills !== lastShownCareer) {
-        lastShownCareer = currentCareerKills;
-        setDisplayedCareerKills(currentCareerKills);
+      if (currentEquivKills !== lastShownCareer) {
+        lastShownCareer = currentEquivKills;
+        setDisplayedEquivKills(currentEquivKills);
+        setDisplayedPct(currentPct);
+      } else if (counterProgress >= 1) {
+        setDisplayedPct(resolvedNewPct);
       }
 
-      const reachedTier = getKillTierForTotalKills(currentCareerKills);
-      if (
-        newlyReachedKillTiers.includes(reachedTier) &&
-        !playedTierAudioRef.current.has(reachedTier)
-      ) {
-        playedTierAudioRef.current.add(reachedTier);
-        const def = KILL_PROGRESSION_TIERS[reachedTier - 1];
-        if (def) {
-          setActiveTierBanner(def);
+      if (completedTiersInRun.length > 0 && counterProgress >= 0.85) {
+        const topTier = completedTiersInRun[completedTiersInRun.length - 1];
+        if (!playedTierAudioRef.current.has(topTier)) {
+          playedTierAudioRef.current.add(topTier);
+          setActiveCompletedTierNum(topTier);
           gameAudio.playLevelUp();
         }
       }
@@ -505,23 +533,17 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
   }, [
     runKills,
     killsByKind,
-    totalCareerKills,
-    prevCareerKills,
-    newlyReachedKillTiers,
+    resolvedPrevEquiv,
+    resolvedNewEquiv,
+    resolvedPrevPct,
+    resolvedNewPct,
+    completedTiersInRun,
     prefersReducedMotion,
   ]);
 
-  const {
-    currentTier,
-    nextTier,
-    killsInSegment: killsInTier,
-    killsNeededForSegment: killsNeededInTier,
-    pct: progressPct,
-  } = currentTierProgress;
-
-  const currentTierDef = currentTier > 0 ? KILL_PROGRESSION_TIERS[currentTier - 1] : undefined;
-  const nextTierDef = nextTier ? KILL_PROGRESSION_TIERS[nextTier - 1] : undefined;
-  const isMaxTier = currentTier >= MAX_KILL_TIER;
+  const activeBannerDef = activeCompletedTierNum ? MISSION_TIERS[activeCompletedTierNum - 1] : null;
+  const bonusDef = KILL_PROGRESSION_TIERS[resolvedTier - 1];
+  const progressPct = Math.max(0, Math.min(100, Number(displayedPct) || 0));
 
   return (
     <div
@@ -554,29 +576,31 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
           </div>
 
           <div className="text-[11px] font-mono text-[#52545A] tabular-nums">
-            {isFr ? 'Carrière (toutes les cités + Boss) :' : 'Career (all realms + Bosses):'}{' '}
+            {isFr
+              ? `Progression du palier #${resolvedTier} (Gardiens ÷100) :`
+              : `Tier #${resolvedTier} progress (Guardians ÷100):`}{' '}
             <span className="text-[#0E0E10] font-extrabold">
-              {displayedCareerKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
+              {displayedEquivKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
             </span>{' '}
-            / {(1_000_000).toLocaleString(isFr ? 'fr-FR' : 'en-US')}
+            / {resolvedTargetEquiv.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
           </div>
         </div>
 
-        {/* Celebratory Tier-Up Banner */}
-        {activeTierBanner && (
+        {/* Celebratory Mission Tier-Up Banner */}
+        {activeBannerDef && (
           <div className="w-full px-3 py-2 bg-[#FEFCE8] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-[9.5px] font-mono font-black uppercase tracking-wider text-[#B45309]">
-                {isFr ? 'NOUVEAU PALIER ATTEINT' : 'NEW KILL TIER REACHED'}
+                {isFr ? 'PALIER DE MISSION COMPLÉTÉ' : 'MISSION TIER COMPLETED'}
               </div>
               <div className="text-xs font-extrabold text-[#0E0E10] truncate">
                 {isFr
-                  ? `Palier ${activeTierBanner.tier} : ${activeTierBanner.titleFr}`
-                  : `Tier ${activeTierBanner.tier}: ${activeTierBanner.titleEn}`}
+                  ? `Palier ${activeBannerDef.tier} : ${activeBannerDef.titleFr}`
+                  : `Tier ${activeBannerDef.tier}: ${activeBannerDef.titleEn}`}
               </div>
             </div>
             <PolygonBadge
-              amount={activeTierBanner.polygonReward}
+              amount={activeBannerDef.polygonReward}
               variant="reward"
               size="xs"
               lang={lang}
@@ -585,31 +609,27 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
           </div>
         )}
 
-        {/* 30-Tier Kill Progression Sub-Card */}
+        {/* Active 30-Tier Mission Progression Sub-Card */}
         <div className="w-full space-y-2 bg-[#F7F7F5] border-2 border-[#0E0E10] p-3">
           <div className="flex items-center justify-between text-xs font-mono font-bold tabular-nums gap-2">
             <span className="text-[#0E0E10] flex items-center gap-2 min-w-0 flex-wrap">
               <span className="px-1.5 py-0.5 bg-[#0E0E10] text-[#FFFFFF] font-black text-[10px] shrink-0">
                 {isFr
-                  ? `RANG CARRIÈRE · ${currentTier}/${MAX_KILL_TIER}`
-                  : `CAREER RANK · ${currentTier}/${MAX_KILL_TIER}`}
+                  ? `PALIER MISSION · ${resolvedTier}/${MAX_MISSION_TIER}`
+                  : `MISSION TIER · ${resolvedTier}/${MAX_MISSION_TIER}`}
               </span>
               <span className="text-[11px] font-bold text-[#18181B] leading-tight">
-                {currentTierDef
+                {resolvedMissionDef
                   ? isFr
-                    ? currentTierDef.titleFr
-                    : currentTierDef.titleEn
+                    ? resolvedMissionDef.titleFr
+                    : resolvedMissionDef.titleEn
                   : isFr
                     ? 'Initié'
                     : 'Initiate'}
               </span>
             </span>
             <span className="text-[#BE123C] text-[11px] shrink-0 font-black">
-              {isMaxTier
-                ? isFr
-                  ? '100%'
-                  : '100%'
-                : `${Number(progressPct).toFixed(1)}%`}
+              {isMaxTier ? '100%' : `${progressPct.toFixed(1)}%`}
             </span>
           </div>
 
@@ -623,7 +643,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
               className={`h-full transition-all duration-150 ${
                 impactFlash ? 'bg-[#F59E0B]' : 'bg-[#BE123C]'
               }`}
-              style={{ width: `${Math.max(0, Math.min(100, Number(progressPct) || 0)).toFixed(1)}%` }}
+              style={{ width: `${progressPct.toFixed(1)}%` }}
             />
           </div>
 
@@ -631,15 +651,15 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
             <span className="font-semibold">
               {isMaxTier
                 ? isFr
-                  ? '1 000 000 kills atteints'
-                  : '1,000,000 kills completed'
-                : `${killsInTier.toLocaleString(isFr ? 'fr-FR' : 'en-US')} / ${killsNeededInTier.toLocaleString(
+                  ? 'Tous les paliers complétés'
+                  : 'All tiers completed'
+                : `${displayedEquivKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')} / ${resolvedTargetEquiv.toLocaleString(
                     isFr ? 'fr-FR' : 'en-US'
                   )} kills`}
             </span>
-            {nextTierDef && (
+            {bonusDef && (
               <span className="text-[#0E0E10] font-bold leading-snug">
-                {isFr ? `Suivant : ${nextTierDef.bonusLabelFr}` : `Next: ${nextTierDef.bonusLabelEn}`}
+                {isFr ? `Bonus palier : ${bonusDef.bonusLabelFr}` : `Tier bonus: ${bonusDef.bonusLabelEn}`}
               </span>
             )}
           </div>
@@ -647,23 +667,23 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
 
         {/* Footer Actions */}
         <div className="flex flex-wrap items-center justify-between w-full pt-0.5 gap-2">
-          {claimableKillTiers.length > 0 && onClaimKillTiers ? (
+          {claimableMissionTiers.length > 0 && onClaimMissionTiers ? (
             <button
               type="button"
               onClick={() => {
                 gameAudio.playTierAdvance();
-                onClaimKillTiers(claimableKillTiers);
+                onClaimMissionTiers(claimableMissionTiers);
               }}
               className="h-8 px-3 bg-[#FEF08A] hover:bg-[#FACC15] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] active:shadow-none font-mono text-[11px] font-black uppercase flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <span>{isFr ? 'Réclamer Paliers Kills' : 'Claim Kill Tiers'}</span>
+              <span>{isFr ? 'Réclamer Paliers' : 'Claim Tiers'}</span>
               <span className="px-1.5 py-0.5 bg-[#0E0E10] text-[#FEF08A] font-black">
-                +{claimableKillTiers.length}
+                +{claimableMissionTiers.length}
               </span>
             </button>
           ) : (
             <div className="text-[10.5px] font-mono font-semibold text-[#52545A]">
-              {isFr ? 'Progression permanente active' : 'Permanent bonuses active'}
+              {isFr ? 'Bonus permanents liés aux paliers' : 'Permanent bonuses linked to tiers'}
             </div>
           )}
 

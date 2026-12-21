@@ -2507,6 +2507,93 @@ export const MISSION_TIERS: MissionTierDef[] = [
   },
 ];
 
+const FACTION_TIER_OBJ_RE = /^t\d+_f_(?:cubes|tetra|torus|pylon|guardians)$/;
+
+export function isFactionTierObjective(objId: string): boolean {
+  return FACTION_TIER_OBJ_RE.test(objId);
+}
+
+// Merge historical Career kill thresholds (5k -> 1M) directly into the 30 Mission Tiers:
+// 4 classic factions at 25% each (Cubes, Tétraèdres, Tores, Pylônes) + Time Guardians ÷100.
+for (const tierDef of MISSION_TIERS) {
+  const killDef = KILL_PROGRESSION_TIERS[tierDef.tier - 1];
+  if (!killDef) continue;
+
+  const perFaction = Math.ceil(killDef.requiredKills / 4);
+  const guardianTarget = Math.max(1, Math.round(perFaction / 100));
+
+  tierDef.polygonReward += killDef.polygonReward;
+
+  // Replace legacy t{N}_kills choice_or objective with explicit faction quotas
+  tierDef.objectives = tierDef.objectives.filter((o) => o.id !== `t${tierDef.tier}_kills`);
+
+  const fmtFr = (n: number) => n.toLocaleString('fr-FR');
+  const fmtEn = (n: number) => n.toLocaleString('en-US');
+
+  tierDef.objectives.push(
+    {
+      id: `t${tierDef.tier}_f_cubes`,
+      kind: 'cumulative_arena_kills',
+      category: 'cumulative',
+      target: perFaction,
+      icon: 'cube',
+      arenaId: 'base',
+      labelFr: `Éliminer ${fmtFr(perFaction)} Cubes`,
+      labelEn: `Defeat ${fmtEn(perFaction)} Cubes`,
+      shortFr: 'Cubes',
+      shortEn: 'Cubes',
+    },
+    {
+      id: `t${tierDef.tier}_f_tetra`,
+      kind: 'cumulative_arena_kills',
+      category: 'cumulative',
+      target: perFaction,
+      icon: 'tetra',
+      arenaId: 'fog_desert',
+      labelFr: `Éliminer ${fmtFr(perFaction)} Tétraèdres`,
+      labelEn: `Defeat ${fmtEn(perFaction)} Tetrahedra`,
+      shortFr: 'Tétraèdres',
+      shortEn: 'Tetrahedra',
+    },
+    {
+      id: `t${tierDef.tier}_f_torus`,
+      kind: 'cumulative_arena_kills',
+      category: 'cumulative',
+      target: perFaction,
+      icon: 'torus',
+      arenaId: 'abyss',
+      labelFr: `Éliminer ${fmtFr(perFaction)} Tores`,
+      labelEn: `Defeat ${fmtEn(perFaction)} Toruses`,
+      shortFr: 'Tores',
+      shortEn: 'Toruses',
+    },
+    {
+      id: `t${tierDef.tier}_f_pylon`,
+      kind: 'cumulative_arena_kills',
+      category: 'cumulative',
+      target: perFaction,
+      icon: 'pylon',
+      arenaId: 'columns_zone',
+      labelFr: `Éliminer ${fmtFr(perFaction)} Pylônes`,
+      labelEn: `Defeat ${fmtEn(perFaction)} Pylons`,
+      shortFr: 'Pylônes',
+      shortEn: 'Pylons',
+    },
+    {
+      id: `t${tierDef.tier}_f_guardians`,
+      kind: 'cumulative_arena_kills',
+      category: 'cumulative',
+      target: guardianTarget,
+      icon: 'hourglass',
+      arenaId: 'hourglass_sanctum',
+      labelFr: `Éliminer ${fmtFr(guardianTarget)} Gardiens du Temps (÷100)`,
+      labelEn: `Defeat ${fmtEn(guardianTarget)} Time Guardians (÷100)`,
+      shortFr: 'Gardiens',
+      shortEn: 'Guardians',
+    }
+  );
+}
+
 const OBJECTIVE_TIER_LOOKUP = new Map<string, number>();
 for (const tierDef of MISSION_TIERS) {
   for (const obj of tierDef.objectives) {
@@ -2796,7 +2883,8 @@ function evaluateLeaf(
   meritStore: MeritStore,
   weaponTree: WeaponTreeStore,
   forceCompleted: boolean,
-  locale: 'fr-FR' | 'en-US' = 'fr-FR'
+  locale: 'fr-FR' | 'en-US' = 'fr-FR',
+  arenaId?: SpawnArenaId
 ): LeafEval {
   if (forceCompleted) {
     if (kind === 'single_run_time_arena' || kind === 'weapon_survive_time') {
@@ -2863,7 +2951,12 @@ function evaluateLeaf(
       break;
     }
     default: {
-      current = Math.max(0, Math.floor(store.objectiveProgress[progressKey] ?? 0));
+      const savedObj = Math.max(0, Math.floor(store.objectiveProgress[progressKey] ?? 0));
+      const arenaCum =
+        kind === 'cumulative_arena_kills' && arenaId && isFactionTierObjective(progressKey)
+          ? Math.max(0, Math.floor(store.cumulativeArenaKills?.[arenaId] ?? 0))
+          : 0;
+      current = Math.max(savedObj, arenaCum);
       completed = current >= target;
       displayCurrent = Math.min(current, target).toLocaleString(locale);
       break;
@@ -2899,7 +2992,7 @@ export function evaluateObjective(
   if (obj.kind === 'choice_or' && obj.options && obj.options.length > 0) {
     const rawOpts: EvaluatedMissionChoiceOption[] = obj.options.map((opt) => {
       const key = optionProgressKey(obj.id, opt.id);
-      const ev = evaluateLeaf(key, opt.kind, opt.target, store, meritStore, weaponTree, false, locale);
+      const ev = evaluateLeaf(key, opt.kind, opt.target, store, meritStore, weaponTree, false, locale, opt.arenaId);
       return {
         id: opt.id,
         icon: opt.icon,
@@ -2951,7 +3044,7 @@ export function evaluateObjective(
   }
 
   const leafKind = obj.kind as Exclude<MissionObjectiveKind, 'choice_or'>;
-  const ev = evaluateLeaf(obj.id, leafKind, obj.target, store, meritStore, weaponTree, tierAlreadyDone, locale);
+  const ev = evaluateLeaf(obj.id, leafKind, obj.target, store, meritStore, weaponTree, tierAlreadyDone, locale, obj.arenaId);
   return {
     ...obj,
     ...ev,
@@ -3065,7 +3158,8 @@ function applyLeafBudget(
   objProg: Record<string, number>,
   budget: RunBudget,
   meritStore: MeritStore,
-  weaponTree: WeaponTreeStore
+  weaponTree: WeaponTreeStore,
+  cumArenaKillsAfter?: Record<SpawnArenaId, number>
 ): { completed: boolean; consumed: TierConsumption } {
   const consumed = createEmptyConsumption();
 
@@ -3076,6 +3170,13 @@ function applyLeafBudget(
       return { completed: countSocketedMerits(meritStore) >= target, consumed };
 
     case 'cumulative_arena_kills': {
+      if (isFactionTierObjective(progressKey) && arenaId) {
+        const cumAfter = Math.max(0, Math.floor(cumArenaKillsAfter?.[arenaId] ?? 0));
+        const prevSaved = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+        const next = Math.max(prevSaved, cumAfter);
+        if (next > 0) objProg[progressKey] = Math.min(next, target);
+        return { completed: next >= target, consumed };
+      }
       const have = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
       if (have >= target) return { completed: true, consumed };
       const avail = arenaId ? budget.remArenaKills[arenaId] ?? 0 : 0;
@@ -3338,6 +3439,11 @@ export function applyMissionRunBudget(
     runWeaponTimeSec,
   };
 
+  const cumArenaKillsAfter: Record<SpawnArenaId, number> = {
+    ...prevStore.cumulativeArenaKills,
+    [arena]: (prevStore.cumulativeArenaKills[arena] ?? 0) + runKills,
+  };
+
   const objProg: Record<string, number> = { ...prevStore.objectiveProgress };
   let completedTier = prevStore.completedTier;
   const newlyCompletedTiers: number[] = [];
@@ -3354,7 +3460,7 @@ export function applyMissionRunBudget(
         // Check if already satisfied before this run
         const alreadyDone = obj.options.some((opt) => {
           const key = optionProgressKey(obj.id, opt.id);
-          return evaluateLeaf(key, opt.kind, opt.target, { ...prevStore, objectiveProgress: objProg }, meritStore, weaponTree, false).completed;
+          return evaluateLeaf(key, opt.kind, opt.target, { ...prevStore, objectiveProgress: objProg }, meritStore, weaponTree, false, 'fr-FR', opt.arenaId).completed;
         });
         if (alreadyDone) continue;
 
@@ -3374,7 +3480,8 @@ export function applyMissionRunBudget(
             objProg,
             budget,
             meritStore,
-            weaponTree
+            weaponTree,
+            cumArenaKillsAfter
           );
           if (res.completed && !choiceDone) {
             choiceDone = true;
@@ -3401,7 +3508,8 @@ export function applyMissionRunBudget(
           objProg,
           budget,
           meritStore,
-          weaponTree
+          weaponTree,
+          cumArenaKillsAfter
         );
         mergeMaxConsumption(tierUsed, res.consumed);
         if (!res.completed) allDone = false;
@@ -3425,7 +3533,8 @@ export function applyMissionRunBudget(
     (telemetry.killsByKind.chrono_lancer ?? 0) +
     (telemetry.killsByKind.chrono_phantom ?? 0) +
     (telemetry.killsByKind.chrono_dialist ?? 0) +
-    (telemetry.killsByKind.chrono_echo ?? 0);
+    (telemetry.killsByKind.chrono_echo ?? 0) +
+    (telemetry.killsByKind.chrono_summoner ?? 0);
   const careerKillDelta =
     runKills +
     runBosses * BOSS_CAREER_KILL_BONUS +
@@ -3502,6 +3611,55 @@ export function recomputeMissionCompletion(
   return { nextStore, newlyCompletedTiers };
 }
 
+export function getMissionTierKillEquivProgress(
+  store: MissionProgressStore,
+  meritStore: MeritStore,
+  weaponTree: WeaponTreeStore,
+  tierNum?: number
+): { tier: number; current: number; target: number; pct: number; isMax: boolean } {
+  const isMax = store.completedTier >= MAX_MISSION_TIER;
+  const resolvedTier = Math.max(
+    1,
+    Math.min(MAX_MISSION_TIER, tierNum ?? (isMax ? MAX_MISSION_TIER : store.completedTier + 1))
+  );
+  const def = MISSION_TIERS[resolvedTier - 1];
+  if (!def) {
+    return { tier: resolvedTier, current: 0, target: 1, pct: isMax ? 100 : 0, isMax };
+  }
+  const factionObjs = def.objectives.filter((o) => isFactionTierObjective(o.id));
+  const evalAll = def.objectives.map((o) =>
+    evaluateObjective(o, store, meritStore, weaponTree, resolvedTier)
+  );
+  const overallPct =
+    evalAll.length > 0
+      ? Math.round(evalAll.reduce((acc, o) => acc + o.pct, 0) / evalAll.length)
+      : isMax
+        ? 100
+        : 0;
+
+  let current = 0;
+  let target = 0;
+  for (const o of factionObjs) {
+    const ev = evaluateObjective(o, store, meritStore, weaponTree, resolvedTier);
+    // Weight Guardians by 100 so displayed kill-equivalent totals reflect the full tier scale
+    const mult = o.id.endsWith('_guardians') ? 100 : 1;
+    current += Math.min(ev.current, ev.target) * mult;
+    target += ev.target * mult;
+  }
+  if (target <= 0) {
+    const fallbackTarget = KILL_PROGRESSION_TIERS[resolvedTier - 1]?.requiredKills ?? 5_000;
+    target = fallbackTarget;
+    current = Math.round((overallPct / 100) * fallbackTarget);
+  }
+  return {
+    tier: resolvedTier,
+    current: Math.min(current, target),
+    target,
+    pct: isMax && resolvedTier === MAX_MISSION_TIER ? 100 : overallPct,
+    isMax,
+  };
+}
+
 export function recordRunMissions(
   prevStore: MissionProgressStore,
   telemetry: RunMissionTelemetry,
@@ -3512,6 +3670,8 @@ export function recordRunMissions(
   const oldCareerKills = Math.max(0, prevStore.totalCareerKills ?? 0);
   const oldKillTier = getKillTierForTotalKills(oldCareerKills);
   const prevActiveDef = oldTier < MAX_MISSION_TIER ? MISSION_TIERS[oldTier] : null;
+  const showcaseTier = prevActiveDef ? prevActiveDef.tier : MAX_MISSION_TIER;
+  const prevTierProg = getMissionTierKillEquivProgress(prevStore, meritStore, weaponTree, showcaseTier);
   const prevCompletedMap = new Map<string, boolean>();
   if (prevActiveDef) {
     for (const o of prevActiveDef.objectives) {
@@ -3527,6 +3687,7 @@ export function recordRunMissions(
     MISSION_TIERS
   );
   const nextStore = saveMissionStore(computedStore);
+  const newTierProg = getMissionTierKillEquivProgress(nextStore, meritStore, weaponTree, showcaseTier);
   const newCareerKills = nextStore.totalCareerKills;
   const newKillTier = getKillTierForTotalKills(newCareerKills);
   const newlyReachedKillTiers: number[] = [];
@@ -3590,6 +3751,15 @@ export function recordRunMissions(
       completedTiersInRun: newlyCompletedTiers,
       activeTierAfter: nextStore.completedTier < MAX_MISSION_TIER ? nextStore.completedTier + 1 : null,
       activeObjectives,
+      showcaseTier,
+      showcasePrevKills: prevTierProg.current,
+      showcaseNextKills: newTierProg.current,
+      showcaseTargetKills: newTierProg.target,
+      oldTierPct: prevTierProg.pct,
+      newTierPct: newTierProg.pct,
+      activeTierKillEquivOld: prevTierProg.current,
+      activeTierKillEquivNew: newTierProg.current,
+      activeTierKillEquivTarget: newTierProg.target,
       oldCareerKills,
       newCareerKills,
       oldKillTier,

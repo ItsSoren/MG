@@ -22475,8 +22475,8 @@ export class MonolithSceneRenderer {
         const wallYaw = z.dirAngle ?? 0;
         // Slight crisp settle punch on impact, then rock-solid vertical wall until sinking full-size through the floor
         const slamSquash = age < 0.14 ? 1 - Math.sin((age / 0.14) * Math.PI) * 0.08 : 1;
-        const restY = 1.52 * wallScale * slamSquash;
-        const sunkY = -1.62 * wallScale;
+        const restY = 1.14 * wallScale * slamSquash;
+        const sunkY = -1.92 * wallScale;
         _pos.set(z.x, THREE.MathUtils.lerp(restY, sunkY, sinkEase), z.z);
         _euler.set(0, wallYaw, 0);
         _quat.setFromEuler(_euler);

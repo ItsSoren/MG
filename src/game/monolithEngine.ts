@@ -432,6 +432,7 @@ export class MonolithEngine {
   private stasisStacksBySource = new Map<number, number>();
   private dissipatingStasis: Array<{ stacks: number; remaining: number; duration: number }> = [];
   public inChronoDilation = false;
+  private chronoMiniSlowTimer = 0;
   public getChronoStasisStacks(): number {
     let total = 0;
     this.stasisStacksBySource.forEach((v) => {
@@ -732,6 +733,23 @@ export class MonolithEngine {
     timer: number;
     isEcho: boolean;
     variant?: UltimateVariantId;
+  }> = [];
+  private pendingFamiliarShots: Array<{
+    timer: number;
+    droneIdx: number;
+    speed: number;
+    boltsPerFam: number;
+    radius: number;
+    damage: number;
+    pierce: number;
+    isAwakened: boolean;
+    variant?: UltimateVariantId;
+    explodeOnHit: boolean;
+    isEcho: boolean;
+    visualScale: number;
+    range: number;
+    targetId?: number;
+    fallbackAngle: number;
   }> = [];
   private cachedFrameCritChance = 0;
   private activeMasteryCritChance = 0;
@@ -1755,6 +1773,7 @@ export class MonolithEngine {
     const chronoStasisStacks = this.getChronoStasisStacks();
     const chronoStasisMult = Math.max(0.3, 1 - chronoStasisStacks * 0.01);
     const chronoDilationSpeedMult = this.inChronoDilation ? 0.7 : 1.0;
+    const chronoMiniSlowMult = this.chronoMiniSlowTimer > 0 ? 0.68 : 1.0;
 
     const killTierBonus = this.config.killTierBonuses;
     const damagePenaltyMult =
@@ -1835,7 +1854,7 @@ export class MonolithEngine {
       (1 + 0.15 * this.coopTetherStrength) *
       frenzySpeedMult *
       shiftSpeedMult *
-      Math.max(0.50, chronoStasisMult * chronoDilationSpeedMult) *
+      Math.max(0.50, chronoStasisMult * chronoDilationSpeedMult * chronoMiniSlowMult) *
       (1 + 0.05 * (this.passiveRanks.passive_spectral_void ?? 0));
 
     // -70% on all skill/passive/pylon regeneration bonuses (Green Tesseract Bonus remains exempt!)
@@ -3535,6 +3554,54 @@ export class MonolithEngine {
       }
     }
     this.inChronoDilation = playerInDilation;
+    if (this.chronoMiniSlowTimer > 0) {
+      this.chronoMiniSlowTimer = Math.max(0, this.chronoMiniSlowTimer - dt);
+    }
+    if (this.pendingFamiliarShots.length > 0) {
+      let fsWrite = 0;
+      for (let fi = 0; fi < this.pendingFamiliarShots.length; fi++) {
+        const fs = this.pendingFamiliarShots[fi];
+        fs.timer -= dt;
+        if (fs.timer <= 0) {
+          const fam = this.familiarVisuals[fs.droneIdx % Math.max(1, this.familiarVisuals.length)];
+          if (fam && this.enemies.length > 0) {
+            const claimed = fs.targetId !== undefined ? this.enemyById.get(fs.targetId) : undefined;
+            const target = claimed && claimed.hp > 0 ? claimed : this.grid.queryNearest(fam.x, fam.z, fs.range);
+            const aimAng = target ? Math.atan2(target.z - fam.z, target.x - fam.x) : fs.fallbackAngle;
+            for (let b = 0; b < fs.boltsPerFam; b++) {
+              const spread = fs.boltsPerFam === 2 ? (b === 0 ? 0 : fs.droneIdx % 2 === 0 ? 0.065 : -0.065) : 0;
+              const ang = aimAng + spread;
+              this.projectiles.push({
+                id: this.nextId++,
+                kind: 'familiar_bolt',
+                x: fam.x,
+                z: fam.z,
+                y: fam.y,
+                vy: 0,
+                vx: Math.cos(ang) * fs.speed,
+                vz: Math.sin(ang) * fs.speed,
+                radius: fs.radius,
+                damage: fs.damage,
+                pierce: fs.pierce,
+                bouncesLeft: 0,
+                life: 1.2,
+                maxLife: 1.2,
+                spin: ang,
+                isAwakened: fs.isAwakened,
+                variant: fs.variant,
+                explodeOnHit: fs.explodeOnHit,
+                isEcho: fs.isEcho,
+                visualScale: fs.visualScale,
+                hitIds: this.acquireHitSet(),
+              });
+            }
+          }
+        } else {
+          this.pendingFamiliarShots[fsWrite++] = fs;
+        }
+      }
+      this.pendingFamiliarShots.length = fsWrite;
+    }
     if (this.pendingQuakeAftershocks.length > 0) {
       let qaWrite = 0;
       for (let qi = 0; qi < this.pendingQuakeAftershocks.length; qi++) {
@@ -4797,7 +4864,7 @@ export class MonolithEngine {
       let activeGuardians = 0;
       for (let i = 0; i < this.enemies.length; i++) {
         const en = this.enemies[i];
-        if (!en.isBoss && !en.isDecoy && en.hp > 0) activeGuardians++;
+        if (!en.isBoss && !en.isDecoy && en.kind !== 'chrono_mini' && en.hp > 0) activeGuardians++;
       }
       const targetGuardians =
         activeRealBosses > 0 ? 4 : t < 60 ? 4 : t < 150 ? 6 : 8;
@@ -5272,6 +5339,7 @@ export class MonolithEngine {
             'chrono_phantom',
             'chrono_dialist',
             'chrono_echo',
+            'chrono_summoner',
           ],
         };
       default:
@@ -5741,6 +5809,20 @@ export class MonolithEngine {
         damage = 17;
         xpValue = 48;
         break;
+      case 'chrono_summoner':
+        baseHp = 112;
+        radius = 1.26;
+        speed = 2.65;
+        damage = 14;
+        xpValue = 50;
+        break;
+      case 'chrono_mini':
+        baseHp = 22;
+        radius = 0.62;
+        speed = 5.45;
+        damage = 7;
+        xpValue = 8;
+        break;
       // --- Arena 1: Euclidean Plane (rebalanced ~4x lower baseHp so 1:55 bosses sit ~3,500-5,500 HP) ---
       case 'boss_architect':
         baseHp = 1440 * bossDefeatScale;
@@ -6177,7 +6259,7 @@ export class MonolithEngine {
       healerCooldown: kind === 'torus_healer' ? 3.8 + this.worldRng() * 1.6 : undefined,
       healerPulsesLeft: kind === 'torus_healer' ? 0 : undefined,
       healerPulseTimer: kind === 'torus_healer' ? 0 : undefined,
-      summonerTimer: kind === 'octa_summoner' ? 3.0 : undefined,
+      summonerTimer: kind === 'octa_summoner' ? 3.0 : kind === 'chrono_summoner' ? 4.2 : undefined,
       summonerCycles: kind === 'octa_summoner' ? 0 : undefined,
       forcefieldMaxHp:
         kind === 'octa_shielder' ? Math.max(1000, Math.round(1000 * scaleTime)) : undefined,
@@ -7191,7 +7273,7 @@ export class MonolithEngine {
           : minkVar === 'minkowski_army'
             ? 1.4
             : 1.25);
-      const cloneMaxHp = Math.max(14, Math.round(this.maxHp * 0.34 * 0.9 * ultHpMult));
+      const cloneMaxHp = Math.max(14, Math.round(this.maxHp * 0.75 * (ultHpMult >= 1.0 ? 1.0 : ultHpMult)));
 
       for (const [k, v] of this.minkowskiHitCooldowns) {
         if (v - dt <= 0) this.minkowskiHitCooldowns.delete(k);
@@ -7301,8 +7383,7 @@ export class MonolithEngine {
       }
 
       const cloneMoveSpeed = Math.max(3.9, 7.6 * stats.speedMult * 0.62 * 0.9);
-      const cloneDmgScale =
-        (0.46 + effMink * 0.06 + (isAwakened ? 0.14 : 0)) * 0.8 * (isParadoxVar ? 1.2 : 1.0);
+      const cloneDmgScale = 0.75 * (isParadoxVar ? 1.1 : 1.0);
       const tauntHitR = (4.8 + effMink * 0.32) * waveMult * Math.min(2.4, areaMult);
       const primaryWeapon = this.config.startingWeapon;
 
@@ -7976,7 +8057,7 @@ export class MonolithEngine {
                   : isAwakened
                     ? 0.44
                     : Math.max(0.48, 0.88 - effRank * 0.09);
-        const cd = Math.max(0.32, baseCd * swarmVarMult);
+        const cd = Math.max(0.21, baseCd * 0.67 * swarmVarMult);
         if (this.enemies.length === 0) {
           setCd(0.2);
           return isClone ? 0.25 : false;
@@ -8122,7 +8203,39 @@ export class MonolithEngine {
           if (target) {
             famTargetClaims.set(target.id, (famTargetClaims.get(target.id) ?? 0) + 1);
           }
+          const boltRadius =
+            (variant === 'familiar_siege'
+              ? 0.68
+              : variant === 'familiar_artillery'
+                ? 0.56
+                : variant === 'familiar_interceptor'
+                  ? 0.30
+                  : variant === 'familiar_swarm'
+                    ? 0.31
+                    : 0.36) * Math.min(2.5, areaMult);
+          const boltVisualScale = fam.scale * Math.min(2.2, 1 + (areaMult - 1) * 0.65);
           const aimAng = target ? Math.atan2(target.z - fam.z, target.x - fam.x) : fam.angle;
+          // Desync drones so they fire independently instead of locking in unison
+          if (!isClone && f > 0 && this.pendingFamiliarShots.length < 24) {
+            this.pendingFamiliarShots.push({
+              timer: Math.min(cd * 0.75, 0.07 * f + this.rng() * 0.18),
+              droneIdx: f,
+              speed,
+              boltsPerFam,
+              radius: boltRadius,
+              damage: boltDmg,
+              pierce: boltPierce,
+              isAwakened,
+              variant,
+              explodeOnHit: boltExplode,
+              isEcho: isEcho || isClone,
+              visualScale: boltVisualScale,
+              range,
+              targetId: target?.id,
+              fallbackAngle: aimAng,
+            });
+            continue;
+          }
           for (let b = 0; b < boltsPerFam; b++) {
             const spread = boltsPerFam === 2 ? (b === 0 ? 0 : f % 2 === 0 ? 0.065 : -0.065) : 0;
             const ang = aimAng + spread;
@@ -8135,16 +8248,7 @@ export class MonolithEngine {
               vy: 0,
               vx: Math.cos(ang) * speed,
               vz: Math.sin(ang) * speed,
-              radius:
-                (variant === 'familiar_siege'
-                  ? 0.68
-                  : variant === 'familiar_artillery'
-                    ? 0.56
-                    : variant === 'familiar_interceptor'
-                      ? 0.30
-                      : variant === 'familiar_swarm'
-                        ? 0.31
-                        : 0.36) * Math.min(2.5, areaMult),
+              radius: boltRadius,
               damage: boltDmg,
               pierce: boltPierce,
               bouncesLeft: 0,
@@ -8155,7 +8259,7 @@ export class MonolithEngine {
               variant,
               explodeOnHit: boltExplode,
               isEcho: isEcho || isClone,
-              visualScale: fam.scale * Math.min(2.2, 1 + (areaMult - 1) * 0.65),
+              visualScale: boltVisualScale,
               hitIds: this.acquireHitSet(),
             });
           }
@@ -8508,7 +8612,7 @@ export class MonolithEngine {
               (variant === 'disc_boomerang' ? 1.12 : 0.9) *
               (isOrbitVar ? 1.25 : 1.0) *
               Math.min(2.6, areaMult),
-            damage: baseDmg * 1.48 * (isShatterVar ? 1.22 : 1.0),
+            damage: baseDmg * 1.48 * 1.33 * (isShatterVar ? 1.22 : 1.0),
             pierce: bounces + 9,
             bouncesLeft: bounces,
             life: discLife,
@@ -8583,7 +8687,7 @@ export class MonolithEngine {
               z1: currZ,
               x2: next.x,
               z2: next.z,
-              width: (variant === 'arc_overdrive' ? 0.22 : variant === 'arc_storm' ? 0.34 : 0.28) * arcArea,
+              width: (variant === 'arc_overdrive' ? 0.22 : variant === 'arc_storm' ? 0.34 : 0.28) * 2.0 * arcArea,
               life: 0.2,
               maxLife: 0.2,
               kind: 'arc',
@@ -8604,7 +8708,7 @@ export class MonolithEngine {
               !isAwakened && !variant && rank <= 2 ? (rank === 1 ? 0.85 : 0.92) : 1.0;
             this.damageEnemy(
               next,
-              baseDmg * polarDmgMult * ultDmgMult * ampMult * earlyArcSmooth,
+              baseDmg * 1.33 * polarDmgMult * ultDmgMult * ampMult * earlyArcSmooth,
               variant === 'arc_skybolt' || variant === 'arc_dipole' || (variant === 'arc_storm' && j >= 4)
             );
             next.stunTimer = Math.max(next.stunTimer ?? 0, variant === 'arc_storm' ? 0.6 : 0.42);
@@ -8614,7 +8718,7 @@ export class MonolithEngine {
               const stormHits = this.grid.queryRadius(next.x, next.z, stormR, this.splashBuf);
               for (let sh = 0; sh < stormHits.length; sh++) {
                 if (stormHits[sh].id !== next.id) {
-                  this.damageEnemy(stormHits[sh], baseDmg * 0.65 * ampMult, false, true);
+                  this.damageEnemy(stormHits[sh], baseDmg * 1.33 * 0.65 * ampMult, false, true);
                 }
               }
               this.rings.push({
@@ -8641,7 +8745,7 @@ export class MonolithEngine {
                 next.x += (mx - next.x) * pullAmt;
                 next.z += (mz - next.z) * pullAmt;
                 if (isSkybolt || isDipole) {
-                  this.damageEnemy(prevEnemy, baseDmg * (isDipole ? 0.75 : 0.45), false);
+                  this.damageEnemy(prevEnemy, baseDmg * 1.33 * (isDipole ? 0.75 : 0.45), false);
                 }
               }
               if (isSkybolt || isDipole) {
@@ -8649,7 +8753,7 @@ export class MonolithEngine {
                 const boltHits = this.grid.queryRadius(next.x, next.z, shockR, this.splashBuf);
                 for (let s = 0; s < boltHits.length; s++) {
                   if (boltHits[s].id !== next.id) {
-                    this.damageEnemy(boltHits[s], baseDmg * (isDipole ? 0.85 : 0.55), false);
+                    this.damageEnemy(boltHits[s], baseDmg * 1.33 * (isDipole ? 0.85 : 0.55), false);
                   }
                 }
                 this.rings.push({
@@ -8679,7 +8783,7 @@ export class MonolithEngine {
                 tx: next.x,
                 tz: next.z,
                 radius: (variant === 'arc_lattice' ? 1.15 : 0.85) * arcArea,
-                damagePerTick: baseDmg * (variant === 'arc_lattice' ? 0.56 : 0.48),
+                damagePerTick: baseDmg * 1.33 * (variant === 'arc_lattice' ? 0.56 : 0.48),
                 life: wireLife,
                 maxLife: wireLife,
                 tickTimer: 0.2,
@@ -8703,7 +8807,7 @@ export class MonolithEngine {
               tx: firstInBranch.x,
               tz: firstInBranch.z,
               radius: 1.15 * arcArea,
-              damagePerTick: baseDmg * 0.56,
+              damagePerTick: baseDmg * 1.33 * 0.56,
               life: 2.6,
               maxLife: 2.6,
               tickTimer: 0.2,
@@ -8741,6 +8845,7 @@ export class MonolithEngine {
           const e = hits[k];
           let qDmg =
             baseDmg *
+            0.85 *
             (variant === 'quake_triple'
               ? 1.75
               : variant === 'quake_gravity'
@@ -8954,7 +9059,7 @@ export class MonolithEngine {
           (branch === 'mortar_var_colossus' ? 1.16 : 1.0) *
           Math.min(2.1, 1 + (areaMult - 1) * 0.65);
         const mortarDmgMult =
-          variant === 'mortar_titan'
+          (variant === 'mortar_titan'
             ? 4.65
             : variant === 'mortar_barrage'
               ? 3.85
@@ -8964,7 +9069,7 @@ export class MonolithEngine {
                   ? 3.1
                   : variant === 'mortar_barricade'
                     ? 3.90
-                    : 3.35;
+                    : 3.35) * 1.45;
 
         // Random zone drop around player (no enemy auto-aim)
         const aim = this.resolveRandomZoneTarget(ox, oz, 3.5, 14.5);
@@ -9102,7 +9207,7 @@ export class MonolithEngine {
           return isClone ? cd : false;
         }
 
-        const rad = (6.0 + effRank * 0.95 + (isAwakened ? 1.6 : 0)) * gravRMult * Math.min(2.6, areaMult);
+        const rad = (10.0 + effRank * 0.95 + (isAwakened ? 1.6 : 0)) * gravRMult * Math.min(2.6, areaMult);
 
         if (variant === 'pylon_wall') {
           let prevPylon: ActiveZone | undefined;
@@ -9490,6 +9595,7 @@ export class MonolithEngine {
         const whipDmg =
           baseDmg *
           1.3 *
+          1.33 *
           earlyWhipSmooth *
           (isCrimsonVar ? 1.2 : 1.0) *
           (variant === 'whip_blood'
@@ -9644,7 +9750,7 @@ export class MonolithEngine {
         const cd = isRibbonVar ? 0.14 : 0.16;
         setCd(cd);
         // Each footstep ribbon unfolds over 1.0s and scales LENGTH (duration & cap) with upgrades instead of widening the ribbon
-        const baseLife = (variant === 'trail_inferno' ? 5.6 : isRibbonVar ? 5.4 : 5.0) * 1.5;
+        const baseLife = variant === 'trail_inferno' ? 5.0 : isRibbonVar ? 4.8 : 4.5;
         const rankLengthMult = 1 + Math.max(0, effRank - 1) * 0.18 + (isAwakened ? 0.18 : 0);
         const areaLengthMult = Math.max(1.0, Math.min(2.8, areaMult));
         const scorchLengthMult = isScorchVar ? 1.35 : 1.0;
@@ -10093,12 +10199,13 @@ export class MonolithEngine {
           (isAwakened ? 4 : effRank >= 3 ? 3 : 2) +
           (isSplitVar ? 1 : 0) +
           mastery.bonusProjectiles;
-        // Initial speed slowed by 15%: 19.5 * 0.85 = 16.58
-        const starSpeed = 16.58 * (1 + mastery.speedBonus);
-        const starLife = 43.2 / (16.58 * 0.55);
+        // Speed buffed +33%: 16.58 * 1.33 = 22.05
+        const starSpeed = 22.05 * (1 + mastery.speedBonus);
+        const starLife = 43.2 / (22.05 * 0.55);
         const starDmg =
           baseDmg *
           0.67 *
+          1.15 *
           (variant === 'boomerang_stellar' ? 2.75 : 2.05) *
           (isNovaVar ? 1.24 : 1.0);
         const starRadius =
@@ -10257,7 +10364,7 @@ export class MonolithEngine {
 
         const chordGroup = variant === 'diapason_chord' ? ++this.diapasonChordGroupSeq : undefined;
         const markDur = 4.6 + effRank * 0.45 + (isAwakened ? 0.8 : 0);
-        const pulseDmg = baseDmg * 0.5 * 0.28;
+        const pulseDmg = baseDmg * 0.5 * 0.28 + 5 + (effRank - 1) * 3.5;
         for (let i = 0; i < this.laserLockedScratch.length; i++) {
           const tgt = this.laserLockedScratch[i];
           tgt.resonanceTimer = markDur;
@@ -10268,7 +10375,7 @@ export class MonolithEngine {
           tgt.resonanceVariant = variant;
           if (chordGroup !== undefined) tgt.resonanceGroupId = chordGroup;
 
-          this.damageEnemy(tgt, baseDmg * 0.65 * 0.28, false);
+          this.damageEnemy(tgt, baseDmg * 0.65 * 0.28 + 5 + (effRank - 1) * 4.5, false);
           this.beams.push({
             id: this.nextId++,
             x1: ox,
@@ -10359,8 +10466,8 @@ export class MonolithEngine {
         const frameVarLock = branch === 'guillotine_var_frame' ? 0.82 : 1.0;
         // Grid already hits both axes. Cap base shape while letting Amplitude scale outward cleanly.
         const frameR = Math.min(
-          (variant === 'guillotine_grid' ? 6.4 : 7.2) * Math.max(1, areaMult),
-          (5.4 + effRank * 0.58 + (isAwakened ? 0.55 : 0)) * frameVarR * 0.88 * Math.min(2.5, areaMult)
+          (variant === 'guillotine_grid' ? 6.4 : 7.2) * 0.85 * Math.max(1, areaMult),
+          (5.4 + effRank * 0.58 + (isAwakened ? 0.55 : 0)) * frameVarR * 0.85 * Math.min(2.5, areaMult)
         );
         const inFrame = this.grid.queryRadius(focusX, focusZ, frameR, this.queryBuf);
         const focusHasBoss = inFrame.some((c) => c.isBoss);
@@ -10406,12 +10513,12 @@ export class MonolithEngine {
         const prismDmg =
           baseDmg *
           (variant === 'prism_singularity_beam'
-            ? 2.35
+            ? 1.30
             : variant === 'prism_supernova'
-              ? 2.15
+              ? 1.19
               : variant === 'prism_cathedral'
-                ? 1.95
-                : 1.82) *
+                ? 1.08
+                : 1.007) *
           (isLensVar ? 1.22 : 1.0);
 
         // Never evict a charging crystal or a fading ground mark.
@@ -11090,7 +11197,7 @@ export class MonolithEngine {
           }
         } else if (p.outgoing) {
           // Outgoing phase: each shuriken homes onto its own distinct target (re-acquiring unclaimed foes if killed)
-          const curSpd = Math.hypot(p.vx, p.vz) || 16.58;
+          const curSpd = Math.hypot(p.vx, p.vz) || 22.05;
           const curAng = Math.atan2(p.vz, p.vx);
           let homingTgt =
             p.homingTargetId !== undefined
@@ -11165,7 +11272,7 @@ export class MonolithEngine {
           p.subTickTimer = (p.subTickTimer ?? 0) + dt;
           const returnTime = p.subTickTimer;
           const accelRatio = Math.min(1.0, returnTime / 50.0);
-          const targetReturnSpd = 16.58 * (1.0 + 4.0 * accelRatio);
+          const targetReturnSpd = 22.05 * (1.0 + 4.0 * accelRatio);
           const curSpd = Math.hypot(p.vx, p.vz) || targetReturnSpd;
           const newSpd = curSpd + (targetReturnSpd - curSpd) * Math.min(1.0, dt * 3.5);
 
@@ -12147,7 +12254,7 @@ export class MonolithEngine {
                   const rdx = this.playerX - p.x;
                   const rdz = this.playerZ - p.z;
                   const rd = Math.hypot(rdx, rdz) || 1;
-                  const ricochetSpd = Math.hypot(p.vx, p.vz) || 16.58;
+                  const ricochetSpd = Math.hypot(p.vx, p.vz) || 22.05;
                   p.vx = (rdx / rd) * ricochetSpd;
                   p.vz = (rdz / rd) * ricochetSpd;
 
@@ -14038,7 +14145,7 @@ export class MonolithEngine {
           const overtoneRMult = this.weaponVariants.diapason === 'diapason_var_overtone' ? 1.24 : 1.0;
           const isNullVar = this.weaponVariants.diapason === 'diapason_var_null';
           const isRequiem = e.resonanceVariant === 'diapason_requiem' || e.resonanceVariant === 'diapason_silence';
-          const pulseR = (3.65 + stacks * 0.42) * overtoneRMult * Math.min(2.5, this.cachedFrameAreaMult);
+          const pulseR = (3.65 + stacks * 0.42) * 0.85 * overtoneRMult * Math.min(2.5, this.cachedFrameAreaMult);
           const pDmg = (e.resonanceDamage ?? 4) * stackMult * (isRequiem ? 1.48 : 1.0);
           const hits = this.grid.queryRadius(e.x, e.z, pulseR, this.resonanceScratchBuf);
           const prevWep = this.activeDamageWeapon;
@@ -16192,6 +16299,56 @@ export class MonolithEngine {
         }
       }
 
+      // Arena 6 Elite — Invocateur du Temps (chrono_summoner): periodically summons 3 fast fragile chrono_mini hourglasses that slow on contact
+      if (e.kind === 'chrono_summoner') {
+        e.summonerTimer = (e.summonerTimer ?? 4.2) - dt;
+        if (e.summonerTimer <= 0 && dist < 44 && !(e.stunTimer && e.stunTimer > 0)) {
+          e.summonerTimer = 4.2;
+          let activeMinis = 0;
+          for (let mi = 0; mi < this.enemies.length; mi++) {
+            if (this.enemies[mi].kind === 'chrono_mini' && this.enemies[mi].hp > 0) activeMinis++;
+          }
+          if (activeMinis < 12) {
+            gameAudio.playChronoSummon();
+            gameAudio.playChronoMiniSpawn();
+            const baseA = this.rng() * Math.PI * 2;
+            for (let si = 0; si < 3; si++) {
+              if (this.enemies.length >= 190 || activeMinis >= 12) break;
+              const ang = baseA + (si / 3) * Math.PI * 2;
+              const rawSx = e.x + Math.cos(ang) * (e.radius + 1.45);
+              const rawSz = e.z + Math.sin(ang) * (e.radius + 1.45);
+              const safeS = constrainToArena(
+                this.config.arenaId,
+                rawSx,
+                rawSz,
+                e.x,
+                e.z,
+                0.55,
+                this.arenaSeed,
+                this.arenaConstrainScratch
+              );
+              this.spawnEnemyAt('chrono_mini', safeS.x, safeS.z, false, false, {
+                disableRandomModifier: true,
+                isSplitChild: true,
+              });
+              activeMinis++;
+            }
+            if (this.rings.length < 72) {
+              this.rings.push({
+                id: this.nextId++,
+                x: e.x,
+                z: e.z,
+                radius: 0.5,
+                maxRadius: 3.4,
+                life: 0.3,
+                maxLife: 0.3,
+                tone: 'brass',
+              });
+            }
+          }
+        }
+      }
+
       // Arena 4 Elite — Octaèdre Champ de Force (octa_shielder): broken 3s -> 10s regrow; slow continuous regen if partially damaged
       if (e.kind === 'octa_shielder') {
         if (e.forcefieldFlashTimer && e.forcefieldFlashTimer > 0) {
@@ -17002,7 +17159,7 @@ export class MonolithEngine {
         // Power 2: Chrono-Sniper (Rayon de Stase every 0.3s -> -1% stackable debuff on fire rate, speed, stats)
         if (e.temporalPowers.includes('chrono_sniper') && e.sniperCooldown !== undefined) {
           e.sniperCooldown -= dt;
-          if (e.sniperCooldown <= 0 && dist <= 22.0) {
+          if (e.sniperCooldown <= 0 && dist <= 7.0) {
             e.sniperCooldown = 0.3;
             gameAudio.playChronoSniperShot();
             const emitY = this.getEnemyEmitterHeight(e);
@@ -17584,6 +17741,9 @@ export class MonolithEngine {
         dist < e.radius + 0.72 * this.playerScale &&
         this.invulnTimer <= 0
       ) {
+        if (e.kind === 'chrono_mini') {
+          this.chronoMiniSlowTimer = Math.max(this.chronoMiniSlowTimer, 1.4);
+        }
         this.takePlayerHit(e.damage, e.x, e.z, e);
         if (e.hp > 0 && !this.isEnemyHeavy(e) && !e.isChargingSquad) {
           const pushBack = Math.hypot(e.x - this.playerX, e.z - this.playerZ) || 1;
@@ -18086,6 +18246,7 @@ export class MonolithEngine {
       const stackMult = isCrescendo ? 1 + stacks * 0.32 : 1.0;
       const rupR =
         (4.85 + stacks * 0.5) *
+        0.85 *
         (isRequiem ? 1.38 : 1.0) *
         (isOvertoneVar ? 1.22 : 1.0) *
         Math.min(1.72, this.cachedFrameAreaMult);
