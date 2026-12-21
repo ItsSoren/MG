@@ -1240,7 +1240,7 @@ export function GameView() {
       const reward = getCodexEnemyReward(kind);
       const bonusPolygons = reward.polygons;
       setMerits((prev) => addKillsToMeritBank(prev, bonusPolygons));
-      gameAudio.playUiSelect();
+      gameAudio.playCodexClaim();
       const formattedPolygons = bonusPolygons.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US');
       showTimedToast(
         lang === 'fr'
@@ -1262,7 +1262,7 @@ export function GameView() {
       missionStoreRef.current = nextStore;
       setMissionStore(nextStore);
       setMerits((prev) => addKillsToMeritBank(prev, polygonsEarned));
-      gameAudio.playForge();
+      gameAudio.playMissionComplete();
       showTimedToast(
         lang === 'fr'
           ? `Missions · +${polygonsEarned.toLocaleString('fr-FR')} Polygones réclamés !`
@@ -1283,7 +1283,7 @@ export function GameView() {
       missionStoreRef.current = nextStore;
       setMissionStore(nextStore);
       setMerits((prev) => addKillsToMeritBank(prev, polygonsEarned));
-      gameAudio.playForge();
+      gameAudio.playTierAdvance();
       showTimedToast(
         lang === 'fr'
           ? `Paliers Kills · +${polygonsEarned.toLocaleString('fr-FR')} Polygones réclamés !`
@@ -1309,7 +1309,7 @@ export function GameView() {
     missionStoreRef.current = nextStore;
     setMissionStore(nextStore);
     setProgression((prev) => syncProgressionWithMissionTier(prev, nextStore.completedTier));
-    gameAudio.playForge();
+    gameAudio.playMissionComplete();
     const topTier = newlyCompletedTiers[newlyCompletedTiers.length - 1];
     showTimedToast(
       lang === 'fr'
@@ -1318,6 +1318,14 @@ export function GameView() {
       3200
     );
   }, [merits, weaponTree, status, lang, showTimedToast]);
+
+  // Synchronize evolving Web Audio ambient soundscape with active arena and game state
+  useEffect(() => {
+    const isPlaying = status === 'PLAYING';
+    const targetArena = isPlaying ? (activeConfig?.arenaId ?? 'base') : 'menu';
+    const ducked = !isPlaying;
+    gameAudio.setAmbientArena(targetArena, ducked);
+  }, [status, activeConfig?.arenaId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -3013,7 +3021,7 @@ export function GameView() {
       engine.selectWeaponVariant(pending.weaponId, variantId);
       pendingEvolutionRef.current = null;
       setPendingEvolution(null);
-      gameAudio.playUiSelect();
+      gameAudio.playVariantUnlockRun();
       advanceQueuedCardsOrResume(engine);
     },
     [advanceQueuedCardsOrResume]
@@ -3039,7 +3047,7 @@ export function GameView() {
       engine.selectUltimateVariant(pending.weaponId, variantId);
       pendingEvolutionRef.current = null;
       setPendingEvolution(null);
-      gameAudio.playUiSelect();
+      gameAudio.playUltimateAwaken();
       advanceQueuedCardsOrResume(engine);
     },
     [advanceQueuedCardsOrResume]

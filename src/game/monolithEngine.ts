@@ -4235,8 +4235,7 @@ export class MonolithEngine {
         });
         this.spawnShards(this.playerX, 1.2, this.playerZ, 'gold', 32, 1.8);
         this.showAlert('RENAISSANCE', 3.0);
-        gameAudio.playUltimate();
-        gameAudio.playForge();
+        gameAudio.playPlayerRevive();
         return;
       }
 
@@ -8233,6 +8232,7 @@ export class MonolithEngine {
             hitIds: this.acquireHitSet(),
           });
         }
+        if (!isClone) gameAudio.playLanceShot();
         return isClone ? cd : true;
       }
 
@@ -8346,6 +8346,7 @@ export class MonolithEngine {
           }
         }
 
+        if (!isClone) gameAudio.playCubeVolleyShot();
         if (variant === 'cube_ult_twin_burst' && !origin && !isEcho && this.cubeFollowupQueue.length < 8) {
           this.cubeFollowupQueue.push({
             delay: 0.12,
@@ -8891,7 +8892,7 @@ export class MonolithEngine {
           this.spawnShards(ox, 0.25, oz, isAwakened ? 'brass' : 'clay', 10, 0.8);
           this.screenShake = Math.max(this.screenShake, isAwakened ? 2.4 : 1.5);
           this.distortionPulse = Math.max(this.distortionPulse, isAwakened ? 0.85 : 0.68);
-          gameAudio.playHit(true);
+          gameAudio.playQuakeSlam();
         }
         return isClone ? cd : true;
       }
@@ -9129,6 +9130,7 @@ export class MonolithEngine {
           }
         }
 
+        if (!isClone) gameAudio.playPylonPlant();
         this.zones.push({
           id: this.nextId++,
           kind: 'pylon',
@@ -9314,6 +9316,7 @@ export class MonolithEngine {
               spin: 0,
             }
           );
+          if (!isClone) gameAudio.playVortexWormhole();
         } else if (variant === 'vortex_binary') {
           const cx = vortexAim.x;
           const cz = vortexAim.z;
@@ -9393,6 +9396,10 @@ export class MonolithEngine {
             absorbedCount: 0,
             spin: 0,
           });
+        }
+        if (!isClone) {
+          if (variant === 'vortex_binary') gameAudio.playVortexBinaryMerge();
+          else if (variant === 'vortex_supernova') gameAudio.playVortexSupernova();
         }
         return isClone ? cd : true;
       }
@@ -9910,6 +9917,7 @@ export class MonolithEngine {
             weaponBranch: branch,
             seqIndex: newSeq,
           });
+          if (!isClone && !isEcho) gameAudio.playTrailDeploy();
         }
 
         // Closed-Loop "Polygone Scellé" detection: O(N) segment intersection check against active chain!
@@ -10039,7 +10047,7 @@ export class MonolithEngine {
                 this.spawnShards(centX, 0.45, centZ, 'glitch_light', isCageUlt ? 14 : 10, 1.0);
                 this.screenShake = Math.max(this.screenShake, 3.2);
                 this.distortionPulse = Math.max(this.distortionPulse, 0.72);
-                gameAudio.playHit(true);
+                gameAudio.playTrailLoopSeal();
 
                 // Reset seqIndex of consumed chain tiles so the same loop doesn't double-trigger
                 for (let pi = hitChainIdx; pi < chain.length; pi++) {
@@ -10145,7 +10153,7 @@ export class MonolithEngine {
             returnSpd: starSpeed,
           });
         }
-        if (!isClone) gameAudio.playHit(false);
+        if (!isClone) gameAudio.playChakramThrow();
         return isClone ? cd : true;
       }
 
@@ -10202,7 +10210,7 @@ export class MonolithEngine {
             armTimer: armDur,
           });
         }
-        if (!isClone) gameAudio.playHit(false);
+        if (!isClone) gameAudio.playMineDrop();
         return isClone ? cd : true;
       }
 
@@ -10460,7 +10468,7 @@ export class MonolithEngine {
         const cd = focusCooldown(rank);
         setCd(cd);
         this.focus.cast(ox, oz, oHeading, rank, baseDmg, areaMult, branch, variant, !isClone, false, this.rng);
-        if (!isClone) gameAudio.playGuillotineLock();
+        if (!isClone) gameAudio.playFocusCast();
         return isClone ? cd : true;
       }
 
@@ -10469,7 +10477,7 @@ export class MonolithEngine {
         setCd(cd);
         const aimAngle = this.pickAutoTargetAngle(ox, oz, 28, oHeading);
         this.solarBeam.cast(ox, oz, aimAngle, rank, baseDmg, areaMult, branch, variant, !isClone);
-        if (!isClone) gameAudio.playLaser();
+        if (!isClone) gameAudio.playSolarFire();
         return isClone ? cd : true;
       }
 
@@ -10477,7 +10485,7 @@ export class MonolithEngine {
         const cd = Math.max(3.2, 4.5 - (rank - 1) * 0.22);
         setCd(cd);
         this.kaleideod.cast(ox, oz, rank, baseDmg, areaMult, branch, variant, false, this.rng);
-        if (!isClone) gameAudio.playDiapasonChime(3);
+        if (!isClone) gameAudio.playKaleideodBlink();
         return isClone ? cd : true;
       }
 
@@ -10491,7 +10499,7 @@ export class MonolithEngine {
         this.barrier3d.cast(ox, oz, aimAngle, rank, baseDmg, areaMult, branch, variant, false, 1 + mastery.durationBonus, this.rng);
         if (!isClone) {
           this.missionStructuresPlaced++;
-          gameAudio.playHit(true);
+          gameAudio.playBarrierRise();
         }
         return isClone ? cd : true;
       }
@@ -10922,6 +10930,7 @@ export class MonolithEngine {
           p.armTimer = (p.armTimer ?? 0.4) - dt;
           if (p.armTimer <= 1e-8) {
             p.armed = true;
+            if (!p.isVisualOnly) gameAudio.playMineArm();
           }
         }
         // One spatial query for proximity, magnetism and contact.
@@ -11021,7 +11030,7 @@ export class MonolithEngine {
             isStasis ? 'vermilion' : 'player'
           );
           this.screenShake = Math.max(this.screenShake, isSupernova ? 4.2 : 2.5);
-          gameAudio.playHit(true);
+          gameAudio.playMineDetonate(isSupernova);
           this.releaseHitSet(p.hitIds);
           continue;
         }
@@ -11528,6 +11537,7 @@ export class MonolithEngine {
             }
           } else {
             // Player projectiles gain refreshed flight life & fresh pierce hits after ricocheting
+            gameAudio.playBarrierRicochet();
             p.life = Math.max(p.life, 0.75);
             p.hitIds.clear();
             if (this.weaponUltimates.barrier_3d === 'barrier_ult_mirror' && !p.isMini && this.projectiles.length < 210) {
@@ -12097,7 +12107,7 @@ export class MonolithEngine {
             this.damageEnemy(e, p.damage, p.isAwakened);
 
             if (p.kind === 'star_boomerang') {
-              gameAudio.playStarRicochet();
+              gameAudio.playChakramBounce();
               this.spawnShards(p.x, p.y, p.z, 'clay', 4, 0.45);
               if (p.variant === 'boomerang_stellar' && !this.isEnemyHeavy(e)) {
                 const kd = Math.hypot(dx, dz) || 1;
@@ -13430,6 +13440,7 @@ export class MonolithEngine {
           z.subTickTimer = (z.subTickTimer ?? ringStep) - dt * reloadMult;
           if (z.subTickTimer <= 0) {
             z.subTickTimer = ringStep;
+            if (z.variant === 'vortex_supernova') gameAudio.playVortexSupernova();
             const pulseR = z.radius * 1.7;
             const hHits = this.grid.queryRadius(z.x, z.z, pulseR, this.splashBuf);
             const ringMult = z.variant === 'vortex_supernova' ? 4.2 : 1.35;
@@ -16107,6 +16118,7 @@ export class MonolithEngine {
               isAwakened: false,
               sourceEnemyId: e.id,
             });
+            gameAudio.playTorusHeal();
             e.healerPulsesLeft = (e.healerPulsesLeft ?? 1) - 1;
             if (e.healerPulsesLeft > 0) {
               e.healerPulseTimer = 0.72;
@@ -16130,6 +16142,7 @@ export class MonolithEngine {
         if (e.summonerTimer <= 0 && dist < 44 && !(e.stunTimer && e.stunTimer > 0)) {
           e.summonerTimer = 3.0;
           e.summonerCycles = (e.summonerCycles ?? 0) + 1;
+          gameAudio.playChronoSummon();
           const baseA = this.rng() * Math.PI * 2;
           for (let si = 0; si < 4; si++) {
             if (this.enemies.length >= 190) break;
@@ -16190,6 +16203,7 @@ export class MonolithEngine {
           if (e.forcefieldBrokenTimer <= 0) {
             e.forcefieldRegrowTimer = 10.0;
             e.forcefieldHp = Math.max(1, Math.round(maxShield * 0.1));
+            gameAudio.playOctaShieldUp();
             if (!this.activeForcefields.includes(e)) {
               this.activeForcefields.push(e);
             }
@@ -16212,6 +16226,7 @@ export class MonolithEngine {
           e.teslaZapTimer = (e.teslaZapTimer ?? 0) - dt;
           if (e.teslaZapTimer <= 0) {
             e.teslaZapTimer = 0.42;
+            gameAudio.playPylonEnemyTesla();
             const emitY = this.getEnemyEmitterHeight(e);
             if (this.beams.length < 72) {
               this.beams.push({
@@ -16989,6 +17004,7 @@ export class MonolithEngine {
           e.sniperCooldown -= dt;
           if (e.sniperCooldown <= 0 && dist <= 22.0) {
             e.sniperCooldown = 0.3;
+            gameAudio.playChronoSniperShot();
             const emitY = this.getEnemyEmitterHeight(e);
             if (this.beams.length < 180) {
               this.beams.push({
@@ -17663,6 +17679,7 @@ export class MonolithEngine {
       shielder.forcefieldHp = 0;
       shielder.forcefieldBrokenTimer = 3.0;
       shielder.forcefieldRegrowTimer = 0;
+      gameAudio.playArmorCrack();
       this.spawnShards(shielder.x, 1.5, shielder.z, 'glitch_light', 14, 1.25);
       if (this.rings.length < 72) {
         this.rings.push({
@@ -17703,6 +17720,7 @@ export class MonolithEngine {
     enemy.rewindCharges = Math.max(0, (enemy.rewindCharges ?? 1) - 1);
     enemy.rewindCooldown = 0.85;
     enemy.temporalGlitchTimer = 0.55;
+    gameAudio.playChronoRewind();
     const oldX = enemy.x;
     const oldZ = enemy.z;
     const backAng = Math.atan2(enemy.z - this.playerZ, enemy.x - this.playerX);
@@ -17783,6 +17801,7 @@ export class MonolithEngine {
       enemy.phaseDodgeTimer = 0.5;
       enemy.phaseDodgeCooldown = 1.05;
       enemy.temporalGlitchTimer = 0.5;
+      gameAudio.playChronoPhaseDodge();
       const toThreat = Math.atan2(threatZ - enemy.z, threatX - enemy.x);
       const sideAng = toThreat + (this.rng() < 0.5 ? Math.PI * 0.5 : -Math.PI * 0.5);
       // 5.0m sideways dash in 0.5s = 10.0 m/s
@@ -18428,7 +18447,11 @@ export class MonolithEngine {
       });
     }
 
-    gameAudio.playHit(e.isBoss || e.isElite);
+    if (e.isBoss || e.isElite) {
+      gameAudio.playEliteKill();
+    } else {
+      gameAudio.playHit(false);
+    }
   }
 
   private pushParticleShard(shard: FractureShard, cap: number, allowEvictOldest: boolean): boolean {

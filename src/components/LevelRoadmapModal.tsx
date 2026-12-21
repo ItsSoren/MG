@@ -551,7 +551,7 @@ export function LevelRoadmapModal({
                 <button
                   type="button"
                   onClick={() => {
-                    gameAudio.playForge();
+                    gameAudio.playTierAdvance();
                     if (summary.claimableTiers.length > 0) {
                       onClaimMissionTiers(summary.claimableTiers);
                     }
@@ -885,7 +885,7 @@ export function LevelRoadmapModal({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  gameAudio.playForge();
+                                  gameAudio.playMissionComplete();
                                   onClaimMissionTiers([tier.tier]);
                                 }}
                                 className="cursor-pointer active:translate-y-[1px] transition-transform"
@@ -1034,7 +1034,7 @@ export function LevelRoadmapModal({
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        gameAudio.playForge();
+                                        gameAudio.playTierAdvance();
                                         onClaimKillTiers?.([tier.killDef.tier]);
                                       }}
                                       className="px-2 py-0.5 bg-[#FACC15] hover:bg-[#FEF08A] border border-[#0E0E10] text-[#0E0E10] font-black uppercase text-[9.5px] flex items-center gap-1 cursor-pointer"

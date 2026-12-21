@@ -14,10 +14,40 @@ export interface LocalizedWeaponBase {
   description: string;
 }
 
-export interface LocalizedBranchText {
+export type WeaponRole = 'zone' | 'boss' | 'speed' | 'defense';
+
+export const WEAPON_ROLE_TEXT_CLASS: Record<WeaponRole, string> = {
+  zone: 'text-[#0369A1]',
+  boss: 'text-[#BE123C]',
+  speed: 'text-[#047857]',
+  defense: 'text-[#4338CA]',
+};
+
+export interface RawBranchText {
   name: string;
   tagline: string;
   description: string;
+}
+
+export interface LocalizedBranchText extends RawBranchText {
+  role: WeaponRole;
+  keywords: string;
+}
+
+function inferBranchRole(text: string): WeaponRole {
+  const s = text.toLowerCase();
+  if (/bouclier|barri|mur|stase|gel|ralent|étourdi|shield|wall|barrier|stasis|slow|stun|deflect|renvoi/.test(s)) return 'defense';
+  if (/boss|lourd|exécut|crit|fissure|concentr|heavy|execute|pierce|focus|armor|perce|sniper/.test(s)) return 'boss';
+  if (/cadence|rapide|vitesse|recharge|gatling|speed|fast|rapid|cd|cooldown|chain|chaîne|rebond|ricochet/.test(s)) return 'speed';
+  return 'zone';
+}
+
+function compactKeywords(tagline: string): string {
+  const parts = tagline
+    .split(/[·•|]/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.slice(0, 2).join(' · ') || tagline;
 }
 
 const WEAPON_BASE_LOCALE: Record<WeaponId, { fr?: LocalizedWeaponBase; en: LocalizedWeaponBase }> = {
@@ -323,7 +353,7 @@ const WEAPON_BASE_LOCALE: Record<WeaponId, { fr?: LocalizedWeaponBase; en: Local
   },
 };
 
-const VARIANT_LOCALE: Record<WeaponVariantId, { fr: LocalizedBranchText; en: LocalizedBranchText }> = {
+const VARIANT_LOCALE: Record<WeaponVariantId, { fr: RawBranchText; en: RawBranchText }> = {
   lance_var_velocity: {
     fr: { name: 'Vecteur Rapide', tagline: '+28% vitesse · +2 perce', description: 'Accélère la lance et traverse plus de rangs.' },
     en: { name: 'High-Velocity Vector', tagline: '+28% speed · +2 pierce', description: 'Accelerates needle flight to punch deeper through lines.' },
@@ -546,7 +576,7 @@ const VARIANT_LOCALE: Record<WeaponVariantId, { fr: LocalizedBranchText; en: Loc
   },
 };
 
-const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: LocalizedBranchText; en: LocalizedBranchText }> = {
+const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: RawBranchText; en: RawBranchText }> = {
   lance_hypersonic: {
     fr: { name: 'Lance Hypersonique', tagline: 'Perce infini · Onde à l’élimination · -18% largeur', description: 'Aiguille fine traversant toute la vague avec une onde à chaque élimination.' },
     en: { name: 'Hypersonic Lance', tagline: 'Infinite pierce · Kill wave · -18% width', description: 'Razor-thin lance slicing through infinite ranks and bursting on kills.' },
@@ -962,18 +992,30 @@ export function getWeaponBaseText(def: WeaponDefinition, lang: Language): Locali
 }
 
 export function getWeaponVariantText(v: WeaponVariantDef, lang: Language): LocalizedBranchText {
-  if (lang === 'fr' && v.weaponId === 'prism_array') return v;
-  return VARIANT_LOCALE[v.id]?.[lang] ?? {
-    name: v.name,
-    tagline: v.tagline,
-    description: v.description,
+  const base =
+    lang === 'fr' && v.weaponId === 'prism_array'
+      ? { name: v.name, tagline: v.tagline, description: v.description }
+      : (VARIANT_LOCALE[v.id]?.[lang] ?? {
+          name: v.name,
+          tagline: v.tagline,
+          description: v.description,
+        });
+  return {
+    ...base,
+    role: inferBranchRole(`${base.name} ${base.tagline} ${base.description}`),
+    keywords: compactKeywords(base.tagline),
   };
 }
 
 export function getWeaponUltimateText(u: UltimateVariantDef, lang: Language): LocalizedBranchText {
-  return ULTIMATE_LOCALE[u.id]?.[lang] ?? {
+  const base = ULTIMATE_LOCALE[u.id]?.[lang] ?? {
     name: u.name,
     tagline: u.tagline,
     description: u.description,
+  };
+  return {
+    ...base,
+    role: inferBranchRole(`${base.name} ${base.tagline} ${base.description}`),
+    keywords: compactKeywords(base.tagline),
   };
 }

@@ -1,13 +1,20 @@
+import { AmbientEngine, SoundBank, type AmbientArenaId, type SoundBankHelpers } from './soundBank';
+
 const AUDIO_OUTPUT_BOOST = 7.5;
 
 class DimensionalAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private uiGain: GainNode | null = null;
+  private ambientGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
   private masterVolume = 1.0;
   private sfxVolume = 1.0;
+  private uiVolume = 0.85;
+  private ambientVolume = 0.55;
   private lastHitAt = 0;
   private lastPickupAt = 0;
   private lastCritAt = 0;
@@ -15,8 +22,18 @@ class DimensionalAudio {
   private lastLaserAt = 0;
   private lastWhipAt = 0;
   private lastPulseAt = 0;
+  private rateLimits = new Map<string, number>();
+  private bank = new SoundBank();
+  private ambient = new AmbientEngine();
+  private pendingAmbient: AmbientArenaId | null = null;
+  private pendingAmbientDucked = false;
+  private readonly helpers: SoundBankHelpers;
 
   constructor() {
+    this.helpers = {
+      getNoiseBuffer: (ctx) => this.getNoiseBuffer(ctx),
+      canPlay: (key, minGapMs) => this.canPlay(key, minGapMs),
+    };
     if (typeof window !== 'undefined') {
       try {
         const savedMaster = localStorage.getItem('mg_master_volume');
@@ -27,17 +44,35 @@ class DimensionalAudio {
         if (savedSfx !== null && Number.isFinite(Number(savedSfx))) {
           this.sfxVolume = Math.max(0, Math.min(1, Number(savedSfx) / 100));
         }
+        const savedUi = localStorage.getItem('mg_ui_volume');
+        if (savedUi !== null && Number.isFinite(Number(savedUi))) {
+          this.uiVolume = Math.max(0, Math.min(1, Number(savedUi) / 100));
+        }
+        const savedAmbient = localStorage.getItem('mg_ambient_volume');
+        if (savedAmbient !== null && Number.isFinite(Number(savedAmbient))) {
+          this.ambientVolume = Math.max(0, Math.min(1, Number(savedAmbient) / 100));
+        }
       } catch {
         // Ignore storage read errors in restricted contexts
       }
     }
   }
 
-  private computeGainValue(): number {
+  private canPlay(key: string, minGapMs: number): boolean {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const prev = this.rateLimits.get(key) ?? 0;
+    if (now - prev < minGapMs) return false;
+    this.rateLimits.set(key, now);
+    return true;
+  }
+
+  private computeMasterGainValue(): number {
     if (this.muted) return 0;
-    const masterCurve = Math.pow(this.masterVolume, 1.15);
-    const sfxCurve = Math.pow(this.sfxVolume, 1.15);
-    return masterCurve * sfxCurve * AUDIO_OUTPUT_BOOST;
+    return Math.pow(this.masterVolume, 1.15) * AUDIO_OUTPUT_BOOST;
+  }
+
+  private computeBusGain(vol: number): number {
+    return Math.pow(Math.max(0, Math.min(1, vol)), 1.15);
   }
 
   private ensureContext(): AudioContext | null {
@@ -49,16 +84,30 @@ class DimensionalAudio {
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
+      const now = this.ctx.currentTime;
+
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.setValueAtTime(this.computeGainValue(), this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(this.computeMasterGainValue(), now);
+
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.setValueAtTime(this.computeBusGain(this.sfxVolume), now);
+      this.sfxGain.connect(this.masterGain);
+
+      this.uiGain = this.ctx.createGain();
+      this.uiGain.gain.setValueAtTime(this.computeBusGain(this.uiVolume), now);
+      this.uiGain.connect(this.masterGain);
+
+      this.ambientGain = this.ctx.createGain();
+      this.ambientGain.gain.setValueAtTime(this.computeBusGain(this.ambientVolume), now);
+      this.ambientGain.connect(this.masterGain);
 
       // Broadcast peak limiter prevents clipping when boosted voices overlap
       this.compressor = this.ctx.createDynamicsCompressor();
-      this.compressor.threshold.setValueAtTime(-6, this.ctx.currentTime);
-      this.compressor.knee.setValueAtTime(6, this.ctx.currentTime);
-      this.compressor.ratio.setValueAtTime(12, this.ctx.currentTime);
-      this.compressor.attack.setValueAtTime(0.002, this.ctx.currentTime);
-      this.compressor.release.setValueAtTime(0.12, this.ctx.currentTime);
+      this.compressor.threshold.setValueAtTime(-6, now);
+      this.compressor.knee.setValueAtTime(6, now);
+      this.compressor.ratio.setValueAtTime(12, now);
+      this.compressor.attack.setValueAtTime(0.002, now);
+      this.compressor.release.setValueAtTime(0.12, now);
 
       this.masterGain.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
@@ -66,11 +115,28 @@ class DimensionalAudio {
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
+    if (this.pendingAmbient && this.ambientGain) {
+      this.ambient.setDucked(this.ctx, this.pendingAmbientDucked);
+      this.ambient.startArena(
+        this.ctx,
+        this.ambientGain,
+        this.getNoiseBuffer(this.ctx),
+        this.pendingAmbient
+      );
+    }
     return this.ctx;
   }
 
   getDest(ctx: AudioContext): AudioNode {
-    return this.masterGain ?? ctx.destination;
+    return this.sfxGain ?? this.masterGain ?? ctx.destination;
+  }
+
+  getUiDest(ctx: AudioContext): AudioNode {
+    return this.uiGain ?? this.masterGain ?? ctx.destination;
+  }
+
+  getAmbientDest(ctx: AudioContext): AudioNode {
+    return this.ambientGain ?? this.masterGain ?? ctx.destination;
   }
 
   private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -90,7 +156,7 @@ class DimensionalAudio {
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.computeGainValue(), this.ctx.currentTime, 0.012);
+      this.masterGain.gain.setTargetAtTime(this.computeMasterGainValue(), this.ctx.currentTime, 0.012);
     }
   }
 
@@ -101,14 +167,32 @@ class DimensionalAudio {
   setMasterVolume(vol: number): void {
     this.masterVolume = Math.max(0, Math.min(1, vol));
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.computeGainValue(), this.ctx.currentTime, 0.012);
+      this.masterGain.gain.setTargetAtTime(this.computeMasterGainValue(), this.ctx.currentTime, 0.012);
     }
   }
 
   setSfxVolume(vol: number): void {
     this.sfxVolume = Math.max(0, Math.min(1, vol));
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.computeGainValue(), this.ctx.currentTime, 0.012);
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(this.computeBusGain(this.sfxVolume), this.ctx.currentTime, 0.012);
+    }
+  }
+
+  setUiVolume(vol: number): void {
+    this.uiVolume = Math.max(0, Math.min(1, vol));
+    if (this.uiGain && this.ctx) {
+      this.uiGain.gain.setTargetAtTime(this.computeBusGain(this.uiVolume), this.ctx.currentTime, 0.012);
+    }
+  }
+
+  setAmbientVolume(vol: number): void {
+    this.ambientVolume = Math.max(0, Math.min(1, vol));
+    if (this.ambientGain && this.ctx) {
+      this.ambientGain.gain.setTargetAtTime(
+        this.computeBusGain(this.ambientVolume),
+        this.ctx.currentTime,
+        0.04
+      );
     }
   }
 
@@ -118,6 +202,39 @@ class DimensionalAudio {
 
   getSfxVolume(): number {
     return this.sfxVolume;
+  }
+
+  getUiVolume(): number {
+    return this.uiVolume;
+  }
+
+  getAmbientVolume(): number {
+    return this.ambientVolume;
+  }
+
+  setAmbientArena(arenaId: AmbientArenaId | null, ducked = false): void {
+    this.pendingAmbient = arenaId;
+    this.pendingAmbientDucked = ducked;
+    if (!arenaId) {
+      this.ambient.stop(this.ctx);
+      return;
+    }
+    if (!this.ctx || !this.ambientGain) return;
+    this.ambient.setDucked(this.ctx, ducked);
+    this.ambient.startArena(this.ctx, this.ambientGain, this.getNoiseBuffer(this.ctx), arenaId);
+  }
+
+  setAmbientDucked(ducked: boolean): void {
+    this.pendingAmbientDucked = ducked;
+    this.ambient.setDucked(this.ctx, ducked);
+  }
+
+  playSfxPreview(): void {
+    this.playLanceShot();
+  }
+
+  playUiPreview(): void {
+    this.playUiConfirm();
   }
 
   unlock(): void {
@@ -142,7 +259,7 @@ class DimensionalAudio {
     gain.gain.setValueAtTime(0.055, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.036);
     osc.connect(gain);
-    gain.connect(this.getDest(ctx));
+    gain.connect(this.getUiDest(ctx));
     osc.start(t);
     osc.stop(t + 0.04);
   }
@@ -162,7 +279,7 @@ class DimensionalAudio {
       gain.gain.setValueAtTime(0.055, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.13);
       osc.connect(gain);
-      gain.connect(this.getDest(ctx));
+      gain.connect(this.getUiDest(ctx));
       osc.start(start);
       osc.stop(start + 0.14);
     });
@@ -289,7 +406,7 @@ class DimensionalAudio {
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.getDest(ctx));
+    gain.connect(this.getUiDest(ctx));
     osc.start(t);
     osc.stop(t + 0.11);
   }
@@ -309,7 +426,7 @@ class DimensionalAudio {
       gain.gain.setValueAtTime(0.045, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.085);
       osc.connect(gain);
-      gain.connect(this.getDest(ctx));
+      gain.connect(this.getUiDest(ctx));
       osc.start(start);
       osc.stop(start + 0.09);
     });
@@ -330,7 +447,7 @@ class DimensionalAudio {
     strikeGain.gain.setValueAtTime(0.09, t);
     strikeGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
     strike.connect(strikeGain);
-    strikeGain.connect(this.getDest(ctx));
+    strikeGain.connect(this.getUiDest(ctx));
     strike.start(t);
     strike.stop(t + 0.17);
 
@@ -344,7 +461,7 @@ class DimensionalAudio {
       bellGain.gain.setValueAtTime(0.045, start);
       bellGain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
       bell.connect(bellGain);
-      bellGain.connect(this.getDest(ctx));
+      bellGain.connect(this.getUiDest(ctx));
       bell.start(start);
       bell.stop(start + 0.3);
     });
@@ -1630,6 +1747,81 @@ class DimensionalAudio {
       osc.stop(start + 0.22);
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Extended Sound Bank (64 procedural crystalline voices)
+  // ---------------------------------------------------------------------------
+
+  // Weapons, Variants & Ultimates (SFX Bus)
+  playLanceShot(): void { const c = this.ensureContext(); if (c) this.bank.playLanceShot(c, this.getDest(c), this.helpers); }
+  playLanceRicochet(): void { const c = this.ensureContext(); if (c) this.bank.playLanceRicochet(c, this.getDest(c), this.helpers); }
+  playCubeVolleyShot(): void { const c = this.ensureContext(); if (c) this.bank.playCubeVolleyShot(c, this.getDest(c), this.helpers); }
+  playOrbitSlice(): void { const c = this.ensureContext(); if (c) this.bank.playOrbitSlice(c, this.getDest(c), this.helpers); }
+  playOrbitDeflect(): void { const c = this.ensureContext(); if (c) this.bank.playOrbitDeflect(c, this.getDest(c), this.helpers); }
+  playDroneShot(): void { const c = this.ensureContext(); if (c) this.bank.playDroneShot(c, this.getDest(c), this.helpers); }
+  playDroneTetherHum(): void { const c = this.ensureContext(); if (c) this.bank.playDroneTetherHum(c, this.getDest(c), this.helpers); }
+  playChakramThrow(): void { const c = this.ensureContext(); if (c) this.bank.playChakramThrow(c, this.getDest(c), this.helpers); }
+  playChakramBounce(): void { const c = this.ensureContext(); if (c) this.bank.playChakramBounce(c, this.getDest(c), this.helpers); }
+  playQuakeSlam(): void { const c = this.ensureContext(); if (c) this.bank.playQuakeSlam(c, this.getDest(c), this.helpers); }
+  playQuakeAftershock(): void { const c = this.ensureContext(); if (c) this.bank.playQuakeAftershock(c, this.getDest(c), this.helpers); }
+  playPylonPlant(): void { const c = this.ensureContext(); if (c) this.bank.playPylonPlant(c, this.getDest(c), this.helpers); }
+  playPylonZap(): void { const c = this.ensureContext(); if (c) this.bank.playPylonZap(c, this.getDest(c), this.helpers); }
+  playTrailDeploy(): void { const c = this.ensureContext(); if (c) this.bank.playTrailDeploy(c, this.getDest(c), this.helpers); }
+  playTrailLoopSeal(): void { const c = this.ensureContext(); if (c) this.bank.playTrailLoopSeal(c, this.getDest(c), this.helpers); }
+  playTrailSnap(): void { const c = this.ensureContext(); if (c) this.bank.playTrailSnap(c, this.getDest(c), this.helpers); }
+  playMineDrop(): void { const c = this.ensureContext(); if (c) this.bank.playMineDrop(c, this.getDest(c), this.helpers); }
+  playMineArm(): void { const c = this.ensureContext(); if (c) this.bank.playMineArm(c, this.getDest(c), this.helpers); }
+  playMineDetonate(big = false): void { const c = this.ensureContext(); if (c) this.bank.playMineDetonate(c, this.getDest(c), this.helpers, big); }
+  playFocusCast(): void { const c = this.ensureContext(); if (c) this.bank.playFocusCast(c, this.getDest(c), this.helpers); }
+  playFocusFragment(): void { const c = this.ensureContext(); if (c) this.bank.playFocusFragment(c, this.getDest(c), this.helpers); }
+  playSolarCharge(): void { const c = this.ensureContext(); if (c) this.bank.playSolarCharge(c, this.getDest(c), this.helpers); }
+  playSolarFire(): void { const c = this.ensureContext(); if (c) this.bank.playSolarFire(c, this.getDest(c), this.helpers); }
+  playSolarCollapse(): void { const c = this.ensureContext(); if (c) this.bank.playSolarCollapse(c, this.getDest(c), this.helpers); }
+  playKaleideodBlink(): void { const c = this.ensureContext(); if (c) this.bank.playKaleideodBlink(c, this.getDest(c), this.helpers); }
+  playKaleideodShard(): void { const c = this.ensureContext(); if (c) this.bank.playKaleideodShard(c, this.getDest(c), this.helpers); }
+  playBarrierRise(): void { const c = this.ensureContext(); if (c) this.bank.playBarrierRise(c, this.getDest(c), this.helpers); }
+  playBarrierRicochet(): void { const c = this.ensureContext(); if (c) this.bank.playBarrierRicochet(c, this.getDest(c), this.helpers); }
+  playVariantUnlockRun(): void { const c = this.ensureContext(); if (c) this.bank.playVariantUnlockRun(c, this.getDest(c), this.helpers); }
+  playUltimateAwaken(): void { const c = this.ensureContext(); if (c) this.bank.playUltimateAwaken(c, this.getDest(c), this.helpers); }
+  playVortexBinaryMerge(): void { const c = this.ensureContext(); if (c) this.bank.playVortexBinaryMerge(c, this.getDest(c), this.helpers); }
+  playVortexSupernova(): void { const c = this.ensureContext(); if (c) this.bank.playVortexSupernova(c, this.getDest(c), this.helpers); }
+  playVortexWormhole(): void { const c = this.ensureContext(); if (c) this.bank.playVortexWormhole(c, this.getDest(c), this.helpers); }
+  playDiapasonSilence(): void { const c = this.ensureContext(); if (c) this.bank.playDiapasonSilence(c, this.getDest(c), this.helpers); }
+
+  // Time Guardians, Enemies & Bosses (SFX Bus)
+  playChronoSummon(): void { const c = this.ensureContext(); if (c) this.bank.playChronoSummon(c, this.getDest(c), this.helpers); }
+  playChronoMiniSpawn(): void { const c = this.ensureContext(); if (c) this.bank.playChronoMiniSpawn(c, this.getDest(c), this.helpers); }
+  playChronoSniperLock(): void { const c = this.ensureContext(); if (c) this.bank.playChronoSniperLock(c, this.getDest(c), this.helpers); }
+  playChronoSniperShot(): void { const c = this.ensureContext(); if (c) this.bank.playChronoSniperShot(c, this.getDest(c), this.helpers); }
+  playChronoBubble(): void { const c = this.ensureContext(); if (c) this.bank.playChronoBubble(c, this.getDest(c), this.helpers); }
+  playChronoRewind(): void { const c = this.ensureContext(); if (c) this.bank.playChronoRewind(c, this.getDest(c), this.helpers); }
+  playChronoPhaseDodge(): void { const c = this.ensureContext(); if (c) this.bank.playChronoPhaseDodge(c, this.getDest(c), this.helpers); }
+  playChronoChargeTick(): void { const c = this.ensureContext(); if (c) this.bank.playChronoChargeTick(c, this.getDest(c), this.helpers); }
+  playArmorCrack(): void { const c = this.ensureContext(); if (c) this.bank.playArmorCrack(c, this.getDest(c), this.helpers); }
+  playTorusHeal(): void { const c = this.ensureContext(); if (c) this.bank.playTorusHeal(c, this.getDest(c), this.helpers); }
+  playOctaShieldUp(): void { const c = this.ensureContext(); if (c) this.bank.playOctaShieldUp(c, this.getDest(c), this.helpers); }
+  playOctaShieldBlock(): void { const c = this.ensureContext(); if (c) this.bank.playOctaShieldBlock(c, this.getDest(c), this.helpers); }
+  playPylonEnemyTesla(): void { const c = this.ensureContext(); if (c) this.bank.playPylonEnemyTesla(c, this.getDest(c), this.helpers); }
+  playEliteKill(): void { const c = this.ensureContext(); if (c) this.bank.playEliteKill(c, this.getDest(c), this.helpers); }
+  playBossTelegraph(): void { const c = this.ensureContext(); if (c) this.bank.playBossTelegraph(c, this.getDest(c), this.helpers); }
+  playBossPhase(): void { const c = this.ensureContext(); if (c) this.bank.playBossPhase(c, this.getDest(c), this.helpers); }
+  playPlayerRevive(): void { const c = this.ensureContext(); if (c) this.bank.playPlayerRevive(c, this.getDest(c), this.helpers); }
+
+  // UI, Missions, Merits & Rewards (UI Bus)
+  playUiHover(): void { const c = this.ensureContext(); if (c) this.bank.playUiHover(c, this.getUiDest(c), this.helpers); }
+  playUiModalOpen(): void { const c = this.ensureContext(); if (c) this.bank.playUiModalOpen(c, this.getUiDest(c), this.helpers); }
+  playUiModalClose(): void { const c = this.ensureContext(); if (c) this.bank.playUiModalClose(c, this.getUiDest(c), this.helpers); }
+  playUiError(): void { const c = this.ensureContext(); if (c) this.bank.playUiError(c, this.getUiDest(c), this.helpers); }
+  playUiConfirm(): void { const c = this.ensureContext(); if (c) this.bank.playUiConfirm(c, this.getUiDest(c), this.helpers); }
+  playTreeBuyVariant(): void { const c = this.ensureContext(); if (c) this.bank.playTreeBuyVariant(c, this.getUiDest(c), this.helpers); }
+  playTreeBuyUltimate(): void { const c = this.ensureContext(); if (c) this.bank.playTreeBuyUltimate(c, this.getUiDest(c), this.helpers); }
+  playTreeMasteryUp(): void { const c = this.ensureContext(); if (c) this.bank.playTreeMasteryUp(c, this.getUiDest(c), this.helpers); }
+  playMissionComplete(): void { const c = this.ensureContext(); if (c) this.bank.playMissionComplete(c, this.getUiDest(c), this.helpers); }
+  playTierAdvance(): void { const c = this.ensureContext(); if (c) this.bank.playTierAdvance(c, this.getUiDest(c), this.helpers); }
+  playCodexClaim(): void { const c = this.ensureContext(); if (c) this.bank.playCodexClaim(c, this.getUiDest(c), this.helpers); }
+  playMeritSocket(): void { const c = this.ensureContext(); if (c) this.bank.playMeritSocket(c, this.getUiDest(c), this.helpers); }
+  playMeritUnsocket(): void { const c = this.ensureContext(); if (c) this.bank.playMeritUnsocket(c, this.getUiDest(c), this.helpers); }
 }
 
+export type { AmbientArenaId };
 export const gameAudio = new DimensionalAudio();

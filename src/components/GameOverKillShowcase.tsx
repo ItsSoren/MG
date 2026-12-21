@@ -651,7 +651,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
             <button
               type="button"
               onClick={() => {
-                gameAudio.playForge();
+                gameAudio.playTierAdvance();
                 onClaimKillTiers(claimableKillTiers);
               }}
               className="h-8 px-3 bg-[#FEF08A] hover:bg-[#FACC15] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] active:shadow-none font-mono text-[11px] font-black uppercase flex items-center gap-1.5 cursor-pointer transition-colors"

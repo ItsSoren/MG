@@ -1407,10 +1407,12 @@ export function MeritConstellationModal({
       if (drag.source.kind === 'reserve') {
         if (targetSkill && targetUnlocked) {
           onChangeStore(socketMeritOrb(store, targetSkill, drag.tier));
+          gameAudio.playMeritSocket();
           setSelectedWeapon(null);
           setPinnedSkill(targetSkill);
           onForgeOrSocketPulse?.(0.55);
         } else if (targetSkill && !targetUnlocked) {
+          gameAudio.playUiError();
           setSelectedWeapon(null);
           setPinnedSkill(targetSkill);
         }
@@ -1418,17 +1420,20 @@ export function MeritConstellationModal({
         const { skillId: fromId, slotIdx } = drag.source;
         if (!drag.moved) {
           onChangeStore(unsocketMeritOrb(store, fromId, slotIdx));
+          gameAudio.playMeritUnsocket();
           onForgeOrSocketPulse?.(0.35);
         } else if (targetSkill && targetSkill !== fromId && targetUnlocked) {
           const targetDef = MERIT_SKILLS[targetSkill];
           if (store.sockets[targetSkill].length < targetDef.maxSlots) {
             onChangeStore(moveSocketedMeritOrb(store, fromId, slotIdx, targetSkill));
+            gameAudio.playMeritSocket();
             setSelectedWeapon(null);
             setPinnedSkill(targetSkill);
             onForgeOrSocketPulse?.(0.55);
           }
         } else if (!targetSkill) {
           onChangeStore(unsocketMeritOrb(store, fromId, slotIdx));
+          gameAudio.playMeritUnsocket();
           onForgeOrSocketPulse?.(0.35);
         }
       }
@@ -1549,10 +1554,13 @@ export function MeritConstellationModal({
   ) => {
     const prevBank = store.killBank;
     const res = purchaseWeaponVariant(weaponTree, store, weaponId, variantId);
-    if (!res.bought) return;
+    if (!res.bought) {
+      gameAudio.playUiError();
+      return;
+    }
     const spent = Math.max(0, prevBank - res.meritStore.killBank);
     if (spent > 0) emitPolygonSpendVfx({ cost: spent, targetEl, color: '#4338CA' });
-    gameAudio.playForge();
+    gameAudio.playTreeBuyVariant();
     onChangeWeaponTree(res.tree);
     onChangeStore(res.meritStore);
     onForgeOrSocketPulse?.(0.75);
@@ -1571,10 +1579,13 @@ export function MeritConstellationModal({
   ) => {
     const prevBank = store.killBank;
     const res = purchaseWeaponUltimate(weaponTree, store, weaponId, ultimateId);
-    if (!res.bought) return;
+    if (!res.bought) {
+      gameAudio.playUiError();
+      return;
+    }
     const spent = Math.max(0, prevBank - res.meritStore.killBank);
     if (spent > 0) emitPolygonSpendVfx({ cost: spent, targetEl, color: '#F59E0B' });
-    gameAudio.playUltimate();
+    gameAudio.playTreeBuyUltimate();
     onChangeWeaponTree(res.tree);
     onChangeStore(res.meritStore);
     onForgeOrSocketPulse?.(1.0);
@@ -1589,10 +1600,13 @@ export function MeritConstellationModal({
   const handleBuyMastery = (weaponId: WeaponId, targetEl?: Element | null) => {
     const prevBank = store.killBank;
     const res = purchaseWeaponMasteryRank(weaponTree, store, weaponId);
-    if (!res.bought) return;
+    if (!res.bought) {
+      gameAudio.playUiError();
+      return;
+    }
     const spent = Math.max(0, prevBank - res.meritStore.killBank);
     if (spent > 0) emitPolygonSpendVfx({ cost: spent, targetEl, color: '#0EA5E9' });
-    gameAudio.playForge();
+    gameAudio.playTreeMasteryUp();
     onChangeWeaponTree(res.tree);
     onChangeStore(res.meritStore);
     onForgeOrSocketPulse?.(0.65);
@@ -2366,6 +2380,7 @@ export function MeritConstellationModal({
                               type="button"
                               onClick={() => {
                                 onChangeStore(unsocketMeritOrb(store, activeDef.id, idx));
+                                gameAudio.playMeritUnsocket();
                                 onForgeOrSocketPulse?.(0.35);
                               }}
                               title={lang === 'fr' ? 'Retirer' : 'Unsocket'}
@@ -2401,6 +2416,7 @@ export function MeritConstellationModal({
                             disabled={avail <= 0}
                             onClick={() => {
                               onChangeStore(socketMeritOrb(store, activeDef.id, tier));
+                              gameAudio.playMeritSocket();
                               setPinnedSkill(activeDef.id);
                               onForgeOrSocketPulse?.(0.55);
                             }}

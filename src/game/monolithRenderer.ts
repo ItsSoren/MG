@@ -7277,6 +7277,8 @@ export class MonolithSceneRenderer {
     chrono_phantom: 0,
     chrono_dialist: 0,
     chrono_echo: 0,
+    chrono_mini: 0,
+    chrono_summoner: 0,
   };
   private _shardCounts: Record<ShardShape, number> = { cube: 0, wedge: 0, slab: 0, prism: 0 };
   private _shardOutlineCounts: Record<ShardShape, number> = { cube: 0, wedge: 0, slab: 0, prism: 0 };
@@ -8494,6 +8496,8 @@ export class MonolithSceneRenderer {
       chrono_phantom: this.createOutlinedPool(chronoPhantomGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       chrono_dialist: this.createOutlinedPool(chronoDialistGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       chrono_echo: this.createOutlinedPool(chronoEchoGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      chrono_mini: this.createOutlinedPool(hourglassGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.185, true),
+      chrono_summoner: this.createOutlinedPool(chronoWardenGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.16, true),
     };
 
     const attachAttr = (
@@ -8537,6 +8541,8 @@ export class MonolithSceneRenderer {
       chrono_phantom: attachAttr(this.enemyPools.chrono_phantom, 'aFracture'),
       chrono_dialist: attachAttr(this.enemyPools.chrono_dialist, 'aFracture'),
       chrono_echo: attachAttr(this.enemyPools.chrono_echo, 'aFracture'),
+      chrono_mini: attachAttr(this.enemyPools.chrono_mini, 'aFracture'),
+      chrono_summoner: attachAttr(this.enemyPools.chrono_summoner, 'aFracture'),
     };
     this.enemyGlitchAttrs = {
       tetra_dart: attachAttr(this.enemyPools.tetra_dart, 'aGlitch'),
@@ -8570,6 +8576,8 @@ export class MonolithSceneRenderer {
       chrono_phantom: attachAttr(this.enemyPools.chrono_phantom, 'aGlitch'),
       chrono_dialist: attachAttr(this.enemyPools.chrono_dialist, 'aGlitch'),
       chrono_echo: attachAttr(this.enemyPools.chrono_echo, 'aGlitch'),
+      chrono_mini: attachAttr(this.enemyPools.chrono_mini, 'aGlitch'),
+      chrono_summoner: attachAttr(this.enemyPools.chrono_summoner, 'aGlitch'),
     };
 
     this.liquidMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -18658,6 +18666,8 @@ export class MonolithSceneRenderer {
       chrono_phantom: 0,
       chrono_dialist: 0,
       chrono_echo: 0,
+      chrono_mini: 0,
+      chrono_summoner: 0,
     };
     const shardCounts: Record<ShardShape, number> = { cube: 0, wedge: 0, slab: 0, prism: 0 };
 

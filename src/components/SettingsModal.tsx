@@ -91,6 +91,20 @@ export function SettingsModal({
     }
     return 100;
   });
+  const [uiVol, setUiVol] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('mg_ui_volume');
+      return saved !== null ? Number(saved) : 85;
+    }
+    return 85;
+  });
+  const [ambientVol, setAmbientVol] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('mg_ambient_volume');
+      return saved !== null ? Number(saved) : 55;
+    }
+    return 55;
+  });
   const [isMuted, setIsMuted] = useState<boolean>(() => gameAudio.isMuted());
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState<boolean>(defaultCreditsOpen);
@@ -138,7 +152,20 @@ export function SettingsModal({
     setSfxVol(val);
     gameAudio.setSfxVolume(val / 100);
     localStorage.setItem('mg_sfx_volume', String(val));
-    gameAudio.playUiClick();
+    gameAudio.playSfxPreview();
+  };
+
+  const handleUiChange = (val: number) => {
+    setUiVol(val);
+    gameAudio.setUiVolume(val / 100);
+    localStorage.setItem('mg_ui_volume', String(val));
+    gameAudio.playUiPreview();
+  };
+
+  const handleAmbientChange = (val: number) => {
+    setAmbientVol(val);
+    gameAudio.setAmbientVolume(val / 100);
+    localStorage.setItem('mg_ambient_volume', String(val));
   };
 
   const handleToggleMute = () => {
@@ -453,6 +480,40 @@ export function SettingsModal({
                 step="1"
                 value={sfxVol}
                 onChange={(e) => handleSfxChange(Number(e.target.value))}
+                className="w-full accent-[#18181B] bg-[#E4E4E7] h-2 cursor-pointer"
+              />
+            </div>
+
+            {/* UI Volume */}
+            <div className="space-y-2 bg-[#FFFFFF] p-3.5 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10]">
+              <div className="flex items-center justify-between text-xs font-mono font-bold tabular-nums">
+                <span className="text-[#0E0E10]">{t('uiVolume')}</span>
+                <span className="text-[#18181B] font-extrabold">{uiVol}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value={uiVol}
+                onChange={(e) => handleUiChange(Number(e.target.value))}
+                className="w-full accent-[#18181B] bg-[#E4E4E7] h-2 cursor-pointer"
+              />
+            </div>
+
+            {/* Ambient Volume */}
+            <div className="space-y-2 bg-[#FFFFFF] p-3.5 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10]">
+              <div className="flex items-center justify-between text-xs font-mono font-bold tabular-nums">
+                <span className="text-[#0E0E10]">{t('ambientVolume')}</span>
+                <span className="text-[#18181B] font-extrabold">{ambientVol}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value={ambientVol}
+                onChange={(e) => handleAmbientChange(Number(e.target.value))}
                 className="w-full accent-[#18181B] bg-[#E4E4E7] h-2 cursor-pointer"
               />
             </div>
