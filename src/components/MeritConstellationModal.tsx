@@ -234,7 +234,7 @@ const ALL_PROJECTED_COORDS: Array<{ worldX: number; worldZ: number; worldY: numb
     worldZ: a.worldZ,
     worldY: 0.12,
   })),
-  { worldX: SANCTUARY_SHRINE_POS.x, worldZ: SANCTUARY_SHRINE_POS.z, worldY: 4.95 },
+  { worldX: SANCTUARY_SHRINE_POS.x, worldZ: SANCTUARY_SHRINE_POS.z, worldY: 9.8 },
 ];
 
 const WEAPON_INDEX_BY_ID = new Map<WeaponId, number>(
@@ -916,9 +916,9 @@ export function MeritConstellationModal({
             av.z - SANCTUARY_SHRINE_POS.z
           );
           if (shrineRef.current) {
-            shrineRef.current.isNear = shrineDist < 5.2;
+            shrineRef.current.isNear = shrineDist < 9.4;
           }
-          if (shrineDist < 5.0) {
+          if (shrineDist < 9.0) {
             bestDist = shrineDist;
             found = { kind: 'shrine' };
           }
@@ -1522,8 +1522,8 @@ export function MeritConstellationModal({
     const av = avatarRef.current;
     if (av) {
       const dist = Math.hypot(av.x - SANCTUARY_SHRINE_POS.x, av.z - SANCTUARY_SHRINE_POS.z);
-      if (dist > 8.5) {
-        autopilotTargetRef.current = { x: SANCTUARY_SHRINE_POS.x, z: SANCTUARY_SHRINE_POS.z + 4.4 };
+      if (dist > 12.5) {
+        autopilotTargetRef.current = { x: SANCTUARY_SHRINE_POS.x, z: SANCTUARY_SHRINE_POS.z + 7.8 };
       }
     }
 

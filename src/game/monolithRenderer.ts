@@ -9569,6 +9569,7 @@ export class MonolithSceneRenderer {
     // 3D Sanctuaire de Mérites (Plaza Monument at x=0, z=-7.5): stylized architectural forge + permanent ruined state
     this.meritShrineGroup = new THREE.Group();
     this.meritShrineGroup.position.set(0, 0, -7.5);
+    this.meritShrineGroup.scale.setScalar(2.0);
     this.meritShrineGroup.visible = false;
 
     const shrineObsidianMat = new THREE.MeshStandardMaterial({
@@ -17636,7 +17637,7 @@ export class MonolithSceneRenderer {
       if (ambShadowIdx < MAX_SHADOWS) {
         _pos.set(shrineState.x, 0.02, shrineState.z);
         _quat.identity();
-        _scale.set(5.4, 1, 5.4);
+        _scale.set(10.8, 1, 10.8);
         _mat4.compose(_pos, _quat, _scale);
         this.shadowPool.setMatrixAt(ambShadowIdx++, _mat4);
       }
