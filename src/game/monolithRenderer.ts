@@ -5688,7 +5688,19 @@ function createChronoDialMaterial(): THREE.ShaderMaterial {
       uniform float uTime;
 
       float lineBand(float d, float halfW) {
-        return 1.0 - smoothstep(halfW * 0.55, halfW, abs(d));
+        return 1.0 - smoothstep(halfW * 0.45, halfW, abs(d));
+      }
+
+      float sdRegularPoly(vec2 p, float r, float n) {
+        float an = 3.14159265 / n;
+        float en = 3.14159265 / n;
+        vec2 acs = vec2(cos(an), sin(an));
+        vec2 ecs = vec2(cos(en), sin(en));
+        float bn = mod(atan(p.x, p.y), 2.0 * an) - an;
+        p = length(p) * vec2(cos(bn), abs(sin(bn)));
+        p -= r * acs;
+        p += ecs * clamp(-dot(p, ecs), 0.0, r * acs.y / ecs.y);
+        return length(p) * sign(p.x);
       }
 
       void main() {
@@ -5700,65 +5712,107 @@ function createChronoDialMaterial(): THREE.ShaderMaterial {
         float seed = vColor.g * 6.2831;
         float ang = atan(p.y, p.x);
 
-        // Architectural double-bezel astrolabe rings (hairline crisp, never blurry)
-        float outerBezel = lineBand(r - 0.96, 0.018);
-        float outerTrim  = lineBand(r - 0.905, 0.008);
-        float innerRing  = lineBand(r - 0.64, 0.011);
-        float hubRing    = lineBand(r - 0.13, 0.014);
+        // Brutalist 12-sided chamfered astrolabe silhouette with crisp ink collar
+        float polyD = sdRegularPoly(p, 0.92, 12.0);
+        if (polyD > 0.045) discard;
+        float inkOuter   = lineBand(polyD - 0.022, 0.022);
+        float outerBezel = lineBand(polyD, 0.017);
+        float innerBezel = lineBand(polyD + 0.06, 0.008);
 
-        // Subtle dashed vernier ring counter-rotating between inner and outer bezels
-        float dashAng = ang + uTime * 0.18 + seed;
-        float dashPattern = step(0.35, fract(dashAng / (6.2831853 / 36.0)));
-        float vernierRing = lineBand(r - 0.77, 0.008) * dashPattern;
+        // Inner circular brass raceway & hub ring
+        float innerRing = lineBand(r - 0.62, 0.011);
+        float hubRing   = lineBand(r - 0.145, 0.013);
+        float hubInk    = lineBand(r - 0.168, 0.012);
 
-        // 12 precision radial tick marks + 4 cardinal major markers
-        float rotAng = ang - uTime * 0.14 + seed;
+        // Live radial countdown arc along r=0.77 (fills from top clockwise down to 0)
+        float cwNorm = fract((-ang + 1.5707963) / 6.2831853);
+        float countdownActive = step(cwNorm, lifeRatio);
+        float countdownArc = lineBand(r - 0.775, 0.018) * countdownActive;
+        float countdownTrack = lineBand(r - 0.775, 0.008) * (1.0 - countdownActive);
+
+        // Counter-rotating vernier teeth between innerRing and countdown track
+        float dashAng = ang + uTime * 0.22 + seed;
+        float dashPattern = step(0.46, fract(dashAng / (6.2831853 / 24.0)));
+        float vernierRing = lineBand(r - 0.70, 0.010) * dashPattern;
+
+        // 12 precision radial hour ticks + 4 major cardinal chevrons
+        float rotAng = ang - uTime * 0.10 + seed;
         float sec12 = abs(fract(rotAng / (6.2831853 / 12.0) + 0.5) - 0.5) * 2.0;
-        float minorTick = (1.0 - smoothstep(0.014, 0.032, sec12)) * step(0.81, r) * step(r, 0.90);
+        float minorTick = (1.0 - smoothstep(0.012, 0.028, sec12)) * step(0.81, r) * step(r, 0.89);
         float sec4 = abs(fract(rotAng / (6.2831853 / 4.0) + 0.5) - 0.5) * 2.0;
-        float majorTick = (1.0 - smoothstep(0.016, 0.038, sec4)) * step(0.65, r) * step(r, 0.955);
+        float majorTick = (1.0 - smoothstep(0.016, 0.036, sec4)) * step(0.62, r) * step(r, 0.935);
 
-        // Delicate orthogonal crosshair lines inside the dial
-        float crossX = (1.0 - smoothstep(0.004, 0.011, abs(p.x))) * step(0.16, r) * step(r, 0.62);
-        float crossY = (1.0 - smoothstep(0.004, 0.011, abs(p.y))) * step(0.16, r) * step(r, 0.62);
-        float crossHair = max(crossX, crossY) * 0.28;
+        // Etched hourglass meridian motif (twin crossing triangles) rotating slowly inside the inner ring
+        float hgAng = uTime * 0.16 + seed;
+        vec2 hp = mat2(cos(hgAng), -sin(hgAng), sin(hgAng), cos(hgAng)) * p;
+        float hgDiagA = lineBand(abs(hp.x) - abs(hp.y) * 0.58, 0.008) * step(0.15, abs(hp.y)) * step(abs(hp.y), 0.56);
+        float hgCap   = lineBand(abs(hp.y) - 0.54, 0.009) * step(abs(hp.x), 0.32);
+        float hourglassMotif = max(hgDiagA, hgCap) * 0.62;
 
-        // Razor-sharp sweeping minute & hour chronometer needles with counterweights
-        float minAng = -uTime * 1.15 + seed;
-        float hrAng  = -uTime * 0.28 + seed;
+        // Crisp orthogonal crosshairs
+        float crossX = (1.0 - smoothstep(0.004, 0.010, abs(p.x))) * step(0.18, r) * step(r, 0.60);
+        float crossY = (1.0 - smoothstep(0.004, 0.010, abs(p.y))) * step(0.18, r) * step(r, 0.60);
+        float crossHair = max(crossX, crossY) * 0.30;
+
+        // Tapered diamond-blade chronometer hands with ink casing
+        float minAng = -uTime * 1.25 + seed;
+        float hrAng  = -uTime * 0.30 + seed;
         vec2 minDir = vec2(cos(minAng), sin(minAng));
         vec2 hrDir  = vec2(cos(hrAng), sin(hrAng));
+
         float minDot = dot(p, minDir);
         float minPerp = abs(p.x * (-minDir.y) + p.y * minDir.x);
-        float minHand = (1.0 - smoothstep(0.004, 0.012, minPerp)) * step(-0.14, minDot) * step(minDot, 0.85);
+        float minTaper = mix(0.022, 0.004, clamp((minDot + 0.14) / 1.0, 0.0, 1.0));
+        float minHand = (1.0 - smoothstep(minTaper * 0.45, minTaper, minPerp)) * step(-0.14, minDot) * step(minDot, 0.84);
+        float minHandInk = (1.0 - smoothstep(minTaper + 0.004, minTaper + 0.022, minPerp)) * step(-0.16, minDot) * step(minDot, 0.87);
+
         float hrDot = dot(p, hrDir);
         float hrPerp = abs(p.x * (-hrDir.y) + p.y * hrDir.x);
-        float hrHand = (1.0 - smoothstep(0.007, 0.018, hrPerp)) * step(-0.10, hrDot) * step(hrDot, 0.56);
+        float hrTaper = mix(0.032, 0.006, clamp((hrDot + 0.10) / 0.68, 0.0, 1.0));
+        float hrHand = (1.0 - smoothstep(hrTaper * 0.45, hrTaper, hrPerp)) * step(-0.10, hrDot) * step(hrDot, 0.56);
+        float hrHandInk = (1.0 - smoothstep(hrTaper + 0.005, hrTaper + 0.024, hrPerp)) * step(-0.12, hrDot) * step(hrDot, 0.59);
 
-        // Subtle diamond jewel at center hub
-        float hubDiamond = 1.0 - smoothstep(0.045, 0.075, abs(p.x) + abs(p.y));
+        // Central faceted diamond jewel
+        float hubDiamond = 1.0 - smoothstep(0.052, 0.082, abs(p.x) + abs(p.y));
+        float hubDiamondInk = 1.0 - smoothstep(0.082, 0.108, abs(p.x) + abs(p.y));
 
-        // Translucent dark-slate drafting tint (lets floor grid shine cleanly underneath!)
-        float scanWave = 0.5 + 0.5 * sin(uTime * 2.6 - r * 11.0 + seed);
-        float rimGlow = exp(-abs(r - 0.90) * 14.0) * (0.14 + 0.08 * scanWave);
-        float glassFill = 0.065 * (1.0 - smoothstep(0.62, 0.96, r)) + rimGlow;
+        // Translucent dark-slate drafting field + rhythmic stasis rim wave
+        float scanWave = 0.5 + 0.5 * sin(uTime * 3.1 - r * 14.0 + seed);
+        float rimGlow = exp(-abs(polyD + 0.02) * 18.0) * (0.18 + 0.10 * scanWave);
+        float innerFill = 0.095 * (1.0 - smoothstep(0.58, 0.94, r)) + rimGlow;
 
-        vec3 obsidian = vec3(0.05, 0.08, 0.12);
-        vec3 brass = vec3(0.86, 0.69, 0.28);
-        vec3 cyanEdge = vec3(0.28, 0.78, 0.98);
-        vec3 ivory = vec3(0.95, 0.96, 0.99);
+        vec3 ink      = vec3(0.043, 0.047, 0.059);
+        vec3 obsidian = vec3(0.06, 0.085, 0.13);
+        vec3 brass    = vec3(0.88, 0.69, 0.25);
+        vec3 amberHot = vec3(0.99, 0.84, 0.36);
+        vec3 cyanEdge = vec3(0.24, 0.78, 0.98);
+        vec3 ivory    = vec3(0.96, 0.97, 1.00);
 
-        float brassMask = clamp(outerBezel + outerTrim * 0.65 + majorTick + minorTick * 0.8 + vernierRing * 0.7 + hubRing, 0.0, 1.0);
-        float cyanMask = clamp(innerRing * 0.85 + crossHair + rimGlow * 1.4, 0.0, 1.0);
-        float needleMask = clamp(minHand + hrHand * 0.9 + hubDiamond, 0.0, 1.0);
+        float inkMask    = clamp(inkOuter * 0.85 + hubInk * 0.7 + minHandInk * 0.85 + hrHandInk * 0.85 + hubDiamondInk * 0.85, 0.0, 1.0);
+        float brassMask  = clamp(outerBezel + innerBezel * 0.65 + majorTick + minorTick * 0.85 + vernierRing * 0.75 + hubRing + hourglassMotif, 0.0, 1.0);
+        float cyanMask   = clamp(innerRing * 0.90 + crossHair + countdownTrack * 0.45 + rimGlow * 1.45, 0.0, 1.0);
+        float arcMask    = countdownArc;
+        float needleMask = clamp(minHand + hrHand * 0.95 + hubDiamond, 0.0, 1.0);
 
-        vec3 col = mix(obsidian, cyanEdge, cyanMask * 0.72);
+        vec3 col = mix(obsidian, ink, inkMask * 0.75);
+        col = mix(col, cyanEdge, cyanMask * 0.78);
         col = mix(col, brass, brassMask);
-        col = mix(col, ivory, needleMask * 0.92);
+        col = mix(col, mix(cyanEdge, amberHot, 1.0 - lifeRatio * 0.45), arcMask * 0.92);
+        col = mix(col, ivory, needleMask * 0.96);
 
-        float lineAlpha = clamp(brassMask * 0.86 + innerRing * 0.6 + crossHair + needleMask * 0.92, 0.0, 0.95);
-        float fadeEdge = smoothstep(0.0, 0.16, lifeRatio) * smoothstep(0.0, 0.08, 1.0 - lifeRatio + 0.08);
-        float alpha = clamp(glassFill + lineAlpha, 0.0, 0.92) * fadeEdge;
+        float lineAlpha = clamp(
+          inkMask * 0.62 +
+          brassMask * 0.90 +
+          innerRing * 0.72 +
+          countdownArc * 0.92 +
+          countdownTrack * 0.35 +
+          crossHair +
+          needleMask * 0.96,
+          0.0,
+          0.96
+        );
+        float fadeEdge = smoothstep(0.0, 0.14, lifeRatio) * smoothstep(0.0, 0.07, 1.0 - lifeRatio + 0.07);
+        float alpha = clamp(innerFill + lineAlpha, 0.0, 0.95) * fadeEdge;
         gl_FragColor = vec4(col, alpha);
         #include <fog_fragment>
         #include <tonemapping_fragment>
