@@ -697,6 +697,72 @@ function formatCompactKills(kills: number): string {
   return String(kills);
 }
 
+function BossHealthTrack({
+  bossId,
+  hp,
+  maxHp,
+  heightClass = 'h-3',
+  borderClass = 'border-2',
+}: {
+  bossId: number;
+  hp: number;
+  maxHp: number;
+  heightClass?: string;
+  borderClass?: string;
+}) {
+  const pct = Math.max(0, Math.min(100, (hp / Math.max(1, maxHp)) * 100));
+  const [ghostPct, setGhostPct] = useState<number>(pct);
+  const lastIdRef = useRef<number>(bossId);
+
+  useEffect(() => {
+    if (lastIdRef.current !== bossId) {
+      lastIdRef.current = bossId;
+      setGhostPct(pct);
+      return;
+    }
+    if (pct >= ghostPct) {
+      setGhostPct(pct);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setGhostPct(pct);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [bossId, pct, ghostPct]);
+
+  const inPhaseTwo = pct <= 50;
+
+  return (
+    <div
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(pct)}
+      className={`relative w-full ${heightClass} bg-[#18181B] ${borderClass} border-[#0E0E10] overflow-hidden`}
+    >
+      {/* Delayed white/amber catch-up damage trail */}
+      <div
+        className="absolute inset-y-0 left-0 bg-[#FDE68A] transition-[width] duration-350 ease-out"
+        style={{ width: `${Math.max(pct, ghostPct)}%` }}
+      />
+      {/* Live Boss HP fill */}
+      <div
+        className={`relative h-full transition-[width] duration-100 ease-out ${
+          inPhaseTwo
+            ? 'bg-gradient-to-r from-[#BE123C] via-[#E11D48] to-[#F97316]'
+            : 'bg-[#E11D48]'
+        }`}
+        style={{ width: `${pct}%` }}
+      />
+      {/* 50% Phase / Split threshold notch */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-[#0E0E10]/70"
+      />
+    </div>
+  );
+}
+
 function formatBossHudLabel(
   kind: BossKind,
   modifier: EnemyModifierId | undefined,
@@ -811,6 +877,14 @@ export function GameView() {
     }
     return true;
   });
+  const [combatClarity, setCombatClarity] = useState<'standard' | 'clean'>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('mg_combat_clarity') === 'clean' ? 'clean' : 'standard';
+    }
+    return 'standard';
+  });
+  const combatClarityRef = useRef<'standard' | 'clean'>(combatClarity);
+  combatClarityRef.current = combatClarity;
   const [qualityChoice, setQualityChoice] = useState<GraphicsQualityChoice>(() =>
     loadSavedQualityChoice()
   );
@@ -1669,6 +1743,12 @@ export function GameView() {
       rendererRef.current.setCameraMode(cameraMode);
     }
   }, [cameraMode]);
+
+  useEffect(() => {
+    if (rendererRef.current) {
+      rendererRef.current.setCombatClarity(combatClarity);
+    }
+  }, [combatClarity]);
 
   useEffect(() => {
     const renderer = rendererRef.current;
@@ -3443,6 +3523,7 @@ export function GameView() {
         renderer.screenShakeEnabled = screenShakeEnabled;
         renderer.setSeasonalDecorEnabled(seasonalDecorEnabled);
         renderer.setCameraMode(cameraModeRef.current);
+        renderer.setCombatClarity(combatClarityRef.current);
         renderer.setMapStyle(coopHostMapStyleRef.current ?? progressionRef.current.selectedMapStyle ?? 'default');
         renderer.setResolutionScale(resolutionScaleRef.current);
         rendererRef.current = renderer;
@@ -4969,7 +5050,7 @@ export function GameView() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-0 z-[95] flex items-center justify-center bg-[#0E0E10]/55 backdrop-blur-[2px] p-4"
+            className="fixed inset-0 z-[95] flex items-center justify-center bg-[#0E0E10]/68 p-4"
           >
             <motion.div
               initial={{ opacity: 0, y: 10, scale: 0.98 }}
@@ -6250,20 +6331,24 @@ export function GameView() {
                             </span>
                             <span className="text-[9px] text-[#52525B] uppercase tracking-wider">
                               {localizeArenaLabel(hud.activeBosses[0].arenaId, lang)}
+                              {hud.activeBosses[0].hp / Math.max(1, hud.activeBosses[0].maxHp) <= 0.5
+                                ? lang === 'fr'
+                                  ? ' · Phase II'
+                                  : ' · Phase II'
+                                : ''}
                             </span>
                           </div>
                           <span className="text-[#0E0E10] shrink-0 whitespace-nowrap pt-0.5">
                             {hud.activeBosses[0].hp} / {hud.activeBosses[0].maxHp}
                           </span>
                         </div>
-                        <div className="w-full h-3 bg-[#FFFFFF] border-2 border-[#0E0E10] overflow-hidden">
-                          <div
-                            className="h-full bg-[#E11D48] transition-all duration-100"
-                            style={{
-                              width: `${Math.max(0, Math.min(100, (hud.activeBosses[0].hp / Math.max(1, hud.activeBosses[0].maxHp)) * 100))}%`,
-                            }}
-                          />
-                        </div>
+                        <BossHealthTrack
+                          bossId={hud.activeBosses[0].id}
+                          hp={hud.activeBosses[0].hp}
+                          maxHp={hud.activeBosses[0].maxHp}
+                          heightClass="h-3"
+                          borderClass="border-2"
+                        />
                       </motion.div>
                     )}
 
@@ -6291,14 +6376,13 @@ export function GameView() {
                                 {boss.hp} / {boss.maxHp}
                               </span>
                             </div>
-                            <div className="w-full h-2 bg-[#FFFFFF] border-[1.5px] border-[#0E0E10] overflow-hidden">
-                              <div
-                                className="h-full bg-[#E11D48] transition-all duration-100"
-                                style={{
-                                  width: `${Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100))}%`,
-                                }}
-                              />
-                            </div>
+                            <BossHealthTrack
+                              bossId={boss.id}
+                              hp={boss.hp}
+                              maxHp={boss.maxHp}
+                              heightClass="h-2"
+                              borderClass="border-[1.5px]"
+                            />
                           </div>
                         ))}
                       </motion.div>
@@ -6794,14 +6878,13 @@ export function GameView() {
                             {hud.activeBosses[0].hp} HP
                           </span>
                         </div>
-                        <div className="w-full h-1.5 bg-[#FFFFFF] border border-[#0E0E10] overflow-hidden">
-                          <div
-                            className="h-full bg-[#E11D48]"
-                            style={{
-                              width: `${Math.max(0, Math.min(100, (hud.activeBosses[0].hp / Math.max(1, hud.activeBosses[0].maxHp)) * 100))}%`,
-                            }}
-                          />
-                        </div>
+                        <BossHealthTrack
+                          bossId={hud.activeBosses[0].id}
+                          hp={hud.activeBosses[0].hp}
+                          maxHp={hud.activeBosses[0].maxHp}
+                          heightClass="h-1.5"
+                          borderClass="border"
+                        />
                       </div>
                     )}
 
@@ -6820,14 +6903,13 @@ export function GameView() {
                                 {formatCompactKills(boss.hp)}
                               </span>
                             </div>
-                            <div className="w-full h-1.5 bg-[#FFFFFF] border border-[#0E0E10] overflow-hidden">
-                              <div
-                                className="h-full bg-[#E11D48]"
-                                style={{
-                                  width: `${Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100))}%`,
-                                }}
-                              />
-                            </div>
+                            <BossHealthTrack
+                              bossId={boss.id}
+                              hp={boss.hp}
+                              maxHp={boss.maxHp}
+                              heightClass="h-1.5"
+                              borderClass="border"
+                            />
                           </div>
                         ))}
                       </div>
@@ -7505,7 +7587,9 @@ export function GameView() {
                             {rarityMeta.label}
                           </span>
                           <span className="text-[#52525B] truncate">{locChoice.badgeLabel}</span>
-                          <span className="text-[#0E0E10] shrink-0">[{idx + 1}]</span>
+                          <kbd className="px-1.5 py-0.5 bg-[#0E0E10] text-[#FFFFFF] text-[9.5px] font-mono font-black leading-none shrink-0">
+                            {idx + 1}
+                          </kbd>
                         </div>
 
                         <span
@@ -7583,7 +7667,7 @@ export function GameView() {
                     <button
                       type="button"
                       onClick={handleAutoPickRemainingCards}
-                      className="flex-1 sm:flex-initial min-h-[38px] sm:min-h-[42px] px-3.5 bg-[#0E0E10] hover:bg-[#27272A] text-[#F5F5F3] border-2 sm:border-[2.5px] border-[#0E0E10] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-[42px] px-3.5 bg-[#0E0E10] hover:bg-[#27272A] text-[#F5F5F3] border-2 sm:border-[2.5px] border-[#0E0E10] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       Auto ({queuedCardPicks + 1})
                     </button>
@@ -7592,7 +7676,7 @@ export function GameView() {
                     <button
                       type="button"
                       onClick={handleReroll}
-                      className="flex-1 sm:flex-initial min-h-[38px] sm:min-h-[42px] px-4 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#F5F5F3] border-2 sm:border-[2.5px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold text-[#0E0E10] flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                      className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-[42px] px-4 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#F5F5F3] border-2 sm:border-[2.5px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-xs font-extrabold text-[#0E0E10] flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <UiIcon kind="refresh" size={14} />
                       <span>
@@ -7651,10 +7735,32 @@ export function GameView() {
                   {localizeArenaModifier(activeConfig.modifier, lang)}
                 </p>
               </div>
-              <div className="flex items-center gap-2 self-start sm:self-auto">
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameAudio.playUiSelect();
+                    const next = combatClarity === 'clean' ? 'standard' : 'clean';
+                    setCombatClarity(next);
+                    if (typeof window !== 'undefined') {
+                      localStorage.setItem('mg_combat_clarity', next);
+                    }
+                    rendererRef.current?.setCombatClarity(next);
+                  }}
+                  aria-pressed={combatClarity === 'clean'}
+                  className={`min-h-[40px] px-3 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] active:shadow-none text-[11px] font-mono font-extrabold whitespace-nowrap cursor-pointer transition-colors ${
+                    combatClarity === 'clean'
+                      ? 'bg-[#065F46] text-[#FFFFFF]'
+                      : 'bg-[#FFFFFF] text-[#0E0E10] hover:bg-[#E4E4E7]'
+                  }`}
+                >
+                  {lang === 'fr'
+                    ? `VFX : ${combatClarity === 'clean' ? 'Épuré' : 'Standard'}`
+                    : `VFX: ${combatClarity === 'clean' ? 'Clean' : 'Standard'}`}
+                </button>
                 <div
                   data-polygon-wallet="true"
-                  className="min-h-[38px] px-2.5 bg-[#FEF9C3] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] flex items-center gap-1.5 font-mono text-xs font-black text-[#0E0E10] tabular-nums"
+                  className="min-h-[40px] px-2.5 bg-[#FEF9C3] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] flex items-center gap-1.5 font-mono text-xs font-black text-[#0E0E10] tabular-nums"
                   title={t('miniTesseractsUnit')}
                 >
                   <PolygonResourceIcon size={13} animate={false} />
@@ -7664,7 +7770,7 @@ export function GameView() {
                   type="button"
                   onClick={handleTogglePause}
                   style={{ borderBottomColor: activeConfig.biome.uiAccent }}
-                  className="min-h-[38px] px-4 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-2 border-b-4 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[2px] active:shadow-none text-xs font-extrabold transition-all"
+                  className="min-h-[40px] px-4 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border-2 border-b-4 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[2px] active:shadow-none text-xs font-extrabold transition-all cursor-pointer"
                 >
                   {t('resume')} [P]
                 </button>
@@ -8668,6 +8774,14 @@ export function GameView() {
           }}
           cameraMode={cameraMode}
           onChangeCameraMode={handleChangeCameraMode}
+          combatClarity={combatClarity}
+          onChangeCombatClarity={(mode) => {
+            setCombatClarity(mode);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('mg_combat_clarity', mode);
+            }
+            rendererRef.current?.setCombatClarity(mode);
+          }}
           onReplayIntro={
             status !== 'INTRO_CURTAIN' && status !== 'INTRO_CINEMATIC'
               ? () => startIntroCinematic('settings_replay')

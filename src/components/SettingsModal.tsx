@@ -44,6 +44,8 @@ interface SettingsModalProps {
   onOpenDebug?: () => void;
   resolutionScale: number;
   onChangeResolutionScale: (scale: number) => void;
+  combatClarity?: 'standard' | 'clean';
+  onChangeCombatClarity?: (mode: 'standard' | 'clean') => void;
 }
 
 export function SettingsModal({
@@ -74,6 +76,8 @@ export function SettingsModal({
   onOpenDebug,
   resolutionScale,
   onChangeResolutionScale,
+  combatClarity = 'standard',
+  onChangeCombatClarity,
 }: SettingsModalProps) {
   const { t, lang, setLang } = useTranslation();
   const isFr = lang === 'fr';
@@ -715,6 +719,60 @@ export function SettingsModal({
                 >
                   {seasonalDecorEnabled ? 'ON' : 'OFF'}
                 </button>
+              </div>
+            )}
+
+            {/* Combat Clarity / Late-Game VFX Readability */}
+            {onChangeCombatClarity && (
+              <div className="space-y-2.5 p-3.5 bg-[#FFFFFF] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold text-[#0E0E10]">
+                    {isFr ? 'Lisibilité Combat' : 'Combat Clarity'}
+                  </div>
+                  <span className="text-[11px] font-mono font-extrabold text-[#3F3F46] whitespace-nowrap">
+                    {combatClarity === 'clean'
+                      ? isFr
+                        ? 'Épuré · Anti-horde'
+                        : 'Clean · Low noise'
+                      : 'Standard'}
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-label={isFr ? 'Lisibilité Combat' : 'Combat Clarity'}
+                  className="grid grid-cols-2 gap-1.5"
+                >
+                  {(['standard', 'clean'] as const).map((mode) => {
+                    const active = combatClarity === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          gameAudio.playUiSelect();
+                          onChangeCombatClarity(mode);
+                        }}
+                        className={`min-h-[40px] px-3 py-1.5 border-2 border-[#0E0E10] text-xs font-mono font-extrabold uppercase transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-[#18181B] text-[#FFFFFF] shadow-[0_2px_0_#0E0E10]'
+                            : 'bg-[#F4F4F5] text-[#3F3F46] hover:bg-[#E4E4E7]'
+                        }`}
+                      >
+                        {mode === 'standard'
+                          ? 'Standard'
+                          : isFr
+                            ? 'Épuré'
+                            : 'Clean'}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-[#4C4E54] leading-snug">
+                  {isFr
+                    ? 'Allège les flares et éclats décoratifs en fin de partie tout en gardant 100 % des projectiles ennemis et télégraphes visibles.'
+                    : 'Tones down decorative flares and minor shards in dense late-game swarms while keeping enemy projectiles and telegraphs at 100% visibility.'}
+                </p>
               </div>
             )}
 

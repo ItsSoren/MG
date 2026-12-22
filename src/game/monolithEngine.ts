@@ -280,6 +280,7 @@ export class MonolithEngine {
   private lastViewportAspect = 1.6;
   screenShake = 0;
   distortionPulse = 0;
+  hitStopTimer = 0;
   public shardBudgetScale = 1;
   public godMode = false;
 
@@ -2364,7 +2365,14 @@ export class MonolithEngine {
     this.spawnShards(this.playerX, 0.9, this.playerZ, 'gold', 7, 1.15);
     this.spawnShards(this.playerX, 1.15, this.playerZ, 'glitch_light', 5, 1.25);
     this.distortionPulse = Math.max(this.distortionPulse, 0.95);
+    this.triggerHitStop(0.028);
     gameAudio.playUltimate();
+  }
+
+  private triggerHitStop(durationSec: number): void {
+    // Strictly solo-only so multiplayer simulation stays locked at 1.0x speed
+    if (this.config.coop || this.coopSession) return;
+    this.hitStopTimer = Math.max(this.hitStopTimer, Math.min(0.045, durationSec));
   }
 
   // ===== Debug Sandbox Helpers (Ctrl+Alt+S panel) =====
@@ -3322,7 +3330,11 @@ export class MonolithEngine {
     // Esquive 4D NEVER freezes or cuts teammates in multiplayer: everyone stays at 1.0x simulation speed,
     // while remote dodgers display a stylish 1000ms delayed electric zap ghost in the renderer!
     this.networkSpeed = 1;
-    const dt = realDt;
+    let dt = realDt;
+    if (this.hitStopTimer > 0 && !this.config.coop && !this.coopSession && this.deathPhase === 'none') {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - realDt);
+      dt = realDt * 0.08;
+    }
     this.lastViewportAspect = viewportAspect;
 
     // Progressive zoom-out: starts at 100%, zooms out smoothly by 5% per minute down to a 40% floor (at 12:00+)
@@ -11081,9 +11093,9 @@ export class MonolithEngine {
             if (en.hp <= 0) continue;
             const dx=p.x-en.x, dz=p.z-en.z, d2=dx*dx+dz*dz;
             nearestSq = Math.min(nearestSq,d2);
-            if (d2 <= (1.65 + en.radius)**2) { detonate = true; break; }
+            if (d2 <= (1.78 + en.radius)**2) { detonate = true; break; }
             if (d2 < pullRadius*pullRadius && !this.isEnemyHeavy(en)) {
-              const pull = (singular ? 5.6 : 2.1)*dt/Math.sqrt(d2);
+              const pull = (singular ? 6.4 : 2.6)*dt/Math.sqrt(d2);
               en.x += dx*pull;
               en.z += dz*pull;
             }
@@ -12859,6 +12871,9 @@ export class MonolithEngine {
           z.sourceY = this.getEnemyEmitterHeight(shooter);
           let ang = z.dirAngle ?? Math.atan2(z.tz - z.z, z.tx - z.x);
           // Strict 1.0s aim-lock pause before firing: tracking/pre-sweep stops once z.life <= lockWindow!
+          if (z.life + zDt > lockWindow && z.life <= lockWindow) {
+            gameAudio.playTelegraphLock();
+          }
           if (z.life > lockWindow) {
             if (z.trackRatio) {
               const desired = Math.atan2(this.playerZ - shooter.z, this.playerX - shooter.x);
@@ -18533,7 +18548,16 @@ export class MonolithEngine {
         2.4
       );
       this.spawnExplosion3D(e.x, e.z, 12.5, 'super', 'brass');
+      this.screenShake = Math.max(this.screenShake, 5.2);
+      this.distortionPulse = Math.max(this.distortionPulse, 0.72);
+      this.triggerHitStop(0.042);
+      gameAudio.playBossExecute();
     } else if (e.isElite || e.modifier) {
+      if (e.modifier === 'miniboss') {
+        this.screenShake = Math.max(this.screenShake, 2.8);
+        this.triggerHitStop(0.026);
+        gameAudio.playMiniBossBreak();
+      }
       this.rings.push({
         id: this.nextId++,
         x: e.x,

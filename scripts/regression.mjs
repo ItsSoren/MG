@@ -77,6 +77,7 @@ import {
 } from '../src/game/arenaTopology.ts';
 import { truncatedOctahedron } from '../src/game/focusVisuals.ts';
 import { gameAudio } from '../src/game/sound.ts';
+import { GAME_VERSION } from '../src/game/version.ts';
 for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(gameAudio)))
   if (k.startsWith('play')) gameAudio[k] = () => {};
 const make = () =>
@@ -3607,5 +3608,34 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     }
     console.log('Mission tier faction arena unlock invariant OK (no P0 soft-lock)');
   }
+
+  // v03.13.000 regression guard: version bump + solo-only micro-hitstop (strictly bypassed in co-op)
+  {
+    assert.equal(GAME_VERSION, 'v03.13.000', `expected GAME_VERSION v03.13.000, got ${GAME_VERSION}`);
+
+    // Solo boss execution triggers bounded micro-hitstop (<= 45ms) and decays cleanly without stalling
+    const eSolo = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+    const soloBoss = eSolo.spawnEnemyAt('boss_architect', 4, 0, true, true, { disableRandomModifier: true });
+    soloBoss.hp = 1;
+    eSolo.damageEnemy(soloBoss, 50, true);
+    eSolo.step(1 / 60, 16 / 9);
+    assert.ok(eSolo.hitStopTimer > 0 && eSolo.hitStopTimer <= 0.045, `expected bounded solo hitStopTimer in (0, 0.045], got ${eSolo.hitStopTimer}`);
+    const tBefore = eSolo.elapsedSec;
+    eSolo.step(1 / 60, 16 / 9);
+    assert.ok(eSolo.elapsedSec > tBefore, 'simulation must keep advancing slowly during hitstop');
+    for (let i = 0; i < 6; i++) eSolo.step(1 / 60, 16 / 9);
+    assert.equal(eSolo.hitStopTimer, 0, 'solo hitStopTimer must decay cleanly back to 0');
+
+    // Co-op mode must strictly bypass micro-hitstop so network simulation stays deterministic
+    const eCoop = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+    eCoop.config.coop = { roomCode: 'TEST', isHost: true, playerName: 'QUARTZ' };
+    const coopBoss = eCoop.spawnEnemyAt('boss_architect', 4, 0, true, true, { disableRandomModifier: true });
+    coopBoss.hp = 1;
+    eCoop.damageEnemy(coopBoss, 50, true);
+    eCoop.step(1 / 60, 16 / 9);
+    assert.equal(eCoop.hitStopTimer, 0, `co-op must bypass hitStopTimer, got ${eCoop.hitStopTimer}`);
+    console.log('v03.13.000 version & solo/co-op micro-hitstop guard OK');
+  }
 }
+
 

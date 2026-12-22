@@ -65,6 +65,32 @@ export const NEWS_ENTRIES: NewsEntry[] = [
     },
   },
   {
+    id: 'upd_2026_12_22_v03_13',
+    dateLabelFr: '22 déc. 2026',
+    dateLabelEn: 'Dec 22, 2026',
+    version: 'v03.13.000',
+    categoryFr: 'Polish Visuel & Game Feel',
+    categoryEn: 'Visual Polish & Game Feel',
+    titleFr: 'V3.13 : Éclairage 3D, Télégraphes & Mode Lisibilité',
+    titleEn: 'V3.13: 3D Lighting, Telegraphs & Combat Clarity',
+    summaryFr:
+      'Grosse passe visuelle, sonore et ergonomique calibrée pour rester fluide à 60 FPS : éclairage studio 3 points, télégraphes ennemis à double contraste, micro-hitstop solo sur les temps forts, barre de boss avec traînée de dégâts et nouveau mode Lisibilité Combat.',
+    summaryEn:
+      'A balanced visual, audio, and ergonomics pass tuned for locked 60 FPS: 3-point studio lighting, dual-contrast enemy telegraphs, solo micro-hitstop on major moments, boss HP damage catch-up trail, and a new Combat Clarity mode.',
+    highlightsFr: [
+      'Éclairage 3D studio 3 points (lumière de contour rim-light calibrée par arène) et gouverneur automatique de densité VFX face aux hordes de fin de partie',
+      'Télégraphes ennemis et boss à double contraste (liseré d’encre + balayage radial progressif) et polissage visuel Minkowski, Diapason et Mines Tesseract',
+      'Game feel & audio : micro-hitstop solo (ultimes, mini-boss, boss — jamais en coop), nouveaux retours sonores de verrouillage/exécution et réactivité accrue des Mines Tesseract',
+      'HUD & confort : barre de PV boss avec traînée de dégâts et repère 50 %, raccourcis [1][2][3] sur les cartes de niveau, cibles tactiles mobile >= 44 px et option « Lisibilité Combat : Standard / Épuré » (Paramètres & Pause)',
+    ],
+    highlightsEn: [
+      '3-point studio 3D lighting (arena-calibrated rim light) and an automatic late-game VFX Density Governor that preserves enemy telegraphs in dense hordes',
+      'Dual-contrast enemy and boss telegraphs (ink rim + progressive radial sweep) plus visual polish for Minkowski clones, Diapason halos, and Tesseract Mines',
+      'Game feel & audio: solo-only micro-hitstop on ultimates, mini-boss breaks, and boss executions (strictly bypassed in co-op), new procedural audio cues, and snappier Tesseract Mine response',
+      'HUD & comfort: boss HP damage catch-up trail with 50% threshold notch, desktop [1][2][3] level-up keycaps, >= 44px mobile touch targets, and a “Combat Clarity: Standard / Clean” toggle in Settings & Pause',
+    ],
+  },
+  {
     id: 'upd_2026_12_22_v03_04',
     dateLabelFr: '22 déc. 2026',
     dateLabelEn: 'Dec 22, 2026',

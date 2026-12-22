@@ -4676,16 +4676,18 @@ function createBossSlamTelegraphMaterial(): THREE.ShaderMaterial {
         float hatch = (1.0 - smoothstep(0.02, 0.10, abs(hatchCoord - 0.5))) * smoothstep(0.83, 0.97, r);
         float urgency = smoothstep(0.55, 1.0, prog);
         if (mode >= 4.0) {
-          // High-visibility Cube Realm mortar impact zone: bold crimson outer border, soft warning fill, crisp closing inner ring!
+          // High-visibility Cube Realm mortar impact zone: bold crimson outer border, crisp dark ink rim, closing inner crest
           float boldBorder = 1.0 - smoothstep(0.028, 0.056, abs(r - 0.955));
-          float darkRim = 1.0 - smoothstep(0.012, 0.026, abs(r - 0.985));
-          float pulse = 0.78 + 0.22 * sin(uTime * 11.0 + prog * 6.0);
-          float closeRing = 1.0 - smoothstep(0.022, 0.048, abs(r - mix(0.12, 0.94, prog)));
-          float innerFill = smoothstep(0.96, 0.85, r) * (0.14 + 0.16 * prog) * pulse;
-          vec3 crimson = mix(vec3(0.92, 0.16, 0.20), vec3(1.0, 0.10, 0.14), urgency);
-          vec3 colM = mix(crimson, vec3(0.08, 0.05, 0.06), darkRim * 0.75);
-          colM = mix(colM, vec3(1.0, 0.86, 0.84), closeRing * 0.45);
-          float alphaM = fade * clamp(innerFill + boldBorder * 0.78 + darkRim * 0.55 + closeRing * 0.72 + ticks * 0.42, 0.0, 0.84);
+          float darkRim = 1.0 - smoothstep(0.014, 0.030, abs(r - 0.986));
+          float pulse = 0.80 + 0.20 * sin(uTime * 11.0 + prog * 6.0);
+          float closeR = mix(0.12, 0.94, prog);
+          float closeRing = 1.0 - smoothstep(0.022, 0.048, abs(r - closeR));
+          float innerFill = smoothstep(0.96, 0.85, r) * (0.14 + 0.18 * prog) * pulse;
+          float imminentFlash = smoothstep(0.76, 1.0, prog) * closeRing;
+          vec3 crimson = mix(vec3(0.94, 0.16, 0.22), vec3(1.0, 0.09, 0.14), urgency);
+          vec3 colM = mix(crimson, vec3(0.05, 0.05, 0.06), darkRim * 0.86);
+          colM = mix(colM, vec3(1.0, 0.92, 0.88), clamp(closeRing * 0.45 + imminentFlash * 0.45, 0.0, 0.9));
+          float alphaM = fade * clamp(innerFill + boldBorder * 0.80 + darkRim * 0.72 + closeRing * 0.76 + ticks * 0.44, 0.0, 0.88);
           if (alphaM < 0.005) discard;
           gl_FragColor = vec4(colM, alphaM);
           #include <fog_fragment>
@@ -4693,11 +4695,19 @@ function createBossSlamTelegraphMaterial(): THREE.ShaderMaterial {
           #include <colorspace_fragment>
           return;
         }
-        vec3 rust = mix(vec3(0.44, 0.14, 0.16), vec3(0.78, 0.22, 0.22), urgency);
-        if (mode >= 3.0) rust = vec3(0.66, 0.32, 0.13);
-        vec3 col = mix(rust, vec3(0.14, 0.08, 0.09), max(border, inside) * 0.64);
-        float alpha = fade * clamp(0.044 + hatch * 0.05 + border * 0.43
-          + inside * 0.36 + ticks * 0.31 + guide * 0.22, 0.0, 0.56);
+        // Dual-contrast architectural Boss Slam / Pull-Well telegraph: sharp ink outer rim + vivid crimson/amber closing sweep
+        float outerInk = 1.0 - smoothstep(0.012, 0.028, abs(r - 0.988));
+        float innerInk = step(0.02, inner) * (1.0 - smoothstep(0.010, 0.024, abs(r - (inner + 0.012))));
+        float sweepEdge = 1.0 - smoothstep(0.014, 0.036, abs(r - guideRadius));
+        float sweptFill = (mode < 2.0 ? smoothstep(guideRadius + 0.02, guideRadius - 0.06, r) * step(inner, r) : 0.0)
+          * (0.07 + 0.11 * urgency);
+        vec3 baseWarn = mix(vec3(0.84, 0.20, 0.22), vec3(1.0, 0.12, 0.18), urgency);
+        if (mode >= 3.0) baseWarn = vec3(0.92, 0.46, 0.14);
+        else if (mode >= 2.0) baseWarn = vec3(0.42, 0.36, 0.94);
+        vec3 col = mix(baseWarn, vec3(0.055, 0.055, 0.065), clamp(outerInk * 0.88 + innerInk * 0.75 + border * 0.35, 0.0, 0.92));
+        col = mix(col, vec3(1.0, 0.90, 0.86), sweepEdge * (0.36 + 0.42 * urgency));
+        float alpha = fade * clamp(0.05 + sweptFill + hatch * 0.06 + border * 0.56
+          + outerInk * 0.68 + inside * 0.42 + ticks * 0.38 + guide * 0.34 + sweepEdge * 0.46, 0.0, 0.76);
         if (alpha < 0.003) discard;
         gl_FragColor = vec4(col, alpha);
         #include <fog_fragment>
@@ -4820,21 +4830,32 @@ function createTesseractMineRingMaterial(): THREE.ShaderMaterial {
         float urgency = clamp(vInst.b, 0.0, 1.0);
         float angle = atan(p.y, p.x);
 
-        // Dashed outer perimeter ring
-        float rotAng = angle + uTime * (0.4 + urgency * 1.4);
-        float seg = smoothstep(0.0, 0.16, abs(fract(rotAng * 1.90986) - 0.5) - 0.10);
-        float border = (1.0 - smoothstep(0.018, 0.044, abs(r - 0.94))) * (0.35 + 0.65 * seg);
+        // Dashed outer perimeter ring with subtle architectural ink rim for light-floor clarity
+        float rotAng = angle + uTime * (0.45 + urgency * 1.65);
+        float seg = smoothstep(0.0, 0.15, abs(fract(rotAng * 1.90986) - 0.5) - 0.09);
+        float border = (1.0 - smoothstep(0.020, 0.046, abs(r - 0.93))) * (0.38 + 0.62 * seg);
+        float inkRim = (1.0 - smoothstep(0.012, 0.028, abs(r - 0.975))) * (0.45 + 0.55 * seg);
+        // Inner arming-progress ring closes outward as armed -> 1, then pulses sharply on proximity trigger
+        float armRing = (1.0 - armed) * (1.0 - smoothstep(0.016, 0.036, abs(r - mix(0.22, 0.90, armed))));
+        float triggerWave = armed * urgency * (1.0 - smoothstep(0.020, 0.052, abs(r - fract(uTime * 2.4) * 0.92)));
 
         // Inward pull ticks for singularity variant
-        float pullPhase = fract(-uTime * (0.75 + urgency * 0.9) + r * 1.4);
+        float pullPhase = fract(-uTime * (0.78 + urgency * 0.95) + r * 1.4);
         float pullWave = isSing * smoothstep(0.0, 0.12, pullPhase) * (1.0 - smoothstep(0.12, 0.34, pullPhase))
-          * smoothstep(0.24, 0.38, r) * (1.0 - smoothstep(0.84, 0.94, r))
+          * smoothstep(0.22, 0.36, r) * (1.0 - smoothstep(0.84, 0.94, r))
           * (1.0 - smoothstep(0.04, 0.12, abs(fract(angle * 1.27324 + 0.5) - 0.5)));
 
-        float blink = 0.72 + 0.28 * sin(uTime * (6.0 + urgency * 14.0));
-        vec3 baseCol = mix(vec3(0.46, 0.42, 0.62), vec3(0.36, 0.80, 0.98), armed);
-        vec3 col = mix(baseCol, vec3(0.68, 0.46, 0.98), isSing * 0.48);
-        float alpha = clamp((border * (0.48 + 0.44 * armed) * blink + pullWave * 0.38) * (0.35 + 0.65 * armed), 0.0, 0.36);
+        float blink = 0.76 + 0.24 * sin(uTime * (6.5 + urgency * 16.0));
+        vec3 baseCol = mix(vec3(0.48, 0.44, 0.66), vec3(0.18, 0.84, 0.98), armed);
+        vec3 col = mix(baseCol, vec3(0.72, 0.42, 1.0), isSing * 0.48);
+        col = mix(col, vec3(1.0, 0.42, 0.32), urgency * 0.55);
+        col = mix(col, vec3(0.06, 0.06, 0.075), inkRim * 0.78);
+        float alpha = clamp(
+          (border * (0.54 + 0.42 * armed) * blink + inkRim * 0.44 + armRing * 0.52 + triggerWave * 0.56 + pullWave * 0.42)
+            * (0.42 + 0.58 * armed),
+          0.0,
+          0.54
+        );
         if (alpha < 0.008) discard;
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
@@ -5071,7 +5092,6 @@ function createResonanceHaloMaterial(): THREE.ShaderMaterial {
     },
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     vertexShader: `
       varying vec2 vUv;
@@ -5105,21 +5125,95 @@ function createResonanceHaloMaterial(): THREE.ShaderMaterial {
         if (r > 1.0) discard;
 
         float angle = atan(p.y, p.x);
-        float harmonicRipple = sin(r * 18.0 - uTime * 9.5 + vColor.r * 4.0) * 0.5 + 0.5;
-        float outerRing = smoothstep(0.84, 0.92, r) * (1.0 - smoothstep(0.95, 1.0, r));
-        float midRing = smoothstep(0.48, 0.54, r) * (1.0 - smoothstep(0.58, 0.64, r)) * (0.65 + 0.35 * sin(angle * 6.0 + uTime * 6.0));
-        float waves = harmonicRipple * smoothstep(1.0, 0.25, r) * 0.38;
+        // Open interior so enemies remain razor-clear inside overlapping harmonic chords
+        float outerRing = smoothstep(0.84, 0.91, r) * (1.0 - smoothstep(0.94, 0.99, r));
+        float outerInk = smoothstep(0.92, 0.96, r) * (1.0 - smoothstep(0.975, 1.0, r));
+        float nodes = pow(max(0.0, cos(angle * 3.0 + uTime * 3.2)), 6.0)
+          * smoothstep(0.76, 0.88, r) * (1.0 - smoothstep(0.95, 1.0, r));
+        float midRing = smoothstep(0.56, 0.60, r) * (1.0 - smoothstep(0.62, 0.66, r))
+          * (0.45 + 0.55 * sin(angle * 6.0 - uTime * 5.2));
+        float harmonicWave = (sin(r * 16.0 - uTime * 8.5 + vColor.r * 3.5) * 0.5 + 0.5)
+          * smoothstep(0.32, 0.82, r) * (1.0 - smoothstep(0.84, 0.94, r)) * 0.16;
 
-        float mask = clamp(outerRing * 1.15 + midRing * 0.8 + waves, 0.0, 1.0);
+        float mask = clamp(outerRing * 1.15 + outerInk * 0.72 + nodes * 0.85 + midRing * 0.55 + harmonicWave, 0.0, 1.0);
         if (mask < 0.02) discard;
 
-        // Colorful fractal spectral diffraction along harmonic ripples and angular interference
-        float diffPhase = r * 2.4 + angle * 0.48 - uTime * 0.85 + vColor.r * 0.65;
-        vec3 spectrum = 0.54 + 0.46 * cos(6.28318 * (diffPhase + vec3(0.0, 0.33, 0.67)));
-        vec3 baseTint = mix(spectrum, mix(spectrum, uEnergyColor, 0.52), uHasTint);
-        vec3 col = mix(baseTint, vec3(1.0, 0.92, 0.72), vColor.r * 0.25 + outerRing * 0.18);
-        float alpha = mask * (0.24 + 0.16 * vColor.g);
+        float diffPhase = r * 2.2 + angle * 0.48 - uTime * 0.82 + vColor.r * 0.65;
+        vec3 spectrum = 0.52 + 0.48 * cos(6.28318 * (diffPhase + vec3(0.0, 0.33, 0.67)));
+        vec3 baseTint = mix(spectrum, mix(spectrum, uEnergyColor, 0.55), uHasTint);
+        vec3 col = mix(baseTint, vec3(1.0, 0.96, 0.84), clamp(vColor.r * 0.28 + nodes * 0.52, 0.0, 0.85));
+        col = mix(col, vec3(0.06, 0.06, 0.075), outerInk * 0.82);
+        float alpha = mask * (0.34 + 0.24 * vColor.g);
         gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
+function createMinkowskiRingMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uEnergyColor: { value: new THREE.Color(0xffffff) },
+      uHasTint: { value: 0.0 },
+    },
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vInst;
+      void main() {
+        vUv = uv;
+        #ifdef USE_INSTANCING_COLOR
+          vInst = instanceColor;
+        #else
+          vInst = vec3(1.0, 0.0, 0.0);
+        #endif
+        #ifdef USE_INSTANCING
+          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        #endif
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      varying vec2 vUv;
+      varying vec3 vInst;
+      uniform float uTime;
+      uniform vec3 uEnergyColor;
+      uniform float uHasTint;
+
+      void main() {
+        // vInst.r = hpRatio, vInst.g = pulse/converge [0..1], vInst.b = phase
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+
+        float angle = atan(p.y, p.x);
+        float rot = angle + uTime * (1.2 + vInst.g * 2.2) + vInst.b * 6.28318;
+        // Crisp 4-quadrant geometric Minkowski anchor ring with dark ink edge
+        float outerRing = 1.0 - smoothstep(0.022, 0.050, abs(r - 0.90));
+        float inkEdge = 1.0 - smoothstep(0.012, 0.028, abs(r - 0.96));
+        float ticks = smoothstep(0.32, 0.55, abs(cos(rot * 2.0))) * (1.0 - smoothstep(0.018, 0.042, abs(r - 0.64)));
+        float convergePulse = vInst.g * (1.0 - smoothstep(0.02, 0.06, abs(r - mix(0.28, 0.92, fract(uTime * 2.6 + vInst.b)))));
+
+        float mask = clamp(outerRing * 0.92 + inkEdge * 0.72 + ticks * 0.55 + convergePulse * 0.85, 0.0, 1.0);
+        if (mask < 0.02) discard;
+
+        float phase = angle * 0.32 + uTime * 0.45 + vInst.b * 1.9;
+        vec3 spectrum = 0.54 + 0.46 * cos(6.28318 * (phase + vec3(0.0, 0.33, 0.67)));
+        vec3 baseCol = mix(spectrum, mix(spectrum, uEnergyColor, 0.45), uHasTint);
+        vec3 col = mix(baseCol, vec3(1.0, 0.98, 0.94), clamp(vInst.g * 0.45 + convergePulse * 0.45, 0.0, 0.85));
+        col = mix(col, vec3(0.055, 0.055, 0.07), inkEdge * 0.85);
+        float alpha = mask * (0.34 + 0.24 * vInst.r + 0.22 * vInst.g);
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.76));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -5272,19 +5366,21 @@ function createEnemyTelegraphMaterial(): THREE.ShaderMaterial {
         float railTicks = smoothstep(0.38, 0.54, fract(vUv.y * 14.0 - uTime * 4.5));
         float rails = railLine * mix(0.56, 0.96, railTicks);
 
-        // Tetra Archer 2s pale-to-intense-crimson dashed laser sightline (patternCode ~ 0.15)
+        // Tetra Archer 2s pale-to-intense-crimson dashed laser sightline with dark ink contrast cushion
         float isArrowAim = step(0.10, patternCode) * step(patternCode, 0.22);
         if (isArrowAim > 0.5) {
           float aimDash = smoothstep(0.24, 0.38, fract(vUv.y * 30.0 - uTime * mix(5.0, 12.0, charge)));
-          float coreLine = smoothstep(0.32, 0.06, across) * aimDash;
-          float outerGlow = smoothstep(0.62, 0.18, across) * aimDash * 0.45;
-          vec3 paleStart = vec3(1.0, 0.88, 0.82);
-          vec3 midRose = vec3(1.0, 0.38, 0.34);
+          float coreLine = smoothstep(0.30, 0.06, across) * aimDash;
+          float inkCushion = (smoothstep(0.46, 0.26, across) - smoothstep(0.28, 0.12, across)) * aimDash;
+          float outerGlow = smoothstep(0.64, 0.20, across) * aimDash * 0.42;
+          vec3 paleStart = vec3(1.0, 0.78, 0.66);
+          vec3 midRose = vec3(1.0, 0.32, 0.28);
           vec3 deepCrimson = vec3(1.0, 0.06, 0.14);
           vec3 aimCol = charge < 0.5
             ? mix(paleStart, midRose, charge * 2.0)
             : mix(midRose, deepCrimson, (charge - 0.5) * 2.0);
-          float aimAlpha = fade * (coreLine * 0.96 + outerGlow) * ends * mix(0.48, 0.94, charge);
+          aimCol = mix(aimCol, vec3(0.06, 0.05, 0.06), inkCushion * 0.78);
+          float aimAlpha = fade * (coreLine * 0.96 + inkCushion * 0.72 + outerGlow) * ends * mix(0.56, 0.96, charge);
           if (aimAlpha < 0.01) discard;
           gl_FragColor = vec4(aimCol, aimAlpha);
           #include <tonemapping_fragment>
@@ -5292,18 +5388,23 @@ function createEnemyTelegraphMaterial(): THREE.ShaderMaterial {
           return;
         }
 
-        // Urgency strobe only in final locked lock-on window
+        // Urgency strobe only in final locked lock-on window + dual-contrast ink cushion for bright stone arenas
         float locked = smoothstep(0.66, 0.78, charge);
-        float blink = mix(0.78, 1.0, locked);
+        float lockPulse = mix(1.0, 0.86 + 0.14 * sin(uTime * 26.0), locked);
+        float centerInk = (smoothstep(0.42, 0.22, across) - smoothstep(0.24, 0.10, across)) * dashMask;
+        float railInk = (smoothstep(0.22, 0.11, abs(across - railPos)) - smoothstep(0.11, 0.04, abs(across - railPos)))
+          * mix(0.45, 0.85, railTicks);
 
-        vec3 aimAmber = vec3(1.0, 0.68, 0.14);
-        vec3 sweepOrange = vec3(1.0, 0.48, 0.08);
-        vec3 lockCrimson = vec3(1.0, 0.14, 0.26);
+        vec3 aimAmber = vec3(1.0, 0.64, 0.10);
+        vec3 sweepOrange = vec3(1.0, 0.44, 0.06);
+        vec3 lockCrimson = vec3(1.0, 0.10, 0.22);
         vec3 baseCol = mix(aimAmber, sweepOrange, isSweep);
-        vec3 col = mix(baseCol, lockCrimson, clamp(locked * 0.85 + isBurst * 0.45, 0.0, 1.0));
+        vec3 col = mix(baseCol, lockCrimson, clamp(locked * 0.88 + isBurst * 0.45, 0.0, 1.0));
+        col = mix(col, vec3(1.0, 0.92, 0.88), locked * centerThread * 0.35);
+        col = mix(col, vec3(0.055, 0.055, 0.065), clamp((centerInk * 0.85 + railInk * 0.72), 0.0, 0.88));
 
-        float patternAlpha = clamp(centerThread * 0.96 + rails * 0.68, 0.0, 1.0);
-        float alpha = fade * patternAlpha * ends * blink * mix(0.38, 0.68, charge);
+        float patternAlpha = clamp(centerThread * 0.98 + centerInk * 0.72 + rails * 0.72 + railInk * 0.56, 0.0, 1.0);
+        float alpha = fade * patternAlpha * ends * lockPulse * mix(0.48, 0.82, charge);
         if (alpha < 0.01) discard;
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
@@ -6805,6 +6906,9 @@ export class MonolithSceneRenderer {
   private postMat: THREE.ShaderMaterial | null = null;
 
   private hemiLight!: THREE.HemisphereLight;
+  private rimLight!: THREE.DirectionalLight;
+  private combatClarity: 'standard' | 'clean' = 'standard';
+  private vfxLoadFactor = 0;
   private pillarPool: OutlinedInstancedPool;
   private spirePool: OutlinedInstancedPool;
   private anchorPool: OutlinedInstancedPool;
@@ -7074,7 +7178,7 @@ export class MonolithSceneRenderer {
   private guillotineBladeMat!: THREE.MeshToonMaterial;
   private minkowskiOuterMat!: THREE.ShaderMaterial;
   private minkowskiInnerMat!: THREE.MeshBasicMaterial;
-  private minkowskiRingMat!: THREE.MeshBasicMaterial;
+  private minkowskiRingMat!: THREE.ShaderMaterial;
   private pendulumBobPool!: OutlinedInstancedPool;
   private pendulumChainPool!: OutlinedInstancedPool;
   private resonanceHaloPool!: THREE.InstancedMesh;
@@ -7518,11 +7622,11 @@ export class MonolithSceneRenderer {
       this.postScene.add(new THREE.Mesh(postGeo, this.postMat));
     }
 
-    // High-contrast studio lighting for sculpted cartoon shapes
-    this.hemiLight = new THREE.HemisphereLight(0xffffff, 0x5c5e66, 0.86);
+    // High-contrast 3-point studio lighting for sculpted architectural shapes (0 extra shadow casters)
+    this.hemiLight = new THREE.HemisphereLight(0xf6f8ff, 0x4e5566, 0.86);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.56);
+    this.keyLight = new THREE.DirectionalLight(0xfff9f0, 1.56);
     this.keyLight.position.set(22, 38, 16);
     this.keyLight.castShadow =
       !this.safeMode && !this.isSoftwareGl && this.qualityConfig.shadowsEnabled;
@@ -7542,6 +7646,13 @@ export class MonolithSceneRenderer {
     this.keyLight.shadow.intensity = this.smoothShadowFactor;
     this.scene.add(this.keyLight);
     this.scene.add(this.keyLight.target);
+
+    // Zero-shadow cool rim backlight opposite keyLight to cleanly separate chamfers & silhouettes
+    this.rimLight = new THREE.DirectionalLight(0xdbeafe, 0.34);
+    this.rimLight.position.set(-24, 22, -20);
+    this.rimLight.castShadow = false;
+    this.scene.add(this.rimLight);
+    this.scene.add(this.rimLight.target);
 
     // Soft radiant lantern hovering above the player in Abyss so the dark arena stays legible & atmospheric
     this.abyssLight = new THREE.PointLight(0xdbeafe, 0, 42, 1.25);
@@ -10659,16 +10770,10 @@ export class MonolithSceneRenderer {
       color: 0xffffff,
       wireframe: true,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       depthWrite: false,
     });
-    this.minkowskiRingMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
+    this.minkowskiRingMat = createMinkowskiRingMaterial();
 
     const pendBobGeo = createPendulumDiamondGeometry();
     this.pendulumBobPool = this.createOutlinedPool(pendBobGeo, this.playerPendulumMat, MAX_PENDULUMS, 0.08, true);
@@ -10727,7 +10832,7 @@ export class MonolithSceneRenderer {
     this.minkowskiInnerPool.renderOrder = 7;
     this.minkowskiInnerPool.setColorAt(0, new THREE.Color(0xffffff));
 
-    const minkRingGeo = new THREE.RingGeometry(0.76, 1.0, 24);
+    const minkRingGeo = new THREE.PlaneGeometry(2.6, 2.6);
     minkRingGeo.rotateX(-Math.PI / 2);
     this.minkowskiRingPool = this.createSimplePool(minkRingGeo, this.minkowskiRingMat, MAX_MINKOWSKI);
     this.minkowskiRingPool.renderOrder = 4;
@@ -13037,6 +13142,8 @@ export class MonolithSceneRenderer {
     this.guillotineFrameMat.uniforms.uHasTint.value = hasTint;
     this.resonanceHaloMat.uniforms.uEnergyColor.value.copy(_color);
     this.resonanceHaloMat.uniforms.uHasTint.value = hasTint;
+    this.minkowskiRingMat.uniforms.uEnergyColor.value.copy(_color);
+    this.minkowskiRingMat.uniforms.uHasTint.value = hasTint;
     this.minkowskiOuterMat.uniforms.uEnergyColor.value.copy(_color);
     this.minkowskiOuterMat.uniforms.uHasTint.value = hasTint;
     this.prismBifrostMat.uniforms.uEnergyColor.value.copy(_color);
@@ -13110,6 +13217,10 @@ export class MonolithSceneRenderer {
     } else {
       this.scene.fog = new THREE.Fog(bgHex, near, far);
     }
+  }
+
+  public setCombatClarity(mode: 'standard' | 'clean'): void {
+    this.combatClarity = mode;
   }
 
   public setMapStyle(styleId: MapStyleId): void {
@@ -13291,8 +13402,8 @@ export class MonolithSceneRenderer {
       this.targetFogFar = 172;
       this.targetFogDensity = 0.08;
       this.setSceneFogAndBg(biome.fogHex, this.targetFogNear, this.targetFogFar);
-      this.hemiLight.color.setHex(0xffffff);
-      this.hemiLight.groundColor.setHex(0x5c5e66);
+      this.hemiLight.color.setHex(0xf6f8ff);
+      this.hemiLight.groundColor.setHex(0x4e5566);
       this.hemiLight.intensity = 0.86;
       this.keyLight.intensity = 1.56;
       this.abyssLight.intensity = 0;
@@ -13307,10 +13418,25 @@ export class MonolithSceneRenderer {
       this.fogOverlayMat.uniforms.uMaxAlpha.value = 0.54;
       this.baseFogBgHex = biome.fogHex;
       this.baseFogOverlayHex = biome.fogHex;
-      this.baseHemiHex = 0xffffff;
-      this.baseHemiGroundHex = 0x5c5e66;
+      this.baseHemiHex = 0xf6f8ff;
+      this.baseHemiGroundHex = 0x4e5566;
       this.baseHemiIntensity = 0.86;
       this.baseKeyIntensity = 1.56;
+    }
+    if (this.rimLight) {
+      if (arenaId === 'abyss') {
+        this.rimLight.color.setHex(0x93c5fd);
+        this.rimLight.intensity = 0.42;
+      } else if (arenaId === 'fog_desert') {
+        this.rimLight.color.setHex(0xfde68a);
+        this.rimLight.intensity = 0.30;
+      } else if (arenaId === 'hourglass_sanctum') {
+        this.rimLight.color.setHex(0x67e8f9);
+        this.rimLight.intensity = 0.40;
+      } else {
+        this.rimLight.color.setHex(0xdbeafe);
+        this.rimLight.intensity = 0.34;
+      }
     }
     this.syncTesseractPlayerLightLevels();
     this.hadAtmosphericEvent = false;
@@ -13418,7 +13544,7 @@ export class MonolithSceneRenderer {
         (!this.isMobileDevice && this.qualityConfig.fogOverlayAllArenas) || arenaId === 'fog_desert';
     } else {
       mat.color.setHex(0xffffff);
-      this.keyLight.color.setHex(0xffffff);
+      this.keyLight.color.setHex(arenaId === 'abyss' ? 0xeef4ff : 0xfff9f0);
       pMat.color.setHex(arenaId === 'abyss' ? 0x3b4664 : biome.pillarHex);
       sMat.color.setHex(
         arenaId === 'fog_desert'
@@ -19968,6 +20094,23 @@ export class MonolithSceneRenderer {
     this.guillotineFrameMat.uniforms.uTime.value = vfxTime;
     this.resonanceHaloMat.uniforms.uTime.value = vfxTime;
     this.minkowskiOuterMat.uniforms.uTime.value = vfxTime;
+    this.minkowskiRingMat.uniforms.uTime.value = vfxTime;
+    // Smooth automatic late-game VFX density governor (keeps 60 FPS & combat readability in dense hordes)
+    const rawDensityLoad = Math.max(
+      0,
+      Math.min(
+        1,
+        (engine.enemies.length - 55) / 110 * 0.55 +
+          (engine.projectiles.length - 40) / 140 * 0.30 +
+          (engine.shards.length - 60) / 160 * 0.15
+      )
+    );
+    const loadLerp = dt > 0 ? 1 - Math.exp(-3.5 * Math.min(0.05, dt)) : 0.2;
+    this.vfxLoadFactor += (rawDensityLoad - this.vfxLoadFactor) * loadLerp;
+    if (this.rimLight) {
+      this.rimLight.position.set(this.camX - 24, 22, this.camZ - 20);
+      this.rimLight.target.position.set(this.camX, 0, this.camZ);
+    }
     weaponChromaticUniforms.uTime.value = vfxTime;
     this.constellationStarPool.count = 0;
     this.syncPoolCounts(this.lockedSpherePool, 0);
@@ -21132,6 +21275,19 @@ export class MonolithSceneRenderer {
       const specHue = (engine.elapsedSec * 0.26 + i * 0.19) % 1.0;
       _color.setHSL(specHue, 0.92, 0.64 + m.pulseFlash * 0.2);
       this.minkowskiInnerPool.setColorAt(minkIdx, _color);
+
+      // Crisp architectural Minkowski ground resonance anchor ring (shows exact convergence & taunt pulse)
+      _pos.set(m.x, 0.085 + (i % 3) * 0.003, m.z);
+      _quat.identity();
+      _scale.setScalar(m.scale * (1.05 + m.pulseFlash * 0.22 + (m.converging ? 0.18 : 0)));
+      _mat4.compose(_pos, _quat, _scale);
+      this.minkowskiRingPool.setMatrixAt(minkIdx, _mat4);
+      _color.setRGB(
+        Math.max(0.2, Math.min(1.0, m.hpRatio)),
+        Math.min(1.0, m.pulseFlash + m.tauntPulse * 0.6 + (m.converging ? 0.55 : 0)),
+        (i * 0.27) % 1.0
+      );
+      this.minkowskiRingPool.setColorAt(minkIdx, _color);
       minkIdx++;
     }
     // Remote Co-op Allies' continuous Minkowski Mirrors (synced via minkowskiRank)
@@ -21165,12 +21321,20 @@ export class MonolithSceneRenderer {
         this.minkowskiInnerPool.setMatrixAt(minkIdx, _mat4);
         _color.setHSL((engine.elapsedSec * 0.26 + (rp.slot + c) * 0.19) % 1.0, 0.92, 0.64);
         this.minkowskiInnerPool.setColorAt(minkIdx, _color);
+
+        _pos.set(mx, 0.085, mz);
+        _quat.identity();
+        _scale.setScalar(scale * 1.04);
+        _mat4.compose(_pos, _quat, _scale);
+        this.minkowskiRingPool.setMatrixAt(minkIdx, _mat4);
+        _color.setRGB(1.0, 0.2, ((rp.slot + c) * 0.27) % 1.0);
+        this.minkowskiRingPool.setColorAt(minkIdx, _color);
         minkIdx++;
       }
     }
     this.syncInstancedMesh(this.minkowskiOuterPool, minkIdx, true);
     this.syncInstancedMesh(this.minkowskiInnerPool, minkIdx, true);
-    this.syncInstancedMesh(this.minkowskiRingPool, 0, false);
+    this.syncInstancedMesh(this.minkowskiRingPool, minkIdx, true);
 
     // 3. Fractal Diapason resonant enemy halos & floating tuning prisms (synced with tightened frequency radius)
     let resIdx = 0;
@@ -23487,16 +23651,22 @@ export class MonolithSceneRenderer {
     }
     this.syncInstancedMesh(this.beamInnerPool, beamInnerIdx, true);
     this.syncInstancedMesh(this.arcPool, arcIdx, true);
+    const clarityScale = this.combatClarity === 'clean' ? 0.58 : 1.0;
+    const densityThrottle = Math.max(0.45, (1.0 - this.vfxLoadFactor * 0.42) * clarityScale);
+    const effectiveFlareCap = Math.max(12, Math.round(this.qualityConfig.maxFlares * densityThrottle));
     this.syncInstancedMesh(
       this.beamFlarePool,
-      Math.min(flareIdx, this.qualityConfig.maxFlares),
+      Math.min(flareIdx, effectiveFlareCap),
       true
     );
 
     // Multi-wave Seismic Shockwaves & Translucent 3D Sphere Under-Layer
     let ringIdx = 0;
     let sphereIdx = 0;
-    const maxRingsBudget = Math.min(MAX_RINGS, this.qualityConfig.maxRings);
+    const maxRingsBudget = Math.max(
+      10,
+      Math.min(MAX_RINGS, Math.round(this.qualityConfig.maxRings * (this.combatClarity === 'clean' ? 0.68 : 1.0 - this.vfxLoadFactor * 0.24)))
+    );
     for (let i = 0; i < engine.rings.length && ringIdx < maxRingsBudget; i++) {
       const r = engine.rings[i];
       if (!this.isWorldVisible(r.x, r.z, r.radius + 1.0, r.showSphere ? r.radius * 0.7 : 0.4)) {
@@ -24053,7 +24223,12 @@ export class MonolithSceneRenderer {
     // Multi-shape Physical Disassembly Shards & Teleport Dust Puffs
     const shardCounts = this._shardCounts;
     const shardOutlineCounts = this._shardOutlineCounts;
-    const maxShardsPerShape = Math.min(MAX_SHARDS_PER_SHAPE, this.qualityConfig.maxShardsPerShape);
+    const shardDensityScale =
+      (this.combatClarity === 'clean' ? 0.55 : 1.0) * (1.0 - this.vfxLoadFactor * 0.38);
+    const maxShardsPerShape = Math.max(
+      10,
+      Math.min(MAX_SHARDS_PER_SHAPE, Math.round(this.qualityConfig.maxShardsPerShape * shardDensityScale))
+    );
     const drawShardOutlines = this.smoothShardOutlineFactor > 0.02;
     for (let s = 0; s < SHARD_SHAPES.length; s++) {
       const shape = SHARD_SHAPES[s];

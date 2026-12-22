@@ -1367,7 +1367,7 @@ export function LeaderboardModal({
                       twSnap.status === 'connected'
                         ? 'bg-[#10B981]'
                         : twSnap.status === 'connecting' || twSnap.status === 'reconnecting'
-                          ? 'bg-[#F59E0B] animate-pulse'
+                          ? 'bg-[#F59E0B]'
                           : 'bg-[#A1A1AA]'
                     }`}
                   />

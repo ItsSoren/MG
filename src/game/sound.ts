@@ -877,6 +877,93 @@ class DimensionalAudio {
     osc.stop(t + 0.52);
   }
 
+  playTelegraphLock(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('telegraph_lock', 240)) return;
+    const t = ctx.currentTime;
+    const dest = this.getDest(ctx);
+    // Subtle crisp two-tone optical lock ping (never harsh or fatiguing)
+    [980, 1320].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = t + idx * 0.042;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.032, start);
+      gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.065);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(start);
+      osc.stop(start + 0.07);
+    });
+  }
+
+  playMiniBossBreak(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('miniboss_break', 180)) return;
+    const t = ctx.currentTime;
+    const dest = this.getDest(ctx);
+    // Crisp crystalline chord + punchy low thump
+    const sub = ctx.createOscillator();
+    const subG = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(145, t);
+    sub.frequency.exponentialRampToValueAtTime(48, t + 0.24);
+    subG.gain.setValueAtTime(0.085, t);
+    subG.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    sub.connect(subG);
+    subG.connect(dest);
+    sub.start(t);
+    sub.stop(t + 0.27);
+
+    [587.33, 880, 1174.66].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      const start = t + i * 0.025;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      g.gain.setValueAtTime(0.042, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(start);
+      osc.stop(start + 0.23);
+    });
+  }
+
+  playBossExecute(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('boss_execute', 350)) return;
+    const t = ctx.currentTime;
+    const dest = this.getDest(ctx);
+    // Deep architectural sub-drop + resonant fifth chime
+    const sub = ctx.createOscillator();
+    const subG = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(118, t);
+    sub.frequency.exponentialRampToValueAtTime(34, t + 0.55);
+    subG.gain.setValueAtTime(0.115, t);
+    subG.gain.exponentialRampToValueAtTime(0.001, t + 0.58);
+    sub.connect(subG);
+    subG.connect(dest);
+    sub.start(t);
+    sub.stop(t + 0.6);
+
+    [293.66, 440, 587.33, 880].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      const start = t + 0.03 + i * 0.045;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      g.gain.setValueAtTime(0.052, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.38);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(start);
+      osc.stop(start + 0.4);
+    });
+  }
+
   playDeathFreeze(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

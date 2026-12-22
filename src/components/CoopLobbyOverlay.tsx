@@ -303,7 +303,7 @@ export const CoopLobbyOverlay: React.FC<CoopLobbyOverlayProps> = ({
     twStatus === 'connected'
       ? { label: isFr ? 'En direct' : 'Live', dot: 'bg-[#10B981]' }
       : twStatus === 'connecting' || twStatus === 'reconnecting'
-        ? { label: isFr ? 'Synchro...' : 'Syncing...', dot: 'bg-[#F59E0B] animate-pulse' }
+        ? { label: isFr ? 'Synchro...' : 'Syncing...', dot: 'bg-[#F59E0B]' }
         : { label: isFr ? 'Hors ligne' : 'Offline', dot: 'bg-[#E11D48]' };
 
   const readyCountLabel =
