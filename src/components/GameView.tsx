@@ -4826,7 +4826,7 @@ export function GameView() {
         : 'bg-[#F4F4F5] text-[#18181B] border-[#52525B]';
 
   return (
-    <div className="relative w-screen h-screen min-h-[100dvh] overflow-hidden bg-[#0e0e10] text-[#0E0E10] select-none touch-none">
+    <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#0e0e10] text-[#0E0E10] select-none touch-none">
       {/* Isolated WebGL Mount — zero backdrop-blur overlays above, full physical screen height */}
       <div
         ref={canvasMountRef}

@@ -65,6 +65,34 @@ export const NEWS_ENTRIES: NewsEntry[] = [
     },
   },
   {
+    id: 'upd_2026_12_22_v03_04',
+    dateLabelFr: '22 déc. 2026',
+    dateLabelEn: 'Dec 22, 2026',
+    version: 'v03.04.000',
+    categoryFr: 'Polissage & Visuels',
+    categoryEn: 'Polish & Visuals',
+    titleFr: 'V3.04 : Astrolabe de Stase, Barrière Décagonale & Dash Fluide',
+    titleEn: 'V3.04: Stasis Astrolabe, Decagonal Barrier & Smooth Enemy Dash',
+    summaryFr:
+      'Refonte architecturale de l’horloge de Stase, passage des Barrières 3D en arc décagonal, dash fluide avec ease-out pour les ennemis spéciaux, ajustements Diapason/Prisme et optimisations mobile portrait.',
+    summaryEn:
+      'Architectural Stasis astrolabe dial rework, decagonal 3D Barrier arc, smooth ease-out enemy dashes, Diapason/Prism tuning, and mobile portrait polish.',
+    highlightsFr: [
+      'Horloge de Stase refaite en astrolabe architectural fin (or, cyan et obsidienne)',
+      'Barrière 3D décagonale (10 faces) : max 6 murs en standard, 8 en Cage Prismatique avec ponts laser visibles, zéro dégât des projectiles alliés (ricochet uniquement)',
+      'Dash ennemi fluide en ease-out : le modificateur Glitch déclenche une ruée (anneau sombre + éclats glitch_light), traînées enrichies pour Esquive de Phase et Dash Temporel',
+      'Équilibrage : suppression du double facteur 0,28 sur le Diapason et affinage du rayon de pack du Prisme',
+      'Mobile portrait : plafond DPR 2.0 en Élevé, plein écran 100dvh, compteurs de fin de partie allégés et contraste hostile renforcé pour les orbes ennemis sans teinte explicite',
+    ],
+    highlightsEn: [
+      'Stasis clock redesigned as a crisp architectural astrolabe dial (gold, cyan, and obsidian)',
+      'Decagonal (10-face) 3D Barrier: max 6 standard walls, 8 in Prism Cage with visible laser bridge gaps, zero damage from player projectiles (ricochet only)',
+      'Smooth ease-out enemy dashes: Glitch modifier now performs a lunge dash (dark ring + glitch_light shards), plus richer Phase Dodge and Temporal Dash trails',
+      'Tuning: removed duplicate 0.28 scaling factor on Diapason and refined Prism Array pack radius',
+      'Mobile portrait polish: High preset DPR capped at 2.0, full-screen 100dvh, throttled Game Over showcase counters, and higher-contrast hostile fallback tint on enemy_orb projectiles',
+    ],
+  },
+  {
     id: 'upd_2026_12_21_v3_rebalance',
     dateLabelFr: '21 déc. 2026',
     dateLabelEn: 'Dec 21, 2026',

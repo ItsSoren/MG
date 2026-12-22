@@ -68,6 +68,27 @@ interface ParticleTrack {
 // Reusable math scratchpads outside render loop for zero GC
 const _tempPos = new THREE.Vector3();
 
+let _cachedIsSoftwareGl: boolean | null = null;
+function detectSoftwareGl(): boolean {
+  if (_cachedIsSoftwareGl !== null) return _cachedIsSoftwareGl;
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) {
+      _cachedIsSoftwareGl = true;
+      return true;
+    }
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    _cachedIsSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    _cachedIsSoftwareGl = true;
+  }
+  return _cachedIsSoftwareGl;
+}
+
 function buildOutlinedTrophyGroup(
   geom: THREE.BufferGeometry,
   edgeGeom: THREE.EdgesGeometry,
@@ -155,20 +176,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
     const initialW = Math.max(240, mount.clientWidth || container.clientWidth || 440);
     const initialH = Math.max(96, mount.clientHeight || 124);
 
-    const isSoftwareGl = (() => {
-      try {
-        const probe = document.createElement('canvas');
-        const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-        if (!gl) return true;
-        const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-        const gpu = String(gl.getParameter(param));
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-      } catch {
-        return true;
-      }
-    })();
+    const isSoftwareGl = detectSoftwareGl();
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, initialW / initialH, 0.1, 100);
@@ -333,6 +341,9 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
     let impactsCount = 0;
     let lastFrameMs = performance.now();
     let softGlAccum = 0;
+    let idleAccum = 0;
+    let lastCounterFlushMs = -40;
+    let flushedFinal = false;
 
     setDisplayedRunKills(0);
     setDisplayedEquivKills(resolvedPrevEquiv);
@@ -343,19 +354,32 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       const rawDt = Math.min((nowMs - lastFrameMs) / 1000, 0.1);
       lastFrameMs = nowMs;
 
+      const isIdleAmbient = totalElapsedSec >= animationTotalSec;
+      let dt = Math.max(0.001, rawDt);
+
       if (isSoftwareGl) {
         softGlAccum += rawDt;
-        if (softGlAccum < 1 / 28) {
+        const minInterval = isIdleAmbient ? 0.066 : 1 / 28;
+        if (softGlAccum < minInterval) {
           animId = requestAnimationFrame(animate);
           return;
         }
         totalElapsedSec += softGlAccum;
+        dt = Math.max(0.001, softGlAccum);
         softGlAccum = 0;
+      } else if (isIdleAmbient) {
+        idleAccum += rawDt;
+        if (idleAccum < 0.066) {
+          animId = requestAnimationFrame(animate);
+          return;
+        }
+        totalElapsedSec += idleAccum;
+        dt = Math.max(0.001, idleAccum);
+        idleAccum = 0;
       } else {
         totalElapsedSec += rawDt;
       }
 
-      const dt = Math.max(0.001, rawDt);
       const counterProgress = Math.min(1, totalElapsedSec / animationTotalSec);
       const easedProgress = 1 - Math.pow(1 - counterProgress, 3);
       const currentRunKills =
@@ -369,16 +393,26 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
           ? resolvedNewPct
           : resolvedPrevPct + (resolvedNewPct - resolvedPrevPct) * easedProgress;
 
-      if (currentRunKills !== lastShownRun) {
-        lastShownRun = currentRunKills;
-        setDisplayedRunKills(currentRunKills);
-      }
-      if (currentEquivKills !== lastShownCareer) {
-        lastShownCareer = currentEquivKills;
-        setDisplayedEquivKills(currentEquivKills);
-        setDisplayedPct(currentPct);
-      } else if (counterProgress >= 1) {
-        setDisplayedPct(resolvedNewPct);
+      const shouldFlushFinal = counterProgress >= 1 && !flushedFinal;
+      if (shouldFlushFinal || (!flushedFinal && nowMs - lastCounterFlushMs >= 40)) {
+        let didFlush = false;
+        if (currentRunKills !== lastShownRun || shouldFlushFinal) {
+          lastShownRun = currentRunKills;
+          setDisplayedRunKills(currentRunKills);
+          didFlush = true;
+        }
+        if (currentEquivKills !== lastShownCareer || shouldFlushFinal) {
+          lastShownCareer = currentEquivKills;
+          setDisplayedEquivKills(currentEquivKills);
+          setDisplayedPct(shouldFlushFinal ? resolvedNewPct : currentPct);
+          didFlush = true;
+        }
+        if (didFlush) {
+          lastCounterFlushMs = nowMs;
+        }
+        if (shouldFlushFinal) {
+          flushedFinal = true;
+        }
       }
 
       if (completedTiersInRun.length > 0 && counterProgress >= 0.85) {

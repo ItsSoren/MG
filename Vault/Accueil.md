@@ -1,4 +1,4 @@
-# Magic Geometry · v02.20.000
+# Magic Geometry · v03.04.000
 Point de départ pour Obsidian et les assistants. Ouvrir le dossier Vault comme coffre. Exécuter les commandes depuis la racine du jeu.
 
 | Besoin | Note | Commande rapide |

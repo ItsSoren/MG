@@ -5687,6 +5687,10 @@ function createChronoDialMaterial(): THREE.ShaderMaterial {
       varying vec3 vColor;
       uniform float uTime;
 
+      float lineBand(float d, float halfW) {
+        return 1.0 - smoothstep(halfW * 0.55, halfW, abs(d));
+      }
+
       void main() {
         vec2 p = (vUv - 0.5) * 2.0;
         float r = length(p);
@@ -5696,38 +5700,65 @@ function createChronoDialMaterial(): THREE.ShaderMaterial {
         float seed = vColor.g * 6.2831;
         float ang = atan(p.y, p.x);
 
-        // Outer & inner gilded astronomical clock rings
-        float outerRing = 1.0 - smoothstep(0.015, 0.042, abs(r - 0.94));
-        float midRing = 1.0 - smoothstep(0.012, 0.032, abs(r - 0.68));
-        float hubRing = 1.0 - smoothstep(0.015, 0.04, abs(r - 0.14));
+        // Architectural double-bezel astrolabe rings (hairline crisp, never blurry)
+        float outerBezel = lineBand(r - 0.96, 0.018);
+        float outerTrim  = lineBand(r - 0.905, 0.008);
+        float innerRing  = lineBand(r - 0.64, 0.011);
+        float hubRing    = lineBand(r - 0.13, 0.014);
 
-        // 12 crisp radial clock-hour numerals/ticks rotating gently
-        float rotAng = ang - uTime * 0.22 + seed;
-        float sector = abs(fract(rotAng / (6.2831853 / 12.0) + 0.5) - 0.5) * 2.0;
-        float tickLine = (1.0 - smoothstep(0.04, 0.12, sector)) * step(0.72, r) * step(r, 0.93);
+        // Subtle dashed vernier ring counter-rotating between inner and outer bezels
+        float dashAng = ang + uTime * 0.18 + seed;
+        float dashPattern = step(0.35, fract(dashAng / (6.2831853 / 36.0)));
+        float vernierRing = lineBand(r - 0.77, 0.008) * dashPattern;
 
-        // Sweeping minute & hour geometric hands
-        float minAng = -uTime * 1.45 + seed;
-        float hrAng = -uTime * 0.36 + seed;
+        // 12 precision radial tick marks + 4 cardinal major markers
+        float rotAng = ang - uTime * 0.14 + seed;
+        float sec12 = abs(fract(rotAng / (6.2831853 / 12.0) + 0.5) - 0.5) * 2.0;
+        float minorTick = (1.0 - smoothstep(0.014, 0.032, sec12)) * step(0.81, r) * step(r, 0.90);
+        float sec4 = abs(fract(rotAng / (6.2831853 / 4.0) + 0.5) - 0.5) * 2.0;
+        float majorTick = (1.0 - smoothstep(0.016, 0.038, sec4)) * step(0.65, r) * step(r, 0.955);
+
+        // Delicate orthogonal crosshair lines inside the dial
+        float crossX = (1.0 - smoothstep(0.004, 0.011, abs(p.x))) * step(0.16, r) * step(r, 0.62);
+        float crossY = (1.0 - smoothstep(0.004, 0.011, abs(p.y))) * step(0.16, r) * step(r, 0.62);
+        float crossHair = max(crossX, crossY) * 0.28;
+
+        // Razor-sharp sweeping minute & hour chronometer needles with counterweights
+        float minAng = -uTime * 1.15 + seed;
+        float hrAng  = -uTime * 0.28 + seed;
         vec2 minDir = vec2(cos(minAng), sin(minAng));
-        vec2 hrDir = vec2(cos(hrAng), sin(hrAng));
-        float minDist = abs(p.x * (-minDir.y) + p.y * minDir.x);
-        float minHand = (1.0 - smoothstep(0.012, 0.028, minDist)) * step(0.0, dot(p, minDir)) * step(r, 0.84);
-        float hrDist = abs(p.x * (-hrDir.y) + p.y * hrDir.x);
-        float hrHand = (1.0 - smoothstep(0.018, 0.036, hrDist)) * step(0.0, dot(p, hrDir)) * step(r, 0.54);
+        vec2 hrDir  = vec2(cos(hrAng), sin(hrAng));
+        float minDot = dot(p, minDir);
+        float minPerp = abs(p.x * (-minDir.y) + p.y * minDir.x);
+        float minHand = (1.0 - smoothstep(0.004, 0.012, minPerp)) * step(-0.14, minDot) * step(minDot, 0.85);
+        float hrDot = dot(p, hrDir);
+        float hrPerp = abs(p.x * (-hrDir.y) + p.y * hrDir.x);
+        float hrHand = (1.0 - smoothstep(0.007, 0.018, hrPerp)) * step(-0.10, hrDot) * step(hrDot, 0.56);
 
-        // Subtle temporal dilation field fill
-        float pulse = 0.5 + 0.5 * sin(uTime * 3.5 - r * 8.0 + seed);
-        float fill = (0.14 + 0.08 * pulse) * (1.0 - smoothstep(0.88, 1.0, r));
+        // Subtle diamond jewel at center hub
+        float hubDiamond = 1.0 - smoothstep(0.045, 0.075, abs(p.x) + abs(p.y));
 
-        vec3 goldCol = vec3(0.92, 0.76, 0.30);
-        vec3 chronoBlue = vec3(0.22, 0.74, 0.97);
-        float lineMask = clamp(outerRing + midRing * 0.75 + hubRing + tickLine * 0.9 + minHand + hrHand, 0.0, 1.0);
-        vec3 col = mix(chronoBlue * 0.85, goldCol, clamp(outerRing + tickLine + hrHand * 0.8, 0.0, 1.0));
-        col = mix(col, vec3(0.95, 0.98, 1.0), minHand * 0.65);
+        // Translucent dark-slate drafting tint (lets floor grid shine cleanly underneath!)
+        float scanWave = 0.5 + 0.5 * sin(uTime * 2.6 - r * 11.0 + seed);
+        float rimGlow = exp(-abs(r - 0.90) * 14.0) * (0.14 + 0.08 * scanWave);
+        float glassFill = 0.065 * (1.0 - smoothstep(0.62, 0.96, r)) + rimGlow;
 
-        float fadeEdge = smoothstep(0.0, 0.15, lifeRatio) * smoothstep(0.0, 0.08, 1.0 - lifeRatio + 0.08);
-        float alpha = clamp(fill + lineMask * 0.78, 0.0, 0.92) * fadeEdge;
+        vec3 obsidian = vec3(0.05, 0.08, 0.12);
+        vec3 brass = vec3(0.86, 0.69, 0.28);
+        vec3 cyanEdge = vec3(0.28, 0.78, 0.98);
+        vec3 ivory = vec3(0.95, 0.96, 0.99);
+
+        float brassMask = clamp(outerBezel + outerTrim * 0.65 + majorTick + minorTick * 0.8 + vernierRing * 0.7 + hubRing, 0.0, 1.0);
+        float cyanMask = clamp(innerRing * 0.85 + crossHair + rimGlow * 1.4, 0.0, 1.0);
+        float needleMask = clamp(minHand + hrHand * 0.9 + hubDiamond, 0.0, 1.0);
+
+        vec3 col = mix(obsidian, cyanEdge, cyanMask * 0.72);
+        col = mix(col, brass, brassMask);
+        col = mix(col, ivory, needleMask * 0.92);
+
+        float lineAlpha = clamp(brassMask * 0.86 + innerRing * 0.6 + crossHair + needleMask * 0.92, 0.0, 0.95);
+        float fadeEdge = smoothstep(0.0, 0.16, lifeRatio) * smoothstep(0.0, 0.08, 1.0 - lifeRatio + 0.08);
+        float alpha = clamp(glassFill + lineAlpha, 0.0, 0.92) * fadeEdge;
         gl_FragColor = vec4(col, alpha);
         #include <fog_fragment>
         #include <tonemapping_fragment>
@@ -21420,7 +21451,7 @@ export class MonolithSceneRenderer {
         }
       } else if (p.kind === 'enemy_orb' && enemyOrbIdx < MAX_ENEMY_ORBS) {
         if (!this.isWorldVisible(p.x, p.z, p.radius + 1.4, 2.2)) continue;
-        const projHex = p.visualColorHex ?? 0x38bdf8;
+        const projHex = p.visualColorHex ?? 0xff3b5c;
         const pSpd = Math.hypot(p.vx, p.vz);
         const orbYaw = pSpd > 0.05 ? Math.atan2(p.vx, p.vz) : p.spin;
         const orbS = Math.max(1.38, p.radius * 2.45);

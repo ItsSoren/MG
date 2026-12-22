@@ -78,17 +78,20 @@ export interface BarrierMirrorPulseEvent {
   areaMult: number;
 }
 
-const OCTAGON_SIDES = 8;
+const DECAGON_SIDES = 10;
+const MAX_STANDARD_SEGMENTS = 6;
+const ULTIMATE_ARC_SEGMENTS = 8;
 
-// Precomputed evenly-spaced dispersed octagon face layouts for Perimeter / split walls (1..7 segments)
+// Precomputed evenly-spaced dispersed decagon face layouts (1..8 segments on a 10-sided ring)
 const DISPERSED_FACE_PATTERNS: Record<number, readonly number[]> = {
   1: [0],
-  2: [0, 4],
-  3: [0, 3, 6],
-  4: [0, 2, 4, 6],
-  5: [0, 1, 3, 5, 6],
-  6: [0, 1, 3, 4, 6, 7],
-  7: [0, 1, 2, 4, 5, 6, 7],
+  2: [0, 5],
+  3: [0, 3, 7],
+  4: [0, 2, 5, 7],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 1, 3, 5, 6, 8],
+  7: [0, 1, 2, 4, 5, 7, 8],
+  8: [0, 1, 2, 3, 5, 6, 7, 8],
 };
 
 function closestPointOnSegment(
@@ -162,12 +165,14 @@ export class Barrier3DSystem {
     const isPerimeter = branch === 'barrier_var_perimeter';
     const isPrismCage = ult === 'barrier_ult_prism_cage';
 
-    let segmentCount = Math.min(OCTAGON_SIDES, effRank + 1); // 2..7 across ranks before modifiers
-    if (isCitadel || isPerimeter) segmentCount += 1;
-    if (isPrismCage) segmentCount = OCTAGON_SIDES;
-    segmentCount = Math.max(1, Math.min(OCTAGON_SIDES, segmentCount));
+    // Circular 10-sided decagon arc: max 6 segments standard, 8 segments with Prism Cage ultimate
+    let segmentCount = Math.min(MAX_STANDARD_SEGMENTS, effRank + 1);
+    if (isCitadel || isPerimeter) segmentCount = Math.min(MAX_STANDARD_SEGMENTS, segmentCount + 1);
+    if (isPrismCage) segmentCount = ULTIMATE_ARC_SEGMENTS;
+    segmentCount = Math.max(1, Math.min(isPrismCage ? ULTIMATE_ARC_SEGMENTS : MAX_STANDARD_SEGMENTS, segmentCount));
 
     // Destructible barrier HP: 140 HP at rank 1 + 140 HP per rank (Citadel reinforces wall HP by +35%)
+    // Note: player projectiles only ricochet off barriers and NEVER damage wall HP.
     const wallMaxHp = Math.round(effRank * 140 * (isCitadel ? 1.35 : 1.0));
     const isMirror = ult === 'barrier_ult_mirror';
     const eruptionDmg =
@@ -178,27 +183,29 @@ export class Barrier3DSystem {
     const height = (isCitadel ? 3.95 : 3.25) * Math.min(1.25, 0.95 + spread * 0.1);
     const halfThick = isCitadel ? 0.28 : 0.20;
 
-    // Pick octagon face indices cleanly:
-    // - Prism Cage: full 8-sided enclosure centered on baseAngle
+    // Pick decagon face indices cleanly:
+    // - Prism Cage: dramatic 8/10 circular arc (nearly closed ring, intentional 2-segment gap)
     // - Citadel & contiguous casts: welded curved arc centered on baseAngle (facing nearest threat)
-    // - Perimeter / split casts: evenly spaced distinct flank walls with zero clipping between adjacent faces
+    // - Perimeter / split casts: evenly spaced distinct flank walls on the 10-sided circle
     const useContiguous =
       isPrismCage ||
       isCitadel ||
       segmentCount === 1 ||
-      (!isPerimeter && rand() < 0.55);
+      (!isPerimeter && rand() < 0.72);
 
     const chosenFaces: Array<{ faceIdx: number; groupId: number }> = [];
     let rotOffset = baseAngle;
 
     if (isPrismCage) {
-      for (let i = 0; i < OCTAGON_SIDES; i++) {
+      const centerShift = ((ULTIMATE_ARC_SEGMENTS - 1) * 0.5 * (Math.PI * 2)) / DECAGON_SIDES;
+      rotOffset = baseAngle - centerShift;
+      for (let i = 0; i < ULTIMATE_ARC_SEGMENTS; i++) {
         chosenFaces.push({ faceIdx: i, groupId: 0 });
       }
     } else if (useContiguous) {
       // Center the contiguous curved arc around baseAngle so the rampart rises facing oncoming enemies
-      const centerShift = ((segmentCount - 1) * 0.5 * (Math.PI * 2)) / OCTAGON_SIDES;
-      rotOffset = baseAngle - centerShift + (rand() - 0.5) * 0.18;
+      const centerShift = ((segmentCount - 1) * 0.5 * (Math.PI * 2)) / DECAGON_SIDES;
+      rotOffset = baseAngle - centerShift + (rand() - 0.5) * 0.16;
       for (let i = 0; i < segmentCount; i++) {
         chosenFaces.push({ faceIdx: i, groupId: 0 });
       }
@@ -212,20 +219,20 @@ export class Barrier3DSystem {
       let nextGroup = 0;
       for (let i = 0; i < sorted.length; i++) {
         const f = sorted[i];
-        const prev = (f + OCTAGON_SIDES - 1) % OCTAGON_SIDES;
+        const prev = (f + DECAGON_SIDES - 1) % DECAGON_SIDES;
         if (i > 0 && sorted[i - 1] === prev) {
           groupByFace.set(f, groupByFace.get(prev)!);
         } else {
           groupByFace.set(f, nextGroup++);
         }
       }
-      // Wrap-around check: if face 7 and face 0 are both present, weld them to group 0 so corners match!
-      if (faceSet.has(0) && faceSet.has(OCTAGON_SIDES - 1)) {
-        const g7 = groupByFace.get(OCTAGON_SIDES - 1)!;
+      // Wrap-around check: if last face and face 0 are both present, weld them to group 0 so corners match!
+      if (faceSet.has(0) && faceSet.has(DECAGON_SIDES - 1)) {
+        const gLast = groupByFace.get(DECAGON_SIDES - 1)!;
         const g0 = groupByFace.get(0)!;
-        if (g7 !== g0) {
+        if (gLast !== g0) {
           for (const [f, g] of groupByFace) {
-            if (g === g7) groupByFace.set(f, g0);
+            if (g === gLast) groupByFace.set(f, g0);
           }
         }
       }
@@ -243,21 +250,21 @@ export class Barrier3DSystem {
       let ringR = groupRadii.get(groupId);
       if (ringR === undefined) {
         ringR = isPrismCage
-          ? (6.4 + rand() * 1.4) * spread
-          : (5.4 + rand() * 2.8) * spread;
+          ? (6.6 + rand() * 1.1) * spread
+          : (5.8 + rand() * 2.2) * spread;
         groupRadii.set(groupId, ringR);
       }
 
-      const faceAngle = rotOffset + (faceIdx * (Math.PI * 2)) / OCTAGON_SIDES;
+      const faceAngle = rotOffset + (faceIdx * (Math.PI * 2)) / DECAGON_SIDES;
       const nx = Math.cos(faceAngle); // outward away from (ox, oz)
       const nz = Math.sin(faceAngle);
       const tx = -nz;
       const tz = nx;
 
-      // Prism Cage leaves crisp ~28% laser-gate doorways bridged by slicing optical beams;
-      // normal/Citadel/Perimeter walls overlap by 4% so contiguous corners seal cleanly.
-      const edgeFill = isPrismCage ? 0.72 : 1.04;
-      const halfLen = ringR * Math.tan(Math.PI / OCTAGON_SIDES) * edgeFill;
+      // Prism Cage leaves clean optical laser-gate seams along the 8/10 circular arc;
+      // normal/Citadel/Perimeter walls overlap slightly (3%) so contiguous decagon joints seal smoothly.
+      const edgeFill = isPrismCage ? 0.70 : 1.03;
+      const halfLen = ringR * Math.tan(Math.PI / DECAGON_SIDES) * edgeFill;
       const cx = ox + nx * ringR;
       const cz = oz + nz * ringR;
       const x0 = cx - tx * halfLen;

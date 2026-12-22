@@ -146,7 +146,7 @@ export const GRAPHICS_QUALITY_CONFIGS: Record<GraphicsQualityPreset, GraphicsQua
   high: {
     id: 'high',
     maxDprDesktop: 3.0,
-    maxDprMobile: 3.0,
+    maxDprMobile: 2.0,
     shadowsEnabled: true,
     shadowMapSize: 1024,
     postProcessing: true,

@@ -275,7 +275,7 @@ for (const id of ['trail', 'vortex', 'prism_array', 'scythe', 'hyperfold', 'star
   advance(30);
   assert.ok(prism.sourceY > 17.3);
   eq(e.weaponCooldowns.prism_array, 2.75 * 1.33);
-  eq(prism.radius, (3.4 + 0.28) * Math.min(2.5, e.computeStats().areaMult) * 0.5);
+  eq(prism.radius, (3.4 + 0.28) * Math.min(2.5, e.computeStats().areaMult) * 0.65);
   advance(60);
   assert.ok(prism.prismChargeSoundPlayed);
   assert.ok(!prism.bifrostTriggered);
@@ -947,7 +947,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   console.log('Zone targeting (Monolithe/Guillotine/Pylône random, Vortex targeted cluster aim w/ random fallback): OK');
 }
 
-// Barrière 3D (barrier_3d): polygonal octagon wall segments rising around player, blocking enemies, ricocheting shots, shuriken-gated CD
+// Barrière 3D (barrier_3d): polygonal decagon wall segments rising around player, blocking enemies, ricocheting shots, shuriken-gated CD
 {
   const e = make();
   fire(e, 'barrier_3d', 1);
@@ -1022,7 +1022,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   e.step(1 / 60, 16 / 9);
   eq(e.weaponCooldowns.barrier_3d, 1.5);
 
-  // Rank 6 spawns 7 segments lasting 11s (1s rise + 10s hold); prism cage spawns 8 segments + links
+  // Rank 6 spawns 6 segments lasting 11s (1s rise + 10s hold); prism cage spawns 8 segments + links
   const eMax = make();
   eMax.weaponUltimates.barrier_3d = 'barrier_ult_prism_cage';
   fire(eMax, 'barrier_3d', 6);
@@ -1032,9 +1032,9 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 
   const e6 = make();
   fire(e6, 'barrier_3d', 6);
-  assert.equal(e6.barrier3d.walls.length, 7);
+  assert.equal(e6.barrier3d.walls.length, 6);
   eq(e6.barrier3d.walls[0].maxLife, 11.0);
-  console.log('Barrière 3D (barrier_3d): 2..7/8 octagon segments, 1s rise + 5..10s hold, physical blocking, ricochet & gated CD OK');
+  console.log('Barrière 3D (barrier_3d): 2..6/8 decagon segments, 1s rise + 5..10s hold, physical blocking, ricochet & gated CD OK');
 }
 
 // 6 Starter Weapons Unlock Order + New Weapon: Salve Cubique (cube_volley)
@@ -1589,7 +1589,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 
   const eb6 = make();
   fire(eb6, 'barrier_3d', 6);
-  assert.equal(eb6.barrier3d.walls.length, 7);
+  assert.equal(eb6.barrier3d.walls.length, 6);
   eq(eb6.barrier3d.walls[0].maxHp, 840);
 
   // Citadel +35% wall HP (1134 HP at rank 6) + Fortress knockback
@@ -1652,7 +1652,22 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(em.projectiles.some((p) => p.kind === 'lance' && p.isMini), 'Mirror Prism must spawn reflected counter-lance');
   assert.ok(mw.hp < wallHpBefore, 'Enemy orb impact must damage the barrier wall');
 
-  console.log('Barrier 3D HP (140/rk), shattering shards, Citadel/Fortress/Prism Cage/Mirror OK');
+  // Player projectiles (e.g., lance) must ricochet off barrier_3d walls and deal 0 damage
+  const wallHpBeforePlayer = mw.hp;
+  const playerLance = {
+    id: 99302, kind: 'lance', x: mw.cx - mw.nx * 0.85, z: mw.cz - mw.nz * 0.85, y: 0.9,
+    vx: mw.nx * 24, vy: 0, vz: mw.nz * 24, radius: 0.4, damage: 500, pierce: 1, bouncesLeft: 0,
+    life: 2, maxLife: 2, spin: 0, isAwakened: false, hitIds: new Set(),
+  };
+  em.projectiles = [playerLance];
+  em.updateProjectiles(0.05, 1, 1, 1);
+  assert.equal(mw.hp, wallHpBeforePlayer, 'Player lance projectile must deal 0 damage to barrier_3d walls');
+  assert.ok(
+    playerLance.vx * mw.nx + playerLance.vz * mw.nz < 0,
+    'Player lance projectile must ricochet back off the barrier_3d wall'
+  );
+
+  console.log('Barrier 3D HP (140/rk), shattering shards, player 0-dmg ricochet, Citadel/Fortress/Prism Cage/Mirror OK');
 }
 
 // Ultimate power & bugfix regressions (v02.19.009 audit across all 25 weapons / 78 ultimates)
@@ -2960,6 +2975,44 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   for (let s = 0; s < 16; s++) ePh.step(1 / 30, 16 / 9);
   const lateralDist = Math.abs(dodgedGuardian.z - startZ);
   assert.ok(lateralDist >= 3.8 && lateralDist <= 6.2, `Phase Dodge must dash ~5m sideways in 0.5s, moved ${lateralDist.toFixed(2)}m`);
+
+  // 6b. v03.04.000 — Glitch modifier lunge dash (0.30s normal / 0.38s boss, ease-out, dark ring + glitch_light shards)
+  for (const isBoss of [false, true]) {
+    const eg = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
+    eg.godMode = true;
+    eg.weaponRanks = {};
+    eg.enemies.length = 0;
+    const gl = eg.spawnEnemyAt('cube', 14, 0, false, isBoss, { disableRandomModifier: true });
+    gl.modifier = 'glitch';
+    gl.teleportCooldown = 0;
+    gl.orbChargeTimer = 0;
+    eg.rings.length = 0;
+    eg.shards.length = 0;
+    const dt = 1 / 30;
+    eg.step(dt, 16 / 9);
+    const expectedAfterFirstStep = (isBoss ? 0.38 : 0.30) - dt;
+    assert.ok(
+      (gl.temporalDashTimer ?? 0) > 0 && Math.abs((gl.temporalDashTimer ?? 0) - expectedAfterFirstStep) < 0.02,
+      `glitch ${isBoss ? 'boss' : 'normal'} must start a ${isBoss ? '0.38s' : '0.30s'} lunge dash (got ${(gl.temporalDashTimer ?? 0).toFixed(3)}s)`
+    );
+    const speedStart = Math.hypot(gl.vx, gl.vz);
+    assert.ok(
+      eg.rings.some((r) => r.tone === 'dark'),
+      `glitch ${isBoss ? 'boss' : 'normal'} lunge dash must emit a tone: 'dark' ring`
+    );
+    assert.ok(
+      eg.shards.some((s) => s.tone === 'glitch_light'),
+      `glitch ${isBoss ? 'boss' : 'normal'} lunge dash must spawn glitch_light shards`
+    );
+    // Advance close to end of dash and confirm ease-out deceleration
+    const easeSteps = isBoss ? 8 : 6;
+    for (let s = 0; s < easeSteps; s++) eg.step(dt, 16 / 9);
+    const speedLate = Math.hypot(gl.vx, gl.vz);
+    assert.ok(
+      (gl.temporalDashTimer ?? 0) > 0 && speedLate < speedStart,
+      `glitch ${isBoss ? 'boss' : 'normal'} dash must ease out (start=${speedStart.toFixed(2)}, late=${speedLate.toFixed(2)})`
+    );
+  }
 
   // 7. Power 5 — Dilation Bubble: 4.0s clock dial on ground -> -30% player speed, +30% Guardian speed
   const eDil = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));

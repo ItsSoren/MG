@@ -990,6 +990,7 @@ input:focus-visible {
     scroll-behavior: auto;
   }
   .prism-spectrum-bar,
+  .xp-liquid-bar,
   .hud-energy-pulse,
   .ui-backdrop-enter,
   .ui-panel-enter,

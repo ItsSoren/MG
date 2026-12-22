@@ -8,7 +8,7 @@ import {gameAudio} from '../src/game/sound.ts';
 import {encodeRtcSignalDigits,decodeRtcSignalDigits,encodeBinaryPlayerState,decodeBinaryPlayerState,encodeBinaryHostSync,decodeBinaryHostSync} from '../src/game/coopRtcBridge.ts';
 import {AutoQualityController,evaluateGpuBenchmark} from '../src/game/graphicsQuality.ts';
 for(const k of Object.getOwnPropertyNames(Object.getPrototypeOf(gameAudio)))if(k.startsWith('play'))gameAudio[k]=()=>{};
-assert.deepEqual([1,2,3,4,5,6].map(dodgeDuration),[1,1.3,1.6,1.9,2.2,2.5]);
+assert.deepEqual([1,2,3,4,5,6].map(dodgeDuration),[0.5,0.65,0.8,0.95,1.1,1.25]);
 assert.ok(newer(0,999,1000)&&!newer(999,0,1000));
 const c=new EnemyCorrections();
 const enemies=Array.from({length:12},(_,i)=>({kind:'tetra_dart',syncId:800000+i,x:i,z:0,hp:3}));
@@ -178,24 +178,23 @@ assert.ok(downSeen&&preset==='medium');
     ['boss_leviathan', 'volatile'],
   ]);
 
-  // Guest reconciles exact 3 bosses + modifiers and prunes any phantom boss absent for 2 consecutive host ticks
+  // Guest reconciles up to MAX_SIMULTANEOUS_BOSSES (2) bosses + modifiers and prunes any phantom boss absent for 2 consecutive host ticks
   const guest = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, {
     arenaId: 'base',
     coop: { roomCode: 'boss-sync', twChannelId: 'local', slot: 2, pseudo: 'Guest', isHost: false, seed: 77, initialPlayerCount: 2 },
   }));
   guest.reconcileHostSignalAsGuest({ runState: 'in_game', seed: 77, arenaId: 'base', elapsedSec: 120, bosses: threeBosses });
   const syncedBosses = guest.enemies.filter((en) => en.isBoss && !en.isDecoy);
-  assert.equal(syncedBosses.length, 3);
+  assert.equal(syncedBosses.length, 2);
   assert.deepEqual(syncedBosses.map((b) => [b.kind, b.modifier]), [
     ['boss_architect', 'glitch'],
     ['boss_seraph', 'aegis'],
-    ['boss_leviathan', 'volatile'],
   ]);
-  // Drop boss #3 from Host list: survives 1 missed tick, pruned on 2nd consecutive missed tick
-  guest.reconcileHostSignalAsGuest({ runState: 'in_game', seed: 77, arenaId: 'base', elapsedSec: 121, bosses: threeBosses.slice(0, 2) });
-  assert.equal(guest.enemies.filter((en) => en.isBoss && !en.isDecoy).length, 3);
-  guest.reconcileHostSignalAsGuest({ runState: 'in_game', seed: 77, arenaId: 'base', elapsedSec: 122, bosses: threeBosses.slice(0, 2) });
+  // Drop boss #2 from Host list: survives 1 missed tick, pruned on 2nd consecutive missed tick
+  guest.reconcileHostSignalAsGuest({ runState: 'in_game', seed: 77, arenaId: 'base', elapsedSec: 121, bosses: threeBosses.slice(0, 1) });
   assert.equal(guest.enemies.filter((en) => en.isBoss && !en.isDecoy).length, 2);
+  guest.reconcileHostSignalAsGuest({ runState: 'in_game', seed: 77, arenaId: 'base', elapsedSec: 122, bosses: threeBosses.slice(0, 1) });
+  assert.equal(guest.enemies.filter((en) => en.isBoss && !en.isDecoy).length, 1);
 
   // Full remote skin metadata roundtrip (material + enchant enabled + enchant color)
   const skinBin = encodeBinaryPlayerState({

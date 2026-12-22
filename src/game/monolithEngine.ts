@@ -10366,7 +10366,7 @@ export class MonolithEngine {
 
         const chordGroup = variant === 'diapason_chord' ? ++this.diapasonChordGroupSeq : undefined;
         const markDur = 4.6 + effRank * 0.45 + (isAwakened ? 0.8 : 0);
-        const pulseDmg = baseDmg * 0.5 * 0.28 + 5 + (effRank - 1) * 3.5;
+        const pulseDmg = baseDmg * 1.2;
         for (let i = 0; i < this.laserLockedScratch.length; i++) {
           const tgt = this.laserLockedScratch[i];
           tgt.resonanceTimer = markDur;
@@ -10377,7 +10377,7 @@ export class MonolithEngine {
           tgt.resonanceVariant = variant;
           if (chordGroup !== undefined) tgt.resonanceGroupId = chordGroup;
 
-          this.damageEnemy(tgt, baseDmg * 0.65 * 0.28 + 5 + (effRank - 1) * 4.5, false);
+          this.damageEnemy(tgt, baseDmg * 1.5, false);
           this.beams.push({
             id: this.nextId++,
             x1: ox,
@@ -10546,7 +10546,7 @@ export class MonolithEngine {
           z: cPos.z,
           tx: cPos.x,
           tz: cPos.z,
-          radius: (3.4 + effRank * 0.28) * Math.min(2.5, areaMult) * 0.5,
+          radius: (3.4 + effRank * 0.28) * Math.min(2.5, areaMult) * 0.65,
           damagePerTick: prismDmg,
           life: prismLife,
           maxLife: prismLife,
@@ -14212,10 +14212,30 @@ export class MonolithEngine {
           e.teleportCooldown = (e.isBoss ? 4.4 : 2.6) + this.rng() * 1.8;
           this.spawnGlitchBurst(e.x, e.z, e.isBoss ? 1.9 : 1.0);
           const spot = this.pickValidPosition(e.isBoss ? 9.5 : 7, e.isBoss ? 17 : 15);
-          e.x = spot.x;
-          e.z = spot.z;
-          e.flashTimer = 0.18;
-          this.spawnGlitchBurst(e.x, e.z, e.isBoss ? 2.0 : 1.05);
+          const dashDx = spot.x - e.x;
+          const dashDz = spot.z - e.z;
+          const dashDist = Math.hypot(dashDx, dashDz) || 1;
+          const dashDur = e.isBoss ? 0.38 : 0.30;
+          const dashSpeed = Math.min(e.isBoss ? 26.0 : 30.0, dashDist / dashDur);
+          e.temporalDashTimer = dashDur;
+          e.temporalDashVx = (dashDx / dashDist) * dashSpeed;
+          e.temporalDashVz = (dashDz / dashDist) * dashSpeed;
+          e.flashTimer = 0.22;
+          if (this.rings.length < 72) {
+            this.rings.push({
+              id: this.nextId++,
+              x: e.x,
+              z: e.z,
+              radius: Math.max(0.45, e.radius * 0.65),
+              maxRadius: e.isBoss ? 4.6 : 2.8,
+              life: 0.26,
+              maxLife: 0.26,
+              tone: 'dark',
+            });
+          }
+          if (this.shards.length < 220) {
+            this.spawnShards(e.x, 1.0, e.z, 'glitch_light', 6, e.isBoss ? 1.15 : 0.85);
+          }
         }
       }
 
@@ -17440,20 +17460,41 @@ export class MonolithEngine {
           ? this.enemyById.get(e.escortLeaderId)
           : undefined;
       if (e.phaseDodgeTimer && e.phaseDodgeTimer > 0) {
-        // Esquive de Phase: 5m sideways dash in 0.5s (10 m/s), 100% invincible
+        // Esquive de Phase: smooth ease-out 5m sideways dash, 100% invincible with afterimage streak
         e.phaseDodgeTimer = Math.max(0, e.phaseDodgeTimer - dt);
-        e.vx = e.phaseDodgeVx ?? 0;
-        e.vz = e.phaseDodgeVz ?? 0;
-        if (this.shards.length < 220 && this.rng() < 0.45) {
-          this.spawnShards(e.x, 0.9, e.z, 'glitch_light', 1, 0.55);
+        const dodgeEase = 0.55 + 0.9 * Math.min(1, e.phaseDodgeTimer / 0.5);
+        e.vx = (e.phaseDodgeVx ?? 0) * dodgeEase;
+        e.vz = (e.phaseDodgeVz ?? 0) * dodgeEase;
+        if (this.shards.length < 220 && this.rng() < 0.72) {
+          this.spawnShards(e.x, 0.9, e.z, 'glitch_light', 2, 0.62);
         }
       } else if (e.temporalDashTimer && e.temporalDashTimer > 0) {
-        // Dash Temporel: 10m forward dash in 0.5s (20 m/s) with luminous temporal trail
+        // Stylish Dash (Temporal Dash & Glitch Lunge): ease-out high-speed burst with luminous wake trail
         e.temporalDashTimer = Math.max(0, e.temporalDashTimer - dt);
-        e.vx = e.temporalDashVx ?? 0;
-        e.vz = e.temporalDashVz ?? 0;
-        if (this.shards.length < 220 && this.rng() < 0.6) {
-          this.spawnShards(e.x, 0.95, e.z, 'gold', 2, 0.65);
+        const dashEase = 0.62 + 0.78 * Math.min(1, e.temporalDashTimer / 0.45);
+        e.vx = (e.temporalDashVx ?? 0) * dashEase;
+        e.vz = (e.temporalDashVz ?? 0) * dashEase;
+        if (this.shards.length < 220 && this.rng() < 0.85) {
+          this.spawnShards(
+            e.x,
+            0.95,
+            e.z,
+            e.modifier === 'glitch' ? 'glitch_light' : 'gold',
+            2,
+            0.72
+          );
+        }
+        if (e.temporalDashTimer <= 0 && this.rings.length < 72) {
+          this.rings.push({
+            id: this.nextId++,
+            x: e.x,
+            z: e.z,
+            radius: Math.max(0.4, e.radius * 0.55),
+            maxRadius: e.isBoss ? 3.8 : 2.2,
+            life: 0.22,
+            maxLife: 0.22,
+            tone: e.modifier === 'glitch' ? 'dark' : 'brass',
+          });
         }
       } else if (
         !e.isBoss &&

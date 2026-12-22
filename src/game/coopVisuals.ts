@@ -435,6 +435,8 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
           });
         }
         if (this.rings.length < 62) {
+          const isBrassVariant =
+            evt.variant === 'diapason_crescendo' || evt.variant === 'diapason_silence';
           this.rings.push({
             id: this.nextId++,
             x: tx,
@@ -443,7 +445,7 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
             maxRadius: 3.4 * rankScale,
             life: 0.32,
             maxLife: 0.32,
-            tone: 'player',
+            tone: isBrassVariant ? 'brass' : 'player',
           });
         }
         break;
@@ -558,6 +560,7 @@ export function renderRemoteCast(this:Stage,evt:CoopRemoteFireEvent) {
             prismBeamAngle: angle,
             prismFlash: 0,
             isAwakened,
+            variant: evt.variant,
             isVisualOnly: true,
             visualColorHex: colorHex,
           });
