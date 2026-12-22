@@ -481,23 +481,29 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         const flightTime = idleTime - p.idleDurationSec;
         if (flightTime < p.flightDurationSec) {
           const t = flightTime / p.flightDurationSec;
-          const tEased = t * t;
+          const tEased = t * t * t; // Crisp accelerating dive with subtle peps
           const invT = 1 - tEased;
           const w0 = invT * invT;
           const w1 = 2 * invT * tEased;
           const w2 = tEased * tEased;
 
           const sx = p.orbitSide * Math.min(marginX, Math.abs(p.startPos.x));
-          const cx = p.orbitSide * Math.min(marginX * 1.08, Math.abs(p.controlPos.x));
+          const cx = p.orbitSide * Math.min(marginX * 1.04, Math.abs(p.controlPos.x));
+          // Dynamically target the progress bar's live leading fill edge (with subtle jitter)
+          const tipRatio = Math.max(0.06, Math.min(0.94, currentPct / 100));
+          const tipWorldX = (-halfFrustumW + tipRatio * halfFrustumW * 2) * 0.96;
+          const targetX = tipWorldX * 0.8 + p.targetPos.x * 0.2;
           _tempPos.set(
-            w0 * sx + w1 * cx + w2 * p.targetPos.x,
+            w0 * sx + w1 * cx + w2 * targetX,
             w0 * p.startPos.y + w1 * p.controlPos.y + w2 * p.targetPos.y,
             w0 * p.startPos.z + w1 * p.controlPos.z + w2 * p.targetPos.z
           );
           p.group.position.copy(_tempPos);
-          p.group.scale.setScalar(p.baseScale * (1 - t * 0.25));
-          p.group.rotation.x += p.rotSpeed.x * dt * 2;
-          p.group.rotation.y += p.rotSpeed.y * dt * 2;
+          // Brief swell at launch tapering sharply into the bar edge
+          const popScale = t < 0.18 ? 1 + (t / 0.18) * 0.18 : 1.18 - ((t - 0.18) / 0.82) * 0.88;
+          p.group.scale.setScalar(p.baseScale * popScale);
+          p.group.rotation.x += p.rotSpeed.x * dt * (1.6 + t * 2.2);
+          p.group.rotation.y += p.rotSpeed.y * dt * (1.6 + t * 2.2);
           continue;
         }
 
@@ -624,18 +630,40 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         </div>
       </div>
 
-      {/* Clean Progress Bar flush against bottom of the 3D stage so polygons visibly land into it */}
+      {/* Clean Progress Bar flush against bottom of the 3D stage with subtle drafting ticks, two-tone gain & leading-edge glint */}
       <div
-        className={`relative w-full h-3.5 bg-[#E4E4E7] border-b-2 border-[#0E0E10] overflow-hidden transition-colors duration-100 ${
-          impactFlash ? 'bg-[#FEF08A]' : ''
+        className={`relative w-full h-4 bg-[#E4E4E7] border-b-2 border-[#0E0E10] overflow-hidden transition-colors duration-150 ${
+          impactFlash ? 'bg-[#FEF3C7]' : ''
         }`}
       >
+        {/* Previous progress base segment */}
         <div
-          className={`h-full transition-all duration-150 ${
-            impactFlash ? 'bg-[#F59E0B]' : 'bg-[#BE123C]'
+          className="absolute inset-y-0 left-0 bg-[#9F1239]"
+          style={{ width: `${Math.min(progressPct, resolvedPrevPct).toFixed(1)}%` }}
+        />
+        {/* Animated run-gain segment */}
+        <div
+          className={`absolute inset-y-0 left-0 transition-[width,background-color] duration-150 ease-out ${
+            impactFlash ? 'bg-[#F59E0B]' : 'bg-[#E11D48]'
           }`}
           style={{ width: `${progressPct.toFixed(1)}%` }}
-        />
+        >
+          {/* Razor-sharp living leading-edge spark */}
+          {progressPct > 0.5 && progressPct < 100 && (
+            <div
+              className={`absolute inset-y-0 right-0 transition-all duration-100 ${
+                impactFlash
+                  ? 'w-[4px] bg-[#FFFFFF] shadow-[0_0_10px_#FDE047]'
+                  : 'w-[2px] bg-[#FFE4E6]'
+              }`}
+              aria-hidden="true"
+            />
+          )}
+        </div>
+        {/* Fine architectural quarter tick marks */}
+        <div className="absolute inset-y-0 left-1/4 w-[1px] bg-[#0E0E10]/20 pointer-events-none" aria-hidden="true" />
+        <div className="absolute inset-y-0 left-1/2 w-[1px] bg-[#0E0E10]/28 pointer-events-none" aria-hidden="true" />
+        <div className="absolute inset-y-0 left-3/4 w-[1px] bg-[#0E0E10]/20 pointer-events-none" aria-hidden="true" />
       </div>
 
       {/* Single clean Tier Info & Actions Section (zero redundant numbers, zero text overlap) */}
@@ -677,9 +705,20 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
                   : 'Initiate'}
             </span>
           </div>
-          <span className="text-[#BE123C] text-xs shrink-0 font-black tabular-nums">
-            {isMaxTier ? '100%' : `${progressPct.toFixed(1)}%`}
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+            {!isMaxTier && resolvedNewPct > resolvedPrevPct + 0.05 && (
+              <span
+                className={`px-1.5 py-0.5 text-[10px] font-black border border-[#0E0E10] transition-colors duration-150 ${
+                  impactFlash ? 'bg-[#FEF08A] text-[#0E0E10]' : 'bg-[#FFF1F2] text-[#BE123C]'
+                }`}
+              >
+                +{(resolvedNewPct - resolvedPrevPct).toFixed(1)}%
+              </span>
+            )}
+            <span className="text-[#BE123C] text-xs font-black">
+              {isMaxTier ? '100%' : `${progressPct.toFixed(1)}%`}
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-mono text-[#52545A] tabular-nums">
