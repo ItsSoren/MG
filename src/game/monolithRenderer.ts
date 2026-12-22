@@ -21423,7 +21423,7 @@ export class MonolithSceneRenderer {
         const projHex = p.visualColorHex ?? 0x38bdf8;
         const pSpd = Math.hypot(p.vx, p.vz);
         const orbYaw = pSpd > 0.05 ? Math.atan2(p.vx, p.vz) : p.spin;
-        const orbS = Math.max(0.9, p.radius * 1.72);
+        const orbS = Math.max(1.38, p.radius * 2.45);
         _pos.set(p.x, p.y, p.z);
         _euler.set(0, orbYaw, p.spin * 1.45);
         _quat.setFromEuler(_euler);
@@ -21437,10 +21437,10 @@ export class MonolithSceneRenderer {
         // Counter-rotating luminous inner crystal core inside the open cage
         _euler.set(0, orbYaw, -p.spin * 2.6);
         _quat.setFromEuler(_euler);
-        _scale.setScalar(orbS * (0.94 + 0.14 * Math.sin(p.spin * 4.0)));
+        _scale.setScalar(orbS * (0.98 + 0.14 * Math.sin(p.spin * 4.0)));
         _mat4.compose(_pos, _quat, _scale);
         this.enemyOrbCorePool.setMatrixAt(enemyOrbIdx, _mat4);
-        _color.lerp(RELIC_WHITE, 0.62);
+        _color.lerp(RELIC_WHITE, 0.68);
         this.enemyOrbCorePool.setColorAt(enemyOrbIdx, _color);
         enemyOrbIdx++;
 
@@ -21448,10 +21448,10 @@ export class MonolithSceneRenderer {
         if (pSpd > 0.2 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS) {
           const dirX = p.vx / pSpd;
           const dirZ = p.vz / pSpd;
-          _pos.set(p.x - dirX * orbS * 0.88, p.y, p.z - dirZ * orbS * 0.88);
+          _pos.set(p.x - dirX * orbS * 0.96, p.y, p.z - dirZ * orbS * 0.96);
           _euler.set(0, orbYaw, 0);
           _quat.setFromEuler(_euler);
-          _scale.set(orbS * 0.84, orbS * 0.5, orbS * 1.85);
+          _scale.set(orbS * 1.05, orbS * 0.62, orbS * 2.3);
           _mat4.compose(_pos, _quat, _scale);
           this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
           _color.setHex(projHex);
@@ -21463,7 +21463,7 @@ export class MonolithSceneRenderer {
           _pos.set(p.x, p.y, p.z);
           _euler.set(p.spin * 0.7, p.spin * 1.1, p.spin * 0.5);
           _quat.setFromEuler(_euler);
-          const lobS = Math.max(0.85, p.radius * 1.65);
+          const lobS = Math.max(1.22, p.radius * 2.2);
           _scale.setScalar(lobS);
           _mat4.compose(_pos, _quat, _scale);
           this.enemyLobPool.main.setMatrixAt(enemyLobIdx, _mat4);
@@ -21525,7 +21525,7 @@ export class MonolithSceneRenderer {
         _pos.set(p.x, p.y, p.z);
         _euler.set(0, yaw, p.spin * 0.35);
         _quat.setFromEuler(_euler);
-        const arrowS = Math.max(1.05, p.radius * 2.1);
+        const arrowS = Math.max(1.52, p.radius * 2.75);
         _scale.setScalar(arrowS);
         _mat4.compose(_pos, _quat, _scale);
         this.enemyArrowPool.main.setMatrixAt(enemyArrowIdx, _mat4);
@@ -21538,10 +21538,10 @@ export class MonolithSceneRenderer {
         if (aSpd > 0.2 && enemyProjTrailIdx < MAX_ENEMY_PROJ_TRAILS) {
           const dirX = p.vx / aSpd;
           const dirZ = p.vz / aSpd;
-          _pos.set(p.x - dirX * arrowS * 1.12, p.y, p.z - dirZ * arrowS * 1.12);
+          _pos.set(p.x - dirX * arrowS * 1.15, p.y, p.z - dirZ * arrowS * 1.15);
           _euler.set(0, yaw, 0);
           _quat.setFromEuler(_euler);
-          _scale.set(arrowS * 0.56, arrowS * 0.44, arrowS * 1.75);
+          _scale.set(arrowS * 0.72, arrowS * 0.56, arrowS * 2.15);
           _mat4.compose(_pos, _quat, _scale);
           this.enemyProjTrailPool.setMatrixAt(enemyProjTrailIdx, _mat4);
           this.enemyProjTrailPool.setColorAt(enemyProjTrailIdx++, _color);

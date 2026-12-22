@@ -426,6 +426,7 @@ export class MonolithEngine {
   }
   private columnsQueryScratch: ColumnObstacle[] = [];
   private enemyLaserHitCooldowns = new Map<number, number>();
+  private activeLaserShooterIds = new Set<number>();
   private hpLossWindowEvents: Array<{ t: number; dmg: number }> = [];
   private lastBreathCooldown = 0;
   // Hourglass Sanctum: Chrono-Sniper stasis stacks (sourceEnemyId -> stacks) + 1.0s post-death dissipation + Dilation Bubble flag
@@ -14113,6 +14114,21 @@ export class MonolithEngine {
       }
     }
 
+    // Track all bosses and enemies currently charging/telegraphing/firing a laser so their movement is slowed by 50%
+    this.activeLaserShooterIds.clear();
+    for (let bi = 0; bi < this.beams.length; bi++) {
+      const b = this.beams[bi];
+      if (b.kind === 'enemy_laser' && b.sourceEnemyId !== undefined) {
+        this.activeLaserShooterIds.add(b.sourceEnemyId);
+      }
+    }
+    for (let zi = 0; zi < this.zones.length; zi++) {
+      const z = this.zones[zi];
+      if (z.kind === 'enemy_laser_telegraph' && z.sourceEnemyId !== undefined) {
+        this.activeLaserShooterIds.add(z.sourceEnemyId);
+      }
+    }
+
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (e.hp <= 0) {
@@ -14185,10 +14201,14 @@ export class MonolithEngine {
 
       // Glitch modifier (Units & Bosses): stark monochrome B&W block & horizontal-slice teleport!
       if (e.modifier === 'glitch' && e.teleportCooldown !== undefined) {
-        e.teleportCooldown -= dt;
+        const isLaserLocked =
+          this.activeLaserShooterIds.has(e.id) || Boolean(e.orbChargeTimer && e.orbChargeTimer > 0);
+        if (!isLaserLocked) {
+          e.teleportCooldown -= dt;
+        }
         const pDx = this.playerX - e.x;
         const pDz = this.playerZ - e.z;
-        if (e.teleportCooldown <= 0 && pDx * pDx + pDz * pDz < 36 * 36) {
+        if (!isLaserLocked && e.teleportCooldown <= 0 && pDx * pDx + pDz * pDz < 36 * 36) {
           e.teleportCooldown = (e.isBoss ? 4.4 : 2.6) + this.rng() * 1.8;
           this.spawnGlitchBurst(e.x, e.z, e.isBoss ? 1.9 : 1.0);
           const spot = this.pickValidPosition(e.isBoss ? 9.5 : 7, e.isBoss ? 17 : 15);
@@ -17614,14 +17634,19 @@ export class MonolithEngine {
       const enemyPrevX = e.x;
       const enemyPrevZ = e.z;
       if (e.telegraphTimer <= 0 && !(e.jumpHeight && e.jumpHeight > 0.05)) {
+        const laserMoveMult =
+          this.activeLaserShooterIds.has(e.id) || (e.orbChargeTimer && e.orbChargeTimer > 0)
+            ? 0.5
+            : 1.0;
+        const moveDt = dt * laserMoveMult;
         if (e.isChargingSquad) {
-          e.x += e.vx * dt;
-          e.z += e.vz * dt;
+          e.x += e.vx * moveDt;
+          e.z += e.vz * moveDt;
         } else {
           const prevEx = e.x;
           const prevEz = e.z;
-          const candEx = e.x + e.vx * dt;
-          const candEz = e.z + e.vz * dt;
+          const candEx = e.x + e.vx * moveDt;
+          const candEz = e.z + e.vz * moveDt;
           if (this.config.arenaId !== 'base') {
             const cRes = constrainToArena(
               this.config.arenaId,

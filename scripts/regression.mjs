@@ -3196,14 +3196,13 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   );
 
   assert.ok(
-    showcaseSrc.includes('bg-[#FFFFFF]') &&
+    showcaseSrc.includes('bg-[#F7F7F5]') &&
       showcaseSrc.includes('border-[2.5px] border-[#0E0E10]') &&
-      showcaseSrc.includes('z-0 pointer-events-none') &&
+      showcaseSrc.includes('z-20 pointer-events-none') &&
       showcaseSrc.includes('ResizeObserver') &&
-      !showcaseSrc.includes('bg-[#090A0F]') &&
       !showcaseSrc.includes('rounded-full') &&
       !showcaseSrc.includes('backdrop-blur-sm'),
-    'GameOverKillShowcase must match brutalist paper-and-ink DA, mount 3D kills behind panels (z-0), and use ResizeObserver without dark void/dots/blur'
+    'GameOverKillShowcase must use brutalist paper-and-ink framing, dedicated visible 3D stage (z-20), and ResizeObserver'
   );
 
   assert.ok(

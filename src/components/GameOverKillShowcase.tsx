@@ -152,8 +152,8 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       return;
     }
 
-    const initialW = Math.max(240, container.clientWidth || 440);
-    const initialH = Math.max(220, container.clientHeight || 256);
+    const initialW = Math.max(240, mount.clientWidth || container.clientWidth || 440);
+    const initialH = Math.max(96, mount.clientHeight || 124);
 
     const isSoftwareGl = (() => {
       try {
@@ -171,8 +171,8 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
     })();
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(44, initialW / initialH, 0.1, 100);
-    camera.position.set(0, 0, 11.5);
+    const camera = new THREE.PerspectiveCamera(42, initialW / initialH, 0.1, 100);
+    camera.position.set(0, 0, 6.2);
 
     const renderer = new THREE.WebGLRenderer({
       alpha: true,
@@ -187,25 +187,25 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
     renderer.domElement.style.display = 'block';
     mount.appendChild(renderer.domElement);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.55);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.85);
     scene.add(ambientLight);
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.9);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 2.2);
     dirLight.position.set(4, 7, 9);
     scene.add(dirLight);
 
-    const rimLight = new THREE.DirectionalLight(0xe4e4e7, 0.9);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.2);
     rimLight.position.set(-5, -4, 4);
     scene.add(rimLight);
 
     const geometries: Record<ShowcaseShapeKind, THREE.BufferGeometry> = {
-      cube: new THREE.BoxGeometry(0.28, 0.28, 0.28),
-      tetrahedron: new THREE.TetrahedronGeometry(0.26),
-      torus: new THREE.TorusGeometry(0.2, 0.07, 6, 12),
-      octahedron: new THREE.OctahedronGeometry(0.25),
-      pylon: new THREE.CylinderGeometry(0.11, 0.19, 0.38, 6),
-      hourglass: new THREE.OctahedronGeometry(0.26, 0),
-      boss: new THREE.DodecahedronGeometry(0.34),
+      cube: new THREE.BoxGeometry(0.42, 0.42, 0.42),
+      tetrahedron: new THREE.TetrahedronGeometry(0.39),
+      torus: new THREE.TorusGeometry(0.28, 0.1, 8, 16),
+      octahedron: new THREE.OctahedronGeometry(0.36),
+      pylon: new THREE.CylinderGeometry(0.16, 0.27, 0.52, 6),
+      hourglass: new THREE.OctahedronGeometry(0.38, 0),
+      boss: new THREE.DodecahedronGeometry(0.48),
     };
 
     const edgeGeometries: Record<ShowcaseShapeKind, THREE.EdgesGeometry> = {
@@ -218,21 +218,21 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       boss: new THREE.EdgesGeometry(geometries.boss, 20),
     };
 
-    // Shaded, slightly translucent drafting-pigment materials so shapes catch lights cleanly
+    // High-contrast vibrant 3D specimen materials so every shape pops clearly on the dark stage
     const materials: Record<ShowcaseShapeKind, THREE.Material> = {
-      cube: new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
-      tetrahedron: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
-      torus: new THREE.MeshStandardMaterial({ color: 0x7c3aed, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
-      octahedron: new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
-      pylon: new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
-      hourglass: new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.52, metalness: 0.12, transparent: true, opacity: 0.82 }),
-      boss: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.18, transparent: true, opacity: 0.85 }),
+      cube: new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x4c0519, roughness: 0.35, metalness: 0.15 }),
+      tetrahedron: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x451a03, roughness: 0.35, metalness: 0.15 }),
+      torus: new THREE.MeshStandardMaterial({ color: 0xa78bfa, emissive: 0x2e1065, roughness: 0.35, metalness: 0.15 }),
+      octahedron: new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x082f49, roughness: 0.35, metalness: 0.15 }),
+      pylon: new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x022c22, roughness: 0.35, metalness: 0.15 }),
+      hourglass: new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0x451a03, roughness: 0.32, metalness: 0.25 }),
+      boss: new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0x713f12, roughness: 0.28, metalness: 0.3 }),
     };
 
     const inkEdgeMat = new THREE.LineBasicMaterial({
-      color: 0x0e0e10,
+      color: 0xffffff,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.55,
     });
 
     const enemyDistribution: ShowcaseShapeKind[] = [];
@@ -282,17 +282,17 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
       const laneProgress = isAmbientGuard
         ? ((i - burstCount) / ambientCount) * Math.PI * 2
         : (i / Math.max(1, burstCount)) * Math.PI * 2;
-      const startX = side * (3.15 + goldenX * 1.45);
-      const startY = -1.6 + goldenY * 4.4;
-      const startZ = -0.35 + ((i * 0.29) % 1) * 0.6;
+      const startX = side * (1.2 + goldenX * 3.1);
+      const startY = 1.65 - goldenY * 1.45;
+      const startZ = -0.2 + ((i * 0.29) % 1) * 0.5;
 
-      const controlX = startX * 0.96 + side * 0.45;
-      const controlY = startY + 0.45 + goldenX * 0.4;
-      const controlZ = 0.85;
+      const controlX = startX * 0.68 + side * 0.4;
+      const controlY = startY + 0.55 + goldenX * 0.35;
+      const controlZ = 0.75;
 
-      const barX = -2.2 + ((i + 0.5) / Math.max(1, burstCount || 1)) * 4.4;
-      const barY = -0.95;
-      const barZ = -0.25;
+      const barX = -3.0 + ((i + 0.5) / Math.max(1, burstCount || 1)) * 6.0;
+      const barY = -2.25;
+      const barZ = 0.1;
 
       const delaySec = isAmbientGuard ? 0 : (i / Math.max(1, burstCount)) * 1.25;
       const spawnDurationSec = 0.2;
@@ -492,9 +492,9 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
     animId = requestAnimationFrame(animate);
 
     const handleResize = () => {
-      if (isDisposed || !container) return;
-      const w = Math.max(240, container.clientWidth);
-      const h = Math.max(220, container.clientHeight);
+      if (isDisposed || !mount) return;
+      const w = Math.max(240, mount.clientWidth);
+      const h = Math.max(96, mount.clientHeight);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -502,7 +502,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
 
     const resizeObserver =
       typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
-    resizeObserver?.observe(container);
+    resizeObserver?.observe(mount);
     window.addEventListener('resize', handleResize);
 
     return () => {
@@ -548,7 +548,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative w-full rounded-none bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] text-[#0E0E10] overflow-hidden select-none"
+      className="relative w-full rounded-none bg-[#F7F7F5] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] text-[#0E0E10] overflow-hidden select-none"
     >
       {/* Crisp architectural top hairline */}
       <div className="h-[3px] w-full bg-[#0E0E10] flex pointer-events-none" aria-hidden="true">
@@ -556,47 +556,66 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         <div className="w-8 h-full bg-[#D97706]" />
       </div>
 
-      {/* Responsive 3D Specimen Canvas (rendered behind content in outer margin lanes so text is never obscured) */}
-      <div
-        ref={canvasMountRef}
-        className="absolute inset-0 z-0 pointer-events-none overflow-hidden"
-        aria-hidden="true"
-      />
+      {/* Dedicated open 3D stage: crisp dark blueprint backdrop so flying polygons are ALWAYS 100% visible */}
+      <div className="relative w-full h-[126px] sm:h-[144px] bg-[#0F1117] border-b-2 border-[#0E0E10] overflow-hidden">
+        {/* Subtle coordinate drafting grid */}
+        <div
+          className="absolute inset-0 opacity-20 pointer-events-none"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, rgba(255,255,255,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.18) 1px, transparent 1px)',
+            backgroundSize: '24px 24px',
+          }}
+          aria-hidden="true"
+        />
 
-      {/* Content Layer */}
-      <div className="relative z-10 p-4 sm:p-5 flex flex-col items-center justify-between space-y-3.5">
-        {/* Top Header: Counter & Run Statistics */}
-        <div className="flex flex-col items-center text-center space-y-1 bg-[#FFFFFF]/82 backdrop-blur-[1px] px-4 py-1.5 border border-[#0E0E10]/10">
-          <div className="text-[10px] sm:text-[11px] font-mono font-extrabold uppercase tracking-[0.14em] text-[#52545A]">
+        {/* Foreground 3D Specimen Canvas — sits cleanly OVER the dark stage and drains straight down into the progress bar */}
+        <div
+          ref={canvasMountRef}
+          className="absolute inset-0 z-20 pointer-events-none overflow-hidden"
+          aria-hidden="true"
+        />
+
+        {/* Compact centered run counter floating subtly with clean legibility */}
+        <div className="relative z-10 h-full flex flex-col items-center justify-center text-center px-3 pointer-events-none">
+          <div className="text-[10px] font-mono font-extrabold uppercase tracking-[0.16em] text-[#CBD5E1]">
             {isFr ? 'Éliminations de la partie' : 'Run Enemies Slain'}
           </div>
-
-          <div className="font-mono text-4xl sm:text-5xl font-black tabular-nums tracking-tight text-[#0E0E10]">
+          <div
+            className="font-mono text-4xl sm:text-5xl font-black tabular-nums tracking-tight text-[#FFFFFF] leading-none mt-1"
+            style={{ textShadow: '0 2px 10px rgba(0,0,0,0.85)' }}
+          >
             {displayedRunKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
           </div>
-
-          <div className="text-[11px] font-mono text-[#52545A] tabular-nums">
-            {isFr
-              ? `Progression du palier #${resolvedTier} (Gardiens ÷100) :`
-              : `Tier #${resolvedTier} progress (Guardians ÷100):`}{' '}
-            <span className="text-[#0E0E10] font-extrabold">
-              {displayedEquivKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
-            </span>{' '}
-            / {resolvedTargetEquiv.toLocaleString(isFr ? 'fr-FR' : 'en-US')}
-          </div>
         </div>
+      </div>
 
-        {/* Celebratory Mission Tier-Up Banner */}
+      {/* Clean Progress Bar flush against bottom of the 3D stage so polygons visibly land into it */}
+      <div
+        className={`relative w-full h-3.5 bg-[#E4E4E7] border-b-2 border-[#0E0E10] overflow-hidden transition-colors duration-100 ${
+          impactFlash ? 'bg-[#FEF08A]' : ''
+        }`}
+      >
+        <div
+          className={`h-full transition-all duration-150 ${
+            impactFlash ? 'bg-[#F59E0B]' : 'bg-[#BE123C]'
+          }`}
+          style={{ width: `${progressPct.toFixed(1)}%` }}
+        />
+      </div>
+
+      {/* Single clean Tier Info & Actions Section (zero redundant numbers, zero text overlap) */}
+      <div className="p-3 sm:p-4 space-y-2.5">
         {activeBannerDef && (
           <div className="w-full px-3 py-2 bg-[#FEFCE8] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-[9.5px] font-mono font-black uppercase tracking-wider text-[#B45309]">
-                {isFr ? 'PALIER DE MISSION COMPLÉTÉ' : 'MISSION TIER COMPLETED'}
+                {isFr ? 'PALIER COMPLÉTÉ' : 'TIER COMPLETED'}
               </div>
               <div className="text-xs font-extrabold text-[#0E0E10] truncate">
                 {isFr
-                  ? `Palier ${activeBannerDef.tier} : ${activeBannerDef.titleFr}`
-                  : `Tier ${activeBannerDef.tier}: ${activeBannerDef.titleEn}`}
+                  ? `Palier ${activeBannerDef.tier} · ${activeBannerDef.titleFr}`
+                  : `Tier ${activeBannerDef.tier} · ${activeBannerDef.titleEn}`}
               </div>
             </div>
             <PolygonBadge
@@ -609,64 +628,50 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
           </div>
         )}
 
-        {/* Active 30-Tier Mission Progression Sub-Card */}
-        <div className="w-full space-y-2 bg-[#F7F7F5] border-2 border-[#0E0E10] p-3">
-          <div className="flex items-center justify-between text-xs font-mono font-bold tabular-nums gap-2">
-            <span className="text-[#0E0E10] flex items-center gap-2 min-w-0 flex-wrap">
-              <span className="px-1.5 py-0.5 bg-[#0E0E10] text-[#FFFFFF] font-black text-[10px] shrink-0">
-                {isFr
-                  ? `PALIER MISSION · ${resolvedTier}/${MAX_MISSION_TIER}`
-                  : `MISSION TIER · ${resolvedTier}/${MAX_MISSION_TIER}`}
-              </span>
-              <span className="text-[11px] font-bold text-[#18181B] leading-tight">
-                {resolvedMissionDef
-                  ? isFr
-                    ? resolvedMissionDef.titleFr
-                    : resolvedMissionDef.titleEn
-                  : isFr
-                    ? 'Initié'
-                    : 'Initiate'}
-              </span>
+        <div className="flex items-center justify-between gap-2 font-mono">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <span className="px-1.5 py-0.5 bg-[#0E0E10] text-[#FFFFFF] font-black text-[10px] shrink-0">
+              {isFr ? `PALIER ${resolvedTier}/${MAX_MISSION_TIER}` : `TIER ${resolvedTier}/${MAX_MISSION_TIER}`}
             </span>
-            <span className="text-[#BE123C] text-[11px] shrink-0 font-black">
-              {isMaxTier ? '100%' : `${progressPct.toFixed(1)}%`}
-            </span>
-          </div>
-
-          {/* Brutalist Progress Bar */}
-          <div
-            className={`w-full h-3 bg-[#E4E4E7] border-2 border-[#0E0E10] overflow-hidden transition-colors duration-100 ${
-              impactFlash ? 'bg-[#FEF08A]' : ''
-            }`}
-          >
-            <div
-              className={`h-full transition-all duration-150 ${
-                impactFlash ? 'bg-[#F59E0B]' : 'bg-[#BE123C]'
-              }`}
-              style={{ width: `${progressPct.toFixed(1)}%` }}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-mono text-[#52545A] tabular-nums">
-            <span className="font-semibold">
-              {isMaxTier
+            <span className="text-xs font-extrabold text-[#0E0E10] leading-tight truncate">
+              {resolvedMissionDef
                 ? isFr
-                  ? 'Tous les paliers complétés'
-                  : 'All tiers completed'
-                : `${displayedEquivKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')} / ${resolvedTargetEquiv.toLocaleString(
-                    isFr ? 'fr-FR' : 'en-US'
-                  )} kills`}
+                  ? resolvedMissionDef.titleFr
+                  : resolvedMissionDef.titleEn
+                : isFr
+                  ? 'Initié'
+                  : 'Initiate'}
             </span>
-            {bonusDef && (
-              <span className="text-[#0E0E10] font-bold leading-snug">
-                {isFr ? `Bonus palier : ${bonusDef.bonusLabelFr}` : `Tier bonus: ${bonusDef.bonusLabelEn}`}
+          </div>
+          <span className="text-[#BE123C] text-xs shrink-0 font-black tabular-nums">
+            {isMaxTier ? '100%' : `${progressPct.toFixed(1)}%`}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-mono text-[#52545A] tabular-nums">
+          <span className="font-bold text-[#18181B]">
+            {isMaxTier
+              ? isFr
+                ? 'Tous les paliers complétés'
+                : 'All tiers completed'
+              : `${displayedEquivKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')} / ${resolvedTargetEquiv.toLocaleString(
+                  isFr ? 'fr-FR' : 'en-US'
+                )}`}
+            {!isMaxTier && (
+              <span className="font-normal text-[#71717A] ml-1">
+                {isFr ? '(Gardiens ÷100)' : '(Guardians ÷100)'}
               </span>
             )}
-          </div>
+          </span>
+          {bonusDef && (
+            <span className="text-[#0E0E10] font-bold leading-snug">
+              {isFr ? bonusDef.bonusLabelFr : bonusDef.bonusLabelEn}
+            </span>
+          )}
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between w-full pt-0.5 gap-2">
+        <div className="flex flex-wrap items-center justify-between w-full pt-1 gap-2 border-t border-[#0E0E10]/12">
           {claimableMissionTiers.length > 0 && onClaimMissionTiers ? (
             <button
               type="button"
@@ -676,14 +681,14 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
               }}
               className="h-8 px-3 bg-[#FEF08A] hover:bg-[#FACC15] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] active:shadow-none font-mono text-[11px] font-black uppercase flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <span>{isFr ? 'Réclamer Paliers' : 'Claim Tiers'}</span>
+              <span>{isFr ? 'Réclamer' : 'Claim'}</span>
               <span className="px-1.5 py-0.5 bg-[#0E0E10] text-[#FEF08A] font-black">
                 +{claimableMissionTiers.length}
               </span>
             </button>
           ) : (
-            <div className="text-[10.5px] font-mono font-semibold text-[#52545A]">
-              {isFr ? 'Bonus permanents liés aux paliers' : 'Permanent bonuses linked to tiers'}
+            <div className="text-[10px] font-mono font-semibold text-[#71717A]">
+              {isFr ? 'Bonus permanents' : 'Permanent bonuses'}
             </div>
           )}
 
