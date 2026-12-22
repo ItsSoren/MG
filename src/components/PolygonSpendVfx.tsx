@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   subscribePolygonSpendVfx,
   type PolygonSpendVfxEvent,
 } from '../game/polygonSpendVfx';
 
-interface FlyingPolygon {
-  key: string;
+interface FlyingTetra {
+  id: number;
   x0: number;
   y0: number;
   cx: number;
@@ -14,10 +14,18 @@ interface FlyingPolygon {
   y1: number;
   delayMs: number;
   durationMs: number;
+  startTimeMs: number;
   size: number;
-  sides: 4 | 6 | 8;
-  spinDeg: number;
-  color: string;
+  rx: number;
+  ry: number;
+  rz: number;
+  vrx: number;
+  vry: number;
+  vrz: number;
+  rgb: [number, number, number];
+  trailHex: string;
+  trail: Array<{ x: number; y: number }>;
+  peakPop: number;
 }
 
 interface ImpactBurst {
@@ -29,31 +37,302 @@ interface ImpactBurst {
   color: string;
 }
 
-const MAX_RENDERED_POLYGONS = 140;
+const MAX_RENDERED_POLYGONS = 120;
+const MAX_ACTIVE_PARTICLES = 180;
 
-function polygonPoints(sides: 4 | 6 | 8): string {
-  const pts: string[] = [];
-  for (let i = 0; i < sides; i++) {
-    const a = (i / sides) * Math.PI * 2 - Math.PI / 2;
-    const x = 12 + Math.cos(a) * 10;
-    const y = 12 + Math.sin(a) * 10;
-    pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+// Regular tetrahedron centered at origin (unit circumradius)
+const S = 1 / Math.sqrt(3);
+const TETRA_VERTS: ReadonlyArray<[number, number, number]> = [
+  [S, S, S],
+  [S, -S, -S],
+  [-S, S, -S],
+  [-S, -S, S],
+];
+
+// Outward-wound triangle face indices (verified via dot(normal, centroid) > 0)
+const TETRA_FACES: ReadonlyArray<[number, number, number]> = [
+  [0, 2, 1],
+  [0, 1, 3],
+  [0, 3, 2],
+  [1, 2, 3],
+];
+
+// Normalized directional key light matching top-left studio lighting
+const LIGHT_X = -0.42;
+const LIGHT_Y = -0.64;
+const LIGHT_Z = 0.64;
+
+function parseHexToRgb(hex: string): [number, number, number] {
+  const clean = hex.trim().replace('#', '');
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    return [isNaN(r) ? 56 : r, isNaN(g) ? 189 : g, isNaN(b) ? 248 : b];
   }
-  return pts.join(' ');
+  const num = parseInt(clean.slice(0, 6), 16);
+  if (isNaN(num)) return [56, 189, 248];
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
-const SHAPES: Record<4 | 6 | 8, string> = {
-  4: polygonPoints(4),
-  6: polygonPoints(6),
-  8: polygonPoints(8),
-};
+function shadeRgb(rgb: [number, number, number], lum: number): string {
+  // Cel-shaded tone curve: crisp dark shadow, vibrant midtone, subtle bright specular facet
+  let r: number;
+  let g: number;
+  let b: number;
+  if (lum >= 0.72) {
+    const k = Math.min(1, (lum - 0.72) / 0.28) * 0.48;
+    r = Math.round(rgb[0] + (255 - rgb[0]) * k);
+    g = Math.round(rgb[1] + (255 - rgb[1]) * k);
+    b = Math.round(rgb[2] + (255 - rgb[2]) * k);
+  } else {
+    const k = 0.46 + (lum / 0.72) * 0.54;
+    r = Math.round(rgb[0] * k + 11 * (1 - k));
+    g = Math.round(rgb[1] * k + 13 * (1 - k));
+    b = Math.round(rgb[2] * k + 20 * (1 - k));
+  }
+  return `rgb(${r},${g},${b})`;
+}
+
+// Smooth launch-to-impact curve: brisk pop out, fluid arc, magnetic pull in
+function easeDynamicArc(u: number): number {
+  if (u < 0.35) {
+    const t = u / 0.35;
+    return 0.24 * (1 - Math.pow(1 - t, 2.4));
+  }
+  const t = (u - 0.35) / 0.65;
+  return 0.24 + 0.76 * (t * t * (2.2 - 1.2 * t));
+}
+
+function evalQuadBezier(
+  x0: number,
+  y0: number,
+  cx: number,
+  cy: number,
+  x1: number,
+  y1: number,
+  t: number
+): [number, number] {
+  const mt = 1 - t;
+  return [
+    mt * mt * x0 + 2 * mt * t * cx + t * t * x1,
+    mt * mt * y0 + 2 * mt * t * cy + t * t * y1,
+  ];
+}
+
+function drawTetra3D(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  rx: number,
+  ry: number,
+  rz: number,
+  rgb: [number, number, number],
+  alpha: number
+): void {
+  const cx = Math.cos(rx);
+  const sx = Math.sin(rx);
+  const cy = Math.cos(ry);
+  const sy = Math.sin(ry);
+  const cz = Math.cos(rz);
+  const sz = Math.sin(rz);
+
+  // Transform 4 vertices in 3D space (Rx -> Ry -> Rz)
+  const vx = [0, 0, 0, 0];
+  const vy = [0, 0, 0, 0];
+  const vz = [0, 0, 0, 0];
+  const px = [0, 0, 0, 0];
+  const py = [0, 0, 0, 0];
+  const fov = 3.6;
+
+  for (let i = 0; i < 4; i++) {
+    const [ox, oy, oz] = TETRA_VERTS[i];
+    // Rotate X
+    const y1 = oy * cx - oz * sx;
+    const z1 = oy * sx + oz * cx;
+    // Rotate Y
+    const x2 = ox * cy + z1 * sy;
+    const z2 = -ox * sy + z1 * cy;
+    // Rotate Z
+    const x3 = x2 * cz - y1 * sz;
+    const y3 = x2 * sz + y1 * cz;
+
+    vx[i] = x3;
+    vy[i] = y3;
+    vz[i] = z2;
+
+    const persp = fov / (fov - z2 * 0.72);
+    px[i] = x + x3 * radius * persp;
+    py[i] = y + y3 * radius * persp;
+  }
+
+  // Compute visible faces (painter's sort back-to-front)
+  const visible: Array<{ face: [number, number, number]; depth: number; lum: number }> = [];
+  for (let f = 0; f < 4; f++) {
+    const face = TETRA_FACES[f];
+    const [a, b, c] = face;
+    const e1x = vx[b] - vx[a];
+    const e1y = vy[b] - vy[a];
+    const e1z = vz[b] - vz[a];
+    const e2x = vx[c] - vx[a];
+    const e2y = vy[c] - vy[a];
+    const e2z = vz[c] - vz[a];
+
+    // Outward normal
+    let nx = e1y * e2z - e1z * e2y;
+    let ny = e1z * e2x - e1x * e2z;
+    let nz = e1x * e2y - e1y * e2x;
+
+    // Back-face cull in screen space (+Z faces camera)
+    if (nz <= 0.01) continue;
+
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    nx /= nLen;
+    ny /= nLen;
+    nz /= nLen;
+
+    const ndotl = Math.max(0, nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z);
+    const depth = (vz[a] + vz[b] + vz[c]) / 3;
+    visible.push({ face, depth, lum: Math.min(1, 0.22 + ndotl * 0.88) });
+  }
+
+  visible.sort((u, v) => u.depth - v.depth);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(1.25, radius * 0.17);
+  ctx.strokeStyle = '#0E0E10';
+
+  for (let i = 0; i < visible.length; i++) {
+    const { face, lum } = visible[i];
+    const [a, b, c] = face;
+    ctx.beginPath();
+    ctx.moveTo(px[a], py[a]);
+    ctx.lineTo(px[b], py[b]);
+    ctx.lineTo(px[c], py[c]);
+    ctx.closePath();
+    ctx.fillStyle = shadeRgb(rgb, lum);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
 export function PolygonSpendVfx() {
-  const [particles, setParticles] = useState<FlyingPolygon[]>([]);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const particlesRef = useRef<FlyingTetra[]>([]);
+  const rafRef = useRef<number | null>(null);
+  const lastFrameRef = useRef<number>(0);
+  const nextParticleIdRef = useRef<number>(1);
   const [bursts, setBursts] = useState<ImpactBurst[]>([]);
 
   useEffect(() => {
     const timers: number[] = [];
+
+    const resizeCanvas = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+      }
+      const ctx = canvas.getContext('2d');
+      if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const tick = (now: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        rafRef.current = null;
+        return;
+      }
+      resizeCanvas();
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        rafRef.current = null;
+        return;
+      }
+
+      const dt = lastFrameRef.current > 0 ? Math.min(0.05, Math.max(0.004, (now - lastFrameRef.current) / 1000)) : 1 / 60;
+      lastFrameRef.current = now;
+
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+      const list = particlesRef.current;
+      const alive: FlyingTetra[] = [];
+
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        const elapsed = now - p.startTimeMs - p.delayMs;
+        if (elapsed < 0) {
+          alive.push(p);
+          continue;
+        }
+        const rawU = elapsed / p.durationMs;
+        if (rawU >= 1) continue;
+
+        const eased = easeDynamicArc(rawU);
+        const [x, y] = evalQuadBezier(p.x0, p.y0, p.cx, p.cy, p.x1, p.y1, eased);
+
+        p.trail.push({ x, y });
+        if (p.trail.length > 5) p.trail.shift();
+
+        // Depth wobble along flight arc for lively 3D presence
+        const depthPulse = Math.sin(rawU * Math.PI);
+        const alpha = rawU < 0.1 ? rawU / 0.1 : rawU > 0.86 ? Math.max(0, (1 - rawU) / 0.14) : 1;
+        const scale =
+          rawU < 0.18
+            ? 0.45 + (p.peakPop - 0.45) * (rawU / 0.18)
+            : p.peakPop * (1 - 0.25 * Math.pow((rawU - 0.18) / 0.82, 1.5)) + depthPulse * 0.14;
+
+        p.rx += p.vrx * dt;
+        p.ry += p.vry * dt;
+        p.rz += p.vrz * dt;
+
+        // Crisp tapering motion wake connecting recent arc positions
+        if (p.trail.length >= 2) {
+          ctx.save();
+          ctx.lineCap = 'round';
+          for (let ti = 1; ti < p.trail.length; ti++) {
+            const frac = ti / (p.trail.length - 1);
+            ctx.beginPath();
+            ctx.moveTo(p.trail[ti - 1].x, p.trail[ti - 1].y);
+            ctx.lineTo(p.trail[ti].x, p.trail[ti].y);
+            ctx.strokeStyle = p.trailHex;
+            ctx.globalAlpha = alpha * frac * 0.36;
+            ctx.lineWidth = Math.max(0.8, p.size * 0.34 * frac);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        drawTetra3D(ctx, x, y, p.size * scale, p.rx, p.ry, p.rz, p.rgb, alpha);
+        alive.push(p);
+      }
+
+      particlesRef.current = alive;
+      if (alive.length > 0) {
+        rafRef.current = window.requestAnimationFrame(tick);
+      } else {
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        rafRef.current = null;
+        lastFrameRef.current = 0;
+      }
+    };
+
+    const ensureLoop = () => {
+      if (rafRef.current === null) {
+        lastFrameRef.current = 0;
+        rafRef.current = window.requestAnimationFrame(tick);
+      }
+    };
 
     const unsub = subscribePolygonSpendVfx((ev: PolygonSpendVfxEvent) => {
       const renderCount = Math.min(MAX_RENDERED_POLYGONS, ev.polygonCount);
@@ -63,44 +342,60 @@ export function PolygonSpendVfx() {
       const nx = -dy / dist;
       const ny = dx / dist;
 
-      const palette = [ev.color, '#FACC15', '#38BDF8', '#FFFFFF'];
-      const newParticles: FlyingPolygon[] = [];
+      const palette = [ev.color, '#FACC15', '#38BDF8', '#F8FAFC'];
+      const now = performance.now();
       let maxEndMs = 0;
 
+      const created: FlyingTetra[] = [];
       for (let i = 0; i < renderCount; i++) {
         const t = renderCount > 1 ? i / (renderCount - 1) : 0.5;
         const sideSign = i % 2 === 0 ? 1 : -1;
-        const spread = (42 + Math.sin(i * 1.9 + ev.id) * 68 + (Math.random() - 0.5) * 44) * sideSign;
-        const arcPush = Math.min(180, Math.max(45, dist * 0.28));
-        const cx = ev.sourceX + dx * (0.28 + Math.random() * 0.36) + nx * (spread + sideSign * arcPush * 0.45);
-        const cy = ev.sourceY + dy * (0.28 + Math.random() * 0.36) + ny * (spread * 0.7) - 34;
+        const arcLift = Math.min(165, Math.max(48, dist * 0.3));
+        const lateral =
+          (34 + Math.abs(Math.sin(i * 1.7 + ev.id)) * 58 + Math.random() * 34) * sideSign;
+        const cx =
+          ev.sourceX + dx * (0.3 + Math.random() * 0.32) + nx * (lateral + sideSign * arcLift * 0.42);
+        const cy =
+          ev.sourceY + dy * (0.3 + Math.random() * 0.32) + ny * (lateral * 0.6) - 42;
 
-        // Stagger launch so a 160-cost upgrade fires a crisp rhythmic stream of 16 polygons
-        const staggerSpan = Math.min(540, 140 + renderCount * 11);
-        const delayMs = Math.round(t * staggerSpan + Math.random() * 26);
-        const durationMs = Math.round(460 + Math.random() * 190);
+        // Compact rhythmic ribbon launch for dynamic flow
+        const staggerSpan = Math.min(440, 110 + renderCount * 8);
+        const delayMs = Math.round(t * staggerSpan + Math.random() * 22);
+        const durationMs = Math.round(480 + Math.random() * 190);
         maxEndMs = Math.max(maxEndMs, delayMs + durationMs);
 
-        const jitterX = (Math.random() - 0.5) * 18;
-        const jitterY = (Math.random() - 0.5) * 18;
-        const sides = ([4, 6, 8] as const)[i % 3];
-
-        newParticles.push({
-          key: `${ev.id}-${i}`,
-          x0: ev.sourceX + jitterX,
-          y0: ev.sourceY + jitterY,
+        const hex = palette[i % palette.length];
+        created.push({
+          id: nextParticleIdRef.current++,
+          x0: ev.sourceX + (Math.random() - 0.5) * 16,
+          y0: ev.sourceY + (Math.random() - 0.5) * 16,
           cx,
           cy,
           x1: ev.targetX + (Math.random() - 0.5) * 10,
           y1: ev.targetY + (Math.random() - 0.5) * 10,
           delayMs,
           durationMs,
-          size: renderCount > 45 ? 11 : 14,
-          sides,
-          spinDeg: sideSign * (240 + Math.round(Math.random() * 260)),
-          color: palette[i % palette.length],
+          startTimeMs: now,
+          size: renderCount > 45 ? 7.2 : 8.8,
+          rx: Math.random() * Math.PI * 2,
+          ry: Math.random() * Math.PI * 2,
+          rz: Math.random() * Math.PI * 2,
+          vrx: sideSign * (4.5 + Math.random() * 5.2),
+          vry: sideSign * (5.2 + Math.random() * 6.0),
+          vrz: (Math.random() - 0.5) * 7.5,
+          rgb: parseHexToRgb(hex),
+          trailHex: hex,
+          trail: [],
+          peakPop: 1.12 + Math.random() * 0.24,
         });
       }
+
+      const combined = [...particlesRef.current, ...created];
+      particlesRef.current =
+        combined.length > MAX_ACTIVE_PARTICLES
+          ? combined.slice(combined.length - MAX_ACTIVE_PARTICLES)
+          : combined;
+      ensureLoop();
 
       const burstKey = `burst-${ev.id}`;
       const newBurst: ImpactBurst = {
@@ -111,29 +406,27 @@ export function PolygonSpendVfx() {
         polygonCount: ev.polygonCount,
         color: ev.color,
       };
-
-      setParticles((prev) => [...prev.slice(-180), ...newParticles]);
       setBursts((prev) => [...prev.slice(-8), newBurst]);
-
-      const clearTimer = window.setTimeout(() => {
-        const prefix = `${ev.id}-`;
-        setParticles((prev) => prev.filter((p) => !p.key.startsWith(prefix)));
-      }, maxEndMs + 140);
-      timers.push(clearTimer);
 
       const burstTimer = window.setTimeout(() => {
         setBursts((prev) => prev.filter((b) => b.key !== burstKey));
-      }, Math.max(900, maxEndMs + 280));
+      }, Math.max(920, maxEndMs + 220));
       timers.push(burstTimer);
     });
 
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
     return () => {
       unsub();
+      window.removeEventListener('resize', resizeCanvas);
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
       for (const id of timers) window.clearTimeout(id);
     };
   }, []);
-
-  if (particles.length === 0 && bursts.length === 0) return null;
 
   return (
     <div
@@ -141,43 +434,13 @@ export function PolygonSpendVfx() {
       aria-hidden="true"
     >
       <style>{`
-        @keyframes mgPolyFly {
-          0% {
-            transform: translate3d(var(--x0), var(--y0), 0) scale(0.4) rotate(0deg);
-            opacity: 0;
-          }
-          12% {
-            opacity: 1;
-            transform: translate3d(
-              calc(var(--x0) * 0.78 + var(--cx) * 0.22),
-              calc(var(--y0) * 0.78 + var(--cy) * 0.22),
-              0
-            ) scale(1.25) rotate(calc(var(--spin) * 0.2));
-          }
-          52% {
-            opacity: 1;
-            transform: translate3d(
-              calc(var(--x0) * 0.25 + var(--cx) * 0.5 + var(--x1) * 0.25),
-              calc(var(--y0) * 0.25 + var(--cy) * 0.5 + var(--y1) * 0.25),
-              0
-            ) scale(1.08) rotate(calc(var(--spin) * 0.6));
-          }
-          92% {
-            opacity: 1;
-            transform: translate3d(var(--x1), var(--y1), 0) scale(0.85) rotate(var(--spin));
-          }
-          100% {
-            opacity: 0;
-            transform: translate3d(var(--x1), var(--y1), 0) scale(0.15) rotate(var(--spin));
-          }
-        }
         @keyframes mgPolyShock {
           0% {
-            transform: translate(-50%, -50%) scale(0.25);
-            opacity: 0.95;
+            transform: translate(-50%, -50%) scale(0.28);
+            opacity: 0.92;
           }
           100% {
-            transform: translate(-50%, -50%) scale(2.8);
+            transform: translate(-50%, -50%) scale(2.6);
             opacity: 0;
           }
         }
@@ -187,52 +450,21 @@ export function PolygonSpendVfx() {
             opacity: 0;
           }
           18% {
-            transform: translate(-50%, -90%) scale(1.12);
+            transform: translate(-50%, -92%) scale(1.1);
             opacity: 1;
           }
           80% {
-            transform: translate(-50%, -185%) scale(1);
+            transform: translate(-50%, -180%) scale(1);
             opacity: 1;
           }
           100% {
-            transform: translate(-50%, -225%) scale(0.92);
+            transform: translate(-50%, -220%) scale(0.92);
             opacity: 0;
           }
         }
       `}</style>
 
-      {particles.map((p) => (
-        <svg
-          key={p.key}
-          width={p.size}
-          height={p.size}
-          viewBox="0 0 24 24"
-          className="fixed left-0 top-0 will-change-transform drop-shadow-[0_1px_0_#0E0E10]"
-          style={
-            {
-              marginLeft: -p.size / 2,
-              marginTop: -p.size / 2,
-              '--x0': `${p.x0}px`,
-              '--y0': `${p.y0}px`,
-              '--cx': `${p.cx}px`,
-              '--cy': `${p.cy}px`,
-              '--x1': `${p.x1}px`,
-              '--y1': `${p.y1}px`,
-              '--spin': `${p.spinDeg}deg`,
-              animation: `mgPolyFly ${p.durationMs}ms cubic-bezier(0.22, 1, 0.36, 1) ${p.delayMs}ms both`,
-            } as React.CSSProperties
-          }
-        >
-          <polygon
-            points={SHAPES[p.sides]}
-            fill={p.color}
-            stroke="#0E0E10"
-            strokeWidth="2.4"
-            strokeLinejoin="miter"
-          />
-          <polygon points={SHAPES[p.sides]} fill="#FFFFFF" opacity="0.28" transform="scale(0.55) translate(9.8, 9.8)" />
-        </svg>
-      ))}
+      <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none" />
 
       {bursts.map((b) => (
         <div key={b.key} className="fixed inset-0 pointer-events-none">
@@ -241,11 +473,11 @@ export function PolygonSpendVfx() {
             style={{
               left: b.x,
               top: b.y,
-              width: 48,
-              height: 48,
+              width: 46,
+              height: 46,
               borderColor: b.color,
               boxShadow: '0 0 0 2px #0E0E10',
-              animation: 'mgPolyShock 560ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both',
+              animation: 'mgPolyShock 540ms cubic-bezier(0.16, 1, 0.3, 1) 160ms both',
             }}
           />
           <div
@@ -253,10 +485,10 @@ export function PolygonSpendVfx() {
             style={{
               left: b.x,
               top: b.y,
-              animation: 'mgPolyLabel 860ms cubic-bezier(0.16, 1, 0.3, 1) 90ms both',
+              animation: 'mgPolyLabel 860ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both',
             }}
           >
-            -{b.cost.toLocaleString()} ◆
+            -{b.cost.toLocaleString()} ▲
           </div>
         </div>
       ))}
