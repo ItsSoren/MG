@@ -6037,15 +6037,27 @@ export class MonolithEngine {
       speed *= 0.85;
       xpValue = Math.round(xpValue * 4.5);
     } else if (modifier === 'miniboss') {
-      scaleMult *= isBoss ? 1.18 : 2.15;
-      radius *= isBoss ? 1.16 : 1.95;
+      scaleMult *= isBoss ? 1.16 : 1.92;
+      radius *= isBoss ? 1.14 : 1.8;
       baseHp *= isBoss ? 2.8 : 10.0;
       speed *= isBoss ? 0.94 : 0.88;
       damage = Math.round(damage * (isBoss ? 1.35 : 1.45));
-      projectileScaleMult = isBoss ? 1.55 : 1.75;
+      projectileScaleMult = isBoss ? 1.55 : 1.7;
       xpValue = Math.round(xpValue * 8);
       if (!isBoss && !opts?.isEscort && !opts?.isDecoy && !opts?.isSplitChild) {
         this.lastMiniBossSpawnSec = this.elapsedSec;
+        if (this.rings.length < 72) {
+          this.rings.push({
+            id: this.nextId++,
+            x,
+            z,
+            radius: Math.max(0.8, radius * 0.7),
+            maxRadius: Math.max(3.6, radius * 2.8),
+            life: 0.55,
+            maxLife: 0.55,
+            tone: 'brass',
+          });
+        }
         this.showAlert(
           this.loc(
             'MINI-BOSS DÉTECTÉ · ESCORTE EN FORMATION !',
@@ -16190,7 +16202,7 @@ export class MonolithEngine {
                 fortStaging: true,
                 fortStageAngle: stageAng,
               });
-              this.spawnShards(sx, 0.8, sz, 'clay', 3, 0.55);
+              this.spawnShards(sx, 0.85, sz, 'gold', 3, 0.6);
               e.fortSpawnedCount = spawnedSoFar + 1;
               e.fortSpawnTimer = 0.52;
             }
@@ -16229,6 +16241,18 @@ export class MonolithEngine {
             e.rotY = e.fortLockedYaw;
             e.vx = 0;
             e.vz = 0;
+            if (this.rings.length < 72) {
+              this.rings.push({
+                id: this.nextId++,
+                x: e.x,
+                z: e.z,
+                radius: e.radius * 0.85,
+                maxRadius: e.radius * 2.35,
+                life: 0.36,
+                maxLife: 0.36,
+                tone: 'brass',
+              });
+            }
           }
         }
       }
@@ -16236,7 +16260,8 @@ export class MonolithEngine {
       // Arena 3 Elite — Tore Soigneur (torus_healer): 2 to 4 aurora pulses healing +10% max HP to all enemies (Bosses included) within 10 m, then long cooldown!
       if (e.kind === 'torus_healer') {
         if ((e.healerPulsesLeft ?? 0) > 0) {
-          e.healerSpinBoost = 1.0;
+          // Smooth ramp-up instead of instantaneous snap to 1.0
+          e.healerSpinBoost = Math.min(1.0, (e.healerSpinBoost ?? 0) + dt * 2.2);
           e.healerPulseTimer = (e.healerPulseTimer ?? 0) - dt;
           if (e.healerPulseTimer <= 0) {
             const HEAL_R = 10.0;
@@ -16275,13 +16300,19 @@ export class MonolithEngine {
             }
           }
         } else {
-          e.healerSpinBoost = Math.max(0, (e.healerSpinBoost ?? 0) - dt * 2.2);
+          // Smooth gentle spin-down after healing sequence finishes
+          e.healerSpinBoost = Math.max(0, (e.healerSpinBoost ?? 0) - dt * 1.15);
           e.healerCooldown = (e.healerCooldown ?? 4.0) - dt;
           if (e.healerCooldown <= 0 && dist < 38 && !(e.stunTimer && e.stunTimer > 0)) {
             e.healerPulsesLeft = 2 + Math.floor(this.rng() * 3); // 2 to 4 successive pulses
             e.healerPulseTimer = 0.45;
           }
         }
+        // Incremental continuous rotation — eliminates phase jump/backward drill in renderer!
+        const boost = e.healerSpinBoost ?? 0;
+        const smoothBoost = boost * boost * (3 - 2 * boost);
+        e.rotY += dt * (0.4 + smoothBoost * 2.6);
+        e.rotX += dt * (0.15 + smoothBoost * 0.9);
       }
 
       // Arena 4 Elite — Octaèdre Invocateur (octa_summoner): spawns 4 fast low-HP mini-octahedra every 3s, sacrificing 10% max HP per wave!

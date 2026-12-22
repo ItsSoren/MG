@@ -20587,12 +20587,13 @@ export class MonolithSceneRenderer {
       ) {
         _euler.set(0, e.rotY, 0);
       } else if (stdKind === 'torus_healer') {
-        const healSpin = 1.0 + (e.healerSpinBoost ?? 0) * 4.5;
-        _euler.set(
-          e.rotX * 0.8 * healSpin,
-          engine.elapsedSec * (1.4 + (e.healerSpinBoost ?? 0) * 6.8) + e.id,
-          e.rotZ * 0.6 * healSpin
-        );
+        // Integrated rotation from engine (zero elapsedSec phase jump!)
+        _euler.set(e.rotX, e.rotY, e.rotZ * 0.45);
+      } else if (stdKind === 'tetra_dart') {
+        // Point tetrahedron nose cleanly along its actual travel direction with gentle roll
+        const vLen = e.vx * e.vx + e.vz * e.vz;
+        const heading = vLen > 0.04 ? Math.atan2(e.vx, e.vz) : e.rotY;
+        _euler.set(Math.PI * 0.14, heading, Math.sin(engine.elapsedSec * 2.6 + e.id) * 0.18);
       } else if (stdKind === 'torus_weaver' || stdKind === 'torus_sentinel') {
         _euler.set(e.rotX * 1.6, e.rotY * 1.3, e.rotZ * 0.9);
       } else if (stdKind === 'torus_disc') {
@@ -20610,6 +20611,10 @@ export class MonolithSceneRenderer {
         } else {
           _scale.set(s * cSpec.sx, s * cSpec.sy, s * cSpec.sz);
         }
+      } else if (stdKind === 'cube_fort' && e.fortProducing) {
+        // Subtle architectural breathing pulse while deploying mini-cubes
+        const fortPulse = 1.0 + Math.sin(engine.elapsedSec * 6.0 + e.id) * 0.055;
+        _scale.set(s * fortPulse, s * (2.0 - fortPulse), s * fortPulse);
       } else {
         _scale.setScalar(s);
       }
@@ -20642,7 +20647,8 @@ export class MonolithSceneRenderer {
       } else if (e.modifier === 'nemesis') {
         _color.setHex(0xe11d48);
       } else if (e.modifier === 'miniboss') {
-        _color.setHex(0xfacc15);
+        // Regal antique brass tint matching the game's matte-clay DA (instead of harsh yellow)
+        _color.setHex(0xd99b26);
       } else if (e.modifier === 'siphon') {
         _color.setHex(0x06b6d4);
       } else if (e.modifier === 'big') {
