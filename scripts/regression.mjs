@@ -2938,7 +2938,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   lancer.temporalDashCooldown = 0;
   const distBeforeDash = Math.hypot(lancer.x - eDash.playerX, lancer.z - eDash.playerZ);
   eDash.step(1 / 30, 16 / 9);
-  assert.ok((lancer.temporalDashTimer ?? 0) > 0.35, 'chrono_lancer >15m away must initiate 0.5s Temporal Dash');
+  assert.ok((lancer.temporalDashTimer ?? 0) > 0.35, 'chrono_lancer >11m away must initiate 0.45s Temporal Dash');
   assert.equal(lancer.dashCharges, 1, 'Temporal Dash must consume 1 charge');
   for (let s = 0; s < 16; s++) eDash.step(1 / 30, 16 / 9);
   const distAfterDash = Math.hypot(lancer.x - eDash.playerX, lancer.z - eDash.playerZ);
@@ -2976,7 +2976,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   const lateralDist = Math.abs(dodgedGuardian.z - startZ);
   assert.ok(lateralDist >= 3.8 && lateralDist <= 6.2, `Phase Dodge must dash ~5m sideways in 0.5s, moved ${lateralDist.toFixed(2)}m`);
 
-  // 6b. v03.04.000 — Glitch modifier lunge dash (0.30s normal / 0.38s boss, ease-out, dark ring + glitch_light shards)
+  // 6b. v03.09.000 — Glitch modifier lunge dash (0.28s normal / 0.36s boss, ease-out, dark ring + glitch_light shards)
   for (const isBoss of [false, true]) {
     const eg = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
     eg.godMode = true;
@@ -2990,10 +2990,10 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     eg.shards.length = 0;
     const dt = 1 / 30;
     eg.step(dt, 16 / 9);
-    const expectedAfterFirstStep = (isBoss ? 0.38 : 0.30) - dt;
+    const expectedAfterFirstStep = (isBoss ? 0.36 : 0.28) - dt;
     assert.ok(
       (gl.temporalDashTimer ?? 0) > 0 && Math.abs((gl.temporalDashTimer ?? 0) - expectedAfterFirstStep) < 0.02,
-      `glitch ${isBoss ? 'boss' : 'normal'} must start a ${isBoss ? '0.38s' : '0.30s'} lunge dash (got ${(gl.temporalDashTimer ?? 0).toFixed(3)}s)`
+      `glitch ${isBoss ? 'boss' : 'normal'} must start a ${isBoss ? '0.36s' : '0.28s'} lunge dash (got ${(gl.temporalDashTimer ?? 0).toFixed(3)}s)`
     );
     const speedStart = Math.hypot(gl.vx, gl.vz);
     assert.ok(
