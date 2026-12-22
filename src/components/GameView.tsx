@@ -4808,7 +4808,25 @@ export function GameView() {
   };
 
   const hpPct = hud ? Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100)) : 100;
-  const xpPct = hud ? Math.max(0, Math.min(100, (hud.xp / Math.max(1, hud.xpToNext)) * 100)) : 0;
+  const xpPct = hud
+    ? hud.level >= hud.maxRunLevel
+      ? 100
+      : Number.isFinite(hud.xp) && Number.isFinite(hud.xpToNext) && hud.xpToNext > 0
+        ? Math.max(0, Math.min(100, (hud.xp / hud.xpToNext) * 100))
+        : 0
+    : 0;
+  const prevXpTrackRef = useRef<{ level: number; pct: number }>({ level: 1, pct: 0 });
+  const xpSnapNoTransition =
+    !hud ||
+    hud.level !== prevXpTrackRef.current.level ||
+    xpPct < prevXpTrackRef.current.pct - 0.1;
+  useEffect(() => {
+    if (hud) {
+      prevXpTrackRef.current = { level: hud.level, pct: xpPct };
+    } else {
+      prevXpTrackRef.current = { level: 1, pct: 0 };
+    }
+  }, [hud?.level, xpPct, hud !== null]);
   const filledBlocks = Math.round((hpPct / 100) * 10);
   const lowHp = hpPct <= 30;
   const lowHpSeverity =
@@ -6055,7 +6073,7 @@ export function GameView() {
                 <div className="flex items-start justify-between gap-1.5 sm:gap-4">
                   {/* Top-Left 3D Telemetry Plinth */}
                   <div
-                    className={`relative overflow-hidden bg-[#F7F7F5]/95 border-2 sm:border-[3px] border-[#0E0E10] chromatic-plinth-sm px-2 py-1 sm:px-3.5 sm:py-2.5 space-y-0.5 sm:space-y-1.5 max-w-[238px] sm:max-w-[290px] ${
+                    className={`relative overflow-hidden bg-[#F7F7F5]/95 border-2 sm:border-[3px] border-[#0E0E10] chromatic-plinth-sm px-2 pt-1 pb-2 sm:px-3.5 sm:py-2.5 space-y-0.5 sm:space-y-1.5 max-w-[238px] sm:max-w-[290px] ${
                       lowHpSeverity > 0 && status === 'PLAYING'
                         ? 'low-hp-plinth-pulse ring-2 ring-[#E11D48]/70'
                         : lowHp
@@ -6156,19 +6174,41 @@ export function GameView() {
                     </div>
 
                     {/* Mobile vivid prismatic liquid XP bar flush at bottom border */}
-                    <div className="sm:hidden absolute inset-x-0 bottom-0 h-[5px] bg-[#18181B] border-t border-[#0E0E10] overflow-hidden" aria-hidden="true">
+                    <div
+                      className="sm:hidden absolute inset-x-0 bottom-0 h-[5px] bg-[#18181B] border-t border-[#0E0E10] overflow-hidden"
+                      aria-hidden="true"
+                    >
                       <div
-                        className="h-full xp-liquid-bar transition-all duration-300 ease-out"
-                        style={{ width: `${xpPct}%` }}
+                        key={`xp-m-${hud.level}`}
+                        className={`h-full xp-liquid-bar ${
+                          xpSnapNoTransition ? 'transition-none' : 'transition-[width] duration-150 ease-out'
+                        }`}
+                        style={{
+                          width: xpPct > 0.01 ? `${xpPct}%` : '0%',
+                          opacity: xpPct > 0.01 ? 1 : 0,
+                        }}
                       />
                     </div>
 
                     {/* Desktop Prismatic Liquid XP Bar + Dimension / Next Boss */}
                     <div className="hidden sm:block space-y-1">
-                      <div className="w-full h-3.5 bg-[#18181B] border-2 border-[#0E0E10] overflow-hidden shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]">
+                      <div
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(xpPct)}
+                        aria-label={lang === 'fr' ? 'Progression du liquide sombre' : 'Dark liquid progress'}
+                        className="w-full h-3.5 bg-[#18181B] border-2 border-[#0E0E10] overflow-hidden shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]"
+                      >
                         <div
-                          className="h-full xp-liquid-bar transition-all duration-300 ease-out"
-                          style={{ width: `${xpPct}%` }}
+                          key={`xp-d-${hud.level}`}
+                          className={`h-full xp-liquid-bar ${
+                            xpSnapNoTransition ? 'transition-none' : 'transition-[width] duration-150 ease-out'
+                          }`}
+                          style={{
+                            width: xpPct > 0.01 ? `${xpPct}%` : '0%',
+                            opacity: xpPct > 0.01 ? 1 : 0,
+                          }}
                         />
                       </div>
                       <div className="flex items-center justify-between gap-2 text-[10px] font-mono font-bold text-[#4C4E54] tabular-nums">

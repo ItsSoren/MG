@@ -2405,9 +2405,9 @@ export class MonolithEngine {
   }
 
   public debugIncrementLevel(): void {
-    this.level += 1;
-    this.xp = 0;
+    this.level = Math.min(MAX_RUN_LEVEL, this.level + 1);
     this.xpToNext = this.computeXpToNext(this.level);
+    this.xp = this.level >= MAX_RUN_LEVEL ? this.xpToNext : 0;
   }
 
   public debugGrantWeapon(id: WeaponId, toMax = false): void {
