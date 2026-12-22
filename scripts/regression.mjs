@@ -105,7 +105,7 @@ for (const [i, n] of [6, 7, 8, 9, 10, 15].entries()) {
   const e = make();
   fire(e, 'hyperfold', i + 1);
   assert.equal(e.focus.shots.length, n);
-  if (!i) eq(e.weaponCooldowns.hyperfold, 3);
+  if (!i) eq(e.weaponCooldowns.hyperfold, 3 * 0.67);
   const p = e.focus.shots[0];
   e.focus.update(
     0.99,
@@ -683,7 +683,8 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   const o0 = e.orbitVisuals[0];
   const r1 = Math.hypot(o0.x - e.playerX, o0.z - e.playerZ);
   assert.ok(r1 > 4.5 && r1 < 5.6, 'expected reworked orbit radius ~5.05, got ' + r1);
-  assert.ok(o0.scale > 0.72, 'expected reworked orbit scale >0.72, got ' + o0.scale);
+  assert.ok(o0.scale > 0.65 && o0.scale < 1.15, 'expected -33% orbit scale (~0.94), got ' + o0.scale);
+  assert.ok(typeof o0.y === 'number' && o0.y >= 1.1, 'expected orbit visual center y >= 1.1, got ' + o0.y);
   e.weaponRanks = { orbit: 4 };
   const nearThreat = { id: 612, x: 7.5, z: 0, hp: 5000, maxHp: 5000, radius: 0.6 };
   e.enemies.push(nearThreat);
@@ -1874,7 +1875,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 
 // Refonte Complète v02.20.000: Orbits -33%, selective ult projectile destruction, 5 open faction arenas, bestiary projectiles, 15 faction bosses & 20 Mission Tiers
 {
-  // 1. Orbits rotation speed updated to 0.62x multiplier (~2.50 rad/s at rank 1)
+  // 1. Orbits rotation speed updated to 0.4154x multiplier (-33% from 0.62x, ~1.67 rad/s at rank 1)
   const eOrb = make();
   eOrb.weaponRanks = { orbit: 1 };
   eOrb.step(1 / 60, 16 / 9);
@@ -1882,8 +1883,8 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   for (let i = 0; i < 60; i++) eOrb.step(1 / 60, 16 / 9);
   const deltaAngle = eOrb.orbitAngle - a0;
   assert.ok(
-    deltaAngle > 2.3 && deltaAngle < 2.75,
-    `Orbit rank-1 angular speed must be ~2.50 rad/s (0.62x), got ${deltaAngle.toFixed(3)}`
+    deltaAngle > 1.54 && deltaAngle < 1.84,
+    `Orbit rank-1 angular speed must be ~1.67 rad/s (0.4154x), got ${deltaAngle.toFixed(3)}`
   );
 
   // 2. Selective enemy projectile destruction (defensive ultimates only)

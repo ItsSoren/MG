@@ -606,8 +606,8 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: RawBranchText; en: RawBra
     en: { name: 'Prismatic Overbeam', tagline: '3 heavy rays + shock rings', description: 'Three overcharged beams trigger shock rings along every hit.' },
   },
   orbit_fortress: {
-    fr: { name: 'Forteresse Prismatique', tagline: '6 cristaux · 2 anneaux liés · Bloque les tirs', description: 'Double couronne contrarotative reliée par des faisceaux tranchants détruisant les projectiles ennemis.' },
-    en: { name: 'Prismatic Fortress', tagline: '6 crystals · 2 linked rings · Blocks shots', description: 'Counter-rotating dual ring joined by slicing laser tethers that destroy incoming enemy projectiles.' },
+    fr: { name: 'Forteresse Prismatique', tagline: '2 anneaux liés · Barrière laser · Détruit les tirs', description: 'Crée 2 anneaux contrarotatifs de 3 cristaux reliés au cœur par des conduits laser continus. Les liens coupent tout ennemi qui les traverse (88 % DÉG d’orbite) et vaporisent les orbes et flèches hostiles au contact.' },
+    en: { name: 'Prismatic Fortress', tagline: '2 linked rings · Laser fence · Destroys shots', description: 'Creates 2 counter-rotating rings of 3 crystals joined at their core by continuous laser conduits. Crossing foes take 88% orbit DMG while enemy orbs and arrows are vaporized on contact.' },
   },
   orbit_ram: {
     fr: { name: 'Fronde Perforante', tagline: 'Poussées orbitales + ondes au 3e passage', description: 'Les satellites s’élargissent cycliquement à travers la foule sans recul et libèrent une onde tous les 3 impacts.' },
@@ -638,12 +638,12 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: RawBranchText; en: RawBra
     en: { name: 'Siege Mortar-Pod', tagline: '4 heavy pods · Shock domes', description: 'Four armored pods bombard clusters with wide blast domes.' },
   },
   familiar_tether: {
-    fr: { name: 'Lien Symbiotique', tagline: 'Faisceaux continus cube → drones', description: 'Relie 4 drones à votre Tesseract par des rayons tranchants.' },
-    en: { name: 'Symbiotic Tether', tagline: 'Continuous core-to-drone beams', description: 'Connects 4 sentinels back to you with slicing laser beams.' },
+    fr: { name: 'Lien Symbiotique', tagline: '4 drones · Conduits laser cœur → drones', description: 'Relie le centre du Tesseract aux 4 drones par des conduits laser actifs qui tranchent en continu les ennemis qui les croisent (92 % DÉG).' },
+    en: { name: 'Symbiotic Tether', tagline: '4 drones · Core-to-drone laser conduits', description: 'Links your Tesseract core to all 4 drones with active laser conduits that continuously slice crossing foes (92% DMG).' },
   },
   familiar_web: {
-    fr: { name: 'Toile Prismatique', tagline: '5 drones · Pentagramme + rayons centraux', description: 'Relie les 5 drones entre eux et au Tesseract en toile laser rotative tranchante.' },
-    en: { name: 'Prism Web', tagline: '5 linked pods · Laser pentagram + spokes', description: 'Weaves five sentinels and your core into a spinning razor laser web.' },
+    fr: { name: 'Toile Prismatique', tagline: '5 drones · Pentagramme laser + 5 rayons centraux', description: 'Relie les 5 drones en pentagramme laser périphérique (128 % DÉG) et à votre Tesseract (108 % DÉG), découpant tout ennemi pris dans la toile.' },
+    en: { name: 'Prism Web', tagline: '5 drones · Laser pentagram + 5 core spokes', description: 'Links all 5 drones into a perimeter laser pentagram (128% DMG) plus 5 core spokes to your Tesseract (108% DMG), shredding crossing foes.' },
   },
   disc_boomerang: {
     fr: { name: 'Scie Boomerang', tagline: '2 grands disques en aller-retour', description: 'Deux chakrams tracent une large parabole et reviennent sur vous.' },
@@ -938,8 +938,8 @@ const ULTIMATE_LOCALE: Record<UltimateVariantId, { fr: RawBranchText; en: RawBra
     en: { name: 'Helios Singularity', tagline: 'Optical collapse · 8.5m gravitational implosion', description: 'When the beam concludes, the optical aperture implodes into a singularity sucking and crushing nearby targets.' },
   },
   kaleideod_ult_cathedral: {
-    fr: { name: 'Cathédrale de Verre', tagline: 'Dôme laser polygonal · Découpe continue sous le dôme', description: 'Les plaques tissent entre elles un dôme géométrique de faisceaux laser aériens ; les ennemis piégés en dessous sont découpés en continu.' },
-    en: { name: 'Glass Cathedral', tagline: 'Polygonal laser dome · Continuous interior shredding', description: 'Plates weave an aerial geometric laser dome; all enemies trapped beneath take continuous cutting damage.' },
+    fr: { name: 'Cathédrale de Verre', tagline: 'Voûte prismatique 3D · Dégâts continus (0,28 s) & ralentissement', description: 'Relie les fragments actifs par des conduits prismatiques et des rideaux laser jusqu’au sol. Dès 3 fragments actifs, tous les ennemis sous la voûte subissent des dégâts toutes les 0,28 s et sont ralentis (récup. 0,5 s).' },
+    en: { name: 'Glass Cathedral', tagline: '3D prism vault · Continuous damage (0.28s) & slow', description: 'Connects active shards with prismatic laser conduits and vertical ground curtains. With 3+ shards active, every enemy under the vault takes continuous cutting damage every 0.28s and is slowed (0.5s recovery).' },
   },
   kaleideod_ult_supernova: {
     fr: { name: 'Supernova Kaléidoscopique', tagline: 'Éclatement en 6 miroirs traqueurs à la mort des cibles', description: 'Chaque ennemi déréglé qui périt explose en 6 éclats de verre traqueurs qui fondent sur les formes adjacentes.' },

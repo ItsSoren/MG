@@ -1256,6 +1256,7 @@ export interface CritBolt {
 
 export interface OrbitVisualState {
   x: number;
+  y?: number;
   z: number;
   angle: number;
   scale: number;

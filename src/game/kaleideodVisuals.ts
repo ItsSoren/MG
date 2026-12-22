@@ -13,6 +13,8 @@ const _mat4 = new T.Matrix4();
 const _color = new T.Color();
 
 const MAX_MINI_PRISM_BEAMS = 64;
+const MAX_CATHEDRAL_LINKS = 64;
+const MAX_CATHEDRAL_NODES = 24;
 
 interface ShardVisualItem {
   root: T.Group;
@@ -396,11 +398,101 @@ function createMiniPrismBeamMaterial(): T.ShaderMaterial {
   });
 }
 
+/**
+ * Volumetric prismatic conduit shader for Cathédrale de Verre aerial links & ground curtains:
+ * replaces thin 1px wireframes with a crisp glowing core, chromatic outer sheath, and traveling energy pulses.
+ */
+function createCathedralLinkMaterial(): T.ShaderMaterial {
+  return new T.ShaderMaterial({
+    uniforms: T.UniformsUtils.merge([
+      T.UniformsLib.fog,
+      {
+        uTime: { value: 0 },
+        uEnergyColor: { value: new T.Color(0xffffff) },
+        uHasTint: { value: 0 },
+      },
+    ]),
+    fog: true,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    side: T.FrontSide,
+    vertexShader: `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      varying float vKind;
+      varying float vRim;
+      void main() {
+        vUv = uv;
+        #ifdef USE_INSTANCING_COLOR
+          vKind = instanceColor.r;
+        #else
+          vKind = 0.0;
+        #endif
+        #ifdef USE_INSTANCING
+          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vec3 viewN = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal);
+        #else
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vec3 viewN = normalize(mat3(modelViewMatrix) * normal);
+        #endif
+        vec3 viewDir = normalize(-mvPos.xyz);
+        vRim = 1.0 - abs(dot(viewN, viewDir));
+        gl_Position = projectionMatrix * mvPos;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      varying vec2 vUv;
+      varying float vKind;
+      varying float vRim;
+      uniform float uTime;
+      uniform vec3 uEnergyColor;
+      uniform float uHasTint;
+
+      vec3 cathedralSpectrum(float u) {
+        vec3 cyan = vec3(0.14, 0.88, 1.00);
+        vec3 violet = vec3(0.58, 0.30, 1.00);
+        vec3 rose = vec3(1.00, 0.28, 0.68);
+        float f = fract(u);
+        vec3 c = mix(cyan, violet, smoothstep(0.0, 0.45, f));
+        c = mix(c, rose, smoothstep(0.40, 0.82, f));
+        return mix(c, cyan, smoothstep(0.80, 1.0, f));
+      }
+
+      void main() {
+        float isCurtain = step(0.5, vKind);
+        float along = vUv.y;
+        float core = pow(clamp(1.0 - vRim, 0.0, 1.0), 1.85);
+        float pulseFreq = mix(3.2, 4.8, isCurtain);
+        float pulseSpeed = mix(2.2, 3.6, isCurtain);
+        float travel = pow(0.5 + 0.5 * sin(along * 6.28318 * pulseFreq - uTime * 6.28318 * pulseSpeed), 4.0);
+        float chevron = exp(-abs(fract(along * 3.0 - uTime * mix(1.4, 2.2, isCurtain)) - 0.5) * 10.0);
+
+        vec3 rainbow = cathedralSpectrum(along * 0.65 - uTime * 0.45 + isCurtain * 0.25);
+        vec3 bodyCol = mix(rainbow, mix(uEnergyColor, vec3(0.82, 0.96, 1.0), 0.18), uHasTint * 0.85);
+        vec3 hotCol = mix(bodyCol, vec3(0.98, 0.99, 1.0), 0.72);
+        vec3 col = mix(bodyCol, hotCol, clamp(core * 0.62 + travel * 0.38 + chevron * 0.45, 0.0, 1.0));
+
+        float endGlow = smoothstep(0.14, 0.0, along) + smoothstep(0.86, 1.0, along);
+        float endFade = mix(1.0, smoothstep(0.0, 0.04, along) * smoothstep(1.0, 0.96, along), isCurtain);
+        float baseAlpha = mix(0.66, 0.36, isCurtain);
+        float alpha = clamp((baseAlpha * (0.55 + core * 0.65) + travel * 0.26 + chevron * 0.28 + endGlow * 0.22) * endFade, 0.0, 0.92);
+        if (alpha < 0.02) discard;
+
+        gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }
+    `,
+  });
+}
+
 export class KaleideodVisuals {
   private group: T.Group;
   private shardMeshes: Map<number, ShardVisualItem> = new Map();
-  private domeLines: T.LineSegments | null = null;
-  private domeLineAttr: T.Float32BufferAttribute | null = null;
   private readonly activeIds = new Set<number>();
   private readonly shardPosScratch: T.Vector3[] = [];
 
@@ -408,11 +500,18 @@ export class KaleideodVisuals {
   private glassMat: T.ShaderMaterial;
   private rimMat: T.LineBasicMaterial;
   private crackMat: T.LineBasicMaterial;
-  private domeMat: T.LineBasicMaterial;
 
   private beamGeo: T.CylinderGeometry;
   private beamMat: T.ShaderMaterial;
   private beamPool: T.InstancedMesh;
+
+  // Volumetric Cathedral dome links & center anchor nodes
+  private linkGeo: T.CylinderGeometry;
+  private linkMat: T.ShaderMaterial;
+  private linkPool: T.InstancedMesh;
+  private nodeGeo: T.OctahedronGeometry;
+  private nodeMat: T.MeshBasicMaterial;
+  private nodePool: T.InstancedMesh;
 
   constructor(scene: T.Scene) {
     this.group = new T.Group();
@@ -444,14 +543,31 @@ export class KaleideodVisuals {
     this.beamPool.setColorAt(0, new T.Color(0, 0, 0));
     this.group.add(this.beamPool);
 
-    // 3. Cathedral ultimate dome laser links
-    this.domeMat = new T.LineBasicMaterial({
+    // 3. Volumetric Cathedral ultimate dome laser links & shard-center nodes
+    this.linkGeo = new T.CylinderGeometry(1.0, 1.0, 1.0, 6, 1, true);
+    this.linkMat = createCathedralLinkMaterial();
+    this.linkPool = new T.InstancedMesh(this.linkGeo, this.linkMat, MAX_CATHEDRAL_LINKS);
+    this.linkPool.frustumCulled = false;
+    this.linkPool.count = 0;
+    this.linkPool.renderOrder = 10;
+    this.linkPool.setColorAt(0, new T.Color(0, 0, 0));
+    this.group.add(this.linkPool);
+
+    this.nodeGeo = new T.OctahedronGeometry(0.24, 0);
+    this.nodeMat = new T.MeshBasicMaterial({
       color: 0x67e8f9,
       transparent: true,
-      opacity: 0.40,
+      opacity: 0.88,
       blending: T.AdditiveBlending,
       depthWrite: false,
+      toneMapped: false,
     });
+    this.nodePool = new T.InstancedMesh(this.nodeGeo, this.nodeMat, MAX_CATHEDRAL_NODES);
+    this.nodePool.frustumCulled = false;
+    this.nodePool.count = 0;
+    this.nodePool.renderOrder = 13;
+    this.nodePool.setColorAt(0, new T.Color(0xffffff));
+    this.group.add(this.nodePool);
   }
 
   setEnergyColor(color: T.Color, hasTint: number): void {
@@ -459,12 +575,17 @@ export class KaleideodVisuals {
     this.glassMat.uniforms.uHasTint.value = hasTint;
     this.beamMat.uniforms.uEnergyColor.value.copy(color);
     this.beamMat.uniforms.uHasTint.value = hasTint;
+    this.linkMat.uniforms.uEnergyColor.value.copy(color);
+    this.linkMat.uniforms.uHasTint.value = hasTint;
+    if (hasTint > 0.5) this.nodeMat.color.copy(color);
+    else this.nodeMat.color.setHex(0x67e8f9);
   }
 
   update(system: KaleideodSystem, time: number, isCathedral = false) {
     this.group.visible = true;
     this.glassMat.uniforms.uTime.value = time;
     this.beamMat.uniforms.uTime.value = time;
+    this.linkMat.uniforms.uTime.value = time;
 
     this.activeIds.clear();
     let shardPosCount = 0;
@@ -609,48 +730,67 @@ export class KaleideodVisuals {
       }
     }
 
-    // --- 4. ULTIMATE CATHEDRAL LASER DOME ---
+    // --- 4. ULTIMATE CATHEDRAL VOLUMETRIC LASER DOME ---
+    let linkIdx = 0;
+    let nodeIdx = 0;
     if (isCathedral && shardPosCount >= 3) {
-      const vertCount = shardPosCount * 4;
-      const neededFloats = vertCount * 3;
-      if (!this.domeLines) {
-        const initialFloats = Math.max(32 * 12, neededFloats);
-        const domeGeo = new T.BufferGeometry();
-        this.domeLineAttr = new T.Float32BufferAttribute(new Float32Array(initialFloats), 3);
-        this.domeLineAttr.setUsage(T.DynamicDrawUsage);
-        domeGeo.setAttribute('position', this.domeLineAttr);
-        this.domeLines = new T.LineSegments(domeGeo, this.domeMat);
-        this.domeLines.renderOrder = 10;
-        this.group.add(this.domeLines);
-      } else if (!this.domeLineAttr || neededFloats > this.domeLineAttr.array.length) {
-        const nextFloats = Math.max(neededFloats, (this.domeLineAttr?.array.length ?? 0) * 2);
-        this.domeLineAttr = new T.Float32BufferAttribute(new Float32Array(nextFloats), 3);
-        this.domeLineAttr.setUsage(T.DynamicDrawUsage);
-        this.domeLines.geometry.setAttribute('position', this.domeLineAttr);
-      }
-      const arr = this.domeLineAttr.array as Float32Array;
-      let o = 0;
+      const pulseW = 1 + 0.16 * Math.sin(time * 9.0);
       for (let i = 0; i < shardPosCount; i++) {
         const p1 = this.shardPosScratch[i];
         const p2 = this.shardPosScratch[(i + 1) % shardPosCount];
-        arr[o++] = p1.x;
-        arr[o++] = p1.y;
-        arr[o++] = p1.z;
-        arr[o++] = p2.x;
-        arr[o++] = p2.y;
-        arr[o++] = p2.z;
-        arr[o++] = p1.x;
-        arr[o++] = p1.y;
-        arr[o++] = p1.z;
-        arr[o++] = p1.x;
-        arr[o++] = 0.05;
-        arr[o++] = p1.z;
+
+        // Luminous anchor diamond right at each shard's center
+        if (nodeIdx < MAX_CATHEDRAL_NODES) {
+          _mid.copy(p1);
+          _quat.setFromAxisAngle(_up, time * 2.8 + i);
+          const nScale = (1.0 + 0.22 * Math.sin(time * 7.5 + i * 1.4));
+          _scale.set(nScale, nScale * 1.15, nScale);
+          _mat4.compose(_mid, _quat, _scale);
+          this.nodePool.setMatrixAt(nodeIdx, _mat4);
+          _color.setRGB(0.88, 0.96, 1.0);
+          this.nodePool.setColorAt(nodeIdx++, _color);
+        }
+
+        // Aerial polygonal perimeter conduit connecting shard centers
+        if (linkIdx < MAX_CATHEDRAL_LINKS) {
+          _dir.subVectors(p2, p1);
+          const len = _dir.length();
+          if (len > 0.08) {
+            _dir.multiplyScalar(1 / len);
+            _mid.addVectors(p1, p2).multiplyScalar(0.5);
+            _quat.setFromUnitVectors(_up, _dir);
+            _scale.set(0.145 * pulseW, len, 0.145 * pulseW);
+            _mat4.compose(_mid, _quat, _scale);
+            this.linkPool.setMatrixAt(linkIdx, _mat4);
+            _color.setRGB(0.0, 1.0, 0.0); // crown link
+            this.linkPool.setColorAt(linkIdx++, _color);
+          }
+        }
+
+        // Vertical cutting curtain laser dropping from shard center to ground plane
+        if (linkIdx < MAX_CATHEDRAL_LINKS) {
+          const curtainH = Math.max(0.1, p1.y - 0.05);
+          _mid.set(p1.x, curtainH * 0.5 + 0.05, p1.z);
+          _quat.identity();
+          _scale.set(0.092 * pulseW, curtainH, 0.092 * pulseW);
+          _mat4.compose(_mid, _quat, _scale);
+          this.linkPool.setMatrixAt(linkIdx, _mat4);
+          _color.setRGB(1.0, 1.0, 0.0); // vertical curtain
+          this.linkPool.setColorAt(linkIdx++, _color);
+        }
       }
-      this.domeLineAttr.needsUpdate = true;
-      this.domeLines.geometry.setDrawRange(0, vertCount);
-      this.domeLines.visible = true;
-    } else if (this.domeLines) {
-      this.domeLines.visible = false;
+    }
+    this.linkPool.count = linkIdx;
+    this.linkPool.visible = linkIdx > 0;
+    if (linkIdx > 0) {
+      this.linkPool.instanceMatrix.needsUpdate = true;
+      if (this.linkPool.instanceColor) this.linkPool.instanceColor.needsUpdate = true;
+    }
+    this.nodePool.count = nodeIdx;
+    this.nodePool.visible = nodeIdx > 0;
+    if (nodeIdx > 0) {
+      this.nodePool.instanceMatrix.needsUpdate = true;
+      if (this.nodePool.instanceColor) this.nodePool.instanceColor.needsUpdate = true;
     }
   }
 
@@ -674,16 +814,14 @@ export class KaleideodVisuals {
     this.shardMeshes.clear();
     this.activeIds.clear();
     this.shardPosScratch.length = 0;
-    if (this.domeLines) {
-      this.domeLines.geometry.dispose();
-      this.domeLines = null;
-    }
-    this.domeLineAttr = null;
     this.glassMat.dispose();
     this.rimMat.dispose();
     this.crackMat.dispose();
-    this.domeMat.dispose();
     this.beamGeo.dispose();
     this.beamMat.dispose();
+    this.linkGeo.dispose();
+    this.linkMat.dispose();
+    this.nodeGeo.dispose();
+    this.nodeMat.dispose();
   }
 }

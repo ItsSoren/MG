@@ -687,7 +687,7 @@ export class MonolithEngine {
     angle: number;
     scale: number;
   }> = [];
-  private orbitPtsScratch: Array<{ x: number; z: number }> = [];
+  private orbitPtsScratch: Array<{ x: number; y: number; z: number }> = [];
   private crystalBuckets = new Map<number, XpCrystal[]>();
   private crystalBucketPool: XpCrystal[][] = [];
   private crystalBurstsScratch: XpCrystal[] = [];
@@ -6451,7 +6451,7 @@ export class MonolithEngine {
       const isHalo = orbitVar === 'orbit_halo';
       const orbitMastery = getWeaponMasteryBonus(this.config.weaponTree, 'orbit');
       const orbitFallbackMult = this.baseVariantFallbackWeapons.has('orbit') ? 1.12 : 1.0;
-      // Reworked Orbits: -33% rotation speed, larger reach, with upgrades clearly scaling speed, size & distance
+      // Reworked Orbits: -33% rotation speed (0.62 -> 0.4154), larger reach, with upgrades clearly scaling speed, size & distance
       const satSpeed =
         (orbitVar === 'orbit_magnet'
           ? 5.2
@@ -6462,7 +6462,7 @@ export class MonolithEngine {
               : isAwakened
                 ? 4.8
                 : 3.45 + effRank * 0.36) *
-        0.62 *
+        0.4154 *
         (isSlingshot ? 1.32 : 1.0) *
         (1 + orbitMastery.reloadBonus) *
         reloadMult;
@@ -6499,12 +6499,14 @@ export class MonolithEngine {
       const hitRadius =
         (orbitVar === 'orbit_ram' ? 1.85 : isAwakened ? 1.48 : 1.24) *
         1.33 *
+        0.67 *
         rankSizeBoost *
         (isBastion ? 1.22 : 1.0) *
         Math.min(2.6, areaMult * orbitMastery.areaMult);
       const satScale =
         (orbitVar === 'orbit_ram' ? 1.62 : isHalo ? 1.42 : isAwakened ? 1.32 : 1.06) *
         1.33 *
+        0.67 *
         rankSizeBoost *
         (isBastion ? 1.18 : 1.0) *
         Math.min(2.1, 1 + (areaMult * orbitMastery.areaMult - 1) * 0.62);
@@ -6593,19 +6595,25 @@ export class MonolithEngine {
           const ang = this.orbitAngle * ringDir + (i / ringCount) * Math.PI * 2;
           const sx = this.playerX + Math.cos(ang) * ringRadius;
           const sz = this.playerZ + Math.sin(ang) * ringRadius;
+          const effSatScale = satScale * (ramSurge > 0.15 ? 1.18 : 1.0);
+          const visualIdx = this.orbitVisuals.length;
+          const bobY = Math.sin(this.elapsedSec * 2.6 + visualIdx * 1.35) * 0.12;
+          const sy = Math.max(1.22, 0.56 * effSatScale + 0.24) + bobY;
           let pt = this.orbitPtsScratch[i];
           if (!pt) {
-            pt = { x: sx, z: sz };
+            pt = { x: sx, y: sy, z: sz };
             this.orbitPtsScratch[i] = pt;
           } else {
             pt.x = sx;
+            pt.y = sy;
             pt.z = sz;
           }
           this.orbitVisuals.push({
             x: sx,
+            y: sy,
             z: sz,
             angle: ang,
-            scale: satScale * (ramSurge > 0.15 ? 1.18 : 1.0),
+            scale: effSatScale,
             ringIndex,
             detached: ramSurge > 0.15,
           });
@@ -6706,9 +6714,9 @@ export class MonolithEngine {
               z1: a.z,
               x2: b.x,
               z2: b.z,
-              y1: 0.82,
-              y2: 0.82,
-              width: (orbitVar === 'orbit_fortress' ? 0.2 : 0.14) * linkScale,
+              y1: a.y,
+              y2: b.y,
+              width: (orbitVar === 'orbit_fortress' ? 0.34 : 0.24) * linkScale,
               life: dt * 1.4,
               maxLife: dt * 1.4,
               kind: 'orbit_link',
@@ -8106,8 +8114,10 @@ export class MonolithEngine {
         const beamArea = Math.min(2.4, areaMult);
         const sliceBeam = (
           ax: number,
+          ay: number,
           az: number,
           bx: number,
+          by: number,
           bz: number,
           beamW: number,
           beamDmg: number,
@@ -8119,6 +8129,8 @@ export class MonolithEngine {
             z1: az,
             x2: bx,
             z2: bz,
+            y1: ay,
+            y2: by,
             width: beamW * beamArea,
             life: 0.28,
             maxLife: 0.28,
@@ -8141,22 +8153,25 @@ export class MonolithEngine {
           }
         };
 
+        const hubY = 1.38;
         if (variant === 'familiar_web' && emitters.length >= 2) {
           for (let f = 0; f < emitters.length; f++) {
             const fa = emitters[f];
             const fb = emitters[(f + 1) % emitters.length];
-            sliceBeam(fa.x, fa.z, fb.x, fb.z, 0.42, baseDmg * 1.28, true);
-            sliceBeam(ox, oz, fa.x, fa.z, 0.34, baseDmg * 1.08, true);
+            sliceBeam(fa.x, fa.y, fa.z, fb.x, fb.y, fb.z, 0.44, baseDmg * 1.28, true);
+            sliceBeam(ox, hubY, oz, fa.x, fa.y, fa.z, 0.36, baseDmg * 1.08, true);
           }
         } else if (variant === 'familiar_tether' || branch === 'familiar_var_tether') {
           const isFullTether = variant === 'familiar_tether';
           for (const fam of emitters) {
             sliceBeam(
               ox,
+              hubY,
               oz,
               fam.x,
+              fam.y,
               fam.z,
-              isFullTether ? 0.34 : 0.22,
+              isFullTether ? 0.38 : 0.26,
               baseDmg * (isFullTether ? 0.92 : 0.52),
               isFullTether
             );

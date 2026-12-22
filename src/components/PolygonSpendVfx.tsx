@@ -38,7 +38,8 @@ interface ImpactBurst {
 }
 
 const MAX_RENDERED_POLYGONS = 120;
-const MAX_ACTIVE_PARTICLES = 180;
+const MAX_ACTIVE_PARTICLES = 1200;
+const MAX_ACTIVE_BURSTS = 24;
 
 // Regular tetrahedron centered at origin (unit circumradius)
 const S = 1 / Math.sqrt(3);
@@ -49,12 +50,12 @@ const TETRA_VERTS: ReadonlyArray<[number, number, number]> = [
   [-S, -S, S],
 ];
 
-// Outward-wound triangle face indices (verified via dot(normal, centroid) > 0)
+// Outward-wound triangle face indices (verified: dot(normal, centroid) = +0.7698 > 0 for all 4 faces)
 const TETRA_FACES: ReadonlyArray<[number, number, number]> = [
-  [0, 2, 1],
-  [0, 1, 3],
-  [0, 3, 2],
-  [1, 2, 3],
+  [0, 1, 2],
+  [0, 3, 1],
+  [0, 2, 3],
+  [1, 3, 2],
 ];
 
 // Normalized directional key light matching top-left studio lighting
@@ -229,7 +230,7 @@ export function PolygonSpendVfx() {
   const [bursts, setBursts] = useState<ImpactBurst[]>([]);
 
   useEffect(() => {
-    const timers: number[] = [];
+    const timers = new Set<number>();
 
     const resizeCanvas = () => {
       const canvas = canvasRef.current;
@@ -298,19 +299,18 @@ export function PolygonSpendVfx() {
 
         // Crisp tapering motion wake connecting recent arc positions
         if (p.trail.length >= 2) {
-          ctx.save();
           ctx.lineCap = 'round';
+          ctx.strokeStyle = p.trailHex;
           for (let ti = 1; ti < p.trail.length; ti++) {
             const frac = ti / (p.trail.length - 1);
             ctx.beginPath();
             ctx.moveTo(p.trail[ti - 1].x, p.trail[ti - 1].y);
             ctx.lineTo(p.trail[ti].x, p.trail[ti].y);
-            ctx.strokeStyle = p.trailHex;
             ctx.globalAlpha = alpha * frac * 0.36;
             ctx.lineWidth = Math.max(0.8, p.size * 0.34 * frac);
             ctx.stroke();
           }
-          ctx.restore();
+          ctx.globalAlpha = 1;
         }
 
         drawTetra3D(ctx, x, y, p.size * scale, p.rx, p.ry, p.rz, p.rgb, alpha);
@@ -335,7 +335,15 @@ export function PolygonSpendVfx() {
     };
 
     const unsub = subscribePolygonSpendVfx((ev: PolygonSpendVfxEvent) => {
-      const renderCount = Math.min(MAX_RENDERED_POLYGONS, ev.polygonCount);
+      const existingCount = particlesRef.current.length;
+      const desiredCount = Math.min(MAX_RENDERED_POLYGONS, ev.polygonCount);
+      // Never truncate/reset mid-flight tetrahedrons on spam clicks; trim only excess new spawns if near cap
+      const remainingBudget = MAX_ACTIVE_PARTICLES - existingCount;
+      const renderCount =
+        remainingBudget >= desiredCount
+          ? desiredCount
+          : Math.min(desiredCount, Math.max(0, remainingBudget));
+
       const dx = ev.targetX - ev.sourceX;
       const dy = ev.targetY - ev.sourceY;
       const dist = Math.hypot(dx, dy) || 1;
@@ -390,12 +398,12 @@ export function PolygonSpendVfx() {
         });
       }
 
-      const combined = [...particlesRef.current, ...created];
-      particlesRef.current =
-        combined.length > MAX_ACTIVE_PARTICLES
-          ? combined.slice(combined.length - MAX_ACTIVE_PARTICLES)
-          : combined;
-      ensureLoop();
+      if (created.length > 0) {
+        for (let i = 0; i < created.length; i++) {
+          particlesRef.current.push(created[i]);
+        }
+        ensureLoop();
+      }
 
       const burstKey = `burst-${ev.id}`;
       const newBurst: ImpactBurst = {
@@ -406,12 +414,13 @@ export function PolygonSpendVfx() {
         polygonCount: ev.polygonCount,
         color: ev.color,
       };
-      setBursts((prev) => [...prev.slice(-8), newBurst]);
+      setBursts((prev) => [...prev.slice(-(MAX_ACTIVE_BURSTS - 1)), newBurst]);
 
       const burstTimer = window.setTimeout(() => {
+        timers.delete(burstTimer);
         setBursts((prev) => prev.filter((b) => b.key !== burstKey));
       }, Math.max(920, maxEndMs + 220));
-      timers.push(burstTimer);
+      timers.add(burstTimer);
     });
 
     window.addEventListener('resize', resizeCanvas);
@@ -425,6 +434,7 @@ export function PolygonSpendVfx() {
         rafRef.current = null;
       }
       for (const id of timers) window.clearTimeout(id);
+      timers.clear();
     };
   }, []);
 

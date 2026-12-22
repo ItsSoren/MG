@@ -20905,7 +20905,8 @@ export class MonolithSceneRenderer {
     for (let i = 0; i < orbCount; i++) {
       const o = orbits[i];
       const bobY = Math.sin(engine.elapsedSec * 2.6 + i * 1.35) * 0.12;
-      _pos.set(o.x, Math.max(1.22, 0.56 * o.scale + 0.24) + bobY, o.z);
+      const orbY = o.y ?? Math.max(1.22, 0.56 * o.scale + 0.24) + bobY;
+      _pos.set(o.x, orbY, o.z);
       _euler.set(
         0.34 + Math.sin(engine.elapsedSec * 1.9 + i) * 0.24,
         -o.angle + Math.PI * 0.5,
@@ -20925,7 +20926,7 @@ export class MonolithSceneRenderer {
       if (!this.isWorldVisible(rp.renderX, rp.renderZ, 7.5, 3.5)) continue;
       const satCount = Math.min(4, 1 + Math.floor(rp.orbitRank / 3));
       const satR = (2.6 + Math.min(1.4, rp.orbitRank * 0.1)) * 1.25;
-      const satScale = (0.72 + Math.min(0.42, rp.orbitRank * 0.03)) * 1.33;
+      const satScale = (0.72 + Math.min(0.42, rp.orbitRank * 0.03)) * 1.33 * 0.67;
       for (let s = 0; s < satCount && orbCount < MAX_ORBITS; s++) {
         const ang = engine.elapsedSec * (2.02 * 0.67) + rp.slot * 0.8 + (s / satCount) * Math.PI * 2;
         _pos.set(rp.renderX + Math.cos(ang) * satR, 1.24, rp.renderZ + Math.sin(ang) * satR);
@@ -23384,20 +23385,25 @@ export class MonolithSceneRenderer {
       const isEnemyLaser = b.kind === 'enemy_laser';
       const isThinTetraLaser = isEnemyLaser && b.width <= 0.28;
       const isPrismBeam = b.kind === 'prism_beam';
+      const isOrbitLink = b.kind === 'orbit_link';
+      const isTetherLink =
+        b.kind === 'tether' ||
+        isOrbitLink ||
+        b.kind === 'vortex_link' ||
+        b.kind === 'resonance_link';
       const renderedW = isChronoStasisBeam
         ? w * 1.95
         : isThinTetraLaser
           ? w * 1.45
           : isEnemyLaser
             ? w * 2.75
-            : b.kind === 'tether' ||
-                b.kind === 'orbit_link' ||
-                b.kind === 'vortex_link' ||
-                b.kind === 'resonance_link'
-              ? w * 1.55
-              : isPrismBeam
-                ? w * 1.85
-                : w * 2.0;
+            : isOrbitLink || b.kind === 'tether'
+              ? w * 2.35
+              : isTetherLink
+                ? w * 1.9
+                : isPrismBeam
+                  ? w * 1.85
+                  : w * 2.0;
       const segLen = Math.hypot(b.x2 - b.x1, y2 - y1, b.z2 - b.z1) || 1;
       const capFrac = Math.min(0.24, Math.max(0.04, (renderedW * 0.52) / segLen));
 
@@ -23419,39 +23425,63 @@ export class MonolithSceneRenderer {
       );
       this.beamInnerPool.setColorAt(beamInnerIdx++, _color);
 
-      // Width-matched optical starburst flares so giant lasers & chromatic prism rays gleam crisply!
-      if (b.kind !== 'orbit_link') {
-        const flareScale =
-          (isEnemyLaser ? Math.max(2.1, renderedW * 1.32) : Math.max(1.55, renderedW * 1.15)) *
+      // Layer a crackling harmonic energy filament inside orbit_link & tether conduits so links read clearly as active cutting barriers
+      if ((isOrbitLink || b.kind === 'tether') && arcIdx < MAX_ARCS) {
+        this.setBeamTransform(
+          this.arcPool,
+          arcIdx,
+          b.x1,
+          b.z1,
+          b.x2,
+          b.z2,
+          Math.max(0.85, renderedW * 1.42),
+          y1,
+          y2
+        );
+        _color.setRGB(
+          ((engine.elapsedSec * 4.5 + b.id * 0.17) % 1),
+          isOrbitLink ? 0.85 : 1.0,
+          b.isEcho ? 0.4 : 1.0
+        );
+        this.arcPool.setColorAt(arcIdx++, _color);
+      }
+
+      // Width-matched optical starburst flares so giant lasers, chromatic prism rays & orbit/tether anchors gleam crisply!
+      const flareScale = isOrbitLink
+        ? Math.max(0.9, renderedW * 1.15) * lifeRatio
+        : (isEnemyLaser ? Math.max(2.1, renderedW * 1.32) : Math.max(1.55, renderedW * 1.15)) *
           lifeRatio;
-        const pHue = b.id % 3;
-        const fR = isPrismBeam
-          ? pHue === 0 ? 0.25 : pHue === 1 ? 0.96 : 1.0
+      const pHue = b.id % 3;
+      const fR = isPrismBeam
+        ? pHue === 0 ? 0.25 : pHue === 1 ? 0.96 : 1.0
+        : isOrbitLink
+          ? 0.65
           : b.isEcho && !isEnemyLaser ? 0.28 : 1;
-        const fG = isPrismBeam
-          ? pHue === 0 ? 0.95 : pHue === 1 ? 0.35 : 0.86
+      const fG = isPrismBeam
+        ? pHue === 0 ? 0.95 : pHue === 1 ? 0.35 : 0.86
+        : isOrbitLink
+          ? 0.92
           : isEnemyLaser ? 0.14 : b.isEcho ? 0.82 : 1;
-        const fB = isPrismBeam
-          ? pHue === 0 ? 1.0 : pHue === 1 ? 0.95 : 0.3
-          : isEnemyLaser ? 0.22 : 1;
-        if (flareIdx < MAX_FLARES) {
-          _pos.set(b.x1, y1 + 0.04, b.z1);
-          _quat.identity();
-          _scale.setScalar(flareScale);
-          _mat4.compose(_pos, _quat, _scale);
-          this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
-          _color.setRGB(fR, fG, fB);
-          this.beamFlarePool.setColorAt(flareIdx++, _color);
-        }
-        if (flareIdx < MAX_FLARES) {
-          _pos.set(b.x2, y2 + 0.04, b.z2);
-          _quat.identity();
-          _scale.setScalar(flareScale * 0.88);
-          _mat4.compose(_pos, _quat, _scale);
-          this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
-          _color.setRGB(fR, fG, fB);
-          this.beamFlarePool.setColorAt(flareIdx++, _color);
-        }
+      const fB = isPrismBeam
+        ? pHue === 0 ? 1.0 : pHue === 1 ? 0.95 : 0.3
+        : isEnemyLaser ? 0.22 : 1;
+      if (flareIdx < MAX_FLARES) {
+        _pos.set(b.x1, y1 + (isOrbitLink ? 0.0 : 0.04), b.z1);
+        _quat.identity();
+        _scale.setScalar(flareScale);
+        _mat4.compose(_pos, _quat, _scale);
+        this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
+        _color.setRGB(fR, fG, fB);
+        this.beamFlarePool.setColorAt(flareIdx++, _color);
+      }
+      if (!isOrbitLink && flareIdx < MAX_FLARES) {
+        _pos.set(b.x2, y2 + 0.04, b.z2);
+        _quat.identity();
+        _scale.setScalar(flareScale * 0.88);
+        _mat4.compose(_pos, _quat, _scale);
+        this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
+        _color.setRGB(fR, fG, fB);
+        this.beamFlarePool.setColorAt(flareIdx++, _color);
       }
     }
     }

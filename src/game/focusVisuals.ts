@@ -644,7 +644,7 @@ export class FocusVisuals {
       if (p.mini) {
         if (this.mini.count >= 96) continue;
         const areaMult = p.areaScale ?? 1;
-        const mSize = 0.276 * areaMult;
+        const mSize = 0.276 * 0.67 * areaMult;
         d.position.set(p.x, 1.12, p.z);
         d.rotation.order = 'YXZ';
         d.rotation.set(0, Math.PI / 2 - p.angle, p.age * 15 + sIdx);
@@ -654,7 +654,7 @@ export class FocusVisuals {
         this.mini.setColorAt(this.mini.count, this.color.setHex(miniHue));
         this.mini.setMatrixAt(this.mini.count++, d.matrix);
         this.miniInk.setMatrixAt(this.miniInk.count++, d.matrix);
-        appendTrail(p, p.x, 1.12, p.z, 0.12 * areaMult, miniHue);
+        appendTrail(p, p.x, 1.12, p.z, 0.12 * 0.67 * areaMult, miniHue);
         continue;
       }
 
@@ -663,7 +663,7 @@ export class FocusVisuals {
       const formation = assembling ? T.MathUtils.clamp(p.age, 0, 1) : 1;
       const emerge = assembling ? easeOutBack(T.MathUtils.clamp(p.age / 0.22, 0, 1)) : 1;
       const areaMult = p.areaScale ?? 1;
-      const size = 0.5175 * areaMult;
+      const size = 0.5175 * 0.67 * areaMult;
       if (emerge <= 0.001) continue;
 
       const yPos = assembling
@@ -725,7 +725,7 @@ export class FocusVisuals {
             : Math.max(0.001, 0.5 * (1 - (p.age - 0.88) / 0.12));
         d.position.set(p.x, yPos, p.z);
         d.rotation.set(p.age * 9.0, -p.age * 11.0, p.age * 6.0);
-        d.scale.setScalar(seedScale * areaMult);
+        d.scale.setScalar(seedScale * 0.67 * areaMult);
         d.updateMatrix();
         this.focusSeed.setColorAt(
           this.focusSeed.count,
@@ -733,7 +733,7 @@ export class FocusVisuals {
         );
         this.focusSeed.setMatrixAt(this.focusSeed.count++, d.matrix);
       } else {
-        appendTrail(p, p.x, yPos, p.z, 0.21 * areaMult, bodyHex);
+        appendTrail(p, p.x, yPos, p.z, 0.21 * 0.67 * areaMult, bodyHex);
       }
     }
     bodyForm.needsUpdate = true;

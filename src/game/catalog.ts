@@ -281,9 +281,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
         id: 'orbit_fortress',
         weaponId: 'orbit',
         name: 'Prismatic Fortress',
-        tagline: '6 satellites · 2 laser-linked rings · Blocks enemy shots',
-        description: 'Counter-rotating dual ring of 6 polyhedra joined by slicing laser tethers that destroy incoming enemy projectiles.',
-        tags: ['6 satellites', 'Blocks shots', '2 rings'],
+        tagline: '6 crystals · 2 linked laser barriers · Intercepts projectiles',
+        description: 'Forms 2 counter-rotating rings of 3 crystals. Continuous high-energy laser conduits join adjacent satellites at their core, slicing crossing foes (88% orbit DMG) and vaporizing incoming enemy shots and arrows on contact.',
+        tags: ['6 satellites', 'Laser fence', 'Blocks shots'],
       },
       {
         id: 'orbit_magnet',
@@ -363,9 +363,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
         id: 'familiar_web',
         weaponId: 'familiar',
         name: 'Prism Web',
-        tagline: '5 linked sentinels · Rotating laser pentagram + spokes',
-        description: 'Connects all five sentinels to each other and your cube in a rotating razor web.',
-        tags: ['5-node web', 'Perimeter + hub', 'Zone shredder'],
+        tagline: '5 drones · Active laser pentagram + core spokes',
+        description: 'Links all 5 drones into a perimeter laser pentagram (128% DMG) plus 5 central spokes tied to your Tesseract (108% DMG), continuously slicing every enemy that crosses a conduit.',
+        tags: ['5-node web', 'Laser conduits', 'Zone shredder'],
       },
     ],
   },
@@ -1456,9 +1456,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
         id: 'kaleideod_ult_cathedral',
         weaponId: 'kaleideod',
         name: 'Cathédrale de Verre',
-        tagline: 'Dôme laser polygonal · Découpe continue sous le dôme',
-        description: 'Les plaques tissent entre elles un dôme géométrique de faisceaux laser aériens ; les ennemis piégés en dessous sont découpés en continu.',
-        tags: ['Dôme polygonal', 'Découpe laser continue', 'Piège total'],
+        tagline: 'Barrière prismatique aérienne · Découpe & ralentit dessous (toutes les 0,28 s)',
+        description: 'Relie les fragments actifs entre eux par des conduits prismatiques et des rideaux laser jusqu’au sol. Dès 3 fragments actifs, toute la zone sous la voûte subit des dégâts continus toutes les 0,28 s et est ralentie (récup. 0,5 s).',
+        tags: ['Voûte laser 3D', 'Dégâts 0,28 s', 'Ralentissement'],
       },
       {
         id: 'kaleideod_ult_supernova',
@@ -3200,9 +3200,10 @@ export function getAbilityStatsLine(
     case 'hyperfold': {
       const polyCount = focusCount(rank);
       const cd = focusCooldown(rank);
+      const focusDmg = Math.round(dmg * 2.2 * 1.33);
       return isFr
-        ? `DÉG ${Math.round(dmg * 2.2)} · ${polyCount} octaèdres tronqués homing · Focus 1s · ${fmtCd(cd)}`
-        : `DMG ${Math.round(dmg * 2.2)} · ${polyCount} homing truncated octahedra · Focus 1s · ${fmtCd(cd)}`;
+        ? `DÉG ${focusDmg} · ${polyCount} octaèdres tronqués homing · Focus 1s · Explosion +33% · ${fmtCd(cd)}`
+        : `DMG ${focusDmg} · ${polyCount} homing truncated octahedra · Focus 1s · Blast +33% · ${fmtCd(cd)}`;
     }
     case 'solar_beam': {
       const beamW = Math.min(8.0, 3.8 * Math.max(0.8, Math.min(1.6, areaScale))).toFixed(1);

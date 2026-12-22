@@ -3,7 +3,7 @@ import type { SpatialHashGrid } from './spatialGrid';
 
 export const FOCUS_SPAWN_RADIUS = 3.5;
 export const focusCount = (rank: number) => 6 + Math.max(0, rank - 1) + (rank >= 6 ? 4 : 0);
-export const focusCooldown = (rank: number) => Math.max(2.5, 3 - (rank - 1) * 0.1);
+export const focusCooldown = (rank: number) => Math.max(2.5, 3 - (rank - 1) * 0.1) * 0.67;
 type Shot = {
   x: number;
   z: number;
@@ -62,8 +62,8 @@ export class FocusSystem {
         angle: a,
         age: 0,
         speed: branch === 'focus_var_resonance' ? 25 : 20,
-        radius: Math.min(12, 2.4 * 1.15 * area * (branch === 'focus_var_prism' ? 1.35 : 1)),
-        damage: damage * 2.2,
+        radius: Math.min(16, 2.4 * 1.15 * 1.33 * area * (branch === 'focus_var_prism' ? 1.35 : 1)),
+        damage: damage * 2.2 * 1.33,
         ult,
         mini: false,
         follow,
@@ -144,7 +144,7 @@ export class FocusSystem {
           0,
           Math.min(1, ((e.x - p.x) * dx + (e.z - p.z) * dz) / (dx * dx + dz * dz || 1)),
         );
-        if ((p.x + dx * u - e.x) ** 2 + (p.z + dz * u - e.z) ** 2 <= (e.radius + (p.mini ? 0.16 : 0.255) * 1.15 * (p.areaScale ?? 1)) ** 2) {
+        if ((p.x + dx * u - e.x) ** 2 + (p.z + dz * u - e.z) ** 2 <= (e.radius + (p.mini ? 0.16 : 0.255) * 1.15 * 0.67 * (p.areaScale ?? 1)) ** 2) {
           travel = Math.min(travel, u);
           contact = true;
         }
