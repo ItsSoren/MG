@@ -16489,6 +16489,7 @@ export class MonolithEngine {
           e.ampPulseTimer = 1.0;
           const AMP_R = 5.0;
           const near = this.grid.queryRadius(e.x, e.z, AMP_R, this.queryBuf);
+          let buffedAny = false;
           for (let ai = 0; ai < near.length; ai++) {
             const ally = near[ai];
             if (ally.id === e.id || ally.hp <= 0) continue;
@@ -16508,7 +16509,20 @@ export class MonolithEngine {
               ally.hp = Math.min(ally.maxHp, ally.hp + Math.max(1, ally.maxHp - prevMax));
               ally.speed = (ally.ampBaseSpeed ?? ally.speed) * mult;
               ally.damage = Math.max(1, Math.round((ally.ampBaseDamage ?? ally.damage) * mult));
+              buffedAny = true;
             }
+          }
+          if (buffedAny && this.rings.length < 72) {
+            this.rings.push({
+              id: this.nextId++,
+              x: e.x,
+              z: e.z,
+              radius: 0.65,
+              maxRadius: AMP_R,
+              life: 0.42,
+              maxLife: 0.42,
+              tone: 'brass',
+            });
           }
         }
       }

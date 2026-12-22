@@ -20615,6 +20615,13 @@ export class MonolithSceneRenderer {
         // Subtle architectural breathing pulse while deploying mini-cubes
         const fortPulse = 1.0 + Math.sin(engine.elapsedSec * 6.0 + e.id) * 0.055;
         _scale.set(s * fortPulse, s * (2.0 - fortPulse), s * fortPulse);
+      } else if (
+        (stdKind === 'octa_summoner' || stdKind === 'chrono_summoner') &&
+        (e.summonerTimer ?? 9) < 0.75
+      ) {
+        // Anticipation swell right before summoning a wave
+        const swell = 1.0 + (1.0 - Math.max(0, e.summonerTimer ?? 0) / 0.75) * 0.11;
+        _scale.set(s * swell, s * (1.96 - swell * 0.96), s * swell);
       } else {
         _scale.setScalar(s);
       }

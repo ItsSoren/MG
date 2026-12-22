@@ -49,20 +49,24 @@ export function AbilityVectorIcon({
       aria-hidden="true"
     >
       <defs>
-        <filter id={g('glow')} x="-35%" y="-35%" width="170%" height="170%">
-          <feGaussianBlur stdDeviation="2.6" result="b" />
+        <filter id={g('glow')} x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="1.4" result="b" />
           <feMerge>
             <feMergeNode in="b" />
             <feMergeNode in="SourceGraphic" />
           </feMerge>
         </filter>
-        <filter id={g('soft')} x="-25%" y="-25%" width="150%" height="150%">
-          <feGaussianBlur stdDeviation="1.5" result="b" />
+        <filter id={g('soft')} x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="0.8" result="b" />
           <feMerge>
             <feMergeNode in="b" />
             <feMergeNode in="SourceGraphic" />
           </feMerge>
         </filter>
+        <linearGradient id={g('bgPlate')} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={tone === 'light' ? '#F8FAFC' : '#1E222B'} />
+          <stop offset="100%" stopColor={tone === 'light' ? '#E2E8F0' : '#0F1117'} />
+        </linearGradient>
         <linearGradient id={g('cyan')} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#E0F2FE" />
           <stop offset="38%" stopColor="#38BDF8" />
@@ -74,8 +78,8 @@ export function AbilityVectorIcon({
         </linearGradient>
         <linearGradient id={g('gold')} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#FEF9C3" />
-          <stop offset="42%" stopColor="#FACC15" />
-          <stop offset="100%" stopColor="#D97706" />
+          <stop offset="42%" stopColor="#EAB308" />
+          <stop offset="100%" stopColor="#A16207" />
         </linearGradient>
         <linearGradient id={g('orange')} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#FED7AA" />
@@ -84,28 +88,28 @@ export function AbilityVectorIcon({
         </linearGradient>
         <linearGradient id={g('crimson')} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#FECDD3" />
-          <stop offset="42%" stopColor="#F43F5E" />
-          <stop offset="100%" stopColor="#9F1239" />
+          <stop offset="42%" stopColor="#E11D48" />
+          <stop offset="100%" stopColor="#881337" />
         </linearGradient>
         <linearGradient id={g('violet')} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#F3E8FF" />
-          <stop offset="42%" stopColor="#A855F7" />
-          <stop offset="100%" stopColor="#581C87" />
+          <stop offset="42%" stopColor="#9333EA" />
+          <stop offset="100%" stopColor="#4C1D95" />
         </linearGradient>
         <linearGradient id={g('indigo')} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#C7D2FE" />
-          <stop offset="45%" stopColor="#6366F1" />
-          <stop offset="100%" stopColor="#312E81" />
+          <stop offset="45%" stopColor="#4F46E5" />
+          <stop offset="100%" stopColor="#1E1B4B" />
         </linearGradient>
         <linearGradient id={g('magenta')} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#FCE7F3" />
-          <stop offset="44%" stopColor="#EC4899" />
-          <stop offset="100%" stopColor="#831843" />
+          <stop offset="44%" stopColor="#DB2777" />
+          <stop offset="100%" stopColor="#701A75" />
         </linearGradient>
         <linearGradient id={g('emerald')} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#D1FAE5" />
-          <stop offset="42%" stopColor="#10B981" />
-          <stop offset="100%" stopColor="#047857" />
+          <stop offset="42%" stopColor="#059669" />
+          <stop offset="100%" stopColor="#064E3B" />
         </linearGradient>
         <linearGradient id={g('steel')} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#F1F5F9" />
@@ -118,43 +122,70 @@ export function AbilityVectorIcon({
           <stop offset="100%" stopColor="#0F172A" />
         </linearGradient>
         <linearGradient id={g('prism')} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#F43F5E" />
-          <stop offset="28%" stopColor="#FACC15" />
-          <stop offset="55%" stopColor="#2DD4BF" />
-          <stop offset="80%" stopColor="#38BDF8" />
-          <stop offset="100%" stopColor="#A855F7" />
+          <stop offset="0%" stopColor="#E11D48" />
+          <stop offset="28%" stopColor="#EAB308" />
+          <stop offset="55%" stopColor="#14B8A6" />
+          <stop offset="80%" stopColor="#0EA5E9" />
+          <stop offset="100%" stopColor="#9333EA" />
         </linearGradient>
         <linearGradient id={g('laserBeam')} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="#FFFFFF" />
           <stop offset="35%" stopColor="#FDA4AF" />
-          <stop offset="100%" stopColor="#F43F5E" />
+          <stop offset="100%" stopColor="#E11D48" />
         </linearGradient>
         <radialGradient id={g('haloCyan')} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#67E8F9" stopOpacity="0.85" />
-          <stop offset="55%" stopColor="#06B6D4" stopOpacity="0.32" />
+          <stop offset="0%" stopColor="#67E8F9" stopOpacity="0.58" />
+          <stop offset="55%" stopColor="#06B6D4" stopOpacity="0.2" />
           <stop offset="100%" stopColor="#06B6D4" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={g('haloGold')} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.9" />
-          <stop offset="55%" stopColor="#F59E0B" stopOpacity="0.36" />
-          <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
+          <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.62" />
+          <stop offset="55%" stopColor="#D97706" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#D97706" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={g('haloRose')} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#FECDD3" stopOpacity="0.9" />
-          <stop offset="55%" stopColor="#F43F5E" stopOpacity="0.38" />
-          <stop offset="100%" stopColor="#F43F5E" stopOpacity="0" />
+          <stop offset="0%" stopColor="#FECDD3" stopOpacity="0.62" />
+          <stop offset="55%" stopColor="#E11D48" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="#E11D48" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={g('haloViolet')} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#E9D5FF" stopOpacity="0.92" />
-          <stop offset="52%" stopColor="#A855F7" stopOpacity="0.38" />
-          <stop offset="100%" stopColor="#7E22CE" stopOpacity="0" />
+          <stop offset="0%" stopColor="#E9D5FF" stopOpacity="0.62" />
+          <stop offset="52%" stopColor="#9333EA" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="#6B21A8" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={g('haloEmerald')} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#A7F3D0" stopOpacity="0.85" />
-          <stop offset="55%" stopColor="#10B981" stopOpacity="0.35" />
-          <stop offset="100%" stopColor="#059669" stopOpacity="0" />
+          <stop offset="0%" stopColor="#A7F3D0" stopOpacity="0.58" />
+          <stop offset="55%" stopColor="#059669" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#065F46" stopOpacity="0" />
         </radialGradient>
       </defs>
+
+      {/* Architectural chamfered drafting badge backing (unifies all 40 icons into MG's brutalist DA) */}
+      <g>
+        <polygon
+          points="8,2 56,2 62,8 62,56 56,62 8,62 2,56 2,8"
+          fill={`url(#${g('bgPlate')})`}
+          fillOpacity={detailed ? 0.92 : tone === 'light' ? 0.22 : 0.72}
+          stroke={isAwakened ? '#D97706' : tone === 'light' ? '#0E0E10' : '#3F4452'}
+          strokeWidth={isAwakened ? '2.2' : '1.3'}
+          strokeOpacity={detailed || isAwakened ? 0.92 : 0.45}
+        />
+        {/* Crisp blueprint registration ticks in corners */}
+        <path
+          d="M5 12 V5 H12 M52 5 H59 V12 M59 52 V59 H52 M12 59 H5 V52"
+          stroke={isAwakened ? '#FACC15' : tone === 'light' ? '#0E0E10' : '#94A3B8'}
+          strokeWidth="1.2"
+          strokeOpacity={isAwakened ? 0.85 : detailed ? 0.55 : 0.32}
+          fill="none"
+        />
+        {/* Faint orthogonal drafting crosshair on detailed cards */}
+        {detailed && (
+          <g opacity={isAwakened ? 0.38 : 0.18}>
+            <line x1="32" y1="7" x2="32" y2="57" stroke={isAwakened ? '#FACC15' : '#94A3B8'} strokeWidth="0.9" strokeDasharray="3 4" />
+            <line x1="7" y1="32" x2="57" y2="32" stroke={isAwakened ? '#FACC15' : '#94A3B8'} strokeWidth="0.9" strokeDasharray="3 4" />
+          </g>
+        )}
+      </g>
 
       {/* Subtle architectural drafting ring on large cards */}
       {detailed && (
@@ -162,14 +193,14 @@ export function AbilityVectorIcon({
           <circle
             cx="32"
             cy="32"
-            r="28.5"
+            r="25.5"
             stroke={isAwakened ? '#F59E0B' : rim}
-            strokeWidth={isAwakened ? '1.8' : '1.1'}
+            strokeWidth={isAwakened ? '1.6' : '1.0'}
             strokeDasharray={isAwakened ? '5 3' : '3 4'}
           />
           {isAwakened && (
             <polygon
-              points="32,3 61,32 32,61 3,32"
+              points="32,4 60,32 32,60 4,32"
               stroke="#FACC15"
               strokeWidth="1.2"
               strokeOpacity="0.6"
@@ -180,7 +211,7 @@ export function AbilityVectorIcon({
       )}
 
       {/* Subtle golden glow aura when weapon is awakened */}
-      {isAwakened && <circle cx="32" cy="32" r="24" fill={`url(#${g('haloGold')})`} opacity="0.55" />}
+      {isAwakened && <circle cx="32" cy="32" r="22" fill={`url(#${g('haloGold')})`} opacity="0.52" />}
 
       {/* ============================================================
           25 WEAPONS
