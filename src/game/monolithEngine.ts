@@ -17666,6 +17666,7 @@ export class MonolithEngine {
           e.vz = (dz / sDist) * e.speed * speedMod;
         }
       } else if (e.isBoss || e.kind === 'spike_star') {
+        const isBossLaserLocked = e.isBoss && this.activeLaserShooterIds.has(e.id);
         e.dashCooldown -= dt;
         if (e.telegraphTimer > 0) {
           e.telegraphTimer -= dt;
@@ -17673,14 +17674,52 @@ export class MonolithEngine {
             const tx = e.telegraphX - e.x;
             const tz = e.telegraphZ - e.z;
             const tLen = Math.hypot(tx, tz) || 1;
-            e.vx = (tx / tLen) * e.speed * 3.0 * speedMod;
-            e.vz = (tz / tLen) * e.speed * 3.0 * speedMod;
+            if (e.isBoss) {
+              // Smooth, surprising ease-out lunge-dash with luminous trail & finish ring
+              const dashSpeed = Math.min(22.0, Math.max(12.5, e.speed * 3.2)) * speedMod;
+              e.temporalDashTimer = 0.42;
+              e.temporalDashVx = (tx / tLen) * dashSpeed;
+              e.temporalDashVz = (tz / tLen) * dashSpeed;
+              if (this.shards.length < 220) {
+                this.spawnShards(e.x, 1.0, e.z, 'gold', 5, 0.85);
+              }
+            } else {
+              e.vx = (tx / tLen) * e.speed * 3.0 * speedMod;
+              e.vz = (tz / tLen) * e.speed * 3.0 * speedMod;
+            }
           }
-        } else if (e.dashCooldown <= 0 && dist < 18 && !(e.stunTimer && e.stunTimer > 0)) {
-          e.dashCooldown = e.isBoss ? 3.8 : 5.2;
-          e.telegraphTimer = 0.7;
-          e.telegraphX = this.playerX;
-          e.telegraphZ = this.playerZ;
+        } else if (
+          !isBossLaserLocked &&
+          e.dashCooldown <= 0 &&
+          dist < (e.isBoss ? 22 : 18) &&
+          !(e.stunTimer && e.stunTimer > 0)
+        ) {
+          e.dashCooldown = e.isBoss ? 3.8 + this.rng() * 1.4 : 5.2;
+          e.telegraphTimer = e.isBoss ? 0.55 : 0.7;
+          if (e.isBoss) {
+            // Subtle oblique flank lead so boss dashes feel alive and surprising without unfair snaps
+            const flankSign = this.rng() < 0.5 ? -1 : 1;
+            const baseAng = Math.atan2(this.playerZ - e.z, this.playerX - e.x);
+            const flankAng = baseAng + flankSign * (0.14 + this.rng() * 0.2);
+            const aimDist = Math.min(dist + 3.5, 16.5);
+            e.telegraphX = e.x + Math.cos(flankAng) * aimDist;
+            e.telegraphZ = e.z + Math.sin(flankAng) * aimDist;
+            if (this.rings.length < 72) {
+              this.rings.push({
+                id: this.nextId++,
+                x: e.x,
+                z: e.z,
+                radius: Math.max(0.7, e.radius * 0.65),
+                maxRadius: Math.max(4.0, e.radius * 2.5),
+                life: 0.45,
+                maxLife: 0.45,
+                tone: 'vermilion',
+              });
+            }
+          } else {
+            e.telegraphX = this.playerX;
+            e.telegraphZ = this.playerZ;
+          }
         } else {
           e.vx += ((dx / sDist) * e.speed * speedMod - e.vx) * Math.min(1, dt * 4);
           e.vz += ((dz / sDist) * e.speed * speedMod - e.vz) * Math.min(1, dt * 4);
@@ -17720,10 +17759,10 @@ export class MonolithEngine {
       const enemyPrevX = e.x;
       const enemyPrevZ = e.z;
       if (e.telegraphTimer <= 0 && !(e.jumpHeight && e.jumpHeight > 0.05)) {
-        const laserMoveMult =
-          this.activeLaserShooterIds.has(e.id) || (e.orbChargeTimer && e.orbChargeTimer > 0)
-            ? 0.5
-            : 1.0;
+        const isLaserFiring =
+          this.activeLaserShooterIds.has(e.id) || (e.orbChargeTimer && e.orbChargeTimer > 0);
+        // Bosses keep a dynamic 0.78x tempo while firing lasers; regular enemies stay at 0.5x for readability
+        const laserMoveMult = isLaserFiring ? (e.isBoss ? 0.78 : 0.5) : 1.0;
         const moveDt = dt * laserMoveMult;
         if (e.isChargingSquad) {
           e.x += e.vx * moveDt;
