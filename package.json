@@ -10,6 +10,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:game": "node --experimental-transform-types --import ./scripts/resolve.mjs scripts/regression.mjs",
+    "audit:enemies": "node --experimental-transform-types --import ./scripts/resolve.mjs scripts/auditEnemyBalance.mjs",
     "context": "node scripts/context.mjs"
   },
   "dependencies": {

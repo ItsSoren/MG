@@ -2319,14 +2319,14 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     }
   }
 
-  // 4. Mini-Boss modifier: enlarged, x10 HP, scaled projectiles, and 3-9 miniature bodyguard escorts
+  // 4. Mini-Boss modifier: enlarged, ~x7.5 HP (calibrated in v03.14.000), scaled projectiles, and 3-9 miniature bodyguard escorts
   const eMb = make();
   eMb.weaponRanks = {};
   eMb.enemies.length = 0;
   const refArt = eMb.spawnEnemyAt('cube_artillery', 22, 0, false, false, { disableRandomModifier: true });
   const mbArt = eMb.spawnEnemyAt('cube_artillery', 16, 0, false, false, { forcedModifier: 'miniboss' });
   assert.equal(mbArt.modifier, 'miniboss');
-  assert.ok(mbArt.maxHp / refArt.maxHp >= 8.6 && mbArt.maxHp / refArt.maxHp <= 11.5, `expected Mini-Boss ~x10 HP, got ${(mbArt.maxHp / refArt.maxHp).toFixed(2)}`);
+  assert.ok(mbArt.maxHp / refArt.maxHp >= 6.5 && mbArt.maxHp / refArt.maxHp <= 8.5, `expected Mini-Boss ~x7.5 HP, got ${(mbArt.maxHp / refArt.maxHp).toFixed(2)}`);
   assert.ok(mbArt.radius > refArt.radius * 1.4, 'Mini-Boss must be visually enlarged');
   assert.ok((mbArt.projectileScaleMult ?? 1) >= 1.6, 'Mini-Boss must fire scaled-up projectiles');
   const escorts = eMb.enemies.filter((x) => x.isEscort && x.escortLeaderId === mbArt.id);
@@ -3609,9 +3609,9 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     console.log('Mission tier faction arena unlock invariant OK (no P0 soft-lock)');
   }
 
-  // v03.13.000 regression guard: version bump + solo-only micro-hitstop (strictly bypassed in co-op)
+  // v03.13.000 / v03.14.000 / v03.15.000 regression guard: version bump + solo-only micro-hitstop (strictly bypassed in co-op)
   {
-    assert.equal(GAME_VERSION, 'v03.13.000', `expected GAME_VERSION v03.13.000, got ${GAME_VERSION}`);
+    assert.equal(GAME_VERSION, 'v03.15.000', `expected GAME_VERSION v03.15.000, got ${GAME_VERSION}`);
 
     // Solo boss execution triggers bounded micro-hitstop (<= 45ms) and decays cleanly without stalling
     const eSolo = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));
@@ -3634,7 +3634,87 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     eCoop.damageEnemy(coopBoss, 50, true);
     eCoop.step(1 / 60, 16 / 9);
     assert.equal(eCoop.hitStopTimer, 0, `co-op must bypass hitStopTimer, got ${eCoop.hitStopTimer}`);
-    console.log('v03.13.000 version & solo/co-op micro-hitstop guard OK');
+
+    // v03.14.000 enemy balance bounds at 2m (smooth progressive ramp, no early HP sponge)
+    const eBase2m = new MonolithEngine(buildRunConfig('BAL', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+    eBase2m.elapsedSec = 120;
+    eBase2m.level = 7;
+    eBase2m.bossesDefeated = 1;
+    const baseBoss2m = eBase2m.spawnEnemyAt('boss_architect', 14, 0, true, true, { disableRandomModifier: true });
+    assert.ok(baseBoss2m.maxHp >= 2000 && baseBoss2m.maxHp <= 6500, `base 2m boss HP out of progressive band: ${baseBoss2m.maxHp}`);
+
+    const eHg2m = new MonolithEngine(buildRunConfig('BAL', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
+    eHg2m.elapsedSec = 120;
+    eHg2m.level = 7;
+    eHg2m.bossesDefeated = 1;
+    const hgGuard2m = eHg2m.spawnEnemyAt('chrono_warden', 12, 0, true, false, { disableRandomModifier: true });
+    const hgMini2m = eHg2m.spawnEnemyAt('chrono_warden', 14, 0, true, false, { forcedModifier: 'miniboss', disableRandomModifier: true });
+    const hgBoss2m = eHg2m.spawnEnemyAt('boss_chronos_sovereign', 16, 0, true, true, { disableRandomModifier: true });
+    assert.ok(hgGuard2m.maxHp <= 600, `hourglass 2m guardian HP too high: ${hgGuard2m.maxHp}`);
+    assert.ok(hgMini2m.maxHp <= 3200, `hourglass 2m mini-boss HP too high: ${hgMini2m.maxHp}`);
+    assert.ok(hgBoss2m.maxHp <= 12000, `hourglass 2m boss HP too high: ${hgBoss2m.maxHp}`);
+
+    // v03.14.000 visual unification & mobile liquid XP bar in-flow padding guards
+    const rendererSource = fs.readFileSync('src/game/monolithRenderer.ts', 'utf8');
+    assert.ok(rendererSource.includes('ENEMY_FACTION_PALETTE'), 'missing unified ENEMY_FACTION_PALETTE');
+    assert.ok(rendererSource.includes('createCubeScoutGeometry'), 'missing sculpted createCubeScoutGeometry');
+    assert.ok(rendererSource.includes('createHourglassSummonerGeometry'), 'missing sculpted createHourglassSummonerGeometry');
+    const gvSource = fs.readFileSync('src/components/GameView.tsx', 'utf8');
+    assert.ok(
+      !gvSource.includes('sm:hidden absolute inset-x-0 bottom-0 h-[5px]'),
+      'mobile liquid XP bar must sit inside padded HUD flow rather than flush absolute bottom'
+    );
+
+    // v03.15.000 upgrade balance, passive sync, emerald mythic cards & faceted PBR legacy weapons guards
+    const eExt = new MonolithEngine(buildRunConfig('EXT', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+    eExt.hp = Math.floor(eExt.maxHp * 0.5);
+    const maxBefore = eExt.maxHp;
+    const hpBefore = eExt.hp;
+    eExt.applyUpgrade({
+      uid: 'test-ext-1',
+      id: 'passive_extension',
+      category: 'passive',
+      rarity: 'rare',
+      title: '',
+      shortName: 'Extension',
+      description: '',
+      currentRank: 0,
+      nextRank: 1,
+      isNew: true,
+      isAwakening: false,
+      statsLine: '',
+      tags: [],
+    });
+    const gainedMax = eExt.maxHp - maxBefore;
+    assert.ok(gainedMax > 0, `passive_extension must increase maxHp, got delta ${gainedMax}`);
+    assert.ok(
+      eExt.hp >= hpBefore + Math.floor(gainedMax * 0.5),
+      `passive_extension must heal 50% of gained max HP (before=${hpBefore}, gained=${gainedMax}, after=${eExt.hp})`
+    );
+
+    // Passive copy sync: passive_renaissance is repeatable (∞) in both FR & EN
+    const catSource = fs.readFileSync('src/game/catalog.ts', 'utf8');
+    assert.ok(PASSIVE_DEFS.passive_renaissance.description.includes('∞'), 'FR passive_renaissance must mention ∞');
+    assert.ok(!/une fois par partie/i.test(PASSIVE_DEFS.passive_renaissance.description), 'FR passive_renaissance must not say une fois par partie');
+    assert.ok(!/once per run/i.test(catSource), 'EN passive_renaissance must not say once per run');
+
+    // Unified emerald mythic card palette (no clashing lime)
+    assert.ok(!gvSource.includes('from-lime-500'), 'GameView.tsx must not use clashing from-lime-500 on Mythic cards');
+    assert.ok(!gvSource.includes('#E3FF56'), 'GameView.tsx must not use clashing #E3FF56 on Mythic pills');
+    assert.ok(gvSource.includes('#059669') && gvSource.includes('#10B981'), 'GameView.tsx must use unified emerald Mythic palette');
+
+    // Faceted PBR legacy weapons & flatShading-safe chromatic refraction
+    assert.ok(rendererSource.includes('chromatic_refraction_std_v2'), 'missing MeshStandardMaterial chromatic refraction cache key');
+    assert.ok(rendererSource.includes('normalize(normal)'), 'injectChromaticRefraction must use flatShading-safe normalize(normal)');
+    assert.ok(/playerLanceMat\s*=\s*new THREE\.MeshStandardMaterial/.test(rendererSource), 'playerLanceMat must use faceted MeshStandardMaterial');
+    assert.ok(/playerDiscMat\s*=\s*new THREE\.MeshStandardMaterial/.test(rendererSource), 'playerDiscMat must use faceted MeshStandardMaterial');
+    assert.ok(/playerPylonMat\s*=\s*new THREE\.MeshStandardMaterial/.test(rendererSource), 'playerPylonMat must use faceted MeshStandardMaterial');
+
+    // Solar Beam Corona scorch per-frame deduplication guard
+    const solarSource = fs.readFileSync('src/game/solarBeam.ts', 'utf8');
+    assert.ok(solarSource.includes('scorchHitIds'), 'solarBeam.ts must deduplicate overlapping ground scorch hits via scorchHitIds');
+
+    console.log('v03.15.000 version, micro-hitstop, enemy balance, upgrade polish, card ladder & faceted PBR weapons guard OK');
   }
 }
 

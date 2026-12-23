@@ -65,6 +65,58 @@ export const NEWS_ENTRIES: NewsEntry[] = [
     },
   },
   {
+    id: 'upd_2026_12_22_v03_15',
+    dateLabelFr: '22 déc. 2026',
+    dateLabelEn: 'Dec 22, 2026',
+    version: 'v03.15.000',
+    categoryFr: 'Améliorations & Polish 3D',
+    categoryEn: 'Upgrades & 3D Polish',
+    titleFr: 'V3.15 : Équilibrage Armes & Passifs, Cartes Unifiées & Armes 3D PBR',
+    titleEn: 'V3.15: Weapon & Passive Balance, Unified Cards & Faceted 3D Weapons',
+    summaryFr:
+      'Audit complet et polissage de tout l’écosystème d’améliorations : rééquilibrage des 25 armes, branches et 78 ultimes (correction des pics extrêmes et relèvement des profils en retrait), affinage et synchronisation des passifs, refonte visuelle des cartes de niveau et passage des 9 familles d’armes historiques en PBR facetté.',
+    summaryEn:
+      'Complete audit and polish of the entire upgrade ecosystem: rebalanced all 25 weapons, branches, and 78 ultimates (smoothing extreme outliers while lifting underperformers), refined and synced passives, unified level-up cards & rarity ladder, and upgraded 9 legacy 3D weapon families to sculpted faceted PBR.',
+    highlightsFr: [
+      'Armes & ultimes rééquilibrés : correction de la boucle infinie d’Orbite Shuriken et du cumul au sol de Couronne Solaire, lissage de Pendule, Détonation de Lance et Crescendo, et relèvement de Sillage, Séisme, Égide, Chakram Boomerang, Diapason, Prisme et Guillotine',
+      'Passifs affinés & fiches synchronisées : Extension soigne désormais 50 % des PV gagnés à l’achat, Ancre Gravitationnelle ralentit légèrement dans les 6 m, Accélération Warp se réarme plus fluidement et les descriptions (dont Renaissance ∞) reflètent exactement la simulation',
+      'Cartes de niveau & raretés harmonisées : échelle chromatique unifiée (Mythique émeraude sur socle lumineux, Variante indigo, Ultime or) et bandeaux de caractéristiques épurés sans surcharge de badges',
+      'Armes 3D historiques modernisées : Monolithe, Lance, Chakram, Orbites, Shuriken, Mines Tesseract, Drones, Pylônes et Salve Cubique passent en matériaux PBR facettés à contour d’encre `#0E0E10` et réfraction chromatique de bord',
+    ],
+    highlightsEn: [
+      'Weapons & ultimates rebalanced: fixed Shuriken Orbit’s infinite loop and Solar Corona ground scorch stacking, smoothed Pendulum, Lance Detonation, and Crescendo, and lifted Trail, Quake, Aegis, Boomerang Chakram, Diapason, Prism, and Guillotine',
+      'Passives refined & copy synced: Extension now heals 50% of gained max HP on pickup, Gravitational Anchor adds a light slow within 6m, Warp Acceleration re-arms smoothly, and all descriptions (including repeatable ∞ Renaissance) match simulation values',
+      'Harmonized level-up cards & rarities: unified chromatic rarity ladder (emerald Mythic with luminous pedestal, indigo Variant, amber-gold Ultimate) and clean architectural spec strips replacing noisy stat pills',
+      'Legacy 3D weapons modernized: Monolith, Lance, Chakram, Orbits, Shuriken, Tesseract Mines, Drones, Pylons, and Cube Volley upgraded to sculpted flat-shaded PBR with `#0E0E10` ink outlines and chromatic edge refraction',
+    ],
+  },
+  {
+    id: 'upd_2026_12_22_v03_14',
+    dateLabelFr: '22 déc. 2026',
+    dateLabelEn: 'Dec 22, 2026',
+    version: 'v03.14.000',
+    categoryFr: 'Unification Visuelle & Équilibrage',
+    categoryEn: 'Visual Unification & Balance',
+    titleFr: 'V3.14 : Ennemis Unifiés, Équilibrage 6 Arènes & HUD Liquide',
+    titleEn: 'V3.14: Unified Enemies, 6-Arena Balance & Liquid HUD',
+    summaryFr:
+      'Unification architecturale complète de tous les ennemis et projectiles hostiles (géométries facettées sculptées, contour d’encre et palettes par faction), rééquilibrage progressif des courbes de PV/dégâts/boss sur les 6 arènes validé par simulation, et correction du padding mobile de la barre d’XP liquide.',
+    summaryEn:
+      'Complete architectural unification of all enemies and hostile projectiles (sculpted faceted geometry, crisp ink outlines, and 6-faction palettes), simulation-verified progressive enemy HP/damage/boss balancing across all 6 arenas, and a mobile padding fix for the liquid XP bar.',
+    highlightsFr: [
+      'Unification visuelle de tous les ennemis (33 unités standards, couronnes de Chimères et 15 boss) : remplacement des primitives brutes par des polyèdres facettés sculptés, ombrage PBR unifié et palettes cohérentes par faction',
+      'Projectiles hostiles harmonisés (orbes, mortiers cubiques et flèches empennées) : même pipeline facetté à contour d’encre `#0E0E10` et traînées effilées lisibles sur tous les styles de map',
+      'Équilibrage progressif des ennemis sur les 6 arènes (0–3 min fluide, 5 min tendu, 8–10+ min survie) : rampe douce en début de partie, boss moins sacs à PV et modificateurs élites/mini-boss calibrés sans nerf des armes',
+      'Correction du padding mobile de la barre d’XP liquide, désormais parfaitement alignée dans le cadre du HUD sous la barre de PV',
+    ],
+    highlightsEn: [
+      'Visual unification across all enemies (33 standard units, Chimera crowns, and 15 bosses): raw primitives replaced by sculpted faceted polyhedra, unified flat-shaded PBR materials, and cohesive 6-faction palettes',
+      'Harmonized hostile projectiles (star-darts, faceted mortar cubes, and fletched crystal arrows) sharing the same faceted PBR + `#0E0E10` ink-outline pipeline across all map styles',
+      'Progressive enemy balance across all 6 arenas (fluid 0–3 min, tense 5 min, intense 8–10+ min survival): smooth early ramp, tighter boss HP curves, and calibrated elite/mini-boss modifiers without weapon nerfs',
+      'Fixed mobile padding on the liquid XP bar so it aligns cleanly inside the HUD frame beneath the HP bar',
+    ],
+  },
+  {
     id: 'upd_2026_12_22_v03_13',
     dateLabelFr: '22 déc. 2026',
     dateLabelEn: 'Dec 22, 2026',

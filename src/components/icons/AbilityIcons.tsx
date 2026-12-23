@@ -165,10 +165,10 @@ export function AbilityVectorIcon({
         <polygon
           points="8,2 56,2 62,8 62,56 56,62 8,62 2,56 2,8"
           fill={`url(#${g('bgPlate')})`}
-          fillOpacity={detailed ? 0.92 : tone === 'light' ? 0.22 : 0.72}
-          stroke={isAwakened ? '#D97706' : tone === 'light' ? '#0E0E10' : '#3F4452'}
-          strokeWidth={isAwakened ? '2.2' : '1.3'}
-          strokeOpacity={detailed || isAwakened ? 0.92 : 0.45}
+          fillOpacity={detailed ? 0.94 : tone === 'light' ? 0.2 : 0.78}
+          stroke={isAwakened ? '#D97706' : detailed ? '#0E0E10' : tone === 'light' ? '#0E0E10' : '#3F4452'}
+          strokeWidth={isAwakened ? '2.2' : detailed ? '1.6' : '1.3'}
+          strokeOpacity={detailed || isAwakened ? 0.94 : 0.52}
         />
         {/* Crisp blueprint registration ticks in corners */}
         <path
@@ -899,7 +899,8 @@ export function AbilityVectorIcon({
       {id === 'passive_warp_acceleration' && (
         <g>
           <circle cx="32" cy="32" r="24" fill={`url(#${g('haloViolet')})`} />
-          <path d="M8 14 L25 32 L8 50" stroke="#A855F7" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" opacity="0.7" />
+          <path d="M8 14 L25 32 L8 50" stroke="#A855F7" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" opacity="0.78" />
+          <path d="M8 14 L25 32 L8 50" stroke={stroke} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" opacity="0.65" />
           <path d="M21 12 L40 32 L21 52" stroke="#3B82F6" strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round" />
           <path d="M21 12 L40 32 L21 52" stroke={stroke} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
           <path d="M36 12 L56 32 L36 52" stroke="#22D3EE" strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round" filter={`url(#${g('soft')})`} />

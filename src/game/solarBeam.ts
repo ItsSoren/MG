@@ -41,6 +41,7 @@ export class SolarBeamSystem {
   scorches: SolarGroundScorch[] = [];
   private nextId = 1;
   private targetsBuffer: Enemy[] = [];
+  private scorchHitIds: Set<number> = new Set();
   private fallbackState = 0x51a7b3d1;
 
   private nextFallbackRand(): number {
@@ -119,7 +120,8 @@ export class SolarBeamSystem {
   ) {
     const rand = rng ?? (() => this.nextFallbackRand());
     const effReload = Math.max(0.25, reloadMult);
-    // 1. Update ground scorches (lingering incandescent burns)
+    // 1. Update ground scorches (lingering incandescent burns — deduplicated per enemy per frame so stacked pools don't multiply quadratically)
+    this.scorchHitIds.clear();
     for (let i = this.scorches.length - 1; i >= 0; i--) {
       const s = this.scorches[i];
       s.life -= dt;
@@ -134,7 +136,8 @@ export class SolarBeamSystem {
         const inRadius = grid.queryRadius(s.x, s.z, s.radius, this.targetsBuffer);
         for (let j = 0; j < inRadius.length; j++) {
           const e = inRadius[j];
-          if (e.hp > 0) {
+          if (e.hp > 0 && !this.scorchHitIds.has(e.id)) {
+            this.scorchHitIds.add(e.id);
             onHit(e, s.damage * (1 / 6) * 2.5);
             e.slowTimer = Math.max(e.slowTimer ?? 0, 0.25); // thermal stun / heat slow
           }
@@ -207,17 +210,17 @@ export class SolarBeamSystem {
 
               if (forwardProj >= -0.5 && forwardProj <= b.length && lateralProj <= halfW + (e.radius || 0.6)) {
                 let hitDmg = b.damage;
-                // Ultimate Bifrost bonus vs bosses / heavy targets
-                if (b.ult === 'solar_beam_ult_bifrost' && e.isBoss) {
-                  hitDmg *= 2.0;
+                // Ultimate Bifrost: prismatic focal amplification (+24% global, +120% vs bosses)
+                if (b.ult === 'solar_beam_ult_bifrost') {
+                  hitDmg *= e.isBoss ? 2.20 : 1.24;
                 }
 
                 onHit(e, hitDmg);
                 // Thermal radiation slows movement by 40%
                 e.slowTimer = Math.max(e.slowTimer ?? 0, 0.35);
 
-                // Variant: Éruption Coronaire creates persistent molten ground on hits/kills (3x marks)
-                if (b.branch === 'solar_beam_var_corona' && rand() < 0.75) {
+                // Variant: Éruption Coronaire creates persistent molten ground on hits/kills (3x visual marks, balanced burn)
+                if (b.branch === 'solar_beam_var_corona' && rand() < 0.55) {
                   if (this.scorches.length < 144) {
                     this.scorches.push({
                       x: e.x,
@@ -225,7 +228,7 @@ export class SolarBeamSystem {
                       radius: 1.85 * b.areaMult,
                       life: 3.5,
                       maxLife: 3.5,
-                      damage: b.damage * 0.45,
+                      damage: b.damage * 0.42,
                       tickTimer: 1 / 6,
                     });
                   }

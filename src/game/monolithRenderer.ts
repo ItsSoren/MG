@@ -158,14 +158,56 @@ const TESSERACT_EDGES: readonly [number, number][] = (() => {
   return edges;
 })();
 
-// High-contrast monochrome cartoon palette for classic 3D enemies
+// High-contrast architectural palettes for 3D enemies (6 unified arena factions)
 const TOON_SLATE = new THREE.Color(0x5b616e);
 const TOON_CONCRETE = new THREE.Color(0xe6e8ee);
 const TOON_GRAPHITE = new THREE.Color(0x2f323b);
 const TOON_ELITE = new THREE.Color(0x14151b);
 const TOON_FLASH = new THREE.Color(0xcbd0d8);
-// Distinct dark amethyst identity for Torus Weaver (Donut) so it never blends with grey slates/concrete
 const TOON_TORUS_AMETHYST = new THREE.Color(0x6d28d9);
+
+// Unified 6-faction architectural role palette covering all 33 standard enemy kinds
+const ENEMY_FACTION_PALETTE: Record<StandardEnemyKind, number> = {
+  // 1. Royaume des Cubes — Machined Steel, Slate & Fortress Iron
+  cube_scout: 0x7c8ea6,
+  cube_heavy: 0x5b6b80,
+  cube_artillery: 0x64748b,
+  cube_fort: 0x475569,
+  prism_turret: 0x94a3b8,
+  orb_caster: 0x6366f1,
+  // 2. Cité des Tétraèdres — Sandstone, Terracotta Bronze & Solar Amber
+  tetra_dart: 0xb58d63,
+  spike_star: 0xc27849,
+  tetra_archer: 0xd49b4b,
+  tetra_laser: 0xd97706,
+  // 3. Arène des Tores — Royal Amethyst, Deep Indigo & Vital Jade
+  torus_disc: 0x8b6bb8,
+  torus_weaver: 0x7c5ca8,
+  torus_sentinel: 0x6d4c9f,
+  torus_healer: 0x34d399,
+  // 4. Citadelle des Octaèdres — Sea-Stone Jade, Basalt & Aegis Azure
+  octa_drone: 0x5d8f7e,
+  dodeca_guard: 0x4a6660,
+  octa_prism: 0x34a88c,
+  octa_summoner: 0x10b981,
+  octa_shielder: 0x38bdf8,
+  // 5. Les Pylônes — Obsidian Granite, Relic Bronze & Induction Crimson/Gold
+  pylon_spark: 0x706c78,
+  obelisk_colossus: 0x4b4854,
+  pylon_warden: 0x5c5363,
+  chrono_sentinel: 0x8c7b65,
+  pylon_tesla: 0xe11d48,
+  pylon_amplifier: 0xf59e0b,
+  // 6. Les Sabliers — Antique Gold, Temporal Cyan & Astral Violet
+  chrono_warden: 0xd4af37,
+  chrono_sniper: 0x38bdf8,
+  chrono_lancer: 0xf59e0b,
+  chrono_phantom: 0x60a5fa,
+  chrono_dialist: 0xc084fc,
+  chrono_echo: 0x2dd4bf,
+  chrono_summoner: 0xeab308,
+  chrono_mini: 0x93c5fd,
+};
 
 // Prismatic shard and dust puff tints
 const SHARD_DARK = new THREE.Color(0x3a3c42);
@@ -933,20 +975,305 @@ function createPylonWardenGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Sleek elongated 4-sided crystal pyramid arrow pointing along +Z (fired by tetra_archer).
+ * Sculpted 4-sided crystal pyramid arrow with swept fletching fins pointing along +Z (fired by tetra_archer).
  */
 function createEnemyArrowGeometry(): THREE.BufferGeometry {
-  const body = new THREE.ConeGeometry(0.24, 1.48, 4);
+  const parts: THREE.BufferGeometry[] = [];
+  const body = new THREE.ConeGeometry(0.24, 1.44, 4);
   body.rotateY(Math.PI / 4);
   body.rotateX(Math.PI / 2);
-  body.translate(0, 0, 0.14);
+  body.translate(0, 0, 0.16);
+  parts.push(body);
 
-  const tail = new THREE.ConeGeometry(0.24, 0.42, 4);
+  const collar = new THREE.BoxGeometry(0.32, 0.32, 0.16);
+  collar.rotateZ(Math.PI / 4);
+  collar.translate(0, 0, -0.54);
+  parts.push(collar);
+
+  const tail = new THREE.ConeGeometry(0.2, 0.44, 4);
   tail.rotateY(Math.PI / 4);
   tail.rotateX(-Math.PI / 2);
-  tail.translate(0, 0, -0.81);
+  tail.translate(0, 0, -0.82);
+  parts.push(tail);
 
-  return mergeFlatGeometries([body, tail]);
+  for (const side of [-1, 1]) {
+    const finH = new THREE.OctahedronGeometry(0.18, 0);
+    finH.scale(1.5, 0.22, 1.25);
+    finH.rotateY(side * -0.45);
+    finH.translate(side * 0.22, 0, -0.68);
+    parts.push(finH);
+
+    const finV = new THREE.OctahedronGeometry(0.16, 0);
+    finV.scale(0.22, 1.45, 1.2);
+    finV.rotateX(side * 0.42);
+    finV.translate(0, side * 0.2, -0.68);
+    parts.push(finV);
+  }
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Sculpted machined scout cube with beveled equatorial band and corner ribs (cube_scout).
+ */
+function createCubeScoutGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  parts.push(new THREE.BoxGeometry(0.84, 0.84, 0.84));
+  const band = new THREE.BoxGeometry(0.96, 0.24, 0.96);
+  parts.push(band);
+  const cap = new THREE.BoxGeometry(0.56, 0.98, 0.56);
+  cap.rotateY(Math.PI / 4);
+  parts.push(cap);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Fortified architectural heavy monolith cube with recessed waist and corner shoulders (cube_heavy).
+ */
+function createCubeHeavyGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  parts.push(new THREE.BoxGeometry(1.06, 1.18, 1.06));
+  for (const sy of [-0.46, 0.46]) {
+    const slab = new THREE.BoxGeometry(1.3, 0.34, 1.3);
+    slab.translate(0, sy, 0);
+    parts.push(slab);
+  }
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const rib = new THREE.BoxGeometry(0.26, 1.32, 0.26);
+      rib.translate(sx * 0.56, 0, sz * 0.56);
+      parts.push(rib);
+    }
+  }
+  const crown = new THREE.BoxGeometry(0.68, 0.2, 0.68);
+  crown.rotateY(Math.PI / 4);
+  crown.translate(0, 0.72, 0);
+  parts.push(crown);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Razor-faceted crystal dart with 3 swept stabilizing tail fins (tetra_dart).
+ */
+function createTetraDartGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const core = new THREE.TetrahedronGeometry(0.72, 0);
+  parts.push(core);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const fin = new THREE.OctahedronGeometry(0.28, 0);
+    fin.scale(0.32, 0.68, 1.32);
+    fin.rotateY(a);
+    fin.translate(Math.cos(a) * 0.46, -0.14, Math.sin(a) * 0.46);
+    parts.push(fin);
+  }
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Elongated faceted crystal drone encircled by an architectural octagonal collar (octa_drone).
+ */
+function createOctaDroneGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const core = new THREE.OctahedronGeometry(0.72, 0);
+  core.scale(0.84, 1.32, 0.84);
+  parts.push(core);
+  const collar = new THREE.CylinderGeometry(0.8, 0.8, 0.16, 8);
+  collar.rotateY(Math.PI / 8);
+  parts.push(collar);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const stud = new THREE.BoxGeometry(0.18, 0.34, 0.18);
+    stud.translate(Math.cos(a) * 0.68, 0, Math.sin(a) * 0.68);
+    parts.push(stud);
+  }
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Hexagonal bastion sentinel with stepped base plinth, crown ring, and 3 buttresses (dodeca_guard).
+ */
+function createDodecaGuardGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  parts.push(new THREE.CylinderGeometry(0.88, 0.94, 1.04, 6));
+  const plinth = new THREE.CylinderGeometry(1.06, 1.1, 0.24, 6);
+  plinth.translate(0, -0.48, 0);
+  parts.push(plinth);
+  const crown = new THREE.CylinderGeometry(0.68, 0.96, 0.28, 6);
+  crown.translate(0, 0.62, 0);
+  parts.push(crown);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const buttress = new THREE.BoxGeometry(0.24, 0.92, 0.32);
+    buttress.rotateY(-a);
+    buttress.translate(Math.cos(a) * 0.92, -0.04, Math.sin(a) * 0.92);
+    parts.push(buttress);
+  }
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Monumental stepped obelisk monolith with fluted collar and floating pyramidal capstone (obelisk_colossus).
+ */
+function createObeliskColossusGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const plinth = new THREE.CylinderGeometry(0.92, 1.08, 0.42, 4);
+  plinth.rotateY(Math.PI / 4);
+  plinth.translate(0, -1.18, 0);
+  parts.push(plinth);
+  const shaft = new THREE.CylinderGeometry(0.46, 0.86, 2.05, 4);
+  shaft.rotateY(Math.PI / 4);
+  shaft.translate(0, -0.04, 0);
+  parts.push(shaft);
+  const collar = new THREE.BoxGeometry(1.18, 0.18, 1.18);
+  collar.translate(0, 0.24, 0);
+  parts.push(collar);
+  const cap = new THREE.ConeGeometry(0.54, 0.72, 4);
+  cap.rotateY(Math.PI / 4);
+  cap.translate(0, 1.38, 0);
+  parts.push(cap);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Faceted octagonal armored ring with 4 cardinal keystone chevrons and inner diamond core (torus_weaver).
+ */
+function createTorusWeaverGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  parts.push(new THREE.TorusGeometry(0.9, 0.21, 5, 8));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const lug = new THREE.BoxGeometry(0.26, 0.34, 0.34);
+    lug.rotateZ(a);
+    lug.translate(Math.cos(a) * 0.96, Math.sin(a) * 0.96, 0);
+    parts.push(lug);
+  }
+  const core = new THREE.OctahedronGeometry(0.28, 0);
+  parts.push(core);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Flat faceted chakram ring with 4 swept outer blade teeth (torus_disc).
+ */
+function createTorusDiscGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const ring = new THREE.TorusGeometry(0.74, 0.19, 5, 10);
+  ring.rotateX(Math.PI / 2);
+  parts.push(ring);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const tooth = new THREE.OctahedronGeometry(0.22, 0);
+    tooth.scale(1.35, 0.42, 0.68);
+    tooth.rotateY(-a);
+    tooth.translate(Math.cos(a) * 0.88, 0, Math.sin(a) * 0.88);
+    parts.push(tooth);
+  }
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Agile faceted crystal pylon spire with base collar and floating spark apex (pylon_spark).
+ */
+function createPylonSparkGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const base = new THREE.CylinderGeometry(0.46, 0.58, 0.28, 4);
+  base.rotateY(Math.PI / 4);
+  base.translate(0, -0.72, 0);
+  parts.push(base);
+  const spire = new THREE.CylinderGeometry(0.14, 0.44, 1.38, 4);
+  spire.rotateY(Math.PI / 4);
+  spire.translate(0, 0.08, 0);
+  parts.push(spire);
+  const apex = new THREE.OctahedronGeometry(0.22, 0);
+  apex.scale(0.82, 1.45, 0.82);
+  apex.translate(0, 0.96, 0);
+  parts.push(apex);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Distinct tri-faceted prism turret bastion with heavy tripod base and hooded crystal emitter (prism_turret).
+ */
+function createPrismTurretGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const base = new THREE.CylinderGeometry(0.72, 0.96, 0.36, 3);
+  base.translate(0, -0.46, 0);
+  parts.push(base);
+  const turret = new THREE.CylinderGeometry(0.54, 0.72, 0.86, 3);
+  turret.rotateY(Math.PI);
+  turret.translate(0, 0.14, 0);
+  parts.push(turret);
+  const crown = new THREE.OctahedronGeometry(0.38, 0);
+  crown.scale(1.1, 0.75, 1.1);
+  crown.translate(0, 0.72, 0);
+  parts.push(crown);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Distinct twin-ring orbital caster cradling an angled faceted diamond lens (orb_caster).
+ */
+function createOrbCasterGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const lens = new THREE.OctahedronGeometry(0.56, 0);
+  lens.scale(0.95, 1.28, 0.95);
+  parts.push(lens);
+  const ringA = new THREE.TorusGeometry(0.86, 0.1, 5, 8);
+  ringA.rotateX(Math.PI * 0.36);
+  parts.push(ringA);
+  const ringB = new THREE.TorusGeometry(0.86, 0.1, 5, 8);
+  ringB.rotateY(Math.PI * 0.5);
+  ringB.rotateX(-Math.PI * 0.36);
+  parts.push(ringB);
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Miniature sculpted hourglass shard with twin beveled endcaps (chrono_mini).
+ */
+function createHourglassMiniGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const upper = new THREE.ConeGeometry(0.46, 0.68, 4);
+  upper.rotateX(Math.PI);
+  upper.rotateY(Math.PI / 4);
+  upper.translate(0, 0.36, 0);
+  parts.push(upper);
+  const lower = new THREE.ConeGeometry(0.46, 0.68, 4);
+  lower.rotateY(Math.PI / 4);
+  lower.translate(0, -0.36, 0);
+  parts.push(lower);
+  for (const sy of [-0.72, 0.72]) {
+    const cap = new THREE.BoxGeometry(0.74, 0.12, 0.74);
+    cap.translate(0, sy, 0);
+    parts.push(cap);
+  }
+  return mergeFlatGeometries(parts);
+}
+
+/**
+ * Regal wide-rimmed chronometer summoner beacon flanked by 4 floating corner pins (chrono_summoner).
+ */
+function createHourglassSummonerGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const upper = new THREE.CylinderGeometry(0.76, 0.12, 0.88, 6);
+  upper.translate(0, 0.46, 0);
+  parts.push(upper);
+  const lower = new THREE.CylinderGeometry(0.12, 0.76, 0.88, 6);
+  lower.translate(0, -0.46, 0);
+  parts.push(lower);
+  for (const sy of [-0.94, 0.94]) {
+    const rim = new THREE.CylinderGeometry(0.96, 0.96, 0.16, 6);
+    rim.translate(0, sy, 0);
+    parts.push(rim);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const pin = new THREE.OctahedronGeometry(0.24, 0);
+    pin.scale(0.65, 1.9, 0.65);
+    pin.translate(Math.cos(a) * 1.04, 0, Math.sin(a) * 1.04);
+    parts.push(pin);
+  }
+  return mergeFlatGeometries(parts);
 }
 
 /**
@@ -1899,8 +2226,10 @@ const weaponChromaticUniforms = {
   uHasTint: { value: 0 },
 };
 
-function injectChromaticRefraction(mat: THREE.MeshToonMaterial): void {
-  mat.customProgramCacheKey = () => 'chromatic_refraction_toon_v1';
+function injectChromaticRefraction(mat: THREE.MeshToonMaterial | THREE.MeshStandardMaterial): void {
+  const isStd = mat instanceof THREE.MeshStandardMaterial;
+  mat.customProgramCacheKey = () =>
+    isStd ? 'chromatic_refraction_std_v2' : 'chromatic_refraction_toon_v1';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = weaponChromaticUniforms.uTime;
     shader.uniforms.uEnergyColor = weaponChromaticUniforms.uEnergyColor;
@@ -1921,8 +2250,8 @@ function injectChromaticRefraction(mat: THREE.MeshToonMaterial): void {
       `
       #include <dithering_fragment>
       vec3 viewDir = normalize(vViewPosition);
-      // In Three.js vViewPosition points surface -> camera; dot with vNormal directly (no minus sign!)
-      float NdotV = clamp(abs(dot(normalize(vNormal), viewDir)), 0.0, 1.0);
+      // Use fragment-stage normal (works identically on both flatShading MeshStandardMaterial and MeshToonMaterial)
+      float NdotV = clamp(abs(dot(normalize(normal), viewDir)), 0.0, 1.0);
       float fresnel = pow(1.0 - NdotV, 2.2);
 
       // Rainbow spectral dispersion (mode normal arc-en-ciel multicolore):
@@ -6983,15 +7312,15 @@ export class MonolithSceneRenderer {
   private tesseractShadowMesh: THREE.Mesh;
   private projected4D: THREE.Vector3[] = Array.from({ length: 16 }, () => new THREE.Vector3());
 
-  // Player-tinted attack materials (never tint enemies!)
-  private playerLanceMat!: THREE.MeshToonMaterial;
+  // Player-tinted attack materials (never tint enemies!) — unified sculpted faceted PBR
+  private playerLanceMat!: THREE.MeshStandardMaterial;
   private playerScytheMat!: THREE.MeshPhysicalMaterial;
   private scytheOutlineMat!: THREE.MeshBasicMaterial;
-  private playerDiscMat!: THREE.MeshToonMaterial;
-  private playerOrbitMat!: THREE.MeshToonMaterial;
-  private playerFamiliarMat!: THREE.MeshToonMaterial;
+  private playerDiscMat!: THREE.MeshStandardMaterial;
+  private playerOrbitMat!: THREE.MeshStandardMaterial;
+  private playerFamiliarMat!: THREE.MeshStandardMaterial;
   private playerFamiliarBoltMat!: THREE.MeshBasicMaterial;
-  private playerPylonMat!: THREE.MeshToonMaterial;
+  private playerPylonMat!: THREE.MeshStandardMaterial;
   private playerPylonOrbMat!: THREE.MeshBasicMaterial;
 
   // Architectural 4D Colored Mini-Tesseract Powerups (9 distinct bonus Tesseracts)
@@ -7098,8 +7427,8 @@ export class MonolithSceneRenderer {
   private tesseractMineRingPool!: THREE.InstancedMesh;
   private tesseractMineRingMat!: THREE.ShaderMaterial;
   private mortarPool!: OutlinedInstancedPool;
-  private starBoomerangMat!: THREE.MeshToonMaterial;
-  private tesseractMineMat!: THREE.MeshToonMaterial;
+  private starBoomerangMat!: THREE.MeshStandardMaterial;
+  private tesseractMineMat!: THREE.MeshStandardMaterial;
   private enemyOrbPool!: OutlinedInstancedPool;
   private enemyOrbCorePool!: THREE.InstancedMesh;
   private enemyLobPool!: OutlinedInstancedPool;
@@ -8517,9 +8846,9 @@ export class MonolithSceneRenderer {
     });
     const enemyFractureMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      metalness: 0.18,
-      roughness: 0.58,
-      envMapIntensity: 0.42,
+      metalness: 0.24,
+      roughness: 0.46,
+      envMapIntensity: 0.65,
       flatShading: true,
     });
     attachFractureShader(enemyFractureMat, {
@@ -8595,10 +8924,13 @@ export class MonolithSceneRenderer {
     this.disposableMats.push(barrierOutlineMat);
     this.barrierPool = this.createOutlinedPool(barrierGeo, barrierMat, 48, 0.14, true, barrierOutlineMat);
 
-    // 4 Procedural Chimera Architectural Crown Pools
-    const chimeraCrownMat = new THREE.MeshToonMaterial({
+    // 4 Procedural Chimera Architectural Crown Pools (unified faceted PBR shading with enemies)
+    const chimeraCrownMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      gradientMap: this.toonGradient,
+      metalness: 0.32,
+      roughness: 0.38,
+      envMapIntensity: 0.72,
+      flatShading: true,
     });
     const crownTorusGeo = toFlatGeometry(new THREE.TorusGeometry(0.76, 0.14, 5, 10));
     crownTorusGeo.rotateX(Math.PI / 2);
@@ -8620,29 +8952,25 @@ export class MonolithSceneRenderer {
     dropShadowMat.opacity *= 0.5;
     this.dropShadowPool = this.createSimplePool(shadowGeo, dropShadowMat, MAX_MORTARS);
 
-    // 10 Recognizable Symmetrical Architectural 3D Enemy Polyhedra
-    const tetraGeo = toFlatGeometry(new THREE.TetrahedronGeometry(0.72, 0));
-    const gemRaw = new THREE.OctahedronGeometry(0.72, 0);
-    gemRaw.scale(0.84, 1.32, 0.84);
-    const octaGeo = toFlatGeometry(gemRaw);
-    const cubeGeo = toFlatGeometry(new THREE.BoxGeometry(1.26, 1.26, 1.26));
+    // Unified Sculpted Architectural 3D Enemy Polyhedra (all 33 standard enemies distinct & faceted)
+    const tetraGeo = createTetraDartGeometry();
+    const octaGeo = createOctaDroneGeometry();
+    const cubeGeo = createCubeHeavyGeometry();
     const hollowTriGeo = createHollowTriangleGeometry();
     const octaPrismGeo = createOctaPrismGeometry();
     const starGeo = createMerkabaStarGeometry(0.78);
-    const dodecaGeo = toFlatGeometry(new THREE.CylinderGeometry(0.95, 0.95, 1.12, 6));
-    const obeliskGeo = toFlatGeometry(new THREE.CylinderGeometry(0.46, 0.96, 2.75, 4));
-    const torusGeo = toFlatGeometry(new THREE.TorusGeometry(0.92, 0.22, 5, 8));
+    const dodecaGeo = createDodecaGuardGeometry();
+    const obeliskGeo = createObeliskColossusGeometry();
+    const torusGeo = createTorusWeaverGeometry();
     const pylonWardenGeo = createPylonWardenGeometry();
 
-    const cubeScoutGeo = toFlatGeometry(new THREE.BoxGeometry(0.92, 0.92, 0.92));
+    const cubeScoutGeo = createCubeScoutGeometry();
     const hollowCubeGeo = createHollowCubeGeometry();
-    const torusDiscRaw = new THREE.TorusGeometry(0.76, 0.21, 5, 10);
-    torusDiscRaw.rotateX(Math.PI / 2);
-    const torusDiscGeo = toFlatGeometry(torusDiscRaw);
+    const torusDiscGeo = createTorusDiscGeometry();
     const gyroTorusGeo = createGyroTorusGeometry();
-    const pylonSparkGeo = toFlatGeometry(new THREE.CylinderGeometry(0.16, 0.5, 1.65, 4));
-    const prismGeo = hollowTriGeo.clone();
-    const orbCasterGeo = octaPrismGeo.clone();
+    const pylonSparkGeo = createPylonSparkGeometry();
+    const prismGeo = createPrismTurretGeometry();
+    const orbCasterGeo = createOrbCasterGeometry();
     const hourglassGeo = pylonWardenGeo.clone();
     hourglassGeo.scale(0.84, 0.82, 0.84);
 
@@ -8659,30 +8987,32 @@ export class MonolithSceneRenderer {
     const chronoPhantomGeo = createHourglassPhantomGeometry();
     const chronoDialistGeo = createHourglassDialistGeometry();
     const chronoEchoGeo = createHourglassEchoGeometry();
+    const chronoMiniGeo = createHourglassMiniGeometry();
+    const chronoSummonerGeo = createHourglassSummonerGeometry();
 
     this.enemyPools = {
-      tetra_dart: this.createOutlinedPool(tetraGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.195, true),
-      octa_drone: this.createOutlinedPool(octaGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.19, true),
-      cube_heavy: this.createOutlinedPool(cubeGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
-      prism_turret: this.createOutlinedPool(prismGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
-      orb_caster: this.createOutlinedPool(orbCasterGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.17, true),
+      tetra_dart: this.createOutlinedPool(tetraGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.185, true),
+      octa_drone: this.createOutlinedPool(octaGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.18, true),
+      cube_heavy: this.createOutlinedPool(cubeGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
+      prism_turret: this.createOutlinedPool(prismGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.17, true),
+      orb_caster: this.createOutlinedPool(orbCasterGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       spike_star: this.createOutlinedPool(starGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
-      dodeca_guard: this.createOutlinedPool(dodecaGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
-      obelisk_colossus: this.createOutlinedPool(obeliskGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.195, true),
+      dodeca_guard: this.createOutlinedPool(dodecaGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.17, true),
+      obelisk_colossus: this.createOutlinedPool(obeliskGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.18, true),
       torus_weaver: this.createOutlinedPool(torusGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.155, true),
       chrono_sentinel: this.createOutlinedPool(hourglassGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
-      cube_scout: this.createOutlinedPool(cubeScoutGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.185, true),
+      cube_scout: this.createOutlinedPool(cubeScoutGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
       cube_artillery: this.createOutlinedPool(hollowCubeGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       cube_fort: this.createOutlinedPool(cubeFortGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.155, true),
       tetra_archer: this.createOutlinedPool(hollowTriGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       tetra_laser: this.createOutlinedPool(tetraLaserGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
-      torus_disc: this.createOutlinedPool(torusDiscGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.17, true),
+      torus_disc: this.createOutlinedPool(torusDiscGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       torus_sentinel: this.createOutlinedPool(gyroTorusGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.155, true),
       torus_healer: this.createOutlinedPool(torusHealerGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.15, true),
       octa_prism: this.createOutlinedPool(octaPrismGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
       octa_summoner: this.createOutlinedPool(octaSummonerGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       octa_shielder: this.createOutlinedPool(octaShielderGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
-      pylon_spark: this.createOutlinedPool(pylonSparkGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.185, true),
+      pylon_spark: this.createOutlinedPool(pylonSparkGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
       pylon_warden: this.createOutlinedPool(pylonWardenGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
       pylon_tesla: this.createOutlinedPool(pylonTeslaGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       pylon_amplifier: this.createOutlinedPool(pylonAmplifierGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.16, true),
@@ -8692,8 +9022,8 @@ export class MonolithSceneRenderer {
       chrono_phantom: this.createOutlinedPool(chronoPhantomGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       chrono_dialist: this.createOutlinedPool(chronoDialistGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
       chrono_echo: this.createOutlinedPool(chronoEchoGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.165, true),
-      chrono_mini: this.createOutlinedPool(hourglassGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.185, true),
-      chrono_summoner: this.createOutlinedPool(chronoWardenGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.16, true),
+      chrono_mini: this.createOutlinedPool(chronoMiniGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.175, true),
+      chrono_summoner: this.createOutlinedPool(chronoSummonerGeo, enemyFractureMat, MAX_ENEMY_PER_TYPE, 0.16, true),
     };
 
     const attachAttr = (
@@ -8841,9 +9171,13 @@ export class MonolithSceneRenderer {
   }
 
   private initGameplayStage2(): void {
-    const darkGraphiteMat = new THREE.MeshToonMaterial({
+    const darkGraphiteMat = new THREE.MeshStandardMaterial({
       color: 0x2c2e34,
-      gradientMap: this.toonGradient,
+      metalness: 0.42,
+      roughness: 0.44,
+      emissive: 0x18181b,
+      emissiveIntensity: 0.16,
+      flatShading: true,
     });
     const vortexBlackHoleMat = new THREE.MeshStandardMaterial({
       color: 0x050508,
@@ -8855,7 +9189,14 @@ export class MonolithSceneRenderer {
     });
     this.enemyOrbShaderMat = createEnemyEnergyOrbMaterial();
 
-    this.playerLanceMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.toonGradient });
+    this.playerLanceMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      metalness: 0.48,
+      roughness: 0.22,
+      emissive: 0x0c4a6e,
+      emissiveIntensity: 0.22,
+      flatShading: true,
+    });
     this.playerScytheMat = new THREE.MeshPhysicalMaterial({
       color: 0xeef8ff,
       emissive: 0x67e8f9,
@@ -8874,19 +9215,62 @@ export class MonolithSceneRenderer {
       color: 0x09090b,
       side: THREE.BackSide,
     });
-    this.playerDiscMat = new THREE.MeshToonMaterial({ color: 0xe4e4e7, gradientMap: this.toonGradient });
-    this.starBoomerangMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.toonGradient });
-    this.tesseractMineMat = new THREE.MeshToonMaterial({ color: 0x7c3aed, emissive: 0x7c3aed, emissiveIntensity: 0.28, gradientMap: this.toonGradient });
-    this.playerOrbitMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.toonGradient });
+    this.playerDiscMat = new THREE.MeshStandardMaterial({
+      color: 0xe4e4e7,
+      metalness: 0.62,
+      roughness: 0.24,
+      emissive: 0x1e293b,
+      emissiveIntensity: 0.18,
+      flatShading: true,
+    });
+    this.starBoomerangMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      metalness: 0.56,
+      roughness: 0.2,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.2,
+      flatShading: true,
+    });
+    this.tesseractMineMat = new THREE.MeshStandardMaterial({
+      color: 0x7c3aed,
+      metalness: 0.48,
+      roughness: 0.28,
+      emissive: 0x7c3aed,
+      emissiveIntensity: 0.34,
+      flatShading: true,
+    });
+    this.playerOrbitMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      metalness: 0.45,
+      roughness: 0.26,
+      emissive: 0x1e293b,
+      emissiveIntensity: 0.16,
+      flatShading: true,
+    });
 
     injectChromaticRefraction(this.playerLanceMat);
     injectChromaticRefraction(this.playerDiscMat);
     injectChromaticRefraction(this.playerOrbitMat);
     injectChromaticRefraction(this.starBoomerangMat);
     injectChromaticRefraction(this.tesseractMineMat);
-    this.playerFamiliarMat = new THREE.MeshToonMaterial({ color: 0xf4f4f2, gradientMap: this.toonGradient });
+    this.playerFamiliarMat = new THREE.MeshStandardMaterial({
+      color: 0xf4f4f2,
+      metalness: 0.36,
+      roughness: 0.28,
+      emissive: 0x0e7490,
+      emissiveIntensity: 0.15,
+      flatShading: true,
+    });
     this.playerFamiliarBoltMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    this.playerPylonMat = new THREE.MeshToonMaterial({ color: 0x3f3f46, gradientMap: this.toonGradient });
+    this.playerPylonMat = new THREE.MeshStandardMaterial({
+      color: 0x3f3f46,
+      metalness: 0.58,
+      roughness: 0.34,
+      emissive: 0x0f172a,
+      emissiveIntensity: 0.22,
+      flatShading: true,
+    });
+    injectChromaticRefraction(this.playerPylonMat);
     this.playerPylonOrbMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
     this.beamShaderMat = createPrismaticBeamMaterial();
@@ -8981,10 +9365,15 @@ export class MonolithSceneRenderer {
     this.lanceTrailPool = this.createSimplePool(lanceTrailGeo, this.lanceTrailMat, MAX_LANCE_TRAILS);
 
     const whiteCubeGeo = createChamferedCubeGeometry(0.42);
-    const whiteCubeMat = new THREE.MeshToonMaterial({
+    const whiteCubeMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      gradientMap: this.toonGradient,
+      metalness: 0.34,
+      roughness: 0.26,
+      emissive: 0x18181b,
+      emissiveIntensity: 0.12,
+      flatShading: true,
     });
+    injectChromaticRefraction(whiteCubeMat);
     this.cubePool = this.createOutlinedPool(whiteCubeGeo, whiteCubeMat, MAX_CUBES, 0.08, true);
     this.cubeTrailPool = this.createSimplePool(lanceTrailGeo, this.cubeTrailMat, MAX_CUBES);
     this.cubeTrailPool.renderOrder = 3;
@@ -9194,16 +9583,19 @@ export class MonolithSceneRenderer {
     const mortarGeo = createMortarShellGeometry();
     this.mortarPool = this.createOutlinedPool(mortarGeo, darkGraphiteMat, MAX_MORTARS, 0.14, true);
 
-    // Sculpted dark-outlined geometric star-dart + luminous inner core for enemy_orb projectiles
-    const enemyOrbMat = new THREE.MeshToonMaterial({
+    // Unified faceted PBR + ink-outlined hostile projectiles (enemy_orb, enemy_lob, enemy_arrow)
+    const enemyOrbMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      gradientMap: this.toonGradient,
-      emissive: 0x18181b,
-      emissiveIntensity: 0.24,
+      metalness: 0.26,
+      roughness: 0.36,
+      envMapIntensity: 0.65,
+      emissive: 0x3b1219,
+      emissiveIntensity: 0.34,
+      flatShading: true,
       fog: false,
     });
     const enemyOrbGeo = createEnemyOrbGeometry();
-    this.enemyOrbPool = this.createOutlinedPool(enemyOrbGeo, enemyOrbMat, MAX_ENEMY_ORBS, 0.068, false);
+    this.enemyOrbPool = this.createOutlinedPool(enemyOrbGeo, enemyOrbMat, MAX_ENEMY_ORBS, 0.072, false);
     this.enemyOrbPool.main.renderOrder = 16;
     this.enemyOrbPool.outline.renderOrder = 16;
     this.enemyOrbPool.main.setColorAt(0, new THREE.Color(0x38bdf8));
@@ -9217,24 +9609,35 @@ export class MonolithSceneRenderer {
     this.disposableGeos.push(enemyOrbCoreGeo);
     this.disposableMats.push(enemyOrbMat, enemyOrbCoreMat);
 
-    // Solid glossy/chrome mortar cube with crisp thin dark outline and subtle red hostile glow!
+    // Sculpted faceted mortar cube matching the enemy PBR pipeline with crimson hostile glow
     const enemyLobMat = new THREE.MeshStandardMaterial({
       color: 0xf8fafc,
-      metalness: 0.9,
-      roughness: 0.14,
+      metalness: 0.42,
+      roughness: 0.30,
+      envMapIntensity: 0.72,
       emissive: 0xef4444,
-      emissiveIntensity: 0.36,
+      emissiveIntensity: 0.42,
+      flatShading: true,
       fog: false,
     });
     const enemyLobGeo = createChamferedCubeGeometry(0.76);
-    this.enemyLobPool = this.createOutlinedPool(enemyLobGeo, enemyLobMat, MAX_ENEMY_LOBS, 0.055, false);
+    this.enemyLobPool = this.createOutlinedPool(enemyLobGeo, enemyLobMat, MAX_ENEMY_LOBS, 0.068, false);
     this.enemyLobPool.main.renderOrder = 16;
     this.enemyLobPool.main.setColorAt(0, new THREE.Color(0xf8fafc));
     this.disposableMats.push(enemyLobMat);
 
-    const enemyArrowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    const enemyArrowMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      metalness: 0.28,
+      roughness: 0.34,
+      envMapIntensity: 0.65,
+      emissive: 0x5c2b06,
+      emissiveIntensity: 0.36,
+      flatShading: true,
+      fog: false,
+    });
     const enemyArrowGeo = createEnemyArrowGeometry();
-    this.enemyArrowPool = this.createOutlinedPool(enemyArrowGeo, enemyArrowMat, MAX_ENEMY_ARROWS, 0.08, false);
+    this.enemyArrowPool = this.createOutlinedPool(enemyArrowGeo, enemyArrowMat, MAX_ENEMY_ARROWS, 0.078, false);
     this.enemyArrowPool.main.renderOrder = 16;
     this.enemyArrowPool.main.setColorAt(0, new THREE.Color(0xf59e0b));
     this.disposableMats.push(enemyArrowMat);
@@ -11844,6 +12247,8 @@ export class MonolithSceneRenderer {
       color: pal.dark,
       metalness: pal.darkMetal,
       roughness: pal.darkRough,
+      envMapIntensity: 0.68,
+      flatShading: true,
       emissive: pal.emissive ?? 0x000000,
       emissiveIntensity: pal.emissive ? 0.24 : 0,
       stencilWrite: this.hasStencil,
@@ -11857,6 +12262,8 @@ export class MonolithSceneRenderer {
       color: pal.light,
       metalness: pal.lightMetal,
       roughness: pal.lightRough,
+      envMapIntensity: 0.68,
+      flatShading: true,
       stencilWrite: this.hasStencil,
       stencilRef: 1,
       stencilFunc: THREE.AlwaysStencilFunc,
@@ -20872,49 +21279,17 @@ export class MonolithSceneRenderer {
         _color.setHex(0x8b5cf6);
       } else if (e.waveTintHex !== undefined) {
         _color.setHex(e.waveTintHex);
-      } else if (stdKind === 'chrono_warden') {
-        _color.setHex(0xd4af37);
-      } else if (stdKind === 'chrono_sniper') {
-        _color.setHex(0x38bdf8);
-      } else if (stdKind === 'chrono_lancer') {
-        _color.setHex(0xf59e0b);
-      } else if (stdKind === 'chrono_phantom') {
-        _color.setHex(0x60a5fa);
-      } else if (stdKind === 'chrono_dialist') {
-        _color.setHex(0xc084fc);
-      } else if (stdKind === 'chrono_echo') {
-        _color.setHex(0x2dd4bf);
-      } else if (stdKind === 'torus_healer') {
-        _color.setHex(0x34d399);
-      } else if (stdKind === 'octa_shielder') {
-        _color.setHex(0x38bdf8);
-      } else if (stdKind === 'octa_summoner') {
-        _color.setHex(0x10b981);
-      } else if (stdKind === 'pylon_tesla') {
-        _color.setHex(0xe11d48);
-      } else if (stdKind === 'pylon_amplifier') {
-        _color.setHex(0xf59e0b);
-      } else if (stdKind === 'tetra_laser') {
-        _color.setHex(0xd97706);
-      } else if (stdKind === 'cube_fort') {
-        _color.setHex(0x475569);
-      } else if (e.isElite) {
-        _color.copy(TOON_ELITE);
-      } else if (stdKind === 'torus_weaver' || stdKind === 'torus_sentinel' || stdKind === 'torus_disc') {
-        _color.copy(TOON_TORUS_AMETHYST);
-      } else if (
-        stdKind === 'cube_heavy' ||
-        stdKind === 'cube_artillery' ||
-        stdKind === 'dodeca_guard' ||
-        stdKind === 'chrono_sentinel'
-      ) {
-        _color.copy(TOON_CONCRETE);
-      } else if (stdKind === 'obelisk_colossus' || stdKind === 'pylon_warden' || stdKind === 'pylon_spark') {
-        _color.copy(TOON_GRAPHITE);
-      } else if (stdKind === 'tetra_archer' || stdKind === 'octa_prism') {
-        _color.copy(TOON_ELITE);
       } else {
-        _color.copy(TOON_SLATE);
+        const factionHex = ENEMY_FACTION_PALETTE[stdKind];
+        if (factionHex !== undefined) {
+          _color.setHex(factionHex);
+        } else {
+          _color.copy(TOON_SLATE);
+        }
+        // Preserve faction identity on elites while giving them dark armored prestige
+        if (e.isElite && !stdKind.startsWith('chrono_')) {
+          _color.lerp(TOON_ELITE, 0.34);
+        }
       }
       if (e.flashTimer <= 0 && !e.modifier) {
         if (e.auraGiantStrength && e.auraGiantStrength > 0) {
@@ -20937,7 +21312,8 @@ export class MonolithSceneRenderer {
             : e.id % 2 === 0
               ? ms.enemyPrimaryHex
               : ms.enemySecondaryHex;
-          _color.lerp(this._atmoColorA.setHex(targetHex), ms.enemyTintStrength);
+          // Soft-capped seasonal tint so faction identities remain readable across all map styles
+          _color.lerp(this._atmoColorA.setHex(targetHex), Math.min(0.42, ms.enemyTintStrength));
         }
         // Adaptive minimum luminance contrast safeguard against active floor color
         const eLum = 0.2126 * _color.r + 0.7152 * _color.g + 0.0722 * _color.b;

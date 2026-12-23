@@ -1751,7 +1751,7 @@ export const PASSIVE_DEFS: Record<PassiveId, PassiveDefinition> = {
     rarity: 'rare',
     shortName: 'Extension',
     title: 'Multiplie la vie du joueur par 1.15× / niveau',
-    description: 'Amplifie la masse volumique du Tesseract, multipliant vos PV max par 1.15× par rang.',
+    description: 'Amplifie la masse volumique du Tesseract, multipliant vos PV max par 1.15× par rang et restaurant 50% du gain.',
     maxRank: 3,
   },
   passive_spectral_void: {
@@ -1768,8 +1768,8 @@ export const PASSIVE_DEFS: Record<PassiveId, PassiveDefinition> = {
     category: 'passive',
     rarity: 'mythic',
     shortName: 'Renaissance',
-    title: '+5% chance de revivre à 50% PV avec explosion',
-    description: 'Le passif le plus rare. Donne 5% de chance par rang de ressusciter une fois par partie à 50% de vos PV dans une onde d’explosion cataclysmique.',
+    title: '+5% chance de revivre à 50% PV avec explosion (∞)',
+    description: 'Le passif le plus rare. Donne 5% de chance par rang, sans limite d’utilisations (∞), de ressusciter à 50% de vos PV dans une onde d’explosion cataclysmique.',
     maxRank: 10,
   },
   passive_dimensional_dodge: {
@@ -1787,7 +1787,7 @@ export const PASSIVE_DEFS: Record<PassiveId, PassiveDefinition> = {
     rarity: 'epic',
     shortName: 'Warp',
     title: '+8 % de cadence par rang au démarrage',
-    description: 'Pars presque à l’arrêt, puis accélère. Au-dessus de 5 unités/s, tes armes se rechargent plus vite pendant 2 s (+8 % de cadence par rang). Ralentis sous 2 unités/s pour pouvoir le déclencher à nouveau.',
+    description: 'Enchaîne les relances de mouvement : au-dessus de 5 unités/s, tes armes se rechargent plus vite pendant 2 s (+8 % de cadence par rang). Passe sous 3 unités/s pour réarmer l’effet.',
     maxRank: 5,
   },
   passive_gravitational_anchor: {
@@ -1795,8 +1795,8 @@ export const PASSIVE_DEFS: Record<PassiveId, PassiveDefinition> = {
     category: 'passive',
     rarity: 'epic',
     shortName: 'Ancre',
-    title: 'Repousse les ennemis proches de 15%',
-    description: 'Émet une barrière de répulsion gravitationnelle constante repoussant les ennemis de 15% par rang.',
+    title: 'Repousse et freine les ennemis proches (+15%/rang)',
+    description: 'Émet une barrière de répulsion gravitationnelle dans un rayon de 6 m repoussant et ralentissant les ennemis non-boss (+15% par rang).',
     maxRank: 4,
   },
 };
@@ -3105,8 +3105,8 @@ export function getAbilityStatsLine(
       const radiusM = ((6.8 + effRank * 0.95 + (isAwakened ? 1.0 : 0)) * Math.min(2.1, areaScale)).toFixed(1);
       const cd = isAwakened ? 1.2 : Math.max(1.3, 1.85 - effRank * 0.11);
       return isFr
-        ? `DÉG ${Math.round(dmg * 1.55)} · Rayon ${radiusM} m · Fracture · ${fmtCd(cd)}`
-        : `DMG ${Math.round(dmg * 1.55)} · Radius ${radiusM} m · Fracture · ${fmtCd(cd)}`;
+        ? `DÉG ${Math.round(dmg * 1.32 * 1.55)} · Rayon ${radiusM} m · Fracture · ${fmtCd(cd)}`
+        : `DMG ${Math.round(dmg * 1.32 * 1.55)} · Radius ${radiusM} m · Fracture · ${fmtCd(cd)}`;
     }
     case 'mortar': {
       const drops = 1;
@@ -3144,10 +3144,10 @@ export function getAbilityStatsLine(
         : `DMG ${Math.round(dmg * 1.32)} · Directional ×${lashes} · ${fmtCd(cd)}`;
     }
     case 'trail': {
-      const lengthSec = (7.5 * (1 + Math.max(0, effRank - 1) * 0.18 + (isAwakened ? 0.18 : 0)) * Math.max(1.0, Math.min(2.8, areaScale))).toFixed(1);
+      const lengthSec = (4.5 * (1 + Math.max(0, effRank - 1) * 0.18 + (isAwakened ? 0.18 : 0)) * Math.max(1.0, Math.min(2.8, areaScale))).toFixed(1);
       return isFr
-        ? `DÉG ${Math.round(dmg * 0.85)}/tick · Longueur ${lengthSec} s · Largeur 1,75 m`
-        : `DMG ${Math.round(dmg * 0.85)}/tick · Length ${lengthSec} s · Width 1.75 m`;
+        ? `DÉG ${Math.round(dmg * 1.25)}/tick · Longueur ${lengthSec} s · Largeur 1,75 m`
+        : `DMG ${Math.round(dmg * 1.25)}/tick · Length ${lengthSec} s · Width 1.75 m`;
     }
     case 'star_boomerang': {
       const count = isAwakened ? 3 : effRank >= 3 ? 3 : 2;
@@ -3167,15 +3167,15 @@ export function getAbilityStatsLine(
       const rankT = Math.max(0, Math.min(1, (effRank - 1) / 4.24));
       const reachM = ((4.8 + rankT * 3.2 + (isAwakened ? 2.4 : 0)) * areaScale).toFixed(1);
       return isFr
-        ? `DÉG ${Math.round(dmg * 4.0)} · Pendules ×${bobs} · Arc ${reachM} m · Brèche`
-        : `DMG ${Math.round(dmg * 4.0)} · Bobs ×${bobs} · Arc ${reachM} m · Breach`;
+        ? `DÉG ${Math.round(dmg * 2.45)} · Pendules ×${bobs} · Arc ${reachM} m · Brèche`
+        : `DMG ${Math.round(dmg * 2.45)} · Bobs ×${bobs} · Arc ${reachM} m · Breach`;
     }
     case 'diapason': {
       const targets = isAwakened ? 3 : effRank >= 2 ? 2 : 1;
       const cd = isAwakened ? 1.55 : Math.max(1.65, 2.55 - (effRank - 1) * 0.22);
       return isFr
-        ? `Onde ${Math.round(dmg * 0.72)} · Marques ×${targets} · Contagieux · ${fmtCd(cd)}`
-        : `Pulse ${Math.round(dmg * 0.72)} · Marks ×${targets} · Contagious · ${fmtCd(cd)}`;
+        ? `Onde ${Math.round(dmg * 1.2)} · Marques ×${targets} · Contagieux · ${fmtCd(cd)}`
+        : `Pulse ${Math.round(dmg * 1.2)} · Marks ×${targets} · Contagious · ${fmtCd(cd)}`;
     }
     case 'guillotine': {
       const sizeM = ((4.6 + effRank * 0.58 + (isAwakened ? 0.55 : 0)) * 0.88 * areaScale).toFixed(1);
@@ -4030,7 +4030,7 @@ export function localizePassiveDef(
     passive_extension: {
       shortName: 'Extension',
       title: '+15% max HP multiplier',
-      description: 'Extends Tesseract hull capacity (+15% max HP per rank, max rank 3).',
+      description: 'Extends Tesseract hull capacity (+15% max HP per rank, restoring 50% of gained HP, max rank 3).',
     },
     passive_spectral_void: {
       shortName: 'Spectral',
@@ -4039,8 +4039,8 @@ export function localizePassiveDef(
     },
     passive_renaissance: {
       shortName: 'Renaissance',
-      title: '5% chance to revive with 50% HP',
-      description: '5% chance per rank to revive once per run at half health with an explosive blast.',
+      title: '5% chance to revive with 50% HP (∞)',
+      description: '5% chance per rank, repeatable on lethal blows (∞), to revive at half health with an explosive blast.',
     },
     passive_dimensional_dodge: {
       shortName: '4D Dodge',
@@ -4050,12 +4050,12 @@ export function localizePassiveDef(
     passive_warp_acceleration: {
       shortName: 'Warp Speed',
       title: '+8% fire rate per rank on acceleration',
-      description: 'Start near a standstill, then accelerate past 5 units/s. Your weapons recharge faster for 2 s (+8% fire rate per rank). Slow below 2 units/s to rearm the effect.',
+      description: 'Chain movement bursts: accelerate past 5 units/s and your weapons recharge faster for 2 s (+8% fire rate per rank). Drop below 3 units/s to rearm.',
     },
     passive_gravitational_anchor: {
       shortName: 'Anchor',
-      title: 'Close-range repulsion',
-      description: 'Repels nearby non-boss enemies within 6 units (+15% per rank).',
+      title: 'Close-range repulsion & slow',
+      description: 'Repels and slows nearby non-boss enemies within 6 units (+15% per rank).',
     },
   };
   return enMap[def.id] ?? { shortName: def.shortName, title: def.title, description: def.description };

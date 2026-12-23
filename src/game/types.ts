@@ -933,6 +933,7 @@ export interface ActiveProjectile {
   grindTickTimer?: number;
   isMini?: boolean;
   explodeOnHit?: boolean;
+  detonationsLeft?: number;
   arcSpan?: number;
   baseAngle?: number;
   boomerangPhase?: number;

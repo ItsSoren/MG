@@ -2244,7 +2244,12 @@ export class MonolithEngine {
       const id = choice.id as PassiveId;
       if (id === 'passive_extension') {
         const delta = choice.nextRank - (this.passiveRanks[id] ?? 0);
+        const prevMax = this.maxHp;
         this.maxHp = Math.round(this.maxHp * 1.15 ** delta);
+        const gainedHp = Math.max(0, this.maxHp - prevMax);
+        if (gainedHp > 0) {
+          this.hp = Math.min(this.maxHp, this.hp + Math.round(gainedHp * 0.5));
+        }
       }
       this.passiveRanks[id] = choice.nextRank;
       this.arsenalDirty = true;
@@ -3723,7 +3728,7 @@ export class MonolithEngine {
     if (!this.movingFast && speed > 5) {
       this.movingFast = true;
       this.warpSeconds = 2;
-    } else if (speed < 2) this.movingFast = false;
+    } else if (speed < 3) this.movingFast = false;
     if (this.mangaImpactTimer > 0) {
       this.mangaImpactTimer -= dt;
     }
@@ -5544,46 +5549,45 @@ export class MonolithEngine {
       this.encounteredDirty = true;
     }
     const arenaDiffMult = getSpawnArenaDef(this.config.arenaId).difficultyMult;
-    // Calibrated global enemy HP (1.05) + 3 explicit duration checks targeting 40/40/15/5 run distribution
-    const GLOBAL_ENEMY_HP_MULT = 1.05;
+    // Smooth 0-3m arena difficulty ramp so higher arenas feel demanding immediately without stalling Lv.1-4 builds
+    const t = this.elapsedSec;
+    const arenaRampT = Math.min(1, t / 180);
+    const arenaEffMult = 1 + (arenaDiffMult - 1) * (0.48 + 0.52 * arenaRampT);
+    const GLOBAL_ENEMY_HP_MULT = 1.0;
     const adaptiveEndgameScale =
       this.directorIntensity > 2.4 ? 1 + (this.directorIntensity - 2.4) * 0.12 : 1;
 
-    // 40/40/15/5 Difficulty Curve (calibrated for 315 base HP & +90% passive/merit power):
-    // 0:00-4:00 (0-240s): smoother approachable climb for casuals; 4:00-5:00 (240-300s): 1st check (~40% < 5m)
-    // 5:00-7:30 (300-450s): steep midgame surge; 7:30-8:00 (450-480s): 2nd hard check (~40% 5-8m)
-    // 8:00-11:00 (480-660s): Snowball proving ground (~15% 8-11m)
-    // 11:00+ (660s+): Lethal Dimensional Overflow pressure (~5% god builds)
-    const t = this.elapsedSec;
+    // Progressive Difficulty Curve (audited across all 6 arenas at 2m / 5m / 8m / 10m+):
+    // 0:00-3:00: fluid early ramp; 3:00-5:00: clear midgame build check;
+    // 5:00-8:00: steady climb matching 4-weapon + ultimate power; 8:00-11:00+: intense survival -> Overflow
     const timeHpCurve =
-      t <= 240
-        ? 1 + t * 0.0055
+      t <= 180
+        ? 1.0 + t * 0.005
         : t <= 300
-          ? 2.32 + (t - 240) * 0.032
-          : t <= 450
-            ? 4.24 + (t - 300) * 0.075
-            : t <= 480
-              ? 15.49 + (t - 450) * 0.3654
-              : t <= 660
-                ? 26.452 + (t - 480) * 0.26
-                : 73.252 + 82.0 * (Math.pow(1 + (t - 660) / 58, 1.58) - 1);
+          ? 1.9 + (t - 180) * 0.022
+          : t <= 480
+            ? 4.54 + (t - 300) * 0.072
+            : t <= 660
+              ? 17.5 + (t - 480) * 0.24
+              : 60.7 + 78.0 * (Math.pow(1 + (t - 660) / 56, 1.56) - 1);
 
+    const arenaHpFactor = isBoss ? Math.pow(arenaEffMult, 0.82) : arenaEffMult;
     const scaleTime =
-      (timeHpCurve + (this.level - 1) * 0.024) *
+      (timeHpCurve + (this.level - 1) * 0.022) *
       (isBoss ? Math.max(0.8, this.config.dimension.hpMult * 0.82) : this.config.dimension.hpMult) *
       this.merit.enemyHpMult *
       GLOBAL_ENEMY_HP_MULT *
-      arenaDiffMult *
+      arenaHpFactor *
       adaptiveEndgameScale *
-      (isBoss ? Math.min(1.22, this.adaptivePowerHpMult) : this.adaptivePowerHpMult) *
+      (isBoss ? Math.min(1.2, this.adaptivePowerHpMult) : this.adaptivePowerHpMult) *
       this.getCoopDifficultyMult() *
       (opts?.waveHpMult ?? 1);
 
-    // Tapered boss defeat scaling so multi-boss endgame fights remain intense yet fair
+    // Tapered boss defeat scaling (avoids double-compounding on top of timeHpCurve)
     const bossDefeatScale =
       this.bossesDefeated <= 6
-        ? 1 + this.bossesDefeated * 0.56
-        : 4.36 + Math.sqrt((this.bossesDefeated - 6) * 0.95);
+        ? 1 + this.bossesDefeated * 0.34
+        : 3.04 + Math.sqrt((this.bossesDefeated - 6) * 0.72);
 
     let baseHp = 16;
     let radius = 0.65;
@@ -5620,7 +5624,7 @@ export class MonolithEngine {
         xpValue = 5;
         break;
       case 'cube_heavy':
-        baseHp = 32;
+        baseHp = 30;
         radius = 0.92;
         speed = 2.65;
         damage = 11;
@@ -5641,38 +5645,38 @@ export class MonolithEngine {
         xpValue = 9;
         break;
       case 'spike_star':
-        baseHp = 38;
+        baseHp = 36;
         radius = 0.96;
         speed = 3.25;
-        damage = 13;
+        damage = 12;
         xpValue = 12;
         break;
       case 'dodeca_guard':
-        baseHp = 64;
+        baseHp = 58;
         radius = 1.08;
         speed = 2.55;
-        damage = 15;
+        damage = 14;
         xpValue = 15;
         break;
       case 'obelisk_colossus':
-        baseHp = 100;
+        baseHp = 82;
         radius = 1.28;
         speed = 2.35;
-        damage = 18;
+        damage = 16;
         xpValue = 22;
         break;
       case 'torus_weaver':
-        baseHp = 34;
+        baseHp = 32;
         radius = 0.88;
         speed = 3.7;
         damage = 11;
         xpValue = 12;
         break;
       case 'chrono_sentinel':
-        baseHp = 74;
+        baseHp = 64;
         radius = 1.06;
         speed = 2.55;
-        damage = 15;
+        damage = 14;
         xpValue = 18;
         break;
       case 'cube_scout':
@@ -5683,31 +5687,31 @@ export class MonolithEngine {
         xpValue = 3;
         break;
       case 'cube_artillery':
-        baseHp = 54;
+        baseHp = 48;
         radius = 1.02;
         speed = 2.35;
-        damage = 15;
+        damage = 14;
         xpValue = 16;
         break;
       case 'cube_fort':
-        baseHp = 138;
+        baseHp = 108;
         radius = 1.26;
         speed = 1.85;
-        damage = 16;
+        damage = 15;
         xpValue = 22;
         break;
       case 'tetra_archer':
-        baseHp = 38;
+        baseHp = 42;
         radius = 0.9;
         speed = 3.25;
-        damage = 13;
+        damage = 12;
         xpValue = 14;
         break;
       case 'tetra_laser':
-        baseHp = 58;
+        baseHp = 50;
         radius = 0.98;
         speed = 2.95;
-        damage = 16;
+        damage = 14;
         xpValue = 18;
         break;
       case 'torus_disc':
@@ -5718,120 +5722,120 @@ export class MonolithEngine {
         xpValue = 4;
         break;
       case 'torus_sentinel':
-        baseHp = 66;
+        baseHp = 58;
         radius = 1.08;
         speed = 2.85;
-        damage = 16;
+        damage = 14;
         xpValue = 18;
         break;
       case 'torus_healer':
-        baseHp = 78;
+        baseHp = 64;
         radius = 1.1;
         speed = 2.9;
-        damage = 12;
+        damage = 11;
         xpValue = 20;
         break;
       case 'octa_prism':
-        baseHp = 60;
+        baseHp = 52;
         radius = 1.02;
         speed = 3.05;
-        damage = 15;
+        damage = 14;
         xpValue = 17;
         break;
       case 'octa_summoner':
-        baseHp = 86;
+        baseHp = 70;
         radius = 1.08;
         speed = 2.75;
         damage = 12;
         xpValue = 20;
         break;
       case 'octa_shielder':
-        baseHp = 74;
+        baseHp = 64;
         radius = 1.06;
         speed = 2.55;
-        damage = 13;
+        damage = 12;
         xpValue = 24;
         break;
       case 'pylon_spark':
-        baseHp = 16;
+        baseHp = 15;
         radius = 0.62;
         speed = 4.75;
-        damage = 10;
+        damage = 9;
         xpValue = 5;
         break;
       case 'pylon_warden':
-        baseHp = 92;
+        baseHp = 62;
         radius = 1.18;
         speed = 2.4;
-        damage = 18;
+        damage = 15;
         xpValue = 22;
         break;
       case 'pylon_tesla':
-        baseHp = 84;
+        baseHp = 56;
         radius = 1.04;
         speed = 3.25;
-        damage = 14;
+        damage = 13;
         xpValue = 21;
         break;
       case 'pylon_amplifier':
-        baseHp = 114;
+        baseHp = 72;
         radius = 1.18;
         speed = 1.85;
-        damage = 14;
+        damage = 12;
         xpValue = 24;
         break;
-      // --- Arena 6: Les Sabliers (100% Elite Time Guardians) ---
+      // --- Arena 6: Les Sabliers (100% Elite Time Guardians — calibrated for x2.4 elite + arena scaling) ---
       case 'chrono_warden':
-        baseHp = 98;
+        baseHp = 68;
         radius = 1.18;
         speed = 3.25;
-        damage = 17;
+        damage = 15;
         xpValue = 44;
         break;
       case 'chrono_sniper':
-        baseHp = 79;
+        baseHp = 56;
         radius = 1.08;
         speed = 3.45;
-        damage = 15;
+        damage = 14;
         xpValue = 42;
         break;
       case 'chrono_lancer':
-        baseHp = 86;
+        baseHp = 60;
         radius = 1.12;
         speed = 3.75;
-        damage = 18;
+        damage = 16;
         xpValue = 42;
         break;
       case 'chrono_phantom':
-        baseHp = 82;
+        baseHp = 58;
         radius = 1.08;
         speed = 3.65;
-        damage = 17;
+        damage = 15;
         xpValue = 44;
         break;
       case 'chrono_dialist':
-        baseHp = 96;
+        baseHp = 66;
         radius = 1.2;
         speed = 2.95;
-        damage = 16;
+        damage = 14;
         xpValue = 46;
         break;
       case 'chrono_echo':
-        baseHp = 94;
+        baseHp = 64;
         radius = 1.16;
         speed = 3.35;
-        damage = 17;
+        damage = 15;
         xpValue = 48;
         break;
       case 'chrono_summoner':
-        baseHp = 112;
+        baseHp = 76;
         radius = 1.26;
         speed = 2.65;
-        damage = 14;
+        damage = 13;
         xpValue = 50;
         break;
       case 'chrono_mini':
-        baseHp = 22;
+        baseHp = 18;
         radius = 0.62;
         speed = 5.45;
         damage = 7;
@@ -6010,18 +6014,18 @@ export class MonolithEngine {
     if (modifier === 'glitch') {
       scaleMult *= isBoss ? 1.08 : 1.2;
       radius *= isBoss ? 1.06 : 1.15;
-      baseHp *= isBoss ? 1.45 : 7.0;
+      baseHp *= isBoss ? 1.38 : isElite ? 3.2 : 5.2;
       xpValue *= 4;
     } else if (modifier === 'big') {
       scaleMult *= isBoss ? 1.25 : 3.0;
       radius *= isBoss ? 1.22 : 3.0;
-      baseHp *= isBoss ? 1.65 : 9.5;
+      baseHp *= isBoss ? 1.52 : isElite ? 4.2 : 6.8;
       speed *= 0.5;
       xpValue *= 6;
     } else if (modifier === 'phase') {
       scaleMult *= isBoss ? 1.06 : 1.18;
       radius *= isBoss ? 1.04 : 1.12;
-      baseHp *= isBoss ? 1.35 : 4.5;
+      baseHp *= isBoss ? 1.28 : isElite ? 2.4 : 3.6;
       speed *= isBoss ? 1.25 : 1.42;
       xpValue = Math.round(xpValue * 3);
     } else if (modifier === 'aegis') {
@@ -6032,7 +6036,7 @@ export class MonolithEngine {
         const tierRoll = this.worldRng();
         armorTier = tierRoll < 0.4 ? 1 : tierRoll < 0.7 ? 2 : tierRoll < 0.9 ? 3 : 4;
       }
-      const tierHpMult = isBoss ? 1 + armorTier * 0.25 : armorTier + 1;
+      const tierHpMult = isBoss ? 1 + armorTier * 0.22 : armorTier + 1;
       scaleMult *= isBoss ? 1.04 + armorTier * 0.02 : 1.04 + armorTier * 0.04;
       radius *= isBoss ? 1.03 + armorTier * 0.015 : 1.04 + armorTier * 0.03;
       baseHp *= tierHpMult;
@@ -6040,20 +6044,20 @@ export class MonolithEngine {
     } else if (modifier === 'volatile') {
       scaleMult *= isBoss ? 1.08 : 1.22;
       radius *= isBoss ? 1.06 : 1.15;
-      baseHp *= isBoss ? 1.35 : 4.5;
+      baseHp *= isBoss ? 1.28 : isElite ? 2.5 : 3.8;
       xpValue = Math.round(xpValue * 3);
     } else if (modifier === 'siphon') {
       scaleMult *= isBoss ? 1.12 : 1.6;
       radius *= isBoss ? 1.1 : 1.45;
-      baseHp *= isBoss ? 1.5 : 6.0;
+      baseHp *= isBoss ? 1.42 : isElite ? 3.0 : 4.8;
       speed *= 0.85;
       xpValue = Math.round(xpValue * 4.5);
     } else if (modifier === 'miniboss') {
       scaleMult *= isBoss ? 1.16 : 1.92;
       radius *= isBoss ? 1.14 : 1.8;
-      baseHp *= isBoss ? 2.8 : 10.0;
+      baseHp *= isBoss ? 2.2 : isElite ? 4.8 : 7.5;
       speed *= isBoss ? 0.94 : 0.88;
-      damage = Math.round(damage * (isBoss ? 1.35 : 1.45));
+      damage = Math.round(damage * (isBoss ? 1.3 : 1.38));
       projectileScaleMult = isBoss ? 1.55 : 1.7;
       xpValue = Math.round(xpValue * 8);
       if (!isBoss && !opts?.isEscort && !opts?.isDecoy && !opts?.isSplitChild) {
@@ -6081,9 +6085,9 @@ export class MonolithEngine {
     } else if (modifier === 'nemesis') {
       scaleMult *= isBoss ? 1.3 : 2.8;
       radius *= isBoss ? 1.25 : 2.6;
-      baseHp *= isBoss ? 1.85 : 14.0;
+      baseHp *= isBoss ? 1.72 : isElite ? 6.8 : 11.0;
       speed *= 0.65;
-      damage = Math.round(damage * 1.6);
+      damage = Math.round(damage * 1.55);
       xpValue = Math.round(xpValue * 12);
       this.showAlert(
         this.loc(
@@ -6095,9 +6099,9 @@ export class MonolithEngine {
     }
 
     if (isBoss && !opts?.isDecoy && !opts?.isSplitChild) {
-      baseHp *= 1.875;
+      baseHp *= 1.28;
     } else if (isBoss && opts?.isSplitChild) {
-      baseHp *= 1.25;
+      baseHp *= 0.92;
     }
 
     if (isBoss && modifier && modifier !== 'nemesis') {
@@ -6131,20 +6135,20 @@ export class MonolithEngine {
       t <= 300
         ? 1.0
         : 1.0 + Math.min(0.45, ((t - 300) / 300) * 0.30 + (t > 600 ? (t - 600) / 600 : 0));
-    // Decoupled enemy damage curve calibrated for fair early/mid attrition & escalating Overflow
+    // Decoupled enemy damage curve calibrated for progressive 0-3m / 5m / 8m / 11m+ attrition
     const timeDmgCurve =
-      t <= 240
-        ? 0.62 + (t / 240) * 0.34
+      t <= 180
+        ? 0.56 + (t / 180) * 0.24
         : t <= 300
-          ? 0.96 + ((t - 240) / 60) * 0.54
+          ? 0.80 + ((t - 180) / 120) * 0.52
           : t <= 480
-            ? 1.50 + ((t - 300) / 180) * 3.15
+            ? 1.32 + ((t - 300) / 180) * 1.68
             : t <= 660
-              ? 4.65 + ((t - 480) / 180) * 4.35
-              : Math.min(20.0, 9.0 + 5.6 * (Math.pow(1 + (t - 660) / 78, 1.44) - 1));
+              ? 3.00 + ((t - 480) / 180) * 2.80
+              : Math.min(16.0, 5.80 + 4.8 * (Math.pow(1 + (t - 660) / 78, 1.42) - 1));
     const dmgScale =
       (timeDmgCurve + (this.level - 1) * 0.01) *
-      Math.pow(arenaDiffMult, 0.78);
+      Math.pow(arenaEffMult, 0.68);
     const speedDimMult =
       this.config.dimension.enemySpeedMult *
       this.merit.enemySpeedMult *
@@ -6915,12 +6919,12 @@ export class MonolithEngine {
         dmgMult *
         (isPlummet ? 1.35 : 1.0) *
         (pendVar === 'pendulum_chaos' || pendVar === 'pendulum_whip'
-          ? 4.6
+          ? 2.85
           : pendVar === 'pendulum_hammer' || pendVar === 'pendulum_quake'
-            ? 4.55
+            ? 2.75
             : pendVar === 'pendulum_chrono'
-              ? 4.65
-              : 4.0) *
+              ? 2.9
+              : 2.45) *
         synDmg;
 
       // Single sweeping pass duration (33% slower slash speed while keeping weighty colossal inertia)
@@ -7120,11 +7124,11 @@ export class MonolithEngine {
 
         // Quake/Hammer Pendulum triggers a heavy ground-cleaving 3D shock dome right at the bottom apex of its sweep
         if ((pendVar === 'pendulum_hammer' || pendVar === 'pendulum_quake') && hitLowApex) {
-          const slamR = 5.6 * Math.min(2.4, areaMult);
+          const slamR = 5.4 * Math.min(2.4, areaMult);
           const slamHits = this.grid.queryRadius(bobX, bobZ, slamR, this.splashBuf);
           for (let k = 0; k < slamHits.length; k++) {
             const se = slamHits[k];
-            this.damageEnemy(se, basePendDmg * 1.25, true);
+            this.damageEnemy(se, basePendDmg * 1.05, true);
             se.fractureDebuffTimer = Math.max(se.fractureDebuffTimer ?? 0, 3.6);
             if (!this.isEnemyHeavy(se)) {
               const kdx = se.x - bobX;
@@ -7141,14 +7145,14 @@ export class MonolithEngine {
         // Quake Pendulum rolling tremor rings while sweeping near ground level
         const nearGround = bobY <= minBobY + 14.5;
         if (pendVar === 'pendulum_quake' && i === 0 && nearGround && this.pendulumQuakeTick <= 0) {
-          this.pendulumQuakeTick = 0.26;
-          const qR = 4.3 * Math.min(2.4, areaMult);
+          this.pendulumQuakeTick = 0.42;
+          const qR = 4.2 * Math.min(2.4, areaMult);
           const qHits = this.grid.queryRadius(bobX, bobZ, qR, this.splashBuf);
           for (let k = 0; k < qHits.length; k++) {
             const qe = qHits[k];
-            this.damageEnemy(qe, basePendDmg * 0.78, false);
+            this.damageEnemy(qe, basePendDmg * 0.52, false);
             qe.fractureDebuffTimer = Math.max(qe.fractureDebuffTimer ?? 0, 2.8);
-            qe.stunTimer = Math.max(qe.stunTimer ?? 0, 0.6);
+            qe.stunTimer = Math.max(qe.stunTimer ?? 0, 0.55);
           }
           if (this.rings.length < 44) {
             this.rings.push({
@@ -7178,19 +7182,19 @@ export class MonolithEngine {
             if (dx * dx + dz * dz <= hr * hr) {
               this.pendulumHitCooldowns.set(e.id, 0.28);
               const hpBefore = e.hp;
-              this.damageEnemy(e, basePendDmg * 1.18, true);
+              this.damageEnemy(e, basePendDmg * 1.12, true);
               if (pendVar === 'pendulum_chrono') {
                 e.slowTimer = Math.max(e.slowTimer ?? 0, 3.4);
               } else if (pendVar === 'pendulum_quake') {
-                e.stunTimer = Math.max(e.stunTimer ?? 0, 0.6);
+                e.stunTimer = Math.max(e.stunTimer ?? 0, 0.55);
               }
               if (hpBefore > 0 && e.hp > 0) {
-                const blastR = 3.8 * Math.min(2.2, areaMult);
+                const blastR = 3.5 * Math.min(2.2, areaMult);
                 const splashHits = this.grid.queryRadius(e.x, e.z, blastR, this.splashBuf);
                 for (let s = 0; s < splashHits.length; s++) {
                   const se = splashHits[s];
                   if (se.id !== e.id) {
-                    this.damageEnemy(se, basePendDmg * 0.42, false, true);
+                    this.damageEnemy(se, basePendDmg * 0.28, false, true);
                   }
                 }
                 this.spawnShards(e.x, Math.max(0.8, e.radius * 0.75), e.z, 'ember', 8, 1.05);
@@ -7812,7 +7816,7 @@ export class MonolithEngine {
           const n = this.chordTriadScratch.length;
           if (n >= 2) {
             const chordDmg =
-              (this.chordTriadScratch[0].resonanceDamage ?? 24) * 0.68;
+              (this.chordTriadScratch[0].resonanceDamage ?? 24) * 1.05;
             const chordScale = Math.min(2.4, stats.areaMult);
             for (let a = 0; a < n; a++) {
               const ea = this.chordTriadScratch[a];
@@ -8357,9 +8361,9 @@ export class MonolithEngine {
             damage:
               baseDmg *
               (variant === 'lance_detonate'
-                ? 1.62
+                ? 1.52
                 : variant === 'lance_hypersonic'
-                  ? 1.36
+                  ? 1.44
                   : variant === 'lance_fan'
                     ? 1.22
                     : 1.22),
@@ -8371,6 +8375,7 @@ export class MonolithEngine {
             isAwakened,
             variant,
             explodeOnHit: variant === 'lance_detonate',
+            detonationsLeft: variant === 'lance_detonate' ? 4 : undefined,
             scaleX: widthScale * lanceVisArea,
             scaleZ: lengthScale * lanceVisArea,
             isEcho: isEcho || isClone,
@@ -8625,9 +8630,10 @@ export class MonolithEngine {
       case 'disc': {
         const isOrbitVar = branch === 'disc_var_orbit';
         const isShatterVar = branch === 'disc_var_shatter';
+        const isBoomerang = variant === 'disc_boomerang';
         const cd = isAwakened ? 0.78 : Math.max(0.76, 1.18 - effRank * 0.09);
         setCd(cd);
-        const count = variant === 'disc_boomerang' ? 2 : isAwakened || effRank >= 3 ? 2 : 1;
+        const count = isBoomerang ? 3 : isAwakened || effRank >= 3 ? 2 : 1;
         const bounces =
           (variant === 'disc_fractal' ? 9 : isAwakened ? 8 : Math.round(4 + effRank)) +
           (isShatterVar ? 3 : 0);
@@ -8635,11 +8641,13 @@ export class MonolithEngine {
         const baseAng = target
           ? Math.atan2(target.z - oz, target.x - ox)
           : oHeading;
-        const discLife = (variant === 'disc_boomerang' ? 2.4 : 2.15) * (isOrbitVar ? 1.18 : 1.0);
-        const discSpeed = isShatterVar ? 36 : 33;
+        const discLife = (isBoomerang ? 2.25 : 2.15) * (isOrbitVar ? 1.18 : 1.0);
+        const discSpeed = isBoomerang ? 36 : isShatterVar ? 36 : 33;
 
         for (let i = 0; i < count; i++) {
-          const ang = baseAng + (i === 1 ? 0.45 : 0);
+          const ang = isBoomerang
+            ? baseAng + (i - 1) * 0.34
+            : baseAng + (i === 1 ? 0.45 : 0);
           this.projectiles.push({
             id: this.nextId++,
             kind: 'disc',
@@ -8650,10 +8658,15 @@ export class MonolithEngine {
             vx: Math.cos(ang) * discSpeed,
             vz: Math.sin(ang) * discSpeed,
             radius:
-              (variant === 'disc_boomerang' ? 1.12 : 0.9) *
+              (isBoomerang ? 1.24 : 0.9) *
               (isOrbitVar ? 1.25 : 1.0) *
               Math.min(2.6, areaMult),
-            damage: baseDmg * 1.48 * 1.33 * (isShatterVar ? 1.22 : 1.0),
+            damage:
+              baseDmg *
+              1.48 *
+              1.33 *
+              (isShatterVar ? 1.22 : 1.0) *
+              (isBoomerang ? 1.32 : 1.0),
             pierce: bounces + 9,
             bouncesLeft: bounces,
             life: discLife,
@@ -8661,6 +8674,7 @@ export class MonolithEngine {
             spin: 0,
             isAwakened,
             variant,
+            boomerangPhase: 0,
             visualScale: Math.min(2.4, areaMult),
             returnToPlayer: true,
             grindTickTimer: 0,
@@ -8676,7 +8690,7 @@ export class MonolithEngine {
           variant === 'arc_overdrive'
             ? 0.82
             : variant === 'arc_storm'
-              ? 0.98
+              ? 0.86
               : isAwakened
                 ? 0.84
                 : Math.max(0.92, 1.44 - effRank * 0.1);
@@ -8743,7 +8757,7 @@ export class MonolithEngine {
                   : variant === 'arc_overdrive'
                     ? 0.68
                     : variant === 'arc_storm'
-                      ? 1.15
+                      ? 1.24
                       : 1.02;
             const earlyArcSmooth =
               !isAwakened && !variant && rank <= 2 ? (rank === 1 ? 0.85 : 0.92) : 1.0;
@@ -8886,16 +8900,18 @@ export class MonolithEngine {
           const e = hits[k];
           let qDmg =
             baseDmg *
-            0.85 *
+            1.32 *
             (variant === 'quake_triple'
-              ? 1.75
+              ? 1.92
               : variant === 'quake_gravity'
-                ? 1.62
+                ? 1.82
                 : variant === 'quake_collapse'
-                  ? 1.68
-                  : 1.55);
+                  ? 1.85
+                  : variant === 'quake_echo'
+                    ? 1.72
+                    : 1.55);
           if (e.isBoss || e.isElite) {
-            qDmg *= variant === 'quake_collapse' || variant === 'quake_triple' ? 1.20 : 1.08;
+            qDmg *= variant === 'quake_collapse' || variant === 'quake_triple' ? 1.38 : 1.22;
           }
           this.damageEnemy(e, qDmg, true);
           e.fractureDebuffTimer = Math.max(e.fractureDebuffTimer ?? 0, fractureDur);
@@ -9290,7 +9306,7 @@ export class MonolithEngine {
             (variant === 'pylon_blackhole'
               ? 1.72
               : variant === 'pylon_wall'
-                ? 1.84
+                ? 2.12
                 : variant === 'pylon_spire'
                   ? 1.62
                   : 1.38),
@@ -9334,9 +9350,9 @@ export class MonolithEngine {
               : variant === 'scythe_phantom'
                 ? 3.25
                 : variant === 'scythe_execute'
-                  ? 3.0
+                  ? 3.65
                   : variant === 'scythe_shatter'
-                    ? 2.9
+                    ? 3.55
                     : 2.75),
           pierce: 99,
           bouncesLeft: 0,
@@ -9800,12 +9816,12 @@ export class MonolithEngine {
         const tickDmg =
           baseDmg *
           (variant === 'trail_inferno'
-            ? 1.0
+            ? 1.38
             : variant === 'trail_mirror'
-              ? 0.95
+              ? 1.44
               : variant === 'trail_detonate'
-                ? 0.92
-                : 0.85) *
+                ? 1.48
+                : 1.25) *
           (isScorchVar ? 1.18 : 1.0);
 
         const prevAnchorX = this.hasTrailAnchor && !isClone ? this.lastTrailX : ox - Math.cos(oHeading) * 1.5;
@@ -10247,7 +10263,11 @@ export class MonolithEngine {
           baseDmg *
           0.67 *
           1.15 *
-          (variant === 'boomerang_stellar' ? 2.75 : 2.05) *
+          (variant === 'boomerang_stellar'
+            ? 2.75
+            : variant === 'boomerang_prism'
+              ? 2.42
+              : 2.05) *
           (isNovaVar ? 1.24 : 1.0);
         const starRadius =
           (1.58 + (variant === 'boomerang_stellar' ? 0.9 : 0)) *
@@ -10513,7 +10533,11 @@ export class MonolithEngine {
         const inFrame = this.grid.queryRadius(focusX, focusZ, frameR, this.queryBuf);
         const focusHasBoss = inFrame.some((c) => c.isBoss);
         const lockDur = 0.28 * frameVarLock * (focusHasBoss ? 1.0 : 0.78) / GUILLOTINE_ATTACK_SPEED;
-        const slashDmg = baseDmg * (variant === 'guillotine_grid' ? 3.95 : variant === 'guillotine_execute' ? 4.15 : 3.25);
+        const frameVarDmg = branch === 'guillotine_var_frame' ? 1.26 : 1.0;
+        const slashDmg =
+          baseDmg *
+          frameVarDmg *
+          (variant === 'guillotine_grid' ? 3.95 : variant === 'guillotine_execute' ? 4.15 : 3.25);
         this.zones.push({
           id: this.nextId++,
           kind: 'guillotine_frame',
@@ -10554,12 +10578,12 @@ export class MonolithEngine {
         const prismDmg =
           baseDmg *
           (variant === 'prism_singularity_beam'
-            ? 1.30
+            ? 1.46
             : variant === 'prism_supernova'
-              ? 1.19
+              ? 1.38
               : variant === 'prism_cathedral'
-                ? 1.08
-                : 1.007) *
+                ? 1.28
+                : 1.04) *
           (isLensVar ? 1.22 : 1.0);
 
         // Never evict a charging crystal or a fading ground mark.
@@ -11041,14 +11065,20 @@ export class MonolithEngine {
         continue;
       }
 
-      // Boomerang return curve for Disc (snappier return starting earlier!)
-      if (p.kind === 'disc' && p.returnToPlayer && p.life < p.maxLife * 0.58) {
+      // Boomerang return curve for Disc (snappier return starting earlier; disc_boomerang resets hits & surges on return!)
+      if (p.kind === 'disc' && p.returnToPlayer && p.life < p.maxLife * (p.variant === 'disc_boomerang' ? 0.64 : 0.58)) {
+        if (p.variant === 'disc_boomerang' && p.boomerangPhase !== 1) {
+          p.boomerangPhase = 1;
+          p.hitIds.clear();
+          p.damage *= 1.32;
+        }
         const dx = this.playerX - p.x;
         const dz = this.playerZ - p.z;
         const d = Math.hypot(dx, dz) || 1;
         const spd = Math.hypot(p.vx, p.vz) || 30;
-        p.vx += ((dx / d) * spd - p.vx) * Math.min(1, dt * 6.2);
-        p.vz += ((dz / d) * spd - p.vz) * Math.min(1, dt * 6.2);
+        const steer = p.variant === 'disc_boomerang' ? 7.6 : 6.2;
+        p.vx += ((dx / d) * spd - p.vx) * Math.min(1, dt * steer);
+        p.vz += ((dz / d) * spd - p.vz) * Math.min(1, dt * steer);
         if (d < 1.25) {
           this.releaseHitSet(p.hitIds);
           continue;
@@ -11191,7 +11221,7 @@ export class MonolithEngine {
         p.spin += dt * 18 * (p.spinMult ?? 1);
 
         if (p.orbitPhaseTimer && p.orbitPhaseTimer > 0) {
-          // Orbital Boomerang ultimate: orbits impact cluster with rapid slicing rings before snapping back!
+          // Orbital Boomerang ultimate: orbits impact cluster with clean periodic slicing rings before snapping back!
           p.orbitPhaseTimer -= dt;
           const cx = p.targetX ?? p.x;
           const cz = p.targetZ ?? p.z;
@@ -11204,11 +11234,10 @@ export class MonolithEngine {
           p.vz = Math.cos(orbAng) * orbR * 8.2;
           p.subTickTimer = (p.subTickTimer ?? 0) - dt;
           if (p.subTickTimer <= 0) {
-            p.subTickTimer = 0.16;
-            p.hitIds.clear();
+            p.subTickTimer = 0.22;
             const oHits = this.grid.queryRadius(cx, cz, orbR + p.radius * 0.95, this.splashBuf);
             for (let oh = 0; oh < oHits.length; oh++) {
-              this.damageEnemy(oHits[oh], p.damage * 0.72, true);
+              this.damageEnemy(oHits[oh], p.damage * 0.62, true);
             }
             if (this.rings.length < 48) {
               this.rings.push({
@@ -11226,6 +11255,7 @@ export class MonolithEngine {
           if (p.orbitPhaseTimer <= 0) {
             p.orbitPhaseTimer = 0;
             p.outgoing = false;
+            p.hitIds.clear();
             p.subTickTimer = 0;
             p.life = Math.max(p.life, 55.0);
             p.maxLife = Math.max(p.maxLife, 55.0);
@@ -11236,6 +11266,8 @@ export class MonolithEngine {
             p.vx = (rdx / rd) * 20;
             p.vz = (rdz / rd) * 20;
           }
+          this.projectiles[writeIdx++] = p;
+          continue;
         } else if (p.outgoing) {
           // Outgoing phase: each shuriken homes onto its own distinct target (re-acquiring unclaimed foes if killed)
           const curSpd = Math.hypot(p.vx, p.vz) || 22.05;
@@ -12039,7 +12071,7 @@ export class MonolithEngine {
           if (dx * dx + dz * dz <= hitR * hitR) {
             if (!p.hitIds.has(e.id) || canGrind) {
               p.hitIds.add(e.id);
-              p.grindTickTimer = 0.22;
+              p.grindTickTimer = p.variant === 'disc_boomerang' ? 0.14 : 0.22;
               this.damageEnemy(e, p.damage, p.isAwakened);
 
               if (p.variant === 'disc_spin' && !p.spinStationaryTimer) {
@@ -12196,17 +12228,27 @@ export class MonolithEngine {
               const chargeMult = 1 + p.chargeStacks * 0.15;
               const isPhantomBack = p.variant === 'scythe_phantom' && p.boomerangPhase === 2;
               const slashDmgMult = isPhantomBack ? 1.55 : isSlashing ? 1.35 : 0.72;
-              this.damageEnemy(e, p.damage * chargeMult * slashDmgMult, isSlashing || p.isAwakened);
+              const execHeavyMult =
+                p.variant === 'scythe_execute' && (e.isBoss || e.isElite || e.hp >= e.maxHp * 0.5)
+                  ? 1.35
+                  : 1.0;
+              this.damageEnemy(
+                e,
+                p.damage * chargeMult * slashDmgMult * execHeavyMult,
+                isSlashing || p.isAwakened
+              );
               if (this.weaponVariants.scythe === 'scythe_var_crest') {
                 e.fractureDebuffTimer = Math.max(e.fractureDebuffTimer ?? 0, 2.8);
               }
-              if (p.variant === 'scythe_shatter' && e.hp <= 0) {
-                const shatterR = 3.8 * Math.min(2.5, areaMult);
+              if (p.variant === 'scythe_shatter') {
+                const killed = e.hp <= 0;
+                const shatterR = (killed ? 4.1 : 3.3) * Math.min(2.5, areaMult);
                 const shHits = this.grid.queryRadius(e.x, e.z, shatterR, this.splashBuf);
+                const shMult = killed ? 0.82 : 0.46;
                 for (let sh = 0; sh < shHits.length; sh++) {
                   const target = shHits[sh];
                   if (target.id !== e.id && target.hp > 0) {
-                    this.damageEnemy(target, p.damage * 0.65, true);
+                    this.damageEnemy(target, p.damage * shMult, killed);
                   }
                 }
                 if (this.rings.length < 48) {
@@ -12278,11 +12320,12 @@ export class MonolithEngine {
               // Does not pierce enemies: either enters orbital grind (boomerang_orbit) or ricochets towards player!
               if (p.outgoing) {
                 if (p.variant === 'boomerang_orbit' && !p.isVisualOnly) {
-                  p.orbitPhaseTimer = 1.15;
+                  p.outgoing = false;
+                  p.orbitPhaseTimer = 1.05;
                   p.targetX = e.x;
                   p.targetZ = e.z;
                   p.baseAngle = Math.atan2(p.z - e.z, p.x - e.x);
-                  p.subTickTimer = 0.08;
+                  p.subTickTimer = 0.14;
                   p.life = Math.max(p.life, 55.0);
                   p.maxLife = Math.max(p.maxLife, 55.0);
                 } else {
@@ -12332,15 +12375,17 @@ export class MonolithEngine {
               }
             }
 
-            if (p.explodeOnHit) {
+            if (p.explodeOnHit && (p.detonationsLeft === undefined || p.detonationsLeft > 0)) {
+              if (p.detonationsLeft !== undefined) p.detonationsLeft--;
               const isSiege = p.variant === 'familiar_siege' || p.variant === 'familiar_artillery';
-              const blastR = (isSiege ? 4.8 : 3.8) * areaMult;
+              const isLanceDet = p.variant === 'lance_detonate';
+              const blastR = (isSiege ? 4.8 : isLanceDet ? 3.2 : 3.8) * areaMult;
               const blastHits = this.grid.queryRadius(e.x, e.z, blastR, this.splashBuf);
               for (let bh = 0; bh < blastHits.length; bh++) {
                 if (blastHits[bh].id !== e.id) {
                   this.damageEnemy(
                     blastHits[bh],
-                    p.damage * (isSiege ? 0.78 : p.variant === 'lance_detonate' ? 0.72 : 0.6),
+                    p.damage * (isSiege ? 0.78 : isLanceDet ? 0.48 : 0.6),
                     isSiege,
                     true
                   );
@@ -14197,21 +14242,22 @@ export class MonolithEngine {
           e.resonanceTickTimer = 0.62;
           const isCrescendo = e.resonanceVariant === 'diapason_crescendo';
           if (isCrescendo) {
-            e.resonanceStacks = Math.min(8, (e.resonanceStacks ?? 0) + 1);
+            e.resonanceStacks = Math.min(5, (e.resonanceStacks ?? 0) + 1);
           }
-          const stacks = Math.min(8, e.resonanceStacks ?? 0);
-          const stackMult = isCrescendo ? 1 + stacks * 0.32 : 1.0;
+          const stacks = Math.min(5, e.resonanceStacks ?? 0);
+          const stackMult = isCrescendo ? 1 + stacks * 0.22 : 1.0;
           const overtoneRMult = this.weaponVariants.diapason === 'diapason_var_overtone' ? 1.24 : 1.0;
           const isNullVar = this.weaponVariants.diapason === 'diapason_var_null';
           const isRequiem = e.resonanceVariant === 'diapason_requiem' || e.resonanceVariant === 'diapason_silence';
-          const pulseR = (3.65 + stacks * 0.42) * 0.85 * overtoneRMult * Math.min(2.5, this.cachedFrameAreaMult);
-          const pDmg = (e.resonanceDamage ?? 4) * stackMult * (isRequiem ? 1.48 : 1.0);
+          const pulseR = (3.65 + stacks * 0.32) * 0.85 * overtoneRMult * Math.min(2.5, this.cachedFrameAreaMult);
+          const pDmg = (e.resonanceDamage ?? 4) * stackMult * (isRequiem ? 1.62 : 1.0);
           const hits = this.grid.queryRadius(e.x, e.z, pulseR, this.resonanceScratchBuf);
           const prevWep = this.activeDamageWeapon;
           this.activeDamageWeapon = 'diapason';
           for (let k = 0; k < hits.length; k++) {
             const h = hits[k];
-            this.damageEnemy(h, pDmg, isCrescendo && stacks >= 4);
+            const bossRequiemMult = isRequiem && (h.isBoss || h.isElite) ? 1.25 : 1.0;
+            this.damageEnemy(h, pDmg * bossRequiemMult, isCrescendo && stacks >= 4);
             if (isNullVar) h.slowTimer = Math.max(h.slowTimer ?? 0, 0.85);
             if (isRequiem) h.fractureDebuffTimer = Math.max(h.fractureDebuffTimer ?? 0, 3.2);
           }
@@ -14283,6 +14329,7 @@ export class MonolithEngine {
         const repel = Math.min(1, dt * anchor * 0.15 * (6-dist) / dist);
         e.x += (e.x-this.playerX)*repel;
         e.z += (e.z-this.playerZ)*repel;
+        e.slowTimer = Math.max(e.slowTimer ?? 0, 0.25);
       }
       let goalX = this.playerX;
       let goalZ = this.playerZ;

@@ -351,10 +351,12 @@ function getRarityPillMeta(
       className: 'bg-[#E0E7FF] text-[#3730A3] border-[#4338CA]',
     };
   }
-  if (tier === 'mythic') return {
-    label: lang === 'fr' ? 'MYTHIQUE' : 'MYTHIC',
-    className:'bg-[#E3FF56] text-[#314100] border-[#527408]'
-  };
+  if (tier === 'mythic') {
+    return {
+      label: lang === 'fr' ? 'MYTHIQUE' : 'MYTHIC',
+      className: 'bg-[#D1FAE5] text-[#065F46] border-[#059669]',
+    };
+  }
   if (tier === 'epic') {
     return {
       label: lang === 'fr' ? 'ÉPIQUE' : 'EPIC',
@@ -653,36 +655,24 @@ function localizeUpgradeChoice(
 function getStatTagColor(tag: string): string {
   const lower = tag.toLowerCase();
   if (lower.includes('awaken') || lower.includes('ultim') || lower.includes('éveil'))
-    return 'bg-[#FEF3C7] text-[#92400E] border-[#D97706]';
+    return 'text-[#B45309] font-black';
   if (lower.includes('+weapon') || lower.includes('+arme'))
-    return 'bg-[#18181B] text-[#FFFFFF] border-[#0E0E10]';
+    return 'px-1.5 py-0.5 bg-[#0E0E10] text-[#FFFFFF]';
   if (lower.includes('dmg') || lower.includes('damage') || lower.includes('dégât'))
-    return 'bg-[#FFE4E6] text-[#9F1239] border-[#E11D48]';
+    return 'text-[#BE123C]';
   if (
     lower.includes('hp') ||
     lower.includes('regen') ||
     lower.includes('pv') ||
     lower.includes('régén')
   )
-    return 'bg-[#DCFCE7] text-[#166534] border-[#16A34A]';
+    return 'text-[#047857]';
   if (
-    lower.includes('proj') ||
-    lower.includes('bounce') ||
-    lower.includes('chain') ||
-    lower.includes('jump') ||
-    lower.includes('block') ||
-    lower.includes('sat') ||
-    lower.includes('beam') ||
-    lower.includes('radius') ||
-    lower.includes('ray') ||
-    lower.includes('rebond') ||
-    lower.includes('saut') ||
-    lower.includes('bloc') ||
-    lower.includes('rayon')
-  ) {
-    return 'bg-[#F4F4F5] text-[#18181B] border-[#52525B]';
-  }
-  return 'bg-[#F4F4F5] text-[#27272A] border-[#71717A]';
+    lower.includes('variant') ||
+    lower.includes('variante')
+  )
+    return 'text-[#4338CA] font-black';
+  return 'text-[#27272A]';
 }
 
 function formatClock(sec: number): string {
@@ -6154,7 +6144,7 @@ export function GameView() {
                 <div className="flex items-start justify-between gap-1.5 sm:gap-4">
                   {/* Top-Left 3D Telemetry Plinth */}
                   <div
-                    className={`relative overflow-hidden bg-[#F7F7F5]/95 border-2 sm:border-[3px] border-[#0E0E10] chromatic-plinth-sm px-2 pt-1 pb-2 sm:px-3.5 sm:py-2.5 space-y-0.5 sm:space-y-1.5 max-w-[238px] sm:max-w-[290px] ${
+                    className={`relative overflow-hidden bg-[#F7F7F5]/95 border-2 sm:border-[3px] border-[#0E0E10] chromatic-plinth-sm px-2.5 py-2 sm:px-3.5 sm:py-2.5 space-y-1.5 max-w-[238px] sm:max-w-[290px] ${
                       lowHpSeverity > 0 && status === 'PLAYING'
                         ? 'low-hp-plinth-pulse ring-2 ring-[#E11D48]/70'
                         : lowHp
@@ -6208,7 +6198,7 @@ export function GameView() {
                     </div>
 
                     {/* Semantic HP: Slim Bar on Mobile, Segmented Blocks on Desktop */}
-                    <div className="flex items-center gap-1.5 sm:gap-2 pb-0.5 sm:pb-0">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
                       <div
                         className="sm:hidden flex-1 h-2 bg-[#FFFFFF] border border-[#0E0E10] overflow-hidden"
                         aria-label={
@@ -6254,10 +6244,14 @@ export function GameView() {
                       </span>
                     </div>
 
-                    {/* Mobile vivid prismatic liquid XP bar flush at bottom border */}
+                    {/* Mobile vivid prismatic liquid XP bar framed cleanly inside HUD padding */}
                     <div
-                      className="sm:hidden absolute inset-x-0 bottom-0 h-[5px] bg-[#18181B] border-t border-[#0E0E10] overflow-hidden"
-                      aria-hidden="true"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(xpPct)}
+                      aria-label={lang === 'fr' ? 'Progression du liquide sombre' : 'Dark liquid progress'}
+                      className="sm:hidden w-full h-2 bg-[#18181B] border border-[#0E0E10] overflow-hidden shadow-[inset_0_1px_1px_rgba(0,0,0,0.45)]"
                     >
                       <div
                         key={`xp-m-${hud.level}`}
@@ -7480,13 +7474,11 @@ export function GameView() {
                                 <p className="text-[11px] text-[#3F4147] leading-snug line-clamp-2 sm:line-clamp-none">
                                   {uText.description}
                                 </p>
-                                <div className="pt-1.5 sm:pt-2 sm:border-t-2 sm:border-[#B45309]/25 flex flex-wrap items-center sm:justify-center gap-1">
-                                  {ult.tags.map((tag) => (
-                                    <span
-                                      key={tag}
-                                      className="px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono font-extrabold border bg-[#FEF3C7] text-[#78350F] border-[#D97706]"
-                                    >
-                                      {tag}
+                                <div className="pt-1.5 sm:pt-2 border-t border-[#B45309]/25 flex flex-wrap items-center sm:justify-center gap-x-1.5 gap-y-0.5 text-[9.5px] sm:text-[10.5px] font-mono font-extrabold uppercase tracking-tight tabular-nums text-[#78350F]">
+                                  {ult.tags.map((tag, tIdx) => (
+                                    <span key={tag} className="inline-flex items-center gap-1.5">
+                                      {tIdx > 0 && <span className="text-[#B45309]/45" aria-hidden="true">·</span>}
+                                      <span>{tag}</span>
                                     </span>
                                   ))}
                                 </div>
@@ -7567,15 +7559,23 @@ export function GameView() {
                       <div
                         className={`w-2 sm:w-full shrink-0 border-r sm:border-r-0 sm:border-b-2 border-[#0E0E10] ${
                           choice.isAwakening
-                            ? 'sm:h-3 bg-[#D97706]'
-                            : cardTier === 'mythic' ? 'sm:h-2.5 bg-gradient-to-r from-lime-500 to-yellow-300' : cardTier === 'epic'
-                              ? 'sm:h-2.5 bg-gradient-to-r from-[#6D28D9] via-[#9333EA] to-[#EC4899]'
-                              : cardTier === 'rare'
-                                ? 'sm:h-2.5 bg-gradient-to-r from-[#0369A1] via-[#0EA5E9] to-[#6366F1]'
-                                : 'sm:h-2'
+                            ? 'sm:h-3 bg-gradient-to-r from-[#B45309] via-[#F59E0B] to-[#FACC15]'
+                            : cardTier === 'mythic'
+                              ? 'sm:h-2.5 bg-gradient-to-r from-[#047857] via-[#10B981] to-[#34D399]'
+                              : cardTier === 'variant'
+                                ? 'sm:h-2.5 bg-gradient-to-r from-[#312E81] via-[#4338CA] to-[#0EA5E9]'
+                                : cardTier === 'epic'
+                                  ? 'sm:h-2.5 bg-gradient-to-r from-[#6D28D9] via-[#9333EA] to-[#EC4899]'
+                                  : cardTier === 'rare'
+                                    ? 'sm:h-2.5 bg-gradient-to-r from-[#0369A1] via-[#0EA5E9] to-[#6366F1]'
+                                    : 'sm:h-2'
                         }`}
                         style={
-                          choice.isAwakening || cardTier === 'mythic' || cardTier === 'epic' || cardTier === 'rare'
+                          choice.isAwakening ||
+                          cardTier === 'mythic' ||
+                          cardTier === 'variant' ||
+                          cardTier === 'epic' ||
+                          cardTier === 'rare'
                             ? undefined
                             : { backgroundColor: topAccent }
                         }
@@ -7586,7 +7586,7 @@ export function GameView() {
                           <span className={`px-1.5 py-0.5 border ${rarityMeta.className}`}>
                             {rarityMeta.label}
                           </span>
-                          <span className="text-[#52525B] truncate">{locChoice.badgeLabel}</span>
+                          <span className="text-[#52525B] truncate tabular-nums">{locChoice.badgeLabel}</span>
                           <kbd className="px-1.5 py-0.5 bg-[#0E0E10] text-[#FFFFFF] text-[9.5px] font-mono font-black leading-none shrink-0">
                             {idx + 1}
                           </kbd>
@@ -7596,11 +7596,15 @@ export function GameView() {
                           className={`w-16 h-16 sm:w-24 sm:h-24 [@media(max-height:520px)]:w-14 [@media(max-height:520px)]:h-14 border-2 sm:border-[3px] border-[#0E0E10] flex items-center justify-center shrink-0 transition-colors ${
                             cardTier === 'ultimate'
                               ? 'bg-gradient-to-br from-[#FFFFFF] via-[#FEF9C3] to-[#FDE68A] shadow-[0_4px_0_#0E0E10,0_0_14px_rgba(245,158,11,0.45)]'
-                              : cardTier === 'epic'
-                                ? 'bg-gradient-to-br from-[#FFFFFF] via-[#F5F3FF] to-[#EDE9FE] shadow-[0_3px_0_#0E0E10,0_0_10px_rgba(124,58,237,0.28)]'
-                                : cardTier === 'rare'
-                                  ? 'bg-gradient-to-br from-[#FFFFFF] to-[#E0F2FE] shadow-[0_3px_0_#0E0E10]'
-                                  : 'bg-[#FFFFFF]/90 group-hover:bg-[#FFFFFF] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10]'
+                              : cardTier === 'mythic'
+                                ? 'bg-gradient-to-br from-[#FFFFFF] via-[#ECFDF5] to-[#D1FAE5] shadow-[0_3px_0_#0E0E10,0_0_12px_rgba(5,150,105,0.32)]'
+                                : cardTier === 'variant'
+                                  ? 'bg-gradient-to-br from-[#FFFFFF] via-[#EEF2FF] to-[#E0E7FF] shadow-[0_3px_0_#0E0E10,0_0_10px_rgba(67,56,202,0.26)]'
+                                  : cardTier === 'epic'
+                                    ? 'bg-gradient-to-br from-[#FFFFFF] via-[#F5F3FF] to-[#EDE9FE] shadow-[0_3px_0_#0E0E10,0_0_10px_rgba(124,58,237,0.28)]'
+                                    : cardTier === 'rare'
+                                      ? 'bg-gradient-to-br from-[#FFFFFF] to-[#E0F2FE] shadow-[0_3px_0_#0E0E10]'
+                                      : 'bg-[#FFFFFF]/90 group-hover:bg-[#FFFFFF] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10]'
                           }`}
                         >
                           <WeaponIcon
@@ -7630,13 +7634,13 @@ export function GameView() {
                               ★ {locChoice.smartReason}
                             </div>
                           )}
-                          <div className="pt-1 sm:pt-2.5 sm:border-t-2 sm:border-[#0E0E10]/15 flex flex-wrap items-center sm:justify-center gap-1">
-                            {choice.statTags.map((tag) => (
-                              <span
-                                key={tag}
-                                className={`px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10.5px] font-mono font-extrabold border ${getStatTagColor(tag)}`}
-                              >
-                                {localizeStatTag(tag, lang)}
+                          <div className="pt-1.5 sm:pt-2.5 border-t border-[#0E0E10]/15 flex flex-wrap items-center sm:justify-center gap-x-1.5 gap-y-0.5 text-[10px] sm:text-[10.5px] font-mono font-extrabold uppercase tracking-tight tabular-nums">
+                            {choice.statTags.map((tag, tIdx) => (
+                              <span key={tag} className="inline-flex items-center gap-1.5">
+                                {tIdx > 0 && <span className="text-[#0E0E10]/30" aria-hidden="true">·</span>}
+                                <span className={getStatTagColor(tag)}>
+                                  {localizeStatTag(tag, lang)}
+                                </span>
                               </span>
                             ))}
                           </div>
