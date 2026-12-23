@@ -7,6 +7,7 @@ import {
   ARENA_BOSSES,
   BOSS_ARENA_MAP,
   buildRunConfig,
+  computeMissionTierThreat,
   createRng,
   ENEMY_CATALOG,
   getAbilityStatsLine,
@@ -50,6 +51,7 @@ import {
   getRoadmapTierPolygonReward,
   getTotalSkinsPolygonCost,
   isCosmeticOwned,
+  KILL_PROGRESSION_TIERS,
   markRoadmapLevelsClaimed,
   purchaseCosmetic,
   SPAWN_ARENAS,
@@ -611,12 +613,12 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   const meritStore = createDefaultMeritStore();
   meritStore.sockets.haste = ['ultimate', 'ultimate', 'ultimate', 'ultimate', 'ultimate'];
   const bonuses = computeMeritBonuses(meritStore, 100);
-  // 1 / 2 / 4 merit weights => 5 ultimate = 20 units * 4% = +80% cadence
+  // 1 / 2 / 5 merit weights (v03.16.000) => 5 ultimate = 25 units * 4% = +100% cadence
   eq(MERIT_TIER_WEIGHT.normal, 1);
   eq(MERIT_TIER_WEIGHT.powerful, 2);
-  eq(MERIT_TIER_WEIGHT.ultimate, 4);
-  eq(MERIT_SIPHON_REGEN_CAP, 0.6);
-  eq(bonuses.reloadBonus, 0.8);
+  eq(MERIT_TIER_WEIGHT.ultimate, 5);
+  eq(MERIT_SIPHON_REGEN_CAP, 1.2);
+  eq(bonuses.reloadBonus, 1.0);
 
   const e = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', bonuses, { arenaId: 'base' }));
   e.grid.insert({ id: 91, x: 10, z: 0, hp: 1e6, maxHp: 1e6, radius: 0.5 });
@@ -1367,8 +1369,18 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   for (const cat of ['single_run', 'cumulative', 'hybrid', 'timed', 'endurance', 'boss_hunt', 'management', 'weapon_mastery']) {
     assert.ok(mCategories.has(cat), `missing mission category ${cat}`);
   }
-  const tier20Arenas = new Set(MISSION_TIERS[19].objectives.map((o) => o.arenaId).filter(Boolean));
-  assert.ok(tier20Arenas.size >= 5, `mission tier 20 must cover at least all 5 classic arenas (got ${tier20Arenas.size})`);
+  // v03.16.000: every mission tier targets at most 3 distinct enemy factions (no 5-arena bloat)
+  for (const tierDef of MISSION_TIERS) {
+    const tierKillArenas = new Set(
+      tierDef.objectives
+        .filter((o) => (o.kind === 'arena_kills' || o.kind === 'single_run_kills' || o.kind === 'timed_kills') && o.arenaId)
+        .map((o) => o.arenaId)
+    );
+    assert.ok(
+      tierKillArenas.size <= 3,
+      `mission tier ${tierDef.tier} must have at most 3 distinct kill factions (got ${tierKillArenas.size})`
+    );
+  }
   const choiceObjectives = MISSION_TIERS.flatMap((t) => t.objectives.filter((o) => o.kind === 'choice_or'));
   assert.ok(choiceObjectives.length >= 6, `expected at least 6 choice_or objectives, got ${choiceObjectives.length}`);
   for (const co of choiceObjectives) {
@@ -1434,9 +1446,9 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(getUltimateCost('lance', lanceAlt2, t1), baseLance2 + 1080);
   assert.equal(getUltimateCost('solar_beam', solarAlt, t1), baseSolar + 80);
 
-  // Max mastery Lv.15 across all weapons, smooth costs, escalating step weights & 0.5x mastery power
+  // Max mastery Lv.15 across all weapons, smooth costs, escalating step weights & 0.65x mastery power (v03.16.000)
   assert.equal(WEAPON_MASTERY_MAX_RANK, 15);
-  assert.equal(WEAPON_MASTERY_POWER_MULTIPLIER, 0.5);
+  assert.equal(WEAPON_MASTERY_POWER_MULTIPLIER, 0.65);
   for (const wid of Object.keys(WEAPON_DEFS)) {
     assert.equal(getWeaponMaxMasteryRank(wid), 15);
   }
@@ -1445,9 +1457,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(getMasteryStepWeight(2) > getMasteryStepWeight(1));
   assert.ok(getMasteryStepWeight(5) > getMasteryStepWeight(4));
   const lanceLv1 = computeWeaponMasteryBonusAtRank('lance', 1);
-  eq(lanceLv1.damageMult - 1, 0.032 * 0.5);
+  eq(lanceLv1.damageMult - 1, 0.032 * 0.65);
+  const lanceLv11 = computeWeaponMasteryBonusAtRank('lance', 11);
+  assert.ok(lanceLv11.bonusProjectiles >= 1 && lanceLv11.bonusPierce >= 1, 'Lv.11 mastery must unlock +1 proj & +1 pierce');
   const lanceMax = computeWeaponMasteryBonusAtRank('lance', 15);
-  assert.ok(lanceMax.critChanceBonus > 0 && lanceMax.critChanceBonus <= 0.45 && lanceMax.bonusProjectiles >= 1 && lanceMax.bonusPierce >= 2);
+  assert.ok(lanceMax.critChanceBonus > 0 && lanceMax.critChanceBonus <= 0.6 && lanceMax.bonusProjectiles >= 1 && lanceMax.bonusPierce >= 2);
   const solarMax = computeWeaponMasteryBonusAtRank('solar_beam', 15);
   assert.ok(solarMax.critDamageBonus > 0 && solarMax.durationBonus > 0);
   eq(getPlayerDamageMultiplier(0), 0.92);
@@ -2293,7 +2307,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.ok(orbSpd > 3.2 && orbSpd < 4.2, `expected 2x slower enemy_orb speed, got ${orbSpd.toFixed(2)}`);
   assert.ok(orbShot.damage >= Math.round(caster.damage * 1.8), `expected 2x enemy_orb damage (>=1.8x caster.damage ${caster.damage}), got ${orbShot.damage}`);
 
-  // 3. Blindage (aegis): 4 dark tiers (x2, x3, x4, x5 HP), exact multiplier without hidden 0.65 dmg reduction
+  // 3. Blindage (aegis): 4 dark tiers (x2..x5 HP) + v03.16.000 flat mitigation (12%/18%/24%/30%) while >25% HP, shatters at <=25%
   const eArm = make();
   eArm.weaponRanks = {};
   eArm.enemies.length = 0;
@@ -2315,22 +2329,25 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
       eArm.damageEnemy(armCube, 100, false, 'lance');
       const baseDealt = baseHpBefore - baseCube.hp;
       const armDealt = hpBeforeHit - armCube.hp;
-      assert.ok(Math.abs(armDealt - baseDealt) < 0.01, `armored enemy must take identical damage to normal enemy (HP tier only): ${armDealt} vs ${baseDealt}`);
+      assert.ok(
+        armDealt < baseDealt * 0.78 && armDealt > baseDealt * 0.62,
+        `Tier 4 aegis must apply ~30% mitigation while >25% HP: ${armDealt} vs ${baseDealt}`
+      );
     }
   }
 
-  // 4. Mini-Boss modifier: enlarged, ~x7.5 HP (calibrated in v03.14.000), scaled projectiles, and 3-9 miniature bodyguard escorts
+  // 4. Mini-Boss Warlord modifier (v03.16.000): enlarged pack leader, ~x3.8 HP (no HP bar), scaled projectiles, 3-6 escorts & war-aura
   const eMb = make();
   eMb.weaponRanks = {};
   eMb.enemies.length = 0;
   const refArt = eMb.spawnEnemyAt('cube_artillery', 22, 0, false, false, { disableRandomModifier: true });
   const mbArt = eMb.spawnEnemyAt('cube_artillery', 16, 0, false, false, { forcedModifier: 'miniboss' });
   assert.equal(mbArt.modifier, 'miniboss');
-  assert.ok(mbArt.maxHp / refArt.maxHp >= 6.5 && mbArt.maxHp / refArt.maxHp <= 8.5, `expected Mini-Boss ~x7.5 HP, got ${(mbArt.maxHp / refArt.maxHp).toFixed(2)}`);
-  assert.ok(mbArt.radius > refArt.radius * 1.4, 'Mini-Boss must be visually enlarged');
-  assert.ok((mbArt.projectileScaleMult ?? 1) >= 1.6, 'Mini-Boss must fire scaled-up projectiles');
+  assert.ok(mbArt.maxHp / refArt.maxHp >= 3.2 && mbArt.maxHp / refArt.maxHp <= 6.2, `expected Mini-Boss Warlord ~x3.8-5.6 HP, got ${(mbArt.maxHp / refArt.maxHp).toFixed(2)}`);
+  assert.ok(mbArt.radius > refArt.radius * 1.35, 'Mini-Boss must be visually enlarged');
+  assert.ok((mbArt.projectileScaleMult ?? 1) >= 1.5, 'Mini-Boss must fire scaled-up projectiles');
   const escorts = eMb.enemies.filter((x) => x.isEscort && x.escortLeaderId === mbArt.id);
-  assert.ok(escorts.length >= 3 && escorts.length <= 9, `expected 3-9 Mini-Boss escorts, got ${escorts.length}`);
+  assert.ok(escorts.length >= 3 && escorts.length <= 6, `expected 3-6 Mini-Boss escorts, got ${escorts.length}`);
   for (const esc of escorts) {
     assert.equal(esc.kind, mbArt.kind, 'escorts must be miniature copies of the Mini-Boss');
     assert.ok(esc.radius < refArt.radius * 0.8, 'escorts must be miniature');
@@ -2978,7 +2995,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   const lateralDist = Math.abs(dodgedGuardian.z - startZ);
   assert.ok(lateralDist >= 3.8 && lateralDist <= 6.2, `Phase Dodge must dash ~5m sideways in 0.5s, moved ${lateralDist.toFixed(2)}m`);
 
-  // 6b. v03.09.000 — Glitch modifier lunge dash (0.28s normal / 0.36s boss, ease-out, dark ring + glitch_light shards)
+  // 6b. v03.09.000 -> v03.16.000 — Glitch modifier 0.22s anticipation flash + lunge dash (0.28s normal / 0.36s boss, ease-out, dark ring + glitch_light shards)
   for (const isBoss of [false, true]) {
     const eg = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
     eg.godMode = true;
@@ -2992,10 +3009,19 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     eg.shards.length = 0;
     const dt = 1 / 30;
     eg.step(dt, 16 / 9);
-    const expectedAfterFirstStep = (isBoss ? 0.36 : 0.28) - dt;
     assert.ok(
-      (gl.temporalDashTimer ?? 0) > 0 && Math.abs((gl.temporalDashTimer ?? 0) - expectedAfterFirstStep) < 0.02,
-      `glitch ${isBoss ? 'boss' : 'normal'} must start a ${isBoss ? '0.36s' : '0.28s'} lunge dash (got ${(gl.temporalDashTimer ?? 0).toFixed(3)}s)`
+      (gl.glitchAnticipationTimer ?? 0) > 0.14 && (gl.glitchAnticipationTimer ?? 0) <= 0.23,
+      `glitch ${isBoss ? 'boss' : 'normal'} must telegraph a 0.22s anticipation flash first (got ${(gl.glitchAnticipationTimer ?? 0).toFixed(3)}s)`
+    );
+    // Advance until anticipation completes and the lunge dash launches
+    let guard = 0;
+    while ((gl.temporalDashTimer ?? 0) <= 0 && guard++ < 15) {
+      eg.step(dt, 16 / 9);
+    }
+    const expectedAfterLaunch = (isBoss ? 0.36 : 0.28) - dt;
+    assert.ok(
+      (gl.temporalDashTimer ?? 0) > 0 && Math.abs((gl.temporalDashTimer ?? 0) - expectedAfterLaunch) < 0.04,
+      `glitch ${isBoss ? 'boss' : 'normal'} must start a ${isBoss ? '0.36s' : '0.28s'} lunge dash after telegraph (got ${(gl.temporalDashTimer ?? 0).toFixed(3)}s)`
     );
     const speedStart = Math.hypot(gl.vx, gl.vz);
     assert.ok(
@@ -3118,7 +3144,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
   assert.equal(localizeArenaLabel('hourglass_sanctum', 'en'), 'Time Guardians');
   assert.equal(SPAWN_ARENAS[5].name, 'Les Gardiens du Temps');
 
-  // All 30 tiers carry 4 equal-share classic faction kill quotas + Time Guardians ÷100
+  // v03.16.000 strict 30-tier mission cap audit:
+  // <= 200,000 cumulative kills/tier, <= 10,000 single-run kills, <= 3 distinct kill factions/tier,
+  // <= 720s (12m) survival, <= 30,000 single-run weapon damage, <= 1,000,000 cumulative weapon damage
+  assert.equal(KILL_PROGRESSION_TIERS[0].requiredKills, 1_200, 'Tier 1 kill budget must be 1,200');
+  assert.equal(KILL_PROGRESSION_TIERS[29].requiredKills, 200_000, 'Tier 30 kill budget must be capped at 200,000');
   for (let tierNum = 1; tierNum <= 30; tierNum++) {
     const tierDef = MISSION_TIERS.find((t) => t.tier === tierNum);
     assert.ok(tierDef, `Mission Tier ${tierNum} must exist`);
@@ -3126,34 +3156,67 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
       !tierDef.objectives.some((o) => o.id === `t${tierNum}_kills`),
       `Tier ${tierNum} must replace legacy t${tierNum}_kills with explicit faction quotas`
     );
-    const completedNeeded = tierNum - 1;
-    const cubes = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_cubes`);
-    const tetra = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_tetra`);
-    const torus = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_torus`);
-    const pylon = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_pylon`);
-    const guard = tierDef.objectives.find((o) => o.id === `t${tierNum}_f_guardians`);
-    assert.ok(cubes, `Tier ${tierNum} must include Cubes quota`);
-    assert.equal(Boolean(tetra), completedNeeded >= 1, `Tier ${tierNum} Tetrahedra unlock mismatch`);
-    assert.equal(Boolean(torus), completedNeeded >= 2, `Tier ${tierNum} Toruses unlock mismatch`);
-    assert.equal(Boolean(pylon), completedNeeded >= 4, `Tier ${tierNum} Pylons unlock mismatch`);
-    assert.equal(Boolean(guard), completedNeeded >= 5, `Tier ${tierNum} Time Guardians unlock mismatch`);
-    if (tetra) assert.equal(cubes.target, tetra.target, `Tier ${tierNum} Cubes and Tetrahedra targets must match`);
-    if (torus) assert.equal(cubes.target, torus.target, `Tier ${tierNum} Cubes and Toruses targets must match`);
-    if (pylon) assert.equal(cubes.target, pylon.target, `Tier ${tierNum} Cubes and Pylons targets must match`);
-    if (guard) {
-      assert.equal(
-        guard.target,
-        Math.max(1, Math.round(cubes.target / 100)),
-        `Tier ${tierNum} Time Guardians quota must be 100x smaller than classic factions`
-      );
+    const factionObjs = tierDef.objectives.filter((o) => /^t\d+_f_(cubes|tetra|torus|octa|pylon|guardians)$/.test(o.id));
+    assert.ok(
+      factionObjs.length >= 1 && factionObjs.length <= 3,
+      `Tier ${tierNum} must have 1..3 distinct faction kill quotas (got ${factionObjs.length})`
+    );
+    const totalCumKills = factionObjs.reduce((acc, o) => acc + o.target, 0);
+    assert.ok(
+      totalCumKills <= 200_000,
+      `Tier ${tierNum} cumulative faction kills (${totalCumKills}) must not exceed 200,000`
+    );
+
+    const checkLeaf = (leaf, parentId) => {
+      if (leaf.kind === 'single_run_kills' || leaf.kind === 'timed_kills') {
+        assert.ok(leaf.target <= 10_000, `Tier ${tierNum} ${parentId} single-run kills (${leaf.target}) > 10,000`);
+      }
+      if (leaf.kind === 'survive_time') {
+        assert.ok(leaf.target <= 720, `Tier ${tierNum} ${parentId} survive_time (${leaf.target}s) > 720s (12m)`);
+      }
+      if (leaf.kind === 'single_run_weapon_damage') {
+        assert.ok(leaf.target <= 30_000, `Tier ${tierNum} ${parentId} single-run dmg (${leaf.target}) > 30,000`);
+      }
+      if (leaf.kind === 'weapon_damage') {
+        assert.ok(leaf.target <= 1_000_000, `Tier ${tierNum} ${parentId} cumulative dmg (${leaf.target}) > 1,000,000`);
+      }
+    };
+    for (const o of tierDef.objectives) {
+      checkLeaf(o, o.id);
+      if (o.kind === 'choice_or' && o.options) {
+        for (const opt of o.options) checkLeaf(opt, `${o.id}/${opt.id}`);
+      }
     }
   }
-  const tier30 = MISSION_TIERS.find((t) => t.tier === 30);
-  assert.equal(tier30.objectives.find((o) => o.id === 't30_f_cubes').target, 250_000, 'Tier 30 Cubes must be 250k');
-  assert.equal(tier30.objectives.find((o) => o.id === 't30_f_tetra').target, 250_000, 'Tier 30 Tetrahedra must be 250k');
-  assert.equal(tier30.objectives.find((o) => o.id === 't30_f_torus').target, 250_000, 'Tier 30 Toruses must be 250k');
-  assert.equal(tier30.objectives.find((o) => o.id === 't30_f_pylon').target, 250_000, 'Tier 30 Pylons must be 250k');
-  assert.equal(tier30.objectives.find((o) => o.id === 't30_f_guardians').target, 2_500, 'Tier 30 Time Guardians must be 2,500 (÷100)');
+  // Verify single_run_weapon_damage uses non-cumulative best-single-run Math.max semantics
+  {
+    const baseSt = { ...createDefaultMissionStore(), completedTier: 20 }; // unlocks Tier 21 (lance single_run_weapon_damage)
+    const makeTel = (lanceDmg) => ({
+      arenaId: 'base',
+      kills: 200,
+      elapsedSec: 180,
+      bossesDefeated: 1,
+      killsByKind: {},
+      damageByWeapon: { lance: lanceDmg },
+      mechanicsByWeapon: {},
+      timeHeldByWeapon: { lance: 180 },
+      structuresPlaced: 0,
+      peakKills60s: 80,
+      fastestBossKillSec: 25,
+    });
+    const ms0 = createDefaultMeritStore();
+    const wt0 = createDefaultWeaponTreeStore();
+    const r1 = recordRunMissions(baseSt, makeTel(9_000), ms0, wt0);
+    assert.equal(r1.nextStore.bestSingleRunWeaponDamage?.lance, 9_000, 'first run sets bestSingleRunWeaponDamage');
+    const r2 = recordRunMissions(r1.nextStore, makeTel(6_500), ms0, wt0);
+    assert.equal(
+      r2.nextStore.bestSingleRunWeaponDamage?.lance,
+      9_000,
+      'lower second run must NOT accumulate single_run_weapon_damage (stays 9,000)'
+    );
+    const r3 = recordRunMissions(r2.nextStore, makeTel(18_500), ms0, wt0);
+    assert.equal(r3.nextStore.bestSingleRunWeaponDamage?.lance, 18_500, 'higher run updates bestSingleRunWeaponDamage');
+  }
 
   const careerRes = applyMissionRunBudget(
     {
@@ -3609,9 +3672,9 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     console.log('Mission tier faction arena unlock invariant OK (no P0 soft-lock)');
   }
 
-  // v03.13.000 / v03.14.000 / v03.15.000 regression guard: version bump + solo-only micro-hitstop (strictly bypassed in co-op)
+  // v03.13.000 -> v03.16.000 regression guard: version bump + solo-only micro-hitstop + v03.16 difficulty/mutations/HUD
   {
-    assert.equal(GAME_VERSION, 'v03.15.000', `expected GAME_VERSION v03.15.000, got ${GAME_VERSION}`);
+    assert.equal(GAME_VERSION, 'v03.16.000', `expected GAME_VERSION v03.16.000, got ${GAME_VERSION}`);
 
     // Solo boss execution triggers bounded micro-hitstop (<= 45ms) and decays cleanly without stalling
     const eSolo = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));
@@ -3635,13 +3698,93 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     eCoop.step(1 / 60, 16 / 9);
     assert.equal(eCoop.hitStopTimer, 0, `co-op must bypass hitStopTimer, got ${eCoop.hitStopTimer}`);
 
-    // v03.14.000 enemy balance bounds at 2m (smooth progressive ramp, no early HP sponge)
+    // v03.16.000 +50% global difficulty & 5-letter word == old 8-letter word (zero visual star change)
+    const dim5 = buildRunConfig('ALPHA', 'lance', 'chaos', undefined, { arenaId: 'base' }).dimension;
+    assert.ok(dim5.hpMult >= 1.02, `5-letter chaos hpMult must match old 8-letter (0.92*1.12=1.03), got ${dim5.hpMult}`);
+    assert.ok(dim5.spawnMult >= 1.28, `5-letter chaos spawnMult must match old 8-letter (1.12*1.15=1.29), got ${dim5.spawnMult}`);
+    assert.ok(dim5.eliteChance >= 0.26, `5-letter chaos eliteChance must be boosted (0.15+0.12=0.27), got ${dim5.eliteChance}`);
+    assert.equal(dim5.difficultyStars, 3, 'visual difficultyStars for 5-letter word stays 3 (zero visual change)');
+    assert.equal(dim5.difficultyLabel, 'Standard', 'visual difficultyLabel for 5-letter word stays Standard');
+
+    // Account-tier threat escalation (T1 = 1.0x, T10 crushes 1% upgrades, T28 scales strongly)
+    const th1 = computeMissionTierThreat(1);
+    const th10 = computeMissionTierThreat(10);
+    const th28 = computeMissionTierThreat(28);
+    eq(th1.hpMult, 1.0);
+    eq(th1.dmgMult, 1.0);
+    assert.ok(th10.hpMult >= 1.7 && th10.dmgMult >= 1.3, `T10 threat too soft: hp=${th10.hpMult} dmg=${th10.dmgMult}`);
+    assert.ok(th28.hpMult >= 3.1 && th28.dmgMult >= 1.9, `T28 threat too soft: hp=${th28.hpMult} dmg=${th28.dmgMult}`);
+
+    // Tier 1 (0% upgrades) vs Tier 28 (legal 75% Merits + Lv.11 Mastery) effective power ratio at 5m build
+    {
+      const vetMerits = createDefaultMeritStore();
+      // Legal 75% veteran respecting MERIT_MAX_CAPS (4/5 ult, 7/10 pow, 19/50 norm)
+      vetMerits.sockets.might = ['ultimate', 'powerful', 'powerful', 'normal', 'normal'];
+      vetMerits.sockets.haste = ['ultimate', 'powerful', 'powerful', 'normal', 'normal'];
+      vetMerits.sockets.vitality = ['ultimate', 'powerful', 'normal', 'normal', 'normal'];
+      vetMerits.sockets.siphon = ['ultimate', 'powerful', 'normal', 'normal'];
+      vetMerits.sockets.amplitude = ['powerful', 'normal', 'normal', 'normal'];
+      const vetBonuses = computeMeritBonuses(vetMerits, 100);
+      const vetTree = createDefaultWeaponTreeStore();
+      vetTree.weaponRanks.lance = 11;
+      const eT1 = new MonolithEngine(buildRunConfig('ALPHA', 'lance', 'chaos', undefined, { arenaId: 'base', missionTier: 1 }));
+      eT1.passiveRanks = { passive_damage: 2, passive_reload: 2, passive_crit: 1 };
+      const cfgT28 = buildRunConfig('ALPHA', 'lance', 'chaos', vetBonuses, { arenaId: 'base', missionTier: 28 });
+      cfgT28.weaponTree = vetTree;
+      const eT28 = new MonolithEngine(cfgT28);
+      eT28.passiveRanks = { passive_damage: 2, passive_reload: 2, passive_crit: 1 };
+      const s1 = eT1.computeStats();
+      const s28 = eT28.computeStats();
+      const m11 = computeWeaponMasteryBonusAtRank('lance', 11);
+      const eff1 = s1.damageMult * s1.reloadMult * (1 + s1.critChance * (2.2 - 1));
+      const eff28 =
+        s28.damageMult *
+        m11.damageMult *
+        s28.reloadMult *
+        (1 + m11.reloadBonus) *
+        (1 + Math.min(0.95, s28.critChance + m11.critChanceBonus) * (2.2 + m11.critDamageBonus - 1));
+      const ratio = eff28 / Math.max(0.01, eff1);
+      assert.ok(ratio >= 3.5 && ratio <= 5.5, `Tier 28 (75%) vs Tier 1 (0%) power gap out of [3.5, 5.5]: x${ratio.toFixed(2)}`);
+    }
+
+    // Reworked mutations smoke tests:
+    // 1) Aegis flat damage mitigation while hp > 25%, breaks at <= 25%
+    {
+      const eMut = new MonolithEngine(buildRunConfig('ALPHA', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+      const aegisEn = eMut.spawnEnemyAt('cube_scout', 8, 0, false, false, { forcedModifier: 'aegis', forcedArmorTier: 4, disableRandomModifier: true });
+      aegisEn.maxHp = 1000;
+      aegisEn.hp = 1000;
+      eMut.damageEnemy(aegisEn, 100, false, 'lance');
+      assert.ok(aegisEn.hp > 925 && !aegisEn.shieldBroken, `Aegis T4 must mitigate ~30% damage while >25% HP (hp=${aegisEn.hp})`);
+      aegisEn.hp = 200; // <= 25% maxHp => armor shatters
+      eMut.damageEnemy(aegisEn, 100, false, 'lance');
+      assert.ok(aegisEn.shieldBroken === true && aegisEn.hp <= 112, `Aegis must shatter at <=25% HP (broken=${aegisEn.shieldBroken}, hp=${aegisEn.hp})`);
+    }
+    // 2) Volatile spawns a 0.45s telegraphed thermal fuse zone on death
+    {
+      const eVol = new MonolithEngine(buildRunConfig('ALPHA', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+      const volEn = eVol.spawnEnemyAt('cube_scout', 8, 0, false, false, { forcedModifier: 'volatile', disableRandomModifier: true });
+      volEn.hp = 1;
+      eVol.damageEnemy(volEn, 500, false, 'lance');
+      eVol.step(1 / 60, 16 / 9);
+      const fuse = eVol.zones.find((z) => z.kind === 'boss_slam_telegraph' && (z.volatileEnemySplashDamage ?? 0) > 0);
+      assert.ok(fuse && fuse.radius >= 4.5 && fuse.life <= 0.5, 'Volatile death must spawn a 0.45s telegraphed thermal fuse');
+    }
+    // 3) Mini-Boss Warlord spawns escorts (3..6) and applies war-aura to nearby allies
+    {
+      const eMb = new MonolithEngine(buildRunConfig('ALPHA', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+      eMb.enemies.length = 0;
+      const leader = eMb.spawnEnemyAt('cube_scout', 10, 0, false, false, { forcedModifier: 'miniboss', disableRandomModifier: true });
+      assert.ok(leader && eMb.enemies.length >= 4 && eMb.enemies.length <= 7, `Warlord Mini-Boss must spawn 3..6 escorts (total=${eMb.enemies.length})`);
+    }
+
+    // v03.14.000 -> v03.16.000 enemy balance bounds at 2m (+50% global difficulty accounted for)
     const eBase2m = new MonolithEngine(buildRunConfig('BAL', 'lance', 'chaos', undefined, { arenaId: 'base' }));
     eBase2m.elapsedSec = 120;
     eBase2m.level = 7;
     eBase2m.bossesDefeated = 1;
     const baseBoss2m = eBase2m.spawnEnemyAt('boss_architect', 14, 0, true, true, { disableRandomModifier: true });
-    assert.ok(baseBoss2m.maxHp >= 2000 && baseBoss2m.maxHp <= 6500, `base 2m boss HP out of progressive band: ${baseBoss2m.maxHp}`);
+    assert.ok(baseBoss2m.maxHp >= 2500 && baseBoss2m.maxHp <= 10500, `base 2m boss HP out of v03.16 band: ${baseBoss2m.maxHp}`);
 
     const eHg2m = new MonolithEngine(buildRunConfig('BAL', 'lance', 'chaos', undefined, { arenaId: 'hourglass_sanctum' }));
     eHg2m.elapsedSec = 120;
@@ -3650,11 +3793,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     const hgGuard2m = eHg2m.spawnEnemyAt('chrono_warden', 12, 0, true, false, { disableRandomModifier: true });
     const hgMini2m = eHg2m.spawnEnemyAt('chrono_warden', 14, 0, true, false, { forcedModifier: 'miniboss', disableRandomModifier: true });
     const hgBoss2m = eHg2m.spawnEnemyAt('boss_chronos_sovereign', 16, 0, true, true, { disableRandomModifier: true });
-    assert.ok(hgGuard2m.maxHp <= 600, `hourglass 2m guardian HP too high: ${hgGuard2m.maxHp}`);
-    assert.ok(hgMini2m.maxHp <= 3200, `hourglass 2m mini-boss HP too high: ${hgMini2m.maxHp}`);
-    assert.ok(hgBoss2m.maxHp <= 12000, `hourglass 2m boss HP too high: ${hgBoss2m.maxHp}`);
+    assert.ok(hgGuard2m.maxHp <= 1000, `hourglass 2m guardian HP too high: ${hgGuard2m.maxHp}`);
+    assert.ok(hgMini2m.maxHp <= 5500, `hourglass 2m mini-boss HP too high: ${hgMini2m.maxHp}`);
+    assert.ok(hgBoss2m.maxHp <= 19000, `hourglass 2m boss HP too high: ${hgBoss2m.maxHp}`);
 
-    // v03.14.000 visual unification & mobile liquid XP bar in-flow padding guards
+    // v03.14.000 -> v03.16.000 visual unification, mobile liquid XP bar & ZERO Mini-Boss HP bar guards
     const rendererSource = fs.readFileSync('src/game/monolithRenderer.ts', 'utf8');
     assert.ok(rendererSource.includes('ENEMY_FACTION_PALETTE'), 'missing unified ENEMY_FACTION_PALETTE');
     assert.ok(rendererSource.includes('createCubeScoutGeometry'), 'missing sculpted createCubeScoutGeometry');
@@ -3663,6 +3806,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     assert.ok(
       !gvSource.includes('sm:hidden absolute inset-x-0 bottom-0 h-[5px]'),
       'mobile liquid XP bar must sit inside padded HUD flow rather than flush absolute bottom'
+    );
+    assert.ok(!gvSource.includes('miniBossHpElsRef'), 'GameView.tsx must completely remove Mini-Boss HP bars (miniBossHpElsRef)');
+    assert.ok(
+      gvSource.includes('if (!b.isBoss) continue;'),
+      'GameView.tsx off-screen edge arrows must strictly exclude Mini-Bosses'
     );
 
     // v03.15.000 upgrade balance, passive sync, emerald mythic cards & faceted PBR legacy weapons guards
@@ -3714,7 +3862,11 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     const solarSource = fs.readFileSync('src/game/solarBeam.ts', 'utf8');
     assert.ok(solarSource.includes('scorchHitIds'), 'solarBeam.ts must deduplicate overlapping ground scorch hits via scorchHitIds');
 
-    console.log('v03.15.000 version, micro-hitstop, enemy balance, upgrade polish, card ladder & faceted PBR weapons guard OK');
+    // v03.15.001 Tesseract Mine blast radius visibility guard (elevated renderOrder + dual-contrast zoneFill)
+    assert.ok(rendererSource.includes('this.tesseractMineRingPool.renderOrder = 4'), 'tesseractMineRingPool must set renderOrder = 4');
+    assert.ok(rendererSource.includes('float zoneFill = smoothstep(0.98, 0.93, r)'), 'createTesseractMineRingMaterial must render translucent blast zoneFill');
+
+    console.log('v03.16.000 difficulty +50%, tier threat, power gap, mutations, zero Mini-Boss bar & 30-tier mission caps guard OK');
   }
 }
 

@@ -1819,52 +1819,52 @@ export const ENEMY_MODIFIER_META: Record<
   glitch: {
     label: 'Glitch',
     badgeHex: '#18181B',
-    frequencyLabel: '~1 / 120',
-    description: 'B&W shear slices · Glitch teleport · HP ×6 (Reduced early; active on Bosses)',
+    frequencyLabel: '~1 / 110',
+    description: 'B&W shear slices · Telegraphed spatial shear dash (safe distance) · HP ×4.2',
   },
   big: {
     label: 'Colossal',
     badgeHex: '#F59E0B',
-    frequencyLabel: '~1 / 80',
+    frequencyLabel: '~1 / 75',
     description:
-      'Scale ×3 · HP ×12 · Speed -50% · Giant Aura enlarges and fortifies nearby allies · Immune to knockback/pull',
+      'Scale ×2.6 · HP ×5.6 · Heavy stomp shockwave · Giant Aura fortifies nearby allies · Knockback immune',
   },
   phase: {
     label: 'Phasic',
     badgeHex: '#8B5CF6',
-    frequencyLabel: '1 / 200',
-    description: 'Speed +45% · Lateral phase-dodge · Phase Aura hastens and grants micro-dodge to nearby allies',
+    frequencyLabel: '1 / 160',
+    description: 'Speed +42% · Rhythmic lateral phase-dash · Phase Aura hastens nearby allies (+28%)',
   },
   aegis: {
     label: 'Armored',
     badgeHex: '#3F3F46',
-    frequencyLabel: '~1 / 50',
-    description: '4 dark-gray to pure-black armor tiers (×2, ×3, ×4, up to ×5 HP in pure obsidian black)',
+    frequencyLabel: '~1 / 42',
+    description: '4 obsidian armor tiers (×2 to ×5 HP + 12%–30% armor mitigation, shatters on death)',
   },
   volatile: {
     label: 'Volatile',
     badgeHex: '#EF4444',
-    frequencyLabel: '~1 / 75',
-    description: 'Detonates on death in a thermal blast',
+    frequencyLabel: '~1 / 65',
+    description: 'Telegraphed 0.45s post-death thermal fuse detonation punishing melee camping',
   },
   siphon: {
     label: 'Siphon Prism',
     badgeHex: '#06B6D4',
-    frequencyLabel: '1 / 300',
-    description: 'Gravitational distortion and periodic electrostatic pulses',
+    frequencyLabel: '1 / 220',
+    description: 'Telegraphed periodic gravity pull pulse & electrostatic shock ring',
   },
   miniboss: {
     label: 'Mini-Boss',
     badgeHex: '#D97706',
-    frequencyLabel: '1 / 500 (1/100 Boss)',
+    frequencyLabel: '1 / 380 (1/100 Boss)',
     description:
-      'Enlarged commander · ×10 HP · Scaled-up projectiles · Escorted by 3–9 miniature bodyguards in formation',
+      'Tactical squad commander · War Aura buffs 3–6 escorts · Scaled projectiles · No HP bar · Rich XP burst',
   },
   nemesis: {
     label: 'Voracious Nemesis',
     badgeHex: '#E11D48',
-    frequencyLabel: '1 / 1000',
-    description: 'Rare colossus · Corrupting contact aura, directional lasers, and escort',
+    frequencyLabel: '1 / 850',
+    description: 'Apex hunter · Telegraphed directional beam, corruption aura, escort & major XP bounty',
   },
 };
 
@@ -2491,6 +2491,26 @@ export function generateDimensionWord(): string {
   return `${w}-${num}`;
 }
 
+export interface MissionTierThreat {
+  tier: number;
+  hpMult: number;
+  dmgMult: number;
+  eliteBonus: number;
+  speedMult: number;
+}
+
+export function computeMissionTierThreat(missionTier?: number): MissionTierThreat {
+  const tier = Math.max(1, Math.min(30, Math.round(missionTier ?? 1)));
+  const delta = tier - 1;
+  return {
+    tier,
+    hpMult: 1 + delta * 0.095,
+    dmgMult: 1 + delta * 0.052,
+    eliteBonus: Math.min(0.32, delta * 0.013),
+    speedMult: 1 + Math.min(0.2, delta * 0.007),
+  };
+}
+
 export function buildRunConfig(
   rawWord: string,
   forcedWeapon?: WeaponId,
@@ -2503,6 +2523,7 @@ export function buildRunConfig(
     energyColorId?: EnergyColorId;
     enchantEnabled?: boolean;
     enchantColorId?: EnchantmentColorId;
+    missionTier?: number;
   }
 ): RunConfig {
   const dimensionWord = rawWord.trim().toUpperCase().slice(0, 24) || 'INFINITY';
@@ -2638,56 +2659,58 @@ export function buildRunConfig(
   let lenSpeedMult: number;
   let lenXpMult: number;
 
+  // v03.16.000: +50% global difficulty shift without visual UI changes.
+  // A 5-letter word (4-6 bucket) now matches the previous 8-letter difficulty profile.
   if (wordLength <= 1) {
     difficultyLabel = 'Very Easy';
     difficultyStars = 1;
-    lenHpMult = 0.62;
-    lenSpawnMult = 0.68;
-    lenEliteBonus = -0.22;
-    lenSpeedMult = 0.78;
-    lenXpMult = 0.96;
+    lenHpMult = 0.88;
+    lenSpawnMult = 0.90;
+    lenEliteBonus = -0.04;
+    lenSpeedMult = 0.90;
+    lenXpMult = 1.04;
   } else if (wordLength <= 3) {
     difficultyLabel = 'Easy';
     difficultyStars = 2;
-    lenHpMult = 0.72;
-    lenSpawnMult = 0.8;
-    lenEliteBonus = -0.1;
-    lenSpeedMult = 0.86;
-    lenXpMult = 0.98;
+    lenHpMult = 1.00;
+    lenSpawnMult = 1.04;
+    lenEliteBonus = 0.05;
+    lenSpeedMult = 0.96;
+    lenXpMult = 1.12;
   } else if (wordLength <= 6) {
     difficultyLabel = 'Standard';
     difficultyStars = 3;
-    lenHpMult = 0.76;
-    lenSpawnMult = 0.94;
-    lenEliteBonus = -0.02;
-    lenSpeedMult = 0.93;
-    lenXpMult = 1.0;
+    lenHpMult = 1.12;
+    lenSpawnMult = 1.15;
+    lenEliteBonus = 0.12;
+    lenSpeedMult = 1.01;
+    lenXpMult = 1.22;
   } else if (wordLength <= 9) {
     difficultyLabel = 'Hard';
     difficultyStars = 4;
     const t = (wordLength - 6) / 3;
-    lenHpMult = 0.98 + t * 0.2;
-    lenSpawnMult = 1.06 + t * 0.14;
-    lenEliteBonus = 0.06 + t * 0.08;
-    lenSpeedMult = 0.98 + t * 0.04;
-    lenXpMult = 1.15 + t * 0.1;
+    lenHpMult = 1.34 + t * 0.24;
+    lenSpawnMult = 1.24 + t * 0.14;
+    lenEliteBonus = 0.18 + t * 0.08;
+    lenSpeedMult = 1.05 + t * 0.04;
+    lenXpMult = 1.32 + t * 0.10;
   } else {
     difficultyLabel = 'Extreme · Elite';
     difficultyStars = 5;
     const extra = Math.min(8, wordLength - 10);
-    lenHpMult = 1.32 + extra * 0.05;
-    lenSpawnMult = 1.24 + extra * 0.03;
-    lenEliteBonus = 0.2 + extra * 0.02;
-    lenSpeedMult = 1.04 + extra * 0.01;
-    lenXpMult = 1.35 + extra * 0.04;
+    lenHpMult = 1.66 + extra * 0.06;
+    lenSpawnMult = 1.40 + extra * 0.03;
+    lenEliteBonus = 0.28 + extra * 0.025;
+    lenSpeedMult = 1.10 + extra * 0.01;
+    lenXpMult = 1.48 + extra * 0.04;
   }
 
   const archetype = DIMENSION_ARCHETYPES[Math.floor(rng() * DIMENSION_ARCHETYPES.length)];
   const epithet = DIMENSION_EPITHETS[Math.floor(rng() * DIMENSION_EPITHETS.length)];
   const bossTitle = BOSS_TITLES[Math.floor(rng() * BOSS_TITLES.length)];
 
-  const baseSpawn = regime === 'swarm' ? 1.65 : regime === 'elite' ? 0.8 : 1.1;
-  const baseElite = regime === 'swarm' ? 0.035 : regime === 'elite' ? 0.24 : 0.1;
+  const baseSpawn = regime === 'swarm' ? 1.65 : regime === 'elite' ? 0.85 : 1.12;
+  const baseElite = regime === 'swarm' ? 0.06 : regime === 'elite' ? 0.30 : 0.15;
   const baseHp = regime === 'swarm' ? 0.78 : regime === 'elite' ? 1.05 : 0.92;
 
   const dimension: DimensionProfile = {
@@ -2707,7 +2730,7 @@ export function buildRunConfig(
     dominantEnemies: archetype.enemies,
     bossTitle,
     spawnMult: Number((baseSpawn * lenSpawnMult).toFixed(2)),
-    eliteChance: Math.max(0.01, Math.min(0.65, baseElite + lenEliteBonus)),
+    eliteChance: Math.max(0.02, Math.min(0.78, baseElite + lenEliteBonus)),
     hpMult: Number((baseHp * lenHpMult).toFixed(2)),
     enemySpeedMult: lenSpeedMult,
     xpMult: lenXpMult,
@@ -2735,6 +2758,7 @@ export function buildRunConfig(
     enchantRainbow: Boolean(enchantDef.isRainbow),
     enchantIsBiColor: Boolean(enchantDef.isBiColor),
     enchantSecondaryHex: enchantDef.secondaryHex,
+    missionTier: custom?.missionTier,
   };
 }
 
@@ -3852,39 +3876,39 @@ export function localizeEnemyModifierMeta(
   const frMap: Record<EnemyModifierId, { label: string; description: string }> = {
     glitch: {
       label: 'Glitch',
-      description: 'Cisailles N&B · Téléportation glitch · PV ×6 (atténué au début, actif sur Boss)',
+      description: 'Cisailles N&B · Ruée spatiale télégraphiée à distance sûre · PV ×4,2',
     },
     big: {
       label: 'Colossal',
       description:
-        'Taille ×3 · PV ×12 · Vitesse -50% · Aura Géant agrandissant et renforçant les alliés proches · Immunisé au recul',
+        'Taille ×2,6 · PV ×5,6 · Onde lourde au sol · Aura Géant fortifiant les alliés proches · Immunisé au recul',
     },
     phase: {
       label: 'Phasique',
       description:
-        'Vitesse +45% · Esquive latérale · Aura d’Esquive accélérant légèrement les alliés voisins',
+        'Vitesse +42% · Esquives latérales rythmées · Aura d’Esquive accélérant les alliés proches (+28%)',
     },
     aegis: {
       label: 'Blindé',
       description:
-        'Blindage en 4 paliers du gris sombre au noir pur (×2, ×3, ×4 jusqu’à ×5 PV en noir pur)',
+        'Blindage obsidienne en 4 paliers (×2 à ×5 PV et 12–30% d’absorption, éclate à la mort)',
     },
     volatile: {
       label: 'Volatil',
-      description: 'Détonne à la mort en onde thermique',
+      description: 'Détonation thermique télégraphiée (0,45 s) après la mort, sanctionnant le corps-à-corps',
     },
     siphon: {
       label: 'Prisme Siphon',
-      description: 'Distorsion gravitationnelle et impulsions électrostatiques périodiques',
+      description: 'Impulsions gravitationnelles périodiques télégraphiées et onde électrostatique',
     },
     miniboss: {
       label: 'Mini-Boss',
       description:
-        'Commandant agrandi · PV ×10 · Projectiles à l’échelle · Escorté par 3 à 9 gardes du corps miniatures',
+        'Commandant d’escouade sans barre PV · Aura de guerre sur 3–6 gardes · Projectiles à l’échelle · Forte prime XP',
     },
     nemesis: {
       label: 'Némésis Vorace',
-      description: 'Colosse rare · Aura corruptrice, lasers directionnels et escorte',
+      description: 'Chasseur d’apex · Faisceau directionnel télégraphié, aura corruptrice, escorte et prime majeure',
     },
   };
   return frMap[modId] ?? { label: base.label, description: base.description };

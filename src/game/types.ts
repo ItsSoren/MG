@@ -519,6 +519,7 @@ export interface Enemy {
   escortRadius?: number;
   auraGiantStrength?: number;
   auraPhaseStrength?: number;
+  auraWarlordStrength?: number;
   auraGiantBonusApplied?: boolean;
   pulseCooldown?: number;
   isChargingSquad?: boolean;
@@ -528,6 +529,8 @@ export interface Enemy {
   modifier?: EnemyModifierId;
   waveTintHex?: number;
   teleportCooldown?: number;
+  glitchAnticipationTimer?: number;
+  bigStompTimer?: number;
   phaseCooldown?: number;
   shieldBroken?: boolean;
   slowTimer?: number;
@@ -748,6 +751,7 @@ export type MissionObjectiveKind =
   | 'management_upgrades'
   | 'management_merits_equipped'
   | 'weapon_damage'
+  | 'single_run_weapon_damage'
   | 'weapon_survive_time'
   | 'weapon_mechanic_count'
   | 'choice_or';
@@ -811,6 +815,7 @@ export interface MissionProgressStore {
   claimedKillTiers: number[];
   /** Sequential per-objective progress (and `${objId}::${optId}` for choice_or options). */
   objectiveProgress: Record<string, number>;
+  bestSingleRunWeaponDamage?: Partial<Record<WeaponId, number>>;
   cumulativeArenaKills: Record<SpawnArenaId, number>;
   cumulativeKindKills: Partial<Record<EnemyKind, number>>;
   cumulativeBossesTotal: number;
@@ -1094,6 +1099,7 @@ export interface ActiveZone {
   innerSafeRadius?: number;
   jumpSourceEnemyId?: number;
   isDevastating?: boolean;
+  volatileEnemySplashDamage?: number;
   isVisualOnly?: boolean;
   visualColorHex?: number;
   ribbonStep?: number;
@@ -1459,6 +1465,7 @@ export interface RunConfig {
   enchantSecondaryHex?: number;
   firstRunGuided?: boolean;
   mapStyleId?: MapStyleId;
+  missionTier?: number;
   coop?: CoopRunConfig;
 }
 

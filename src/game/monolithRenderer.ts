@@ -5153,37 +5153,56 @@ function createTesseractMineRingMaterial(): THREE.ShaderMaterial {
         vec2 p = (vUv - 0.5) * 2.0;
         float r = length(p);
         if (r > 1.0) discard;
-        // vInst.r = armed [0..1], vInst.g = isSingularity [0..1], vInst.b = urgency [0..1]
-        float armed = clamp(vInst.r, 0.0, 1.0);
+        // vInst.r = armProgress [0..1] (1.0 when armed), vInst.g = isSingularity [0..1], vInst.b = urgency [0..1]
+        float armProg = clamp(vInst.r, 0.0, 1.0);
+        float armed = smoothstep(0.96, 1.0, armProg);
         float isSing = step(0.5, vInst.g);
         float urgency = clamp(vInst.b, 0.0, 1.0);
         float angle = atan(p.y, p.x);
 
-        // Dashed outer perimeter ring with subtle architectural ink rim for light-floor clarity
-        float rotAng = angle + uTime * (0.45 + urgency * 1.65);
-        float seg = smoothstep(0.0, 0.15, abs(fract(rotAng * 1.90986) - 0.5) - 0.09);
-        float border = (1.0 - smoothstep(0.020, 0.046, abs(r - 0.93))) * (0.38 + 0.62 * seg);
-        float inkRim = (1.0 - smoothstep(0.012, 0.028, abs(r - 0.975))) * (0.45 + 0.55 * seg);
-        // Inner arming-progress ring closes outward as armed -> 1, then pulses sharply on proximity trigger
-        float armRing = (1.0 - armed) * (1.0 - smoothstep(0.016, 0.036, abs(r - mix(0.22, 0.90, armed))));
-        float triggerWave = armed * urgency * (1.0 - smoothstep(0.020, 0.052, abs(r - fract(uTime * 2.4) * 0.92)));
+        // Translucent blast-zone fill so the exact explosion footprint reads instantly on snow, stone, and dark floors
+        float radialGrad = smoothstep(0.05, 0.96, r);
+        float zoneFill = smoothstep(0.98, 0.93, r) * (0.08 + 0.14 * radialGrad) * (0.68 + 0.32 * armed + 0.38 * urgency);
 
-        // Inward pull ticks for singularity variant
-        float pullPhase = fract(-uTime * (0.78 + urgency * 0.95) + r * 1.4);
-        float pullWave = isSing * smoothstep(0.0, 0.12, pullPhase) * (1.0 - smoothstep(0.12, 0.34, pullPhase))
-          * smoothstep(0.22, 0.36, r) * (1.0 - smoothstep(0.84, 0.94, r))
+        // Dual-contrast outer blast perimeter: crisp #0E0E10 ink rim + vivid continuous/segmented energy band
+        float rotAng = angle + uTime * (0.55 + urgency * 1.8);
+        float seg = smoothstep(0.0, 0.14, abs(fract(rotAng * 1.90986) - 0.5) - 0.07);
+        float inkRim = 1.0 - smoothstep(0.018, 0.044, abs(r - 0.965));
+        float border = (1.0 - smoothstep(0.026, 0.060, abs(r - 0.915))) * (0.68 + 0.32 * seg);
+
+        // 4 cardinal architectural bracket ticks pointing inward along the blast boundary
+        float cardTicks = smoothstep(0.79, 0.82, r) * (1.0 - smoothstep(0.91, 0.95, r))
+          * (1.0 - smoothstep(0.022, 0.055, abs(fract(angle * 0.63662 + 0.5) - 0.5)));
+
+        // Smooth outward arming sweep ring (0.18 -> 0.91) during armTimer, then proximity pulse waves when armed
+        float armR = mix(0.18, 0.91, armProg);
+        float armRing = (1.0 - armed) * (1.0 - smoothstep(0.022, 0.052, abs(r - armR)));
+        float triggerWave = armed * (0.28 + 0.72 * urgency)
+          * (1.0 - smoothstep(0.024, 0.062, abs(r - fract(uTime * (1.35 + urgency * 1.45)) * 0.92)));
+
+        // Inward gravitational pull chevrons for singularity branch
+        float pullPhase = fract(-uTime * (0.85 + urgency * 0.95) + r * 1.5);
+        float pullWave = isSing * smoothstep(0.0, 0.12, pullPhase) * (1.0 - smoothstep(0.12, 0.36, pullPhase))
+          * smoothstep(0.20, 0.34, r) * (1.0 - smoothstep(0.84, 0.94, r))
           * (1.0 - smoothstep(0.04, 0.12, abs(fract(angle * 1.27324 + 0.5) - 0.5)));
 
-        float blink = 0.76 + 0.24 * sin(uTime * (6.5 + urgency * 16.0));
-        vec3 baseCol = mix(vec3(0.48, 0.44, 0.66), vec3(0.18, 0.84, 0.98), armed);
-        vec3 col = mix(baseCol, vec3(0.72, 0.42, 1.0), isSing * 0.48);
-        col = mix(col, vec3(1.0, 0.42, 0.32), urgency * 0.55);
-        col = mix(col, vec3(0.06, 0.06, 0.075), inkRim * 0.78);
+        float blink = 0.84 + 0.16 * sin(uTime * (6.5 + urgency * 16.0));
+        vec3 baseCol = mix(vec3(0.36, 0.28, 0.78), vec3(0.14, 0.58, 0.96), armed);
+        vec3 col = mix(baseCol, vec3(0.58, 0.24, 0.98), isSing * 0.58);
+        col = mix(col, vec3(0.96, 0.26, 0.22), urgency * 0.68);
+        col = mix(col, vec3(0.96, 0.98, 1.0), (armRing + triggerWave * 0.5) * 0.35);
+        col = mix(col, vec3(0.055, 0.055, 0.068), inkRim * 0.88);
+
         float alpha = clamp(
-          (border * (0.54 + 0.42 * armed) * blink + inkRim * 0.44 + armRing * 0.52 + triggerWave * 0.56 + pullWave * 0.42)
-            * (0.42 + 0.58 * armed),
+          zoneFill
+            + border * (0.68 + 0.26 * armed) * blink
+            + inkRim * (0.58 + 0.24 * armed)
+            + cardTicks * 0.52
+            + armRing * 0.68
+            + triggerWave * 0.54
+            + pullWave * 0.48,
           0.0,
-          0.54
+          0.86
         );
         if (alpha < 0.008) discard;
         gl_FragColor = vec4(col, alpha);
@@ -10013,8 +10032,10 @@ export class MonolithSceneRenderer {
     teleQuadGeo.rotateX(-Math.PI / 2);
     this.disposableGeos.push(teleQuadGeo);
     this.mortarTelegraphPool = this.createSimplePool(teleQuadGeo, this.mortarTelegraphMat, 24);
+    this.mortarTelegraphPool.renderOrder = 4;
     this.mortarTelegraphPool.setColorAt(0, new THREE.Color(0.5, 0.0, 0.0));
     this.tesseractMineRingPool = this.createSimplePool(teleQuadGeo, this.tesseractMineRingMat, MAX_TESSERACT_MINES);
+    this.tesseractMineRingPool.renderOrder = 4;
     this.tesseractMineRingPool.setColorAt(0, new THREE.Color(1.0, 0.0, 0.0));
 
     const ringGeo = new THREE.RingGeometry(0.18, 1.0, 64);
@@ -22215,20 +22236,35 @@ export class MonolithSceneRenderer {
         // Crisp tactical hypercube (2.5x smaller than old giant cubes, independent of blast radius)
         const age = Math.max(0, p.maxLife - p.life);
         const isArmed = p.armed !== undefined ? p.armed : age >= 0.40;
-        const emerge = THREE.MathUtils.smoothstep(age, 0.12, 0.75);
+        const armProgress = isArmed ? 1.0 : Math.min(0.95, Math.max(0.05, 1.0 - (p.armTimer ?? Math.max(0, 0.40 - age)) / 0.40));
+        const emerge = THREE.MathUtils.smoothstep(age, 0.04, 0.38);
+        const spinMult = p.spinMult ?? 1.6;
+        const urgency = Math.max(0, Math.min(1, (spinMult - 1.6) / 9.0));
         const bob = Math.sin(engine.elapsedSec * 4.2 + p.id) * 0.08;
-        if (!isArmed && age < 0.75 && flareIdx < MAX_FLARES) {
+
+        // Render ground explosion-radius ring immediately on drop so blast area is always legible
+        if (tesseractMineRingIdx < MAX_TESSERACT_MINES) {
+          const ringR = Math.max(2.2, p.aoeRadius ?? (p.radius > 1.0 ? p.radius : 4.5));
+          const ringSnap = 0.86 + 0.14 * THREE.MathUtils.smoothstep(age, 0.0, 0.14);
+          _pos.set(p.x, 0.085, p.z);
+          _quat.identity();
+          _scale.setScalar(ringR * ringSnap);
+          _mat4.compose(_pos, _quat, _scale);
+          this.tesseractMineRingPool.setMatrixAt(tesseractMineRingIdx, _mat4);
+          _color.setRGB(armProgress, isMineSingularity ? 1.0 : 0.0, urgency);
+          this.tesseractMineRingPool.setColorAt(tesseractMineRingIdx++, _color);
+        }
+
+        if (!isArmed && age < 0.45 && flareIdx < MAX_FLARES) {
           _pos.set(p.x, p.y + bob, p.z);
           _quat.identity();
-          const glow = THREE.MathUtils.smoothstep(age, 0, 0.12) * (1 - emerge);
+          const glow = THREE.MathUtils.smoothstep(age, 0, 0.08) * (1 - emerge);
           _scale.setScalar(2.7 * glow);
           _mat4.compose(_pos, _quat, _scale);
           this.beamFlarePool.setMatrixAt(flareIdx, _mat4);
           this.beamFlarePool.setColorAt(flareIdx++, _color.setRGB(0.58, 0.88, 1));
         }
         if (emerge < 0.001) continue;
-        const spinMult = p.spinMult ?? 1.6;
-        const urgency = Math.max(0, Math.min(1, (spinMult - 1.6) / 9.0));
         _pos.set(p.x, p.y + bob, p.z);
         _euler.set(0.45 + 0.15 * Math.sin(p.spin), p.spin, 0.32);
         _quat.setFromEuler(_euler);
@@ -22246,19 +22282,6 @@ export class MonolithSceneRenderer {
         }
         this.tesseractMinePool.main.setColorAt(tesseractMineIdx, _color);
         tesseractMineIdx++;
-
-        // Single-pass ground trigger/pull ring (dashed perimeter + inward pull ticks for singularity)
-        if (tesseractMineRingIdx < MAX_TESSERACT_MINES) {
-          const ringR = Math.max(1.8, p.aoeRadius ?? (p.radius > 1.0 ? p.radius : 3.2));
-          const lockBounce = isArmed ? 1.0 : 0.78 + 0.22 * emerge;
-          _pos.set(p.x, 0.065, p.z);
-          _quat.identity();
-          _scale.setScalar(ringR * lockBounce);
-          _mat4.compose(_pos, _quat, _scale);
-          this.tesseractMineRingPool.setMatrixAt(tesseractMineRingIdx, _mat4);
-          _color.setRGB(isArmed ? 1.0 : 0.0, isMineSingularity ? 1.0 : 0.0, urgency);
-          this.tesseractMineRingPool.setColorAt(tesseractMineRingIdx++, _color);
-        }
 
         if (isArmed && flareIdx < MAX_FLARES) {
           const blinkFreq = 7.5 + (spinMult - 1.6) * 2.2;

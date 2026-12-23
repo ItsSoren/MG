@@ -65,6 +65,32 @@ export const NEWS_ENTRIES: NewsEntry[] = [
     },
   },
   {
+    id: 'upd_2026_12_23_v03_16',
+    dateLabelFr: '23 déc. 2026',
+    dateLabelEn: 'Dec 23, 2026',
+    version: 'v03.16.000',
+    categoryFr: 'Difficulté, Mutations & Paliers',
+    categoryEn: 'Difficulty, Mutations & Tiers',
+    titleFr: 'V3.16 : Difficulté +50 %, Écart de Puissance, Mutations Refondues & 30 Paliers Recalibrés',
+    titleEn: 'V3.16: +50% Difficulty, Power Gap, Reworked Mutations & Recalibrated 30 Tiers',
+    summaryFr:
+      'Refonte majeure de la courbe de difficulté et de la progression : hausse globale de +50 % (un mot de 5 lettres équivaut désormais à un ancien mot de 8 sans changer l’affichage), apparition d’élites renforcée, pression croissante selon votre palier, écart de puissance ×3,5 à ×5 entre débutant et vétéran, suppression de la barre de PV des Mini-Boss avec 8 mutations retravaillées et 30 paliers de missions allégés.',
+    summaryEn:
+      'Major difficulty and progression overhaul: +50% global difficulty increase (a 5-letter word now matches a former 8-letter word with zero UI changes), higher elite spawn rates, account-tier threat scaling, a ×3.5–×5 power gap from Tier 1 to Tier 28, Mini-Boss HP bar removal with all 8 mutations reworked, and streamlined 30 mission tiers.',
+    highlightsFr: [
+      'Difficulté +50 % & élites accrus : la longueur des mots de dimension est décalée (5 lettres = ancien 8 lettres) sans rien modifier visuellement, et la menace progresse avec votre palier de compte (un joueur peu amélioré se fait broyer dès le Palier 10+)',
+      'Écart de puissance creusé (×3,5 à ×5) : les Mérites passent en poids ×1 / ×2 / ×5 (régén Siphon jusqu’à 1,20 PV/s) et la Maîtrise d’armes est relevée (×0,65 + jalon structurel Niv. 11) sans changer les coûts en Polygones',
+      'Mini-Boss & 8 mutations retravaillées : suppression complète de la barre de PV des Mini-Boss (au-dessus et en bord d’écran), remplacée par un vrai rôle tactique de Chef de Meute avec aura de guerre ; Égide, Instable, Phase, Glitch, Colosse, Siphon et Némésis sont toutes refondues',
+      '30 Paliers de Missions recalibrés : max 200 000 kills cumulés par palier, max 10 000 kills en une partie, max 3 types d’ennemis différents par palier, survie plafonnée à 12 min, et objectifs de dégâts stricts (max 30 000 par partie / 1 000 000 au total) pondérés selon chaque arme',
+    ],
+    highlightsEn: [
+      '+50% difficulty & higher elite spawns: dimension word-length scaling shifts upward (5 letters now matches old 8 letters) with zero visual changes, and threat scales with your active mission tier so under-upgraded players get crushed at Tier 10+',
+      'Stronger Tier 1 → Tier 28 power gap (×3.5 to ×5): Merit orb weights rise to ×1 / ×2 / ×5 (Siphon regen up to 1.20 HP/s) and Weapon Mastery power scales to ×0.65 with Lv. 11 structural milestones, keeping Polygon totals unchanged',
+      'Mini-Boss & all 8 mutations reworked: completely removed Mini-Boss HP bars (overhead and edge arrows) and turned Mini-Bosses into tactical Warlord Pack Leaders; Aegis, Volatile, Phase, Glitch, Colossus, Siphon, and Nemesis all gain distinct combat mechanics',
+      'Recalibrated 30 Mission Tiers: strictly capped at ≤ 200,000 cumulative kills per tier, ≤ 10,000 single-run kills, ≤ 3 distinct enemy factions per tier, ≤ 12 min survival, and strict damage caps (≤ 30,000 per run / ≤ 1,000,000 total) weighted per weapon',
+    ],
+  },
+  {
     id: 'upd_2026_12_22_v03_15',
     dateLabelFr: '22 déc. 2026',
     dateLabelEn: 'Dec 22, 2026',

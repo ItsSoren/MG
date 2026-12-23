@@ -14,13 +14,13 @@ export const MERIT_MAX_CAPS: Record<MeritTier, number> = {
   ultimate: 5,
 };
 
-export const MERIT_SIPHON_REGEN_CAP = 0.6;
+export const MERIT_SIPHON_REGEN_CAP = 1.2;
 
-// Balanced weights (×1 · ×2 · ×4) keep merits impactful without breaking endgame survival.
+// Progression-calibrated weights (×1 · ×2 · ×5) creating a real ×3.5–×5 Tier 1 -> Tier 28 power gap with Weapon Mastery.
 export const MERIT_TIER_WEIGHT: Record<MeritTier, number> = {
   normal: 1,
   powerful: 2,
-  ultimate: 4,
+  ultimate: 5,
 };
 
 export const MERIT_TIER_META: Record<
@@ -154,9 +154,9 @@ export const MERIT_SKILLS: Record<MeritSkillId, MeritSkillDef> = {
     shortName: 'Siphon',
     category: 'core',
     maxSlots: 4,
-    unitLabel: '+0.03 PV/s · +6% Aimant',
+    unitLabel: '+0.06 PV/s · +6% Aimant',
     description: `Régénération soutenue (cap ${MERIT_SIPHON_REGEN_CAP.toFixed(2)} PV/s) et rayon d’aspiration accru.`,
-    perUnitSummary: `+0.03 PV/s (cap ${MERIT_SIPHON_REGEN_CAP.toFixed(2)}) · +6% aimant / unité`,
+    perUnitSummary: `+0.06 PV/s (cap ${MERIT_SIPHON_REGEN_CAP.toFixed(2)}) · +6% aimant / unité`,
     accentHex: '#059669',
     glowHex: '#34D399',
     posX: 65,
@@ -301,9 +301,9 @@ const MERIT_SKILLS_EN: Record<
   siphon: {
     name: 'Gravity Well',
     shortName: 'Siphon',
-    unitLabel: '+0.03 HP/s · +6% Magnet',
+    unitLabel: '+0.06 HP/s · +6% Magnet',
     description: `Sustained passive regen (cap ${MERIT_SIPHON_REGEN_CAP.toFixed(2)} HP/s) and stronger shard pull.`,
-    perUnitSummary: `+0.03 HP/s (cap ${MERIT_SIPHON_REGEN_CAP.toFixed(2)}) · +6% magnet / unit`,
+    perUnitSummary: `+0.06 HP/s (cap ${MERIT_SIPHON_REGEN_CAP.toFixed(2)}) · +6% magnet / unit`,
   },
   pact_swarm: {
     name: 'Law of Proliferation',
@@ -739,7 +739,7 @@ export function formatSkillLiveEffect(
       return lang === 'fr' ? `-${pct}% taille & hitbox` : `-${pct}% scale & hitbox`;
     }
     case 'siphon': {
-      const reg = Math.min(MERIT_SIPHON_REGEN_CAP, p * 0.03).toFixed(2).replace(/\.?0+$/, '');
+      const reg = Math.min(MERIT_SIPHON_REGEN_CAP, p * 0.06).toFixed(2).replace(/\.?0+$/, '');
       const capText = MERIT_SIPHON_REGEN_CAP.toFixed(2);
       const mag = p * 6;
       return lang === 'fr'
@@ -790,7 +790,7 @@ export function formatSkillShortBadge(
         ? `-${Math.min(35, p * 3)}% Taille`
         : `-${Math.min(35, p * 3)}% Size`;
     case 'siphon': {
-      const regShort = Math.min(MERIT_SIPHON_REGEN_CAP, p * 0.03).toFixed(2).replace(/\.?0+$/, '');
+      const regShort = Math.min(MERIT_SIPHON_REGEN_CAP, p * 0.06).toFixed(2).replace(/\.?0+$/, '');
       return lang === 'fr' ? `+${regShort} PV/s` : `+${regShort} HP/s`;
     }
     case 'pact_swarm':
@@ -831,7 +831,7 @@ export function computeMeritBonuses(store: MeritStore, accountLevel = 100): Meri
     speedMult: 1 + pVel * 0.03,
     areaMult: 1 + pAmp * 0.04 + pVoid * 0.05,
     playerScale: Math.max(0.65, 1 - Math.min(0.35, pComp * 0.03)),
-    regenPerSec: Math.min(MERIT_SIPHON_REGEN_CAP, pSiphon * 0.03),
+    regenPerSec: Math.min(MERIT_SIPHON_REGEN_CAP, pSiphon * 0.06),
     magnetMult: 1 + pSiphon * 0.06,
     enemySpawnMult: 1 + pSwarm * 0.06,
     xpMult: 1 + pSwarm * 0.1 + pAsc * 0.08,

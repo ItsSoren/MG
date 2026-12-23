@@ -1030,7 +1030,6 @@ export function GameView() {
   const coopLabelElsRef = useRef<(HTMLDivElement | null)[]>([]);
   const bossArrowElsRef = useRef<(HTMLDivElement | null)[]>([]);
   const allyArrowElsRef = useRef<(HTMLDivElement | null)[]>([]);
-  const miniBossHpElsRef = useRef<(HTMLDivElement | null)[]>([]);
   const relicArrowElsRef = useRef<(HTMLDivElement | null)[]>([]);
 
   const disposeLobbyResources = useCallback(() => {
@@ -1949,6 +1948,7 @@ export function GameView() {
         energyColorId: progression.selectedEnergyColor,
         enchantEnabled: progression.enchantEnabled,
         enchantColorId: progression.selectedEnchantColor,
+        missionTier: Math.min(30, missionStore.completedTier + 1),
       }),
     [
       dimensionInput,
@@ -1961,6 +1961,7 @@ export function GameView() {
       progression.selectedEnergyColor,
       progression.enchantEnabled,
       progression.selectedEnchantColor,
+      missionStore.completedTier,
     ]
   );
 
@@ -2362,6 +2363,7 @@ export function GameView() {
           energyColorId: prog.selectedEnergyColor,
           enchantEnabled: prog.enchantEnabled,
           enchantColorId: prog.selectedEnchantColor,
+          missionTier: Math.min(30, missionStoreRef.current.completedTier + 1),
         }),
         weaponTree: weaponTreeRef.current,
         killTierBonuses: computeKillTierBonuses(missionStoreRef.current.completedTier),
@@ -3198,6 +3200,7 @@ export function GameView() {
           energyColorId: prog.selectedEnergyColor,
           enchantEnabled: prog.enchantEnabled,
           enchantColorId: prog.selectedEnchantColor,
+          missionTier: Math.min(30, missionStoreRef.current.completedTier + 1),
         }),
         weaponTree: weaponTreeRef.current,
         killTierBonuses: computeKillTierBonuses(missionStoreRef.current.completedTier),
@@ -4180,8 +4183,7 @@ export function GameView() {
             const pad = 34;
             for (let i = 0; i < engine.enemies.length && bossArrowIdx < bossEls.length; i++) {
               const b = engine.enemies[i];
-              const isMiniBoss = !b.isBoss && b.modifier === 'miniboss';
-              if (!b.isBoss && !isMiniBoss) continue;
+              if (!b.isBoss) continue;
               const proj = renderer.projectWorldToScreen(b.x, 2, b.z);
               if (!proj) continue;
               const inBounds =
@@ -4203,11 +4205,11 @@ export function GameView() {
               if (el) {
                 el.style.display = 'flex';
                 el.style.transform = `translate3d(${edgeX.toFixed(1)}px, ${edgeY.toFixed(1)}px, 0) translate(-50%, -50%)`;
-                const nearWarp = b.isBoss && distMeters >= 38;
+                const nearWarp = distMeters >= 38;
                 const arrowEl = el.children[0] as HTMLElement | undefined;
                 if (arrowEl) {
-                  arrowEl.style.transform = `rotate(${angleDeg.toFixed(1)}deg)${nearWarp ? ' scale(1.16)' : isMiniBoss ? ' scale(0.95)' : ''}`;
-                  const targetBg = isMiniBoss ? '#FACC15' : nearWarp ? '#D97706' : '#E11D48';
+                  arrowEl.style.transform = `rotate(${angleDeg.toFixed(1)}deg)${nearWarp ? ' scale(1.16)' : ''}`;
+                  const targetBg = nearWarp ? '#D97706' : '#E11D48';
                   if (arrowEl.style.backgroundColor !== targetBg) {
                     arrowEl.style.backgroundColor = targetBg;
                   }
@@ -4216,16 +4218,16 @@ export function GameView() {
                 if (distEl) {
                   const txt = `${distMeters}m`;
                   if (distEl.textContent !== txt) distEl.textContent = txt;
-                  const targetColor = isMiniBoss || nearWarp ? '#FACC15' : '#FFFFFF';
+                  const targetColor = nearWarp ? '#FACC15' : '#FFFFFF';
                   if (distEl.style.color !== targetColor) distEl.style.color = targetColor;
-                  const targetBorder = isMiniBoss ? '#F59E0B' : '#E11D48';
+                  const targetBorder = '#E11D48';
                   if (distEl.style.borderColor !== targetBorder) distEl.style.borderColor = targetBorder;
                 }
                 const hpFillEl = el.children[2]?.firstElementChild as HTMLElement | null;
                 if (hpFillEl) {
                   const hpPctStr = `${Math.max(0, Math.min(100, (b.hp / Math.max(1, b.maxHp)) * 100)).toFixed(1)}%`;
                   if (hpFillEl.style.width !== hpPctStr) hpFillEl.style.width = hpPctStr;
-                  const targetFill = isMiniBoss ? '#FACC15' : '#E11D48';
+                  const targetFill = '#E11D48';
                   if (hpFillEl.style.backgroundColor !== targetFill) hpFillEl.style.backgroundColor = targetFill;
                 }
               }
@@ -4233,33 +4235,6 @@ export function GameView() {
           }
           for (let i = bossArrowIdx; i < bossEls.length; i++) {
             const el = bossEls[i];
-            if (el && el.style.display !== 'none') el.style.display = 'none';
-          }
-
-          // Project zero-GC dedicated golden overhead HP bars for visible Mini-Bosses
-          const mbHpEls = miniBossHpElsRef.current;
-          let mbHpIdx = 0;
-          if (curStatus === 'PLAYING' && (!engine.deathPhase || engine.deathPhase === 'none')) {
-            for (let i = 0; i < engine.enemies.length && mbHpIdx < mbHpEls.length; i++) {
-              const mb = engine.enemies[i];
-              if (mb.isBoss || mb.modifier !== 'miniboss' || mb.hp <= 0) continue;
-              const proj = renderer.projectWorldToScreen(mb.x, Math.max(2.6, mb.radius * 2.1 + 1.4), mb.z);
-              if (!proj) continue;
-              if (proj.x < 12 || proj.x > proj.w - 12 || proj.y < 12 || proj.y > proj.h - 12) continue;
-              const el = mbHpEls[mbHpIdx++];
-              if (el) {
-                el.style.display = 'flex';
-                el.style.transform = `translate3d(${proj.x.toFixed(1)}px, ${(proj.y - 16).toFixed(1)}px, 0) translate(-50%, -100%)`;
-                const fillEl = el.children[0]?.firstElementChild as HTMLElement | null;
-                if (fillEl) {
-                  const pct = `${Math.max(0, Math.min(100, (mb.hp / Math.max(1, mb.maxHp)) * 100)).toFixed(1)}%`;
-                  if (fillEl.style.width !== pct) fillEl.style.width = pct;
-                }
-              }
-            }
-          }
-          for (let i = mbHpIdx; i < mbHpEls.length; i++) {
-            const el = mbHpEls[i];
             if (el && el.style.display !== 'none') el.style.display = 'none';
           }
 
@@ -4472,11 +4447,6 @@ export function GameView() {
         const allyEls = allyArrowElsRef.current;
         for (let i = 0; i < allyEls.length; i++) {
           const el = allyEls[i];
-          if (el && el.style.display !== 'none') el.style.display = 'none';
-        }
-        const mbHpEls = miniBossHpElsRef.current;
-        for (let i = 0; i < mbHpEls.length; i++) {
-          const el = mbHpEls[i];
           if (el && el.style.display !== 'none') el.style.display = 'none';
         }
         const relicEls = relicArrowElsRef.current;
@@ -6090,24 +6060,6 @@ export function GameView() {
                   style={{ clipPath: 'polygon(100% 50%, 15% 12%, 35% 50%, 15% 88%)' }}
                 />
                 <span className="px-1 py-0.5 bg-[#0E0E10]/85 text-[#FFFFFF] border border-[#06B6D4] text-[8.5px] font-mono font-extrabold leading-none whitespace-nowrap tabular-nums" />
-              </div>
-            ))}
-          </div>
-
-          {/* Zero-GC Dedicated Golden Overhead HP Bars (No floating name) for Visible Mini-Bosses */}
-          <div className="fixed inset-0 z-20 pointer-events-none overflow-hidden">
-            {Array.from({ length: 4 }).map((_, idx) => (
-              <div
-                key={idx}
-                ref={(el) => {
-                  miniBossHpElsRef.current[idx] = el;
-                }}
-                style={{ display: 'none', left: 0, top: 0 }}
-                className="absolute flex-col items-center gap-0.5 pointer-events-none select-none will-change-transform"
-              >
-                <span className="w-16 h-2 bg-[#0E0E10]/90 border-[1.5px] border-[#FACC15] shadow-[0_1px_0_#0E0E10] overflow-hidden">
-                  <span className="block h-full bg-[#FACC15]" style={{ width: '100%' }} />
-                </span>
               </div>
             ))}
           </div>

@@ -22,7 +22,7 @@ import type {
 export const WEAPON_TREE_STORAGE_KEY = 'magic_geometry_weapon_tree_v1';
 
 export const WEAPON_MASTERY_MAX_RANK = 15;
-export const WEAPON_MASTERY_POWER_MULTIPLIER = 0.5;
+export const WEAPON_MASTERY_POWER_MULTIPLIER = 0.65;
 
 /**
  * Unified max mastery rank across all weapons (Lv. 15).
@@ -486,11 +486,12 @@ export function computeWeaponMasteryBonusAtRank(
 
   const scaledCumW = cumW * WEAPON_MASTERY_POWER_MULTIPLIER;
 
-  const halfReached = rank >= Math.ceil(maxRank * 0.5);
+  const halfReached = rank >= 6;
+  const advancedReached = rank >= 11; // ~75% Mastery milestone (Tier 28 target profile)
   const maxReached = rank >= maxRank;
 
   const bonusProjectiles =
-    (profile === 'projectile' || profile === 'summon' || weaponId === 'tesseract_mines') && maxReached
+    (profile === 'projectile' || profile === 'summon' || weaponId === 'tesseract_mines') && advancedReached
       ? 1
       : 0;
   const bonusPierce =
@@ -501,7 +502,7 @@ export function computeWeaponMasteryBonusAtRank(
       : 0;
   const bonusBounce =
     weaponId === 'disc' || weaponId === 'lance' || weaponId === 'cube_volley'
-      ? maxReached
+      ? advancedReached
         ? 1
         : 0
       : 0;
@@ -513,7 +514,7 @@ export function computeWeaponMasteryBonusAtRank(
     damageMult: 1 + scaledCumW * sc.dmgPerW,
     reloadBonus: scaledCumW * sc.reloadPerW,
     areaMult: 1 + scaledCumW * sc.areaPerW,
-    critChanceBonus: Math.min(0.45, scaledCumW * sc.critChancePerW),
+    critChanceBonus: Math.min(0.6, scaledCumW * sc.critChancePerW),
     critDamageBonus: scaledCumW * sc.critDmgPerW,
     speedBonus: scaledCumW * sc.speedPerW,
     durationBonus: scaledCumW * sc.durationPerW,

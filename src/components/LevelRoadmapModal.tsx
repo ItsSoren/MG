@@ -116,6 +116,7 @@ function getObjectiveScopeTag(obj: EvaluatedMissionObjective, isFr: boolean): st
     obj.kind === 'single_run_kills_arena' ||
     obj.kind === 'single_run_time_arena' ||
     obj.kind === 'single_run_bosses' ||
+    obj.kind === 'single_run_weapon_damage' ||
     obj.kind === 'weapon_survive_time'
   ) {
     return isFr ? '1 partie' : '1 run';

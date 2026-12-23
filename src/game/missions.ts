@@ -902,64 +902,42 @@ export const MISSION_TIERS: MissionTierDef[] = [
     polygonReward: 22000,
     objectives: [
       {
-        id: 't16_choice_early',
+        id: 't16_choice_run',
         kind: 'choice_or',
-        category: 'hybrid',
-        icon: 'cube',
-        target: 2500,
-        labelFr: 'Tuer 2 500 : Cubes ou Triangles',
-        labelEn: 'Kill 2,500: Cubes or Triangles',
-        shortFr: 'Tuer',
-        shortEn: 'Kill',
+        category: 'single_run',
+        icon: 'kills',
+        target: 3_500,
+        labelFr: 'Tuer 3 500 en 1 partie : Cubes, Triangles ou Tores',
+        labelEn: 'Kill 3,500 in 1 run: Cubes, Triangles, or Toruses',
+        shortFr: '3,5k (1 run)',
+        shortEn: '3.5k (1 run)',
         options: [
           {
             id: 'cubes',
-            kind: 'cumulative_arena_kills',
+            kind: 'single_run_kills_arena',
             arenaId: 'base',
-            target: 2500,
+            target: 3_500,
             icon: 'cube',
             shortFr: 'Cubes',
             shortEn: 'Cubes',
           },
           {
             id: 'tetra',
-            kind: 'cumulative_arena_kills',
+            kind: 'single_run_kills_arena',
             arenaId: 'fog_desert',
-            target: 2500,
+            target: 3_500,
             icon: 'tetra',
             shortFr: 'Triangles',
             shortEn: 'Triangles',
           },
-        ],
-      },
-      {
-        id: 't16_choice_mid',
-        kind: 'choice_or',
-        category: 'hybrid',
-        icon: 'torus',
-        target: 2500,
-        labelFr: 'Tuer 2 500 : Tores ou Octaèdres',
-        labelEn: 'Kill 2,500: Toruses or Octahedra',
-        shortFr: 'Tuer',
-        shortEn: 'Kill',
-        options: [
           {
             id: 'torus',
-            kind: 'cumulative_arena_kills',
+            kind: 'single_run_kills_arena',
             arenaId: 'abyss',
-            target: 2500,
+            target: 3_500,
             icon: 'torus',
             shortFr: 'Tores',
             shortEn: 'Toruses',
-          },
-          {
-            id: 'octa',
-            kind: 'cumulative_arena_kills',
-            arenaId: 'colossal_island',
-            target: 2500,
-            icon: 'octa',
-            shortFr: 'Octaèdres',
-            shortEn: 'Octahedra',
           },
         ],
       },
@@ -1129,75 +1107,46 @@ export const MISSION_TIERS: MissionTierDef[] = [
     polygonReward: 32000,
     objectives: [
       {
-        id: 't20_a1',
-        kind: 'cumulative_arena_kills',
-        category: 'hybrid',
-        icon: 'cube',
-        arenaId: 'base',
-        target: 3500,
-        labelFr: '3 500 Cubes éliminés (Royaume des Cubes)',
-        labelEn: '3,500 Cubes eliminated (Cube Realm)',
-        shortFr: 'Cubes',
-        shortEn: 'Cubes',
-      },
-      {
-        id: 't20_a2',
-        kind: 'cumulative_arena_kills',
-        category: 'hybrid',
-        icon: 'tetra',
-        arenaId: 'fog_desert',
-        target: 3500,
-        labelFr: '3 500 Triangles éliminés (Cité)',
-        labelEn: '3,500 Triangles eliminated (Citadel)',
-        shortFr: 'Triangles',
-        shortEn: 'Triangles',
-      },
-      {
-        id: 't20_a3',
-        kind: 'cumulative_arena_kills',
-        category: 'hybrid',
-        icon: 'torus',
-        arenaId: 'abyss',
-        target: 3500,
-        labelFr: '3 500 Tores éliminés (Arène des Tores)',
-        labelEn: '3,500 Toruses eliminated (Torus Arena)',
-        shortFr: 'Tores',
-        shortEn: 'Toruses',
-      },
-      {
-        id: 't20_a4',
-        kind: 'cumulative_arena_kills',
-        category: 'hybrid',
-        icon: 'octa',
-        arenaId: 'colossal_island',
-        target: 3500,
-        labelFr: '3 500 Octaèdres éliminés (Citadelle)',
-        labelEn: '3,500 Octahedra eliminated (Citadel)',
-        shortFr: 'Octaèdres',
-        shortEn: 'Octahedra',
-      },
-      {
-        id: 't20_a5',
-        kind: 'cumulative_arena_kills',
-        category: 'hybrid',
-        icon: 'pylon',
-        arenaId: 'columns_zone',
-        target: 3500,
-        labelFr: '3 500 Pylônes éliminés (Les Pylônes)',
-        labelEn: '3,500 Pylons eliminated (The Pylons)',
-        shortFr: 'Pylônes',
-        shortEn: 'Pylons',
+        id: 't20_run_kills',
+        kind: 'choice_or',
+        category: 'single_run',
+        icon: 'kills',
+        target: 6_000,
+        labelFr: 'Tuer 6 000 ennemis en 1 partie (Octaèdres OU Pylônes)',
+        labelEn: 'Kill 6,000 foes in 1 run (Octahedra OR Pylons)',
+        shortFr: '6k (1 run)',
+        shortEn: '6k (1 run)',
+        options: [
+          {
+            id: 'octas',
+            kind: 'single_run_kills_arena',
+            arenaId: 'colossal_island',
+            target: 6_000,
+            icon: 'octa',
+            shortFr: 'Octaèdres',
+            shortEn: 'Octahedra',
+          },
+          {
+            id: 'pylons',
+            kind: 'single_run_kills_arena',
+            arenaId: 'columns_zone',
+            target: 6_000,
+            icon: 'pylon',
+            shortFr: 'Pylônes',
+            shortEn: 'Pylons',
+          },
+        ],
       },
       {
         id: 't20_bosses',
         kind: 'cumulative_bosses',
         category: 'boss_hunt',
         icon: 'boss',
-        target: 15,
-        labelFr: 'Vaincre 15 Boss (toutes arènes)',
-        labelEn: 'Defeat 15 Bosses (all arenas)',
-        shortFr: 'Boss',
-        shortEn: 'Bosses',
+        target: 12,
+        labelFr: 'Vaincre 12 Boss (toutes arènes)',
+        labelEn: 'Defeat 12 Bosses (all arenas)',
+        shortFr: '12 Boss',
+        shortEn: '12 Bosses',
       },
       {
         id: 't20_merits',
@@ -1231,9 +1180,9 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'weapon',
         weaponId: 'lance',
-        target: 350_000,
-        labelFr: 'Infliger 350 000 dégâts (Lance Vecteur OU Salve Cubique)',
-        labelEn: 'Deal 350,000 damage (Vector Lance OR Cube Volley)',
+        target: 260_000,
+        labelFr: 'Infliger 260 000 dégâts cumulés (Lance Vecteur OU Salve Cubique)',
+        labelEn: 'Deal 260,000 total damage (Vector Lance OR Cube Volley)',
         shortFr: 'Dégâts Lance / Salve',
         shortEn: 'Lance / Volley DMG',
         options: [
@@ -1241,7 +1190,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'lance',
             kind: 'weapon_damage',
             weaponId: 'lance',
-            target: 350_000,
+            target: 260_000,
             icon: 'weapon',
             shortFr: 'Lance',
             shortEn: 'Lance',
@@ -1250,7 +1199,39 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'cube_volley',
             kind: 'weapon_damage',
             weaponId: 'cube_volley',
-            target: 350_000,
+            target: 260_000,
+            icon: 'weapon',
+            shortFr: 'Salve',
+            shortEn: 'Volley',
+          },
+        ],
+      },
+      {
+        id: 't21_w_run_dmg',
+        kind: 'choice_or',
+        category: 'single_run',
+        icon: 'weapon',
+        weaponId: 'lance',
+        target: 14_000,
+        labelFr: 'Infliger 14 000 dégâts en 1 partie (Lance Vecteur OU Salve Cubique)',
+        labelEn: 'Deal 14,000 damage in 1 run (Vector Lance OR Cube Volley)',
+        shortFr: '14k / partie',
+        shortEn: '14k / run',
+        options: [
+          {
+            id: 'lance',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'lance',
+            target: 14_000,
+            icon: 'weapon',
+            shortFr: 'Lance',
+            shortEn: 'Lance',
+          },
+          {
+            id: 'cube_volley',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'cube_volley',
+            target: 14_000,
             icon: 'weapon',
             shortFr: 'Salve',
             shortEn: 'Volley',
@@ -1394,9 +1375,9 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'weapon',
         weaponId: 'orbit',
-        target: 450_000,
-        labelFr: 'Infliger 450 000 dégâts (Orbites OU Égide)',
-        labelEn: 'Deal 450,000 damage (Orbits OR Aegis)',
+        target: 340_000,
+        labelFr: 'Infliger 320 000 dégâts Orbites OU 340 000 Égide',
+        labelEn: 'Deal 320,000 Orbits damage OR 340,000 Aegis',
         shortFr: 'Dégâts Orbites / Égide',
         shortEn: 'Orbits / Aegis DMG',
         options: [
@@ -1404,7 +1385,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'orbit',
             kind: 'weapon_damage',
             weaponId: 'orbit',
-            target: 450_000,
+            target: 320_000,
             icon: 'weapon',
             shortFr: 'Orbites',
             shortEn: 'Orbits',
@@ -1413,7 +1394,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'scythe',
             kind: 'weapon_damage',
             weaponId: 'scythe',
-            target: 450_000,
+            target: 340_000,
             icon: 'weapon',
             shortFr: 'Égide',
             shortEn: 'Aegis',
@@ -1469,9 +1450,9 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'weapon',
         weaponId: 'solar_beam',
-        target: 600_000,
-        labelFr: 'Infliger 600 000 dégâts (Concentration Solaire OU KaléideoD)',
-        labelEn: 'Deal 600,000 damage (Solar Beam OR Kaleideod)',
+        target: 450_000,
+        labelFr: 'Infliger 450 000 dégâts cumulés (Concentration Solaire OU KaléideoD)',
+        labelEn: 'Deal 450,000 total damage (Solar Beam OR Kaleideod)',
         shortFr: 'Dégâts Solaire / KaléideoD',
         shortEn: 'Solar / Kaleideod DMG',
         options: [
@@ -1479,7 +1460,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'solar_beam',
             kind: 'weapon_damage',
             weaponId: 'solar_beam',
-            target: 600_000,
+            target: 450_000,
             icon: 'weapon',
             shortFr: 'Solaire',
             shortEn: 'Solar',
@@ -1488,7 +1469,39 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'kaleideod',
             kind: 'weapon_damage',
             weaponId: 'kaleideod',
-            target: 600_000,
+            target: 450_000,
+            icon: 'weapon',
+            shortFr: 'KaléideoD',
+            shortEn: 'Kaleideod',
+          },
+        ],
+      },
+      {
+        id: 't23_w_run_dmg',
+        kind: 'choice_or',
+        category: 'single_run',
+        icon: 'weapon',
+        weaponId: 'solar_beam',
+        target: 20_000,
+        labelFr: 'Infliger 20 000 dégâts en 1 partie (Concentration Solaire OU KaléideoD)',
+        labelEn: 'Deal 20,000 damage in 1 run (Solar Beam OR Kaleideod)',
+        shortFr: '20k / partie',
+        shortEn: '20k / run',
+        options: [
+          {
+            id: 'solar_beam',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'solar_beam',
+            target: 20_000,
+            icon: 'weapon',
+            shortFr: 'Solaire',
+            shortEn: 'Solar',
+          },
+          {
+            id: 'kaleideod',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'kaleideod',
+            target: 20_000,
             icon: 'weapon',
             shortFr: 'KaléideoD',
             shortEn: 'Kaleideod',
@@ -1608,9 +1621,9 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'weapon',
         weaponId: 'pendulum',
-        target: 750_000,
-        labelFr: 'Infliger 750 000 dégâts (Pendule OU Disque Tranchant)',
-        labelEn: 'Deal 750,000 damage (Pendulum OR Razor Disc)',
+        target: 520_000,
+        labelFr: 'Infliger 520 000 dégâts Pendule OU 450 000 Disque Tranchant',
+        labelEn: 'Deal 520,000 Pendulum damage OR 450,000 Razor Disc',
         shortFr: 'Pendule / Disque',
         shortEn: 'Pendulum / Disc',
         options: [
@@ -1618,7 +1631,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'pendulum',
             kind: 'weapon_damage',
             weaponId: 'pendulum',
-            target: 750_000,
+            target: 520_000,
             icon: 'weapon',
             shortFr: 'Pendule',
             shortEn: 'Pendulum',
@@ -1627,7 +1640,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'disc',
             kind: 'weapon_damage',
             weaponId: 'disc',
-            target: 750_000,
+            target: 450_000,
             icon: 'weapon',
             shortFr: 'Disque',
             shortEn: 'Disc',
@@ -1727,9 +1740,9 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'weapon',
         weaponId: 'hyperfold',
-        target: 1_000_000,
-        labelFr: 'Infliger 1 000 000 dégâts (Focus 4D OU Singularité Vortex)',
-        labelEn: 'Deal 1,000,000 damage (Focus 4D OR Vortex Singularity)',
+        target: 620_000,
+        labelFr: 'Infliger 620 000 dégâts Focus 4D OU 540 000 Singularité Vortex',
+        labelEn: 'Deal 620,000 Focus 4D damage OR 540,000 Vortex Singularity',
         shortFr: 'Focus 4D / Vortex',
         shortEn: 'Focus 4D / Vortex',
         options: [
@@ -1737,7 +1750,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'hyperfold',
             kind: 'weapon_damage',
             weaponId: 'hyperfold',
-            target: 1_000_000,
+            target: 620_000,
             icon: 'weapon',
             shortFr: 'Focus 4D',
             shortEn: 'Focus 4D',
@@ -1746,7 +1759,39 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'vortex',
             kind: 'weapon_damage',
             weaponId: 'vortex',
-            target: 1_000_000,
+            target: 540_000,
+            icon: 'weapon',
+            shortFr: 'Vortex',
+            shortEn: 'Vortex',
+          },
+        ],
+      },
+      {
+        id: 't25_w_run_dmg',
+        kind: 'choice_or',
+        category: 'single_run',
+        icon: 'weapon',
+        weaponId: 'hyperfold',
+        target: 24_000,
+        labelFr: 'Infliger 24 000 dégâts en 1 partie Focus 4D OU 21 000 Vortex',
+        labelEn: 'Deal 24,000 damage in 1 run Focus 4D OR 21,000 Vortex',
+        shortFr: '24k / partie',
+        shortEn: '24k / run',
+        options: [
+          {
+            id: 'hyperfold',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'hyperfold',
+            target: 24_000,
+            icon: 'weapon',
+            shortFr: 'Focus 4D',
+            shortEn: 'Focus 4D',
+          },
+          {
+            id: 'vortex',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'vortex',
+            target: 21_000,
             icon: 'weapon',
             shortFr: 'Vortex',
             shortEn: 'Vortex',
@@ -1878,9 +1923,9 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'weapon',
         weaponId: 'diapason',
-        target: 1_200_000,
-        labelFr: 'Infliger 1 200 000 dégâts (Diapason Fractal OU Séisme)',
-        labelEn: 'Deal 1,200,000 damage (Fractal Diapason OR Quake)',
+        target: 700_000,
+        labelFr: 'Infliger 700 000 dégâts cumulés (Diapason Fractal OU Séisme)',
+        labelEn: 'Deal 700,000 total damage (Fractal Diapason OR Quake)',
         shortFr: 'Diapason / Séisme',
         shortEn: 'Diapason / Quake',
         options: [
@@ -1888,7 +1933,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'diapason',
             kind: 'weapon_damage',
             weaponId: 'diapason',
-            target: 1_200_000,
+            target: 700_000,
             icon: 'weapon',
             shortFr: 'Diapason',
             shortEn: 'Diapason',
@@ -1897,7 +1942,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'quake',
             kind: 'weapon_damage',
             weaponId: 'quake',
-            target: 1_200_000,
+            target: 700_000,
             icon: 'weapon',
             shortFr: 'Séisme',
             shortEn: 'Quake',
@@ -1985,9 +2030,9 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'weapon',
         weaponId: 'familiar',
-        target: 1_400_000,
-        labelFr: 'Infliger 1 400 000 dégâts (Familier OU Miroir de Minkowski)',
-        labelEn: 'Deal 1,400,000 damage (Familiar OR Minkowski Mirror)',
+        target: 600_000,
+        labelFr: 'Infliger 600 000 dégâts cumulés (Familier OU Miroir de Minkowski)',
+        labelEn: 'Deal 600,000 total damage (Familiar OR Minkowski Mirror)',
         shortFr: 'Familier / Minkowski',
         shortEn: 'Familiar / Minkowski',
         options: [
@@ -1995,7 +2040,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'familiar',
             kind: 'weapon_damage',
             weaponId: 'familiar',
-            target: 1_400_000,
+            target: 600_000,
             icon: 'weapon',
             shortFr: 'Familier',
             shortEn: 'Familiar',
@@ -2004,7 +2049,39 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'minkowski',
             kind: 'weapon_damage',
             weaponId: 'minkowski',
-            target: 1_400_000,
+            target: 600_000,
+            icon: 'weapon',
+            shortFr: 'Minkowski',
+            shortEn: 'Minkowski',
+          },
+        ],
+      },
+      {
+        id: 't27_w_run_dmg',
+        kind: 'choice_or',
+        category: 'single_run',
+        icon: 'weapon',
+        weaponId: 'familiar',
+        target: 20_000,
+        labelFr: 'Infliger 20 000 dégâts en 1 partie (Familier OU Miroir de Minkowski)',
+        labelEn: 'Deal 20,000 damage in 1 run (Familiar OR Minkowski Mirror)',
+        shortFr: '20k / partie',
+        shortEn: '20k / run',
+        options: [
+          {
+            id: 'familiar',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'familiar',
+            target: 20_000,
+            icon: 'weapon',
+            shortFr: 'Familier',
+            shortEn: 'Familiar',
+          },
+          {
+            id: 'minkowski',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'minkowski',
+            target: 20_000,
             icon: 'weapon',
             shortFr: 'Minkowski',
             shortEn: 'Minkowski',
@@ -2101,9 +2178,9 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'weapon',
         weaponId: 'arc',
-        target: 1_800_000,
-        labelFr: 'Infliger 1 800 000 dégâts (Arc Voltaïque OU Rayon Collimaté)',
-        labelEn: 'Deal 1,800,000 damage (Voltaic Arc OR Collimated Laser)',
+        target: 820_000,
+        labelFr: 'Infliger 820 000 dégâts cumulés (Arc Voltaïque OU Rayon Collimaté)',
+        labelEn: 'Deal 820,000 total damage (Voltaic Arc OR Collimated Laser)',
         shortFr: 'Arc / Laser',
         shortEn: 'Arc / Laser',
         options: [
@@ -2111,7 +2188,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'arc',
             kind: 'weapon_damage',
             weaponId: 'arc',
-            target: 1_800_000,
+            target: 820_000,
             icon: 'weapon',
             shortFr: 'Arc',
             shortEn: 'Arc',
@@ -2120,7 +2197,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'laser',
             kind: 'weapon_damage',
             weaponId: 'laser',
-            target: 1_800_000,
+            target: 820_000,
             icon: 'weapon',
             shortFr: 'Laser',
             shortEn: 'Laser',
@@ -2164,11 +2241,11 @@ export const MISSION_TIERS: MissionTierDef[] = [
         kind: 'cumulative_structures',
         category: 'management',
         icon: 'structure',
-        target: 600,
-        labelFr: 'Déployer 600 Barrières 3D ou Pylônes Tesla',
-        labelEn: 'Deploy 600 3D Barriers or Tesla Pylons',
-        shortFr: '600 Structures',
-        shortEn: '600 Structures',
+        target: 400,
+        labelFr: 'Déployer 400 Barrières 3D ou Pylônes Tesla',
+        labelEn: 'Deploy 400 3D Barriers or Tesla Pylons',
+        shortFr: '400 Structures',
+        shortEn: '400 Structures',
       },
       {
         id: 't28_kills',
@@ -2260,9 +2337,9 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'weapon',
         weaponId: 'solar_beam',
-        target: 2_500_000,
-        labelFr: 'Infliger 2 500 000 dégâts (Concentration Solaire OU Focus 4D)',
-        labelEn: 'Deal 2,500,000 damage (Solar Beam OR Focus 4D)',
+        target: 920_000,
+        labelFr: 'Infliger 920 000 dégâts cumulés (Concentration Solaire OU Focus 4D)',
+        labelEn: 'Deal 920,000 total damage (Solar Beam OR Focus 4D)',
         shortFr: 'Solaire / Focus 4D',
         shortEn: 'Solar / Focus 4D',
         options: [
@@ -2270,7 +2347,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'solar_beam',
             kind: 'weapon_damage',
             weaponId: 'solar_beam',
-            target: 2_500_000,
+            target: 920_000,
             icon: 'weapon',
             shortFr: 'Solaire',
             shortEn: 'Solar',
@@ -2279,7 +2356,39 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'hyperfold',
             kind: 'weapon_damage',
             weaponId: 'hyperfold',
-            target: 2_500_000,
+            target: 920_000,
+            icon: 'weapon',
+            shortFr: 'Focus 4D',
+            shortEn: 'Focus 4D',
+          },
+        ],
+      },
+      {
+        id: 't29_w_run_dmg',
+        kind: 'choice_or',
+        category: 'single_run',
+        icon: 'weapon',
+        weaponId: 'solar_beam',
+        target: 28_000,
+        labelFr: 'Infliger 28 000 dégâts en 1 partie (Concentration Solaire OU Focus 4D)',
+        labelEn: 'Deal 28,000 damage in 1 run (Solar Beam OR Focus 4D)',
+        shortFr: '28k / partie',
+        shortEn: '28k / run',
+        options: [
+          {
+            id: 'solar_beam',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'solar_beam',
+            target: 28_000,
+            icon: 'weapon',
+            shortFr: 'Solaire',
+            shortEn: 'Solar',
+          },
+          {
+            id: 'hyperfold',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'hyperfold',
+            target: 28_000,
             icon: 'weapon',
             shortFr: 'Focus 4D',
             shortEn: 'Focus 4D',
@@ -2291,11 +2400,11 @@ export const MISSION_TIERS: MissionTierDef[] = [
         kind: 'cumulative_bosses',
         category: 'boss_hunt',
         icon: 'boss',
-        target: 25,
-        labelFr: 'Vaincre 25 Boss (toutes arènes)',
-        labelEn: 'Defeat 25 Bosses (all arenas)',
-        shortFr: '25 Boss',
-        shortEn: '25 Bosses',
+        target: 18,
+        labelFr: 'Vaincre 18 Boss (toutes arènes)',
+        labelEn: 'Defeat 18 Bosses (all arenas)',
+        shortFr: '18 Boss',
+        shortEn: '18 Bosses',
       },
       {
         id: 't29_kills',
@@ -2355,9 +2464,9 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'weapon',
         weaponId: 'kaleideod',
-        target: 3_500_000,
-        labelFr: 'Infliger 3 500 000 dégâts (KaléideoD OU Pendule de Foucault)',
-        labelEn: 'Deal 3,500,000 damage (Kaleideod OR Foucault Pendulum)',
+        target: 1_000_000,
+        labelFr: 'Infliger 1 000 000 dégâts cumulés (KaléideoD OU Pendule de Foucault)',
+        labelEn: 'Deal 1,000,000 total damage (Kaleideod OR Foucault Pendulum)',
         shortFr: 'KaléideoD / Pendule',
         shortEn: 'Kaleideod / Pendulum',
         options: [
@@ -2365,7 +2474,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'kaleideod',
             kind: 'weapon_damage',
             weaponId: 'kaleideod',
-            target: 3_500_000,
+            target: 1_000_000,
             icon: 'weapon',
             shortFr: 'KaléideoD',
             shortEn: 'Kaleideod',
@@ -2374,7 +2483,39 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'pendulum',
             kind: 'weapon_damage',
             weaponId: 'pendulum',
-            target: 3_500_000,
+            target: 1_000_000,
+            icon: 'weapon',
+            shortFr: 'Pendule',
+            shortEn: 'Pendulum',
+          },
+        ],
+      },
+      {
+        id: 't30_w_run_dmg',
+        kind: 'choice_or',
+        category: 'single_run',
+        icon: 'weapon',
+        weaponId: 'kaleideod',
+        target: 30_000,
+        labelFr: 'Infliger 30 000 dégâts en 1 partie (KaléideoD OU Pendule de Foucault)',
+        labelEn: 'Deal 30,000 damage in 1 run (Kaleideod OR Foucault Pendulum)',
+        shortFr: '30k / partie',
+        shortEn: '30k / run',
+        options: [
+          {
+            id: 'kaleideod',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'kaleideod',
+            target: 30_000,
+            icon: 'weapon',
+            shortFr: 'KaléideoD',
+            shortEn: 'Kaleideod',
+          },
+          {
+            id: 'pendulum',
+            kind: 'single_run_weapon_damage',
+            weaponId: 'pendulum',
+            target: 30_000,
             icon: 'weapon',
             shortFr: 'Pendule',
             shortEn: 'Pendulum',
@@ -2387,17 +2528,17 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'weapon',
         weaponId: 'pylon',
-        target: 400,
-        labelFr: 'Déclencher 400 Pylônes Tesla OU 400 Barrières 3D',
-        labelEn: 'Trigger 400 Tesla Pylons OR 400 3D Barriers',
-        shortFr: '400 Pylônes / Barrières',
-        shortEn: '400 Pylons / Barriers',
+        target: 280,
+        labelFr: 'Déclencher 280 Pylônes Tesla OU 280 Barrières 3D',
+        labelEn: 'Trigger 280 Tesla Pylons OR 280 3D Barriers',
+        shortFr: '280 Pylônes / Barrières',
+        shortEn: '280 Pylons / Barriers',
         options: [
           {
             id: 'pylon',
             kind: 'weapon_mechanic_count',
             weaponId: 'pylon',
-            target: 400,
+            target: 280,
             icon: 'weapon',
             shortFr: 'Pylônes',
             shortEn: 'Pylons',
@@ -2406,7 +2547,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'barrier_3d',
             kind: 'weapon_mechanic_count',
             weaponId: 'barrier_3d',
-            target: 400,
+            target: 280,
             icon: 'weapon',
             shortFr: 'Barrières 3D',
             shortEn: '3D Barriers',
@@ -2430,11 +2571,11 @@ export const MISSION_TIERS: MissionTierDef[] = [
         kind: 'cumulative_bosses',
         category: 'boss_hunt',
         icon: 'boss',
-        target: 40,
-        labelFr: 'Vaincre 40 Boss (toutes arènes)',
-        labelEn: 'Defeat 40 Bosses (all arenas)',
-        shortFr: '40 Boss',
-        shortEn: '40 Bosses',
+        target: 24,
+        labelFr: 'Vaincre 24 Boss (toutes arènes)',
+        labelEn: 'Defeat 24 Bosses (all arenas)',
+        shortFr: '24 Boss',
+        shortEn: '24 Bosses',
       },
       {
         id: 't30_kills',
@@ -2507,32 +2648,43 @@ export const MISSION_TIERS: MissionTierDef[] = [
   },
 ];
 
-const FACTION_TIER_OBJ_RE = /^t\d+_f_(?:cubes|tetra|torus|pylon|guardians)$/;
+const FACTION_TIER_OBJ_RE = /^t\d+_f_(?:cubes|tetra|torus|octa|pylon|guardians)$/;
 
 export function isFactionTierObjective(objId: string): boolean {
   return FACTION_TIER_OBJ_RE.test(objId);
 }
 
-// Merge historical Career kill thresholds (5k -> 1M) directly into the 30 Mission Tiers:
-// only require faction quotas for arenas already unlocked when starting the tier
-// (base: T1+, fog_desert: T2+, abyss: T3+, columns_zone: T5+, hourglass_sanctum: T6+).
+function enemyKindHomeArena(kind: EnemyKind): SpawnArenaId {
+  if (kind.startsWith('tetra_')) return 'fog_desert';
+  if (kind.startsWith('torus_')) return 'abyss';
+  if (kind.startsWith('octa_')) return 'colossal_island';
+  if (kind.startsWith('pylon_')) return 'columns_zone';
+  if (kind.startsWith('chrono_')) return 'hourglass_sanctum';
+  return 'base';
+}
+
+// Merge rescaled Career kill thresholds (1,200 -> 200,000 max) into the 30 Mission Tiers:
+// Strictly cap each tier to AT MOST 3 distinct enemy types / factions and strictly <= 200,000 cumulative kills total!
+// Only require faction quotas for arenas already unlocked when starting the tier
+// (base: T1+, fog_desert: T2+, abyss: T3+, colossal_island: T4+, columns_zone: T5+, hourglass_sanctum: T6+).
 for (const tierDef of MISSION_TIERS) {
   const killDef = KILL_PROGRESSION_TIERS[tierDef.tier - 1];
   if (!killDef) continue;
 
   tierDef.polygonReward += killDef.polygonReward;
 
-  // Replace legacy t{N}_kills choice_or objective with explicit faction quotas
+  // Replace legacy t{N}_kills choice_or objective with bounded faction quotas
   tierDef.objectives = tierDef.objectives.filter((o) => o.id !== `t${tierDef.tier}_kills`);
 
   const fmtFr = (n: number) => n.toLocaleString('fr-FR');
   const fmtEn = (n: number) => n.toLocaleString('en-US');
 
   const completedNeeded = tierDef.tier - 1;
-  const classicFactions: Array<{
+  const allFactions: Array<{
     key: string;
     arenaId: SpawnArenaId;
     unlockTier: number;
+    isGuardian?: boolean;
     icon: MissionObjectiveDef['icon'];
     labelFr: (n: number) => string;
     labelEn: (n: number) => string;
@@ -2570,6 +2722,16 @@ for (const tierDef of MISSION_TIERS) {
       shortEn: 'Toruses',
     },
     {
+      key: 'octa',
+      arenaId: 'colossal_island',
+      unlockTier: 3,
+      icon: 'octa',
+      labelFr: (n) => `Éliminer ${fmtFr(n)} Octaèdres`,
+      labelEn: (n) => `Defeat ${fmtEn(n)} Octahedra`,
+      shortFr: 'Octaèdres',
+      shortEn: 'Octahedra',
+    },
+    {
       key: 'pylon',
       arenaId: 'columns_zone',
       unlockTier: 4,
@@ -2579,40 +2741,89 @@ for (const tierDef of MISSION_TIERS) {
       shortFr: 'Pylônes',
       shortEn: 'Pylons',
     },
+    {
+      key: 'guardians',
+      arenaId: 'hourglass_sanctum',
+      unlockTier: 5,
+      isGuardian: true,
+      icon: 'hourglass',
+      labelFr: (n) => `Éliminer ${fmtFr(n)} Gardiens du Temps (÷100)`,
+      labelEn: (n) => `Defeat ${fmtEn(n)} Time Guardians (÷100)`,
+      shortFr: 'Gardiens',
+      shortEn: 'Guardians',
+    },
   ];
 
-  const unlockedClassic = classicFactions.filter((f) => f.unlockTier <= completedNeeded);
-  const perFaction = Math.ceil(killDef.requiredKills / 4);
+  const unlockedFactions = allFactions.filter((f) => f.unlockTier <= completedNeeded);
 
-  for (const f of unlockedClassic) {
+  // Collect arenas already targeted by existing kill objectives on this tier so we NEVER exceed 3 distinct factions
+  const existingKillArenas = new Set<SpawnArenaId>();
+  let customCumKillBudget = 0;
+  for (const obj of tierDef.objectives) {
+    if (obj.kind === 'cumulative_arena_kills') {
+      if (obj.arenaId) existingKillArenas.add(obj.arenaId);
+      customCumKillBudget += obj.target;
+    } else if (obj.kind === 'single_run_kills_arena') {
+      if (obj.arenaId) existingKillArenas.add(obj.arenaId);
+    } else if (obj.kind === 'cumulative_kind_kills') {
+      if (obj.enemyKind) existingKillArenas.add(enemyKindHomeArena(obj.enemyKind));
+      customCumKillBudget += obj.target;
+    } else if (obj.kind === 'choice_or' && obj.options) {
+      let maxCumOpt = 0;
+      for (const opt of obj.options) {
+        if (opt.kind === 'cumulative_arena_kills') {
+          if (opt.arenaId) existingKillArenas.add(opt.arenaId);
+          maxCumOpt = Math.max(maxCumOpt, opt.target);
+        } else if (opt.kind === 'single_run_kills_arena') {
+          if (opt.arenaId) existingKillArenas.add(opt.arenaId);
+        } else if (opt.kind === 'cumulative_kind_kills') {
+          if (opt.enemyKind) existingKillArenas.add(enemyKindHomeArena(opt.enemyKind));
+          maxCumOpt = Math.max(maxCumOpt, opt.target);
+        }
+      }
+      customCumKillBudget += maxCumOpt;
+    }
+  }
+
+  // Pick at most 3 distinct unlocked factions for this tier (prioritizing arenas already in the tier, then rotating deterministically)
+  const selectedFactions: typeof allFactions = [];
+  const selectedArenaSet = new Set<SpawnArenaId>();
+  for (const arenaId of existingKillArenas) {
+    if (selectedFactions.length >= 3) break;
+    const f = unlockedFactions.find((u) => u.arenaId === arenaId);
+    if (f && !selectedArenaSet.has(f.arenaId)) {
+      selectedFactions.push(f);
+      selectedArenaSet.add(f.arenaId);
+    }
+  }
+  const desiredCount = Math.min(3, unlockedFactions.length);
+  const rotOffset = (tierDef.tier - 1) % Math.max(1, unlockedFactions.length);
+  for (let i = 0; i < unlockedFactions.length && selectedFactions.length < desiredCount; i++) {
+    const f = unlockedFactions[(rotOffset + i) % unlockedFactions.length];
+    if (!selectedArenaSet.has(f.arenaId)) {
+      selectedFactions.push(f);
+      selectedArenaSet.add(f.arenaId);
+    }
+  }
+
+  const remainingQuota = Math.max(300, Math.min(200_000, killDef.requiredKills) - customCumKillBudget);
+  const rawPerFaction = remainingQuota / Math.max(1, selectedFactions.length);
+  const snapStep = rawPerFaction >= 10_000 ? 100 : rawPerFaction >= 1_000 ? 50 : 10;
+  const perFaction = Math.max(100, Math.floor(rawPerFaction / snapStep) * snapStep);
+
+  for (const f of selectedFactions) {
+    const target = f.isGuardian ? Math.max(1, Math.floor(perFaction / 100)) : perFaction;
     tierDef.objectives.push({
       id: `t${tierDef.tier}_f_${f.key}`,
       kind: 'cumulative_arena_kills',
       category: 'cumulative',
-      target: perFaction,
+      target,
       icon: f.icon,
       arenaId: f.arenaId,
-      labelFr: f.labelFr(perFaction),
-      labelEn: f.labelEn(perFaction),
+      labelFr: f.labelFr(target),
+      labelEn: f.labelEn(target),
       shortFr: f.shortFr,
       shortEn: f.shortEn,
-    });
-  }
-
-  // Time Guardians (÷100) only once Hourglass Sanctum (unlockTier=5) is unlocked (Tier 6+)
-  if (5 <= completedNeeded) {
-    const guardianTarget = Math.max(1, Math.round(Math.ceil(killDef.requiredKills / 4) / 100));
-    tierDef.objectives.push({
-      id: `t${tierDef.tier}_f_guardians`,
-      kind: 'cumulative_arena_kills',
-      category: 'cumulative',
-      target: guardianTarget,
-      icon: 'hourglass',
-      arenaId: 'hourglass_sanctum',
-      labelFr: `Éliminer ${fmtFr(guardianTarget)} Gardiens du Temps (÷100)`,
-      labelEn: `Defeat ${fmtEn(guardianTarget)} Time Guardians (÷100)`,
-      shortFr: 'Gardiens',
-      shortEn: 'Guardians',
     });
   }
 }
@@ -2652,6 +2863,7 @@ export function createDefaultMissionStore(): MissionProgressStore {
     cumulativeArenaBosses: emptyArenaRecord(),
     cumulativeStructuresBuilt: 0,
     cumulativeWeaponDamage: {},
+    bestSingleRunWeaponDamage: {},
     cumulativeWeaponMechanics: {},
     bestSurviveTimeByWeapon: {},
     bestSingleRunKillsByArena: emptyArenaRecord(),
@@ -2695,6 +2907,8 @@ function seedLegacyLeafProgress(
       return Math.min(target, legacy.cumulativeStructuresBuilt);
     case 'weapon_damage':
       return Math.min(target, weaponId ? legacy.cumulativeWeaponDamage[weaponId] ?? 0 : 0);
+    case 'single_run_weapon_damage':
+      return Math.min(target, weaponId ? legacy.bestSingleRunWeaponDamage?.[weaponId] ?? 0 : 0);
     case 'weapon_mechanic_count':
       return Math.min(target, weaponId ? legacy.cumulativeWeaponMechanics[weaponId] ?? 0 : 0);
     case 'weapon_survive_time':
@@ -2795,6 +3009,7 @@ export function loadMissionStore(): MissionProgressStore {
       cumulativeArenaBosses: mergeArena(p.cumulativeArenaBosses),
       cumulativeStructuresBuilt: Math.max(0, Math.floor(Number(p.cumulativeStructuresBuilt) || 0)),
       cumulativeWeaponDamage: cleanWeaponRec(p.cumulativeWeaponDamage),
+      bestSingleRunWeaponDamage: cleanWeaponRec(p.bestSingleRunWeaponDamage),
       cumulativeWeaponMechanics: cleanWeaponRec(p.cumulativeWeaponMechanics),
       bestSurviveTimeByWeapon: cleanWeaponRec(p.bestSurviveTimeByWeapon),
       bestSingleRunKillsByArena: mergeArena(p.bestSingleRunKillsByArena),
@@ -3123,6 +3338,7 @@ interface RunBudget {
   remArenaBosses: Record<SpawnArenaId, number>;
   remStructures: number;
   remWeaponDamage: Record<string, number>;
+  runWeaponDamage: Record<string, number>;
   remWeaponMechanics: Record<string, number>;
   runWeaponTimeSec: Record<string, number>;
 }
@@ -3273,6 +3489,15 @@ function applyLeafBudget(
       return { completed: next >= target, consumed };
     }
 
+    case 'single_run_weapon_damage': {
+      const prev = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
+      if (prev >= target) return { completed: true, consumed };
+      const runDmg = weaponId ? Math.floor(budget.runWeaponDamage[weaponId] ?? 0) : 0;
+      const next = Math.max(prev, Math.min(target, runDmg));
+      if (next > 0) objProg[progressKey] = next;
+      return { completed: runDmg >= target, consumed };
+    }
+
     case 'weapon_mechanic_count': {
       const have = Math.max(0, Math.floor(objProg[progressKey] ?? 0));
       if (have >= target) return { completed: true, consumed };
@@ -3406,13 +3631,22 @@ export function applyMissionRunBudget(
   }
 
   const nextWeaponDamage: Partial<Record<WeaponId, number>> = { ...prevStore.cumulativeWeaponDamage };
+  const nextBestSingleRunWeaponDamage: Partial<Record<WeaponId, number>> = {
+    ...(prevStore.bestSingleRunWeaponDamage ?? {}),
+  };
   const remWeaponDamage: Record<string, number> = {};
+  const runWeaponDamage: Record<string, number> = {};
   if (telemetry.damageByWeapon) {
     for (const [w, v] of Object.entries(telemetry.damageByWeapon)) {
       const n = Math.max(0, Math.floor(Number(v) || 0));
       if (n > 0) {
         nextWeaponDamage[w as WeaponId] = (nextWeaponDamage[w as WeaponId] ?? 0) + n;
+        nextBestSingleRunWeaponDamage[w as WeaponId] = Math.max(
+          nextBestSingleRunWeaponDamage[w as WeaponId] ?? 0,
+          n
+        );
         remWeaponDamage[w] = n;
+        runWeaponDamage[w] = n;
       }
     }
   }
@@ -3458,6 +3692,7 @@ export function applyMissionRunBudget(
     },
     remStructures: runStructures,
     remWeaponDamage,
+    runWeaponDamage,
     remWeaponMechanics,
     runWeaponTimeSec,
   };
@@ -3580,6 +3815,7 @@ export function applyMissionRunBudget(
     },
     cumulativeStructuresBuilt: prevStore.cumulativeStructuresBuilt + runStructures,
     cumulativeWeaponDamage: nextWeaponDamage,
+    bestSingleRunWeaponDamage: nextBestSingleRunWeaponDamage,
     cumulativeWeaponMechanics: nextWeaponMechanics,
     bestSurviveTimeByWeapon: nextBestWeaponSurv,
     bestSingleRunKillsByArena: {

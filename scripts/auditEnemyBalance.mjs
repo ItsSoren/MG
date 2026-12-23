@@ -1,5 +1,6 @@
 import { constrainToArena } from '../src/game/arenaTopology.ts';
-import { ARENA_BOSSES, WEAPON_DEFS, buildRunConfig, evaluateSynergies } from '../src/game/catalog.ts';
+import { ARENA_BOSSES, WEAPON_DEFS, buildRunConfig, computeMissionTierThreat, evaluateSynergies } from '../src/game/catalog.ts';
+import { computeMeritBonuses, createDefaultMeritStore } from '../src/game/merits.ts';
 import { MonolithEngine } from '../src/game/monolithEngine.ts';
 import { SPAWN_ARENAS } from '../src/game/progression.ts';
 import { gameAudio } from '../src/game/sound.ts';
@@ -196,9 +197,12 @@ const DIRS = 16;
 const DIR_COS = Array.from({ length: DIRS }, (_, i) => Math.cos((i / DIRS) * Math.PI * 2));
 const DIR_SIN = Array.from({ length: DIRS }, (_, i) => Math.sin((i / DIRS) * Math.PI * 2));
 
-function runPlayedSim(arenaId, seedWord, maxDurationSec = 720) {
-  const cfg = buildRunConfig(seedWord, 'lance', 'chaos', undefined, { arenaId });
-  cfg.weaponTree = createDefaultWeaponTreeStore();
+function runPlayedSim(arenaId, seedWord, maxDurationSec = 720, opts = {}) {
+  const cfg = buildRunConfig(seedWord, 'lance', 'chaos', opts.meritBonuses, {
+    arenaId,
+    missionTier: opts.missionTier ?? 1,
+  });
+  cfg.weaponTree = opts.weaponTree ?? createDefaultWeaponTreeStore();
   const engine = new MonolithEngine(cfg);
   engine.startPointer(0, 0);
 
@@ -414,3 +418,92 @@ for (const arena of SPAWN_ARENAS) {
       `| Kills: ${avgKills} | Boss: ${avgBosses} | @5m: Lv.${r1.levelAt5m ?? '-'} Enn.${r1.enemiesAt5m ?? '-'}\n`
   );
 }
+
+// =============================================================================
+// 3. v03.16.000 PROGRESSION GAP & TIER ESCALATION AUDIT (T1 0% vs T10 1% vs T28 75%)
+// =============================================================================
+function makeUpgradeProfile(kind) {
+  const merits = createDefaultMeritStore();
+  const tree = createDefaultWeaponTreeStore();
+  if (kind === '1pct') {
+    merits.sockets.might = ['normal'];
+    tree.weaponRanks.lance = 1;
+  } else if (kind === '75pct') {
+    // Legal 75% veteran profile obeying MERIT_MAX_CAPS (4/5 ult, 7/10 pow, 19/50 norm) + Lv.11 Mastery (73% of Lv.15)
+    merits.sockets.might = ['ultimate', 'powerful', 'powerful', 'normal', 'normal'];
+    merits.sockets.haste = ['ultimate', 'powerful', 'powerful', 'normal', 'normal'];
+    merits.sockets.vitality = ['ultimate', 'powerful', 'normal', 'normal', 'normal'];
+    merits.sockets.siphon = ['ultimate', 'powerful', 'normal', 'normal'];
+    merits.sockets.amplitude = ['powerful', 'normal', 'normal', 'normal'];
+    merits.sockets.velocity = ['normal', 'normal', 'normal', 'normal'];
+    merits.sockets.compression = ['normal', 'normal', 'normal'];
+    for (const wid of Object.keys(WEAPON_DEFS)) {
+      tree.weaponRanks[wid] = 11;
+    }
+  }
+  return { meritBonuses: computeMeritBonuses(merits, 100), weaponTree: tree };
+}
+
+function measureProfileDps(missionTier, profile) {
+  const ms = MILESTONES[1]; // 5m reference build
+  const cfg = buildRunConfig('ALPHA', 'lance', 'chaos', profile.meritBonuses, { arenaId: 'base', missionTier });
+  cfg.weaponTree = profile.weaponTree;
+  const e = new MonolithEngine(cfg);
+  e.elapsedSec = ms.sec;
+  e.level = ms.level;
+  e.bossesDefeated = ms.bossesDefeated;
+  e.weaponRanks = { ...ms.weapons };
+  e.weaponVariants = { ...ms.variants };
+  e.weaponUltimates = { ...ms.ultimates };
+  e.passiveRanks = { ...ms.passives };
+  e.godMode = true;
+  e.enemies.length = 0;
+  const dummy = e.spawnEnemyAt('cube_scout', 5.5, 0, false, false, { disableRandomModifier: true });
+  Object.assign(dummy, { hp: 1e8, maxHp: 1e8, isBoss: true, radius: 2.2 });
+  let totalDmg = 0;
+  const origDmg = e.damageEnemy.bind(e);
+  e.damageEnemy = (t, ...args) => {
+    const before = t.hp;
+    origDmg(t, ...args);
+    totalDmg += Math.max(0, before - t.hp);
+  };
+  const dt = 1 / 30;
+  for (let i = 0; i < 300; i++) {
+    e.enemies.length = 1;
+    dummy.x = 5.5;
+    dummy.z = 0;
+    e.step(dt, 16 / 9);
+  }
+  return { dps: totalDmg / 10, maxHp: e.maxHp };
+}
+
+console.log('=== v03.16.000 — AUDIT ECART DE PUISSANCE & MENACE PAR PALIER (mot 5 lettres "ALPHA") ===');
+const p0 = makeUpgradeProfile('0pct');
+const p1 = makeUpgradeProfile('1pct');
+const p75 = makeUpgradeProfile('75pct');
+const dT1 = measureProfileDps(1, p0);
+const dT28 = measureProfileDps(28, p75);
+const powerRatio = dT28.dps / Math.max(1, dT1.dps);
+const hpRatio = dT28.maxHp / Math.max(1, dT1.maxHp);
+console.log(
+  `  Puissance 5m : T1 (0%) DPS=${Math.round(dT1.dps)} PV=${Math.round(dT1.maxHp)} | ` +
+    `T28 (75%) DPS=${Math.round(dT28.dps)} PV=${Math.round(dT28.maxHp)} => Ratio DPS x${powerRatio.toFixed(2)}, PV x${hpRatio.toFixed(2)}`
+);
+for (const [label, tier, profile, word] of [
+  ['Palier 1  ( 0% upg) · ALPHA (5L)', 1, p0, 'ALPHA'],
+  ['Palier 1  ( 0% upg) · INFINITY (8L)', 1, p0, 'INFINITY'],
+  ['Palier 10 ( 1% upg) · ALPHA (5L)', 10, p1, 'ALPHA'],
+  ['Palier 28 (75% upg) · ALPHA (5L)', 28, p75, 'ALPHA'],
+]) {
+  const threat = computeMissionTierThreat(tier);
+  const r = runPlayedSim('base', word, 660, {
+    missionTier: tier,
+    meritBonuses: profile.meritBonuses,
+    weaponTree: profile.weaponTree,
+  });
+  console.log(
+    `  ${label.padEnd(37)} | Menace HPx${threat.hpMult.toFixed(2)} DMGx${threat.dmgMult.toFixed(2)} Eli+${Math.round(threat.eliteBonus * 100)}% ` +
+      `| Survie ${fmtClock(r.elapsedSec)} | Kills ${String(r.kills).padStart(4)} | Boss ${r.bosses} | Lv.${r.level}`
+  );
+}
+
