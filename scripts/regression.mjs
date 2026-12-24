@@ -3672,9 +3672,9 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     console.log('Mission tier faction arena unlock invariant OK (no P0 soft-lock)');
   }
 
-  // v03.13.000 -> v03.16.000 regression guard: version bump + solo-only micro-hitstop + v03.16 difficulty/mutations/HUD
+  // v03.13.000 -> v03.17.000 regression guard: version bump + solo-only micro-hitstop + v03.16 difficulty/mutations/HUD
   {
-    assert.equal(GAME_VERSION, 'v03.16.000', `expected GAME_VERSION v03.16.000, got ${GAME_VERSION}`);
+    assert.equal(GAME_VERSION, 'v03.17.000', `expected GAME_VERSION v03.17.000, got ${GAME_VERSION}`);
 
     // Solo boss execution triggers bounded micro-hitstop (<= 45ms) and decays cleanly without stalling
     const eSolo = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));

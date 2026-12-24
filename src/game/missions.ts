@@ -982,11 +982,11 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'endurance',
         icon: 'pylon',
         arenaId: 'columns_zone',
-        target: 600,
-        labelFr: 'Survivre 10 min (600s) aux Pylônes',
-        labelEn: 'Survive 10 min (600s) in The Pylons',
-        shortFr: 'Pylônes 10m',
-        shortEn: 'Pylons 10m',
+        target: 420,
+        labelFr: 'Survivre 7 min (420s) aux Pylônes',
+        labelEn: 'Survive 7 min (420s) in The Pylons',
+        shortFr: 'Pylônes 7m',
+        shortEn: 'Pylons 7m',
       },
     ],
   },
@@ -1172,7 +1172,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Dégâts ciblés, survie armée et déploiement intensif de Pylônes',
     subtitleEn: 'Targeted weapon damage, armed survival, and heavy Pylon deployment',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 20000,
+    polygonReward: 34000,
     objectives: [
       {
         id: 't21_w_dmg',
@@ -1323,7 +1323,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Barrières 3D, mortiers monolithiques et combat rapproché orbital',
     subtitleEn: '3D Barriers, monolithic mortars, and orbital melee dominance',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 22000,
+    polygonReward: 36000,
     objectives: [
       {
         id: 't22_w_barrier',
@@ -1442,7 +1442,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Maîtrise des faisceaux optiques, lentilles solaires et prismes',
     subtitleEn: 'Master optical beams, solar lenses, and refracting prisms',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 24000,
+    polygonReward: 38000,
     objectives: [
       {
         id: 't23_w_dmg',
@@ -1613,7 +1613,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Balayages du Pendule, lames tournoyantes et endurance agile',
     subtitleEn: 'Pendulum sweeps, spinning blades, and agile endurance',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 26000,
+    polygonReward: 40000,
     objectives: [
       {
         id: 't24_w_dmg',
@@ -1732,7 +1732,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Focus 4D, Singularités gravitationnelles et miroirs temporels',
     subtitleEn: 'Focus 4D, gravitational singularities, and temporal mirrors',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 28000,
+    polygonReward: 42000,
     objectives: [
       {
         id: 't25_w_dmg',
@@ -1903,7 +1903,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Coupes orthogonales, ondes sismiques et résonance fractale',
     subtitleEn: 'Orthogonal slices, seismic waves, and fractal resonance',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 30000,
+    polygonReward: 45000,
     objectives: [
       {
         id: 't26_w_guillotine',
@@ -2022,7 +2022,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Drones sentinelles, clones temporels et minage massif',
     subtitleEn: 'Sentinel drones, temporal clones, and heavy minefields',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 33000,
+    polygonReward: 48000,
     objectives: [
       {
         id: 't27_w_dmg',
@@ -2170,7 +2170,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Surcharge électrique, survie fortifiée et construction colossale',
     subtitleEn: 'Electric overload, fortified endurance, and colossal construction',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 36000,
+    polygonReward: 52000,
     objectives: [
       {
         id: 't28_w_dmg',
@@ -2294,10 +2294,10 @@ export const MISSION_TIERS: MissionTierDef[] = [
     icon: 'endurance',
     titleFr: 'Épreuve de Survie Ultime',
     titleEn: 'Ultimate Survival Trial',
-    subtitleFr: 'Douze minutes de tenue armée, puissance solaire et chasse aux colosses',
-    subtitleEn: 'Twelve minutes of armed survival, solar devastation, and boss hunting',
+    subtitleFr: 'Huit minutes de tenue armée, puissance solaire et chasse aux colosses',
+    subtitleEn: 'Eight minutes of armed survival, solar devastation, and boss hunting',
     primaryCategory: 'endurance',
-    polygonReward: 42000,
+    polygonReward: 58000,
     objectives: [
       {
         id: 't29_w_surv',
@@ -2305,17 +2305,17 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'weapon_mastery',
         icon: 'endurance',
         weaponId: 'lance',
-        target: 720,
-        labelFr: 'Survivre 12:00 avec Lance Vecteur OU Égide',
-        labelEn: 'Survive 12:00 with Vector Lance OR Aegis',
-        shortFr: '12:00 Lance / Égide',
-        shortEn: '12:00 Lance / Aegis',
+        target: 480,
+        labelFr: 'Survivre 8:00 avec Lance Vecteur OU Égide',
+        labelEn: 'Survive 8:00 with Vector Lance OR Aegis',
+        shortFr: '8:00 Lance / Égide',
+        shortEn: '8:00 Lance / Aegis',
         options: [
           {
             id: 'lance',
             kind: 'weapon_survive_time',
             weaponId: 'lance',
-            target: 720,
+            target: 480,
             icon: 'weapon',
             shortFr: 'Lance',
             shortEn: 'Lance',
@@ -2324,7 +2324,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
             id: 'scythe',
             kind: 'weapon_survive_time',
             weaponId: 'scythe',
-            target: 720,
+            target: 480,
             icon: 'weapon',
             shortFr: 'Égide',
             shortEn: 'Aegis',
@@ -2456,7 +2456,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
     subtitleFr: 'Consécration absolue : arsenal maîtrisé, forteresse et survie aux Pylônes',
     subtitleEn: 'Absolute mastery: apex weaponry, fortress engineering, and Pylons endurance',
     primaryCategory: 'weapon_mastery',
-    polygonReward: 60000,
+    polygonReward: 72000,
     objectives: [
       {
         id: 't30_w_dmg',
@@ -2560,11 +2560,11 @@ export const MISSION_TIERS: MissionTierDef[] = [
         category: 'endurance',
         icon: 'pylon',
         arenaId: 'columns_zone',
-        target: 720,
-        labelFr: 'Survivre 12:00 dans Les Pylônes en 1 partie',
-        labelEn: 'Survive 12:00 in The Pylons in 1 run',
-        shortFr: '12:00 Les Pylônes',
-        shortEn: '12:00 The Pylons',
+        target: 420,
+        labelFr: 'Survivre 7:00 dans Les Pylônes en 1 partie',
+        labelEn: 'Survive 7:00 in The Pylons in 1 run',
+        shortFr: '7:00 Les Pylônes',
+        shortEn: '7:00 The Pylons',
       },
       {
         id: 't30_bosses',
@@ -3293,7 +3293,7 @@ export function getTierUnlocks(tier: number): TierUnlockSummary {
   const arenas = SPAWN_ARENAS.filter(
     (a) => a.unlockLevel > 1 && getUnlockTierForLevel(a.unlockLevel) === tier
   ).map((a) => a.id);
-  const starters = FIVE_STARTER_WEAPONS.filter(
+  const starters = (Object.keys(STARTER_UNLOCK_LEVELS) as WeaponId[]).filter(
     (w) => getUnlockTierForLevel(STARTER_UNLOCK_LEVELS[w]) === tier
   );
   const constellations = (Object.keys(CONSTELLATION_UNLOCK_LEVELS) as MeritSkillId[]).filter(

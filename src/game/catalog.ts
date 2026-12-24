@@ -94,7 +94,7 @@ export interface WeaponPowerRating {
 
 export const WEAPON_POWER_RATINGS: Record<WeaponId, WeaponPowerRating> = {
   // Common (Accessible, direct, high single-target / focused DPS)
-  lance: { score: 48, damageScale: 1.15, cooldownScale: 1.0, ratingTitle: 'Core Projectile' },
+  lance: { score: 48, damageScale: 1.38, cooldownScale: 1.0, ratingTitle: 'Core Projectile' },
   cube_volley: { score: 54, damageScale: 1.22, cooldownScale: 1.0, ratingTitle: 'Multi-Spread' },
   disc: { score: 58, damageScale: 1.32, cooldownScale: 1.0, ratingTitle: 'Kinetic Ricochet' },
   trail: { score: 52, damageScale: 0.78, cooldownScale: 1.0, ratingTitle: 'Ground Vector' },
@@ -102,7 +102,7 @@ export const WEAPON_POWER_RATINGS: Record<WeaponId, WeaponPowerRating> = {
 
   // Rare (Tactical, sustained, multi-angle coverage)
   laser: { score: 65, damageScale: 0.66, cooldownScale: 1.0, ratingTitle: 'Continuous Beam' },
-  orbit: { score: 68, damageScale: 0.95, cooldownScale: 1.0, ratingTitle: 'Orbital Ward' },
+  orbit: { score: 68, damageScale: 1.85, cooldownScale: 1.0, ratingTitle: 'Orbital Ward' },
   familiar: { score: 66, damageScale: 0.84, cooldownScale: 1.0, ratingTitle: 'Autonomous Drone' },
   star_boomerang: { score: 67, damageScale: 1.52, cooldownScale: 1.0, ratingTitle: 'Recurve Projectile' },
   tesseract_mines: { score: 70, damageScale: 1.14, cooldownScale: 1.05, ratingTitle: 'Spatial Traps' },
@@ -111,7 +111,7 @@ export const WEAPON_POWER_RATINGS: Record<WeaponId, WeaponPowerRating> = {
   // Epic (Devastating area control, heavy crowd management, fortified)
   quake: { score: 82, damageScale: 0.96, cooldownScale: 1.25, ratingTitle: 'Seismic Shockwave' },
   mortar: { score: 80, damageScale: 1.32, cooldownScale: 1.15, ratingTitle: 'Vertical Bombardment' },
-  pylon: { score: 84, damageScale: 1.08, cooldownScale: 1.10, ratingTitle: 'Tesla Node Grid' },
+  pylon: { score: 84, damageScale: 1.42, cooldownScale: 0.98, ratingTitle: 'Tesla Node Grid' },
   pendulum: { score: 83, damageScale: 0.92, cooldownScale: 1.12, ratingTitle: 'Kinetic Resonator' },
   diapason: { score: 85, damageScale: 0.28, cooldownScale: 1.18, ratingTitle: 'Harmonic Pulse' },
   guillotine: { score: 86, damageScale: 1.40, cooldownScale: 1.20, ratingTitle: 'Orthogonal Execution' },
@@ -121,7 +121,7 @@ export const WEAPON_POWER_RATINGS: Record<WeaponId, WeaponPowerRating> = {
   scythe: { score: 94, damageScale: 1.24, cooldownScale: 1.10, ratingTitle: 'Reactive Aegis' },
   vortex: { score: 95, damageScale: 0.98, cooldownScale: 1.20, ratingTitle: 'Gravitational Singularity' },
   prism_array: { score: 93, damageScale: 1.75, cooldownScale: 0.95, ratingTitle: 'Bifrost Refractor' },
-  minkowski: { score: 96, damageScale: 0.90, cooldownScale: 1.10, ratingTitle: 'Spacetime Mirror' },
+  minkowski: { score: 96, damageScale: 1.25, cooldownScale: 1.02, ratingTitle: 'Spacetime Mirror' },
   hyperfold: { score: 98, damageScale: 0.94, cooldownScale: 1.15, ratingTitle: '4D Spatial Fold' },
   solar_beam: { score: 97, damageScale: 0.98, cooldownScale: 1.20, ratingTitle: 'Celestial Ray' },
   kaleideod: { score: 99, damageScale: 0.92, cooldownScale: 1.15, ratingTitle: 'Hyperdimensional Matrix' },
@@ -2780,10 +2780,11 @@ export function getPlayerFormDescription(tier: PlayerFormTier): string {
  * Every core player stat has its own dedicated synergy with a single clear focus and an explicit compromise.
  */
 export function evaluateSynergies(
-  _weaponRanks: Partial<Record<WeaponId, number>>,
+  weaponRanks: Partial<Record<WeaponId, number>>,
   passiveRanks: Partial<Record<PassiveId, number>>
 ): SynergyInfo[] {
   const has = (id: PassiveId) => (passiveRanks[id] ?? 0) > 0;
+  const hasW = (id: WeaponId) => (weaponRanks[id] ?? 0) > 0;
 
   return [
     {
@@ -2798,33 +2799,33 @@ export function evaluateSynergies(
       id: 'syn_overclock',
       rarity: 'epic',
       description: '4D Harmony',
-      weaponHint: 'Cadence + Echo',
+      weaponHint: 'Cadence + Echo / Lance + Disc',
       bonusText: '+30% global fire rate · -12% global damage',
-      active: has('passive_reload') && has('passive_echo'),
+      active: (has('passive_reload') && has('passive_echo')) || (hasW('lance') && hasW('disc')),
     },
     {
       id: 'syn_kinetics',
       rarity: 'rare',
       description: 'Kinetic Flux',
-      weaponHint: 'Cadence + Amplitude',
+      weaponHint: 'Cadence + Amplitude / Orbit + Trail',
       bonusText: '+30% move speed · +12% damage taken',
-      active: has('passive_reload') && has('passive_area'),
+      active: (has('passive_reload') && has('passive_area')) || (hasW('orbit') && hasW('trail')),
     },
     {
       id: 'syn_amplitude',
       rarity: 'common',
       description: 'Spatial Dilation',
-      weaponHint: 'Might + Amplitude',
+      weaponHint: 'Might + Amplitude / Pylon + Barrier',
       bonusText: '+16% area & reach · -12% move speed',
-      active: has('passive_damage') && has('passive_area'),
+      active: (has('passive_damage') && has('passive_area')) || (hasW('pylon') && hasW('barrier_3d')),
     },
     {
       id: 'syn_precision',
       rarity: 'epic',
       description: 'Prismatic Focus',
-      weaponHint: 'Precision + Echo',
+      weaponHint: 'Precision + Echo / Minkowski + Vortex',
       bonusText: '+24% crit chance · -15% area & reach',
-      active: has('passive_crit') && has('passive_echo'),
+      active: (has('passive_crit') && has('passive_echo')) || (hasW('minkowski') && hasW('vortex')),
     },
     {
       id: 'syn_survival',
@@ -2888,28 +2889,28 @@ export function getSynergyLocalizedText(
       case 'syn_overclock':
         return {
           description: 'Harmonie 4D',
-          hint: 'Cadence + Écho',
+          hint: 'Cadence + Écho / Lance + Disque',
           bonusText: '+30% cadence globale · -12% dégâts globaux',
           rarityLabel,
         };
       case 'syn_kinetics':
         return {
           description: 'Flux Cinétique',
-          hint: 'Cadence + Amplitude',
+          hint: 'Cadence + Amplitude / Orbite + Sillage',
           bonusText: '+30% vitesse · +12% dégâts subis',
           rarityLabel,
         };
       case 'syn_amplitude':
         return {
           description: 'Dilatation Spatiale',
-          hint: 'Force + Amplitude',
+          hint: 'Force + Amplitude / Pylône + Barrière',
           bonusText: '+16% zone & portée · -12% vitesse',
           rarityLabel,
         };
       case 'syn_precision':
         return {
           description: 'Fureur Prismatique',
-          hint: 'Précision + Écho',
+          hint: 'Précision + Écho / Minkowski + Vortex',
           bonusText: '+24% chance critique · -15% zone & portée',
           rarityLabel,
         };
