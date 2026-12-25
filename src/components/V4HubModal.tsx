@@ -5,15 +5,20 @@ import {
   V4_CONTRACT_REROLL_COST,
   V4_CORE_ARCHETYPES,
   V4_CORE_MAX_LEVEL,
+  V4_CORE_SYNTHESIS_COST,
+  V4_MAX_CORE_INVENTORY,
   aggregateRunModifiers,
   claimV4Contract,
+  convertPolygonsToShards,
   equipCore,
   getArenaVariantDef,
   getCoreEffectiveStats,
   getCoreSalvageValue,
   getCoreUpgradeCost,
+  getPrismConverterStatus,
   rerollV4Contracts,
   salvageCore,
+  synthesizeRandomCore,
   toggleRunModifier,
   unequipCore,
   upgradeCore,
@@ -29,7 +34,7 @@ import { WEAPON_DEFS } from '../game/catalog';
 import { getWeaponBaseText } from '../game/weaponLocalization';
 import { gameAudio } from '../game/sound';
 
-export type V4HubTab = 'contracts' | 'cores' | 'calibration';
+export type V4HubTab = 'contracts' | 'cores' | 'calibration' | 'converter';
 
 interface V4HubModalProps {
   isOpen: boolean;
@@ -38,6 +43,7 @@ interface V4HubModalProps {
   v4Store: V4MetaStore;
   onUpdateV4Store: (next: V4MetaStore) => void;
   completedTier: number;
+  availablePolygons?: number;
   onAwardPolygons: (amount: number) => void;
   onOpenRoadmap?: () => void;
   lang: Language;
@@ -92,12 +98,14 @@ export function V4HubModal({
   v4Store,
   onUpdateV4Store,
   completedTier,
+  availablePolygons = 0,
   onAwardPolygons,
   onOpenRoadmap,
   lang,
 }: V4HubModalProps) {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<V4HubTab>(initialTab);
+  const [lastSynthesizedCore, setLastSynthesizedCore] = useState<V4CoreInstance | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -113,6 +121,11 @@ export function V4HubModal({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
+
+  const converterStatus = useMemo(
+    () => getPrismConverterStatus(v4Store),
+    [v4Store],
+  );
 
   const modAgg = useMemo(
     () => aggregateRunModifiers(v4Store.selectedRunModifierIds),
@@ -357,7 +370,7 @@ export function V4HubModal({
         </div>
 
         {/* Tab Bar */}
-        <div className="grid grid-cols-3 divide-x-2 divide-[#0E0E10] border-b-2 border-[#0E0E10] bg-[#FFFFFF] shrink-0">
+        <div className="grid grid-cols-2 sm:grid-cols-4 divide-x-2 divide-y sm:divide-y-0 divide-[#0E0E10] border-b-2 border-[#0E0E10] bg-[#FFFFFF] shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('contracts')}
@@ -407,6 +420,23 @@ export function V4HubModal({
             {v4Store.selectedRunModifierIds.length > 0 && (
               <span className="px-1.5 py-0.5 text-[9px] font-mono font-black bg-[#D97706] text-[#FFFFFF] tabular-nums">
                 {v4Store.selectedRunModifierIds.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('converter')}
+            className={`relative flex items-center justify-center gap-1.5 px-2 py-2.5 text-[11px] sm:text-xs font-display font-black uppercase tracking-wide transition-colors cursor-pointer ${
+              activeTab === 'converter'
+                ? 'bg-[#0E0E10] text-[#FFFFFF]'
+                : 'bg-[#FFFFFF] hover:bg-[#ECECE8] text-[#0E0E10]'
+            }`}
+          >
+            <span className="truncate">{t('v4TabConverter')}</span>
+            {converterStatus.remaining > 0 && (
+              <span className="px-1.5 py-0.5 text-[9px] font-mono font-black bg-[#0284C7] text-[#FFFFFF] tabular-nums">
+                {converterStatus.remaining}
               </span>
             )}
           </button>
@@ -752,6 +782,149 @@ export function V4HubModal({
                     </button>
                   );
                 })}
+              </div>
+            </>
+          )}
+
+          {/* TAB 4: CONVERTISSEUR DE PRISME */}
+          {activeTab === 'converter' && (
+            <>
+              <div>
+                <h3 className="font-display font-black text-sm sm:text-base text-[#0E0E10]">
+                  {t('v4ConverterTitle')}
+                </h3>
+                <p className="text-[11px] text-[#52525B]">{t('v4ConverterSubtitle')}</p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Panel A: Polygons -> Prism Shards */}
+                <div className="border-2 border-[#0E0E10] bg-[#FFFFFF] p-4 shadow-[0_3px_0_#0E0E10] flex flex-col justify-between gap-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-black uppercase tracking-wider text-[#52525B]">
+                        {t('v4ConverterDailyLabel')}
+                      </span>
+                      <span className="px-1.5 py-0.5 border border-[#0E0E10] bg-[#E0F2FE] text-[#0369A1] font-mono text-[10px] font-black tabular-nums">
+                        {converterStatus.usedToday}/{converterStatus.limit}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 py-1">
+                      {Array.from({ length: converterStatus.limit }).map((_, i) => (
+                        <div
+                          key={i}
+                          className={`h-2.5 flex-1 border border-[#0E0E10] ${
+                            i < converterStatus.usedToday ? 'bg-[#0284C7]' : 'bg-[#F4F4F5]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+
+                    <div className="flex items-center justify-center gap-3 py-3 border-y border-dashed border-[#0E0E10]/30">
+                      <div className="flex items-center gap-1.5 font-mono text-sm font-black text-[#0E0E10] tabular-nums">
+                        <PolygonResourceIcon className="w-4 h-4" />
+                        <span>{converterStatus.nextPolygonCost.toLocaleString(isFr ? 'fr-FR' : 'en-US')}</span>
+                      </div>
+                      <span className="font-mono text-xs font-black text-[#52525B]">→</span>
+                      <div className="flex items-center gap-1.5 font-mono text-sm font-black text-[#0284C7] tabular-nums">
+                        <PrismShardIcon className="w-4 h-4" />
+                        <span>+{converterStatus.shardsPerConversion}</span>
+                      </div>
+                    </div>
+
+                    <div className="text-[10px] font-mono text-[#52525B] flex items-center justify-between">
+                      <span>{isFr ? 'Disponible' : 'Available'}</span>
+                      <span className="font-black text-[#0E0E10] tabular-nums">
+                        {Math.floor(availablePolygons).toLocaleString(isFr ? 'fr-FR' : 'en-US')} Poly
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={converterStatus.remaining <= 0 || availablePolygons < converterStatus.nextPolygonCost}
+                    onClick={() => {
+                      const res = convertPolygonsToShards(v4Store, availablePolygons);
+                      if (res.ok) {
+                        onAwardPolygons(-res.polygonCost);
+                        onUpdateV4Store(res.nextStore);
+                        gameAudio.playUiClick();
+                      }
+                    }}
+                    className={`w-full py-2.5 border-2 border-[#0E0E10] font-display font-black text-xs uppercase tracking-wider transition-colors ${
+                      converterStatus.remaining > 0 && availablePolygons >= converterStatus.nextPolygonCost
+                        ? 'bg-[#0284C7] hover:bg-[#0369A1] text-[#FFFFFF] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] cursor-pointer'
+                        : 'bg-[#E4E4E7] text-[#71717A] cursor-not-allowed'
+                    }`}
+                  >
+                    {converterStatus.remaining <= 0 ? t('v4ConverterLimitReached') : t('v4ConverterConvertBtn')}
+                  </button>
+                </div>
+
+                {/* Panel B: Shards -> Synthesize 4D Core */}
+                <div className="border-2 border-[#0E0E10] bg-[#FFFFFF] p-4 shadow-[0_3px_0_#0E0E10] flex flex-col justify-between gap-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display font-black text-xs uppercase text-[#0E0E10]">
+                        {t('v4ConverterSynthesizeTitle')}
+                      </span>
+                      <span className="px-1.5 py-0.5 border border-[#0E0E10] bg-[#F4F4F5] text-[#0E0E10] font-mono text-[10px] font-black tabular-nums">
+                        {v4Store.cores.length}/{V4_MAX_CORE_INVENTORY}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#52525B] leading-snug">
+                      {t('v4ConverterSynthesizeDesc')}
+                    </p>
+
+                    <div className="flex items-center justify-center gap-2 py-3 border-y border-dashed border-[#0E0E10]/30 font-mono text-sm font-black text-[#0284C7] tabular-nums">
+                      <PrismShardIcon className="w-4 h-4" />
+                      <span>{V4_CORE_SYNTHESIS_COST}</span>
+                      <span className="text-[#52525B] text-xs">→</span>
+                      <span className="text-[#0E0E10]">{isFr ? '1 Noyau 4D' : '1 4D Core'}</span>
+                    </div>
+
+                    {lastSynthesizedCore && (
+                      <div className="p-2 border border-[#0E0E10] bg-[#F0F9FF] text-[10px] font-mono flex items-center justify-between gap-2">
+                        <span className="font-black text-[#0E0E10] truncate">
+                          {isFr
+                            ? V4_CORE_ARCHETYPES[lastSynthesizedCore.archetypeId].nameFr
+                            : V4_CORE_ARCHETYPES[lastSynthesizedCore.archetypeId].nameEn}
+                        </span>
+                        <span className="px-1.5 py-0.5 border border-[#0E0E10] bg-[#FFFFFF] font-black uppercase text-[9px] text-[#0369A1]">
+                          {isFr
+                            ? RARITY_LABELS[lastSynthesizedCore.rarity].fr
+                            : RARITY_LABELS[lastSynthesizedCore.rarity].en}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={
+                      v4Store.prismShards < V4_CORE_SYNTHESIS_COST ||
+                      v4Store.cores.length >= V4_MAX_CORE_INVENTORY
+                    }
+                    onClick={() => {
+                      const res = synthesizeRandomCore(v4Store, completedTier);
+                      if (res.ok && res.core) {
+                        setLastSynthesizedCore(res.core);
+                        onUpdateV4Store(res.nextStore);
+                        gameAudio.playUiSelect();
+                      }
+                    }}
+                    className={`w-full py-2.5 border-2 border-[#0E0E10] font-display font-black text-xs uppercase tracking-wider transition-colors ${
+                      v4Store.prismShards >= V4_CORE_SYNTHESIS_COST &&
+                      v4Store.cores.length < V4_MAX_CORE_INVENTORY
+                        ? 'bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] cursor-pointer'
+                        : 'bg-[#E4E4E7] text-[#71717A] cursor-not-allowed'
+                    }`}
+                  >
+                    {v4Store.cores.length >= V4_MAX_CORE_INVENTORY
+                      ? t('v4ConverterInventoryFull')
+                      : `${t('v4ConverterSynthesizeBtn')} (${V4_CORE_SYNTHESIS_COST})`}
+                  </button>
+                </div>
               </div>
             </>
           )}

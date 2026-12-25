@@ -849,6 +849,16 @@ export function getTierShardMilestoneReward(tier: number): number {
 // 7. V4 Meta Store, Sanitizer & Pure Actions
 // ============================================================================
 
+export interface V4ConverterState {
+  cycleKey: string;
+  usedToday: number;
+}
+
+export const V4_CONVERTER_DAILY_LIMIT = 5;
+export const V4_CONVERTER_BASE_POLYGON_COST = 1500;
+export const V4_CONVERTER_SHARDS_PER_CONVERT = 4;
+export const V4_CORE_SYNTHESIS_COST = 18;
+
 export interface V4MetaStore {
   version: typeof V4_META_VERSION;
   prismShards: number;
@@ -858,6 +868,7 @@ export interface V4MetaStore {
   cores: V4CoreInstance[];
   equippedCoreIds: (string | null)[];
   selectedRunModifierIds: RunModifierId[];
+  converter?: V4ConverterState;
 }
 
 export function createDefaultV4MetaStore(cycleKey: string = getCurrentContractCycleKey()): V4MetaStore {
@@ -874,6 +885,10 @@ export function createDefaultV4MetaStore(cycleKey: string = getCurrentContractCy
     cores: [],
     equippedCoreIds: [null, null],
     selectedRunModifierIds: [],
+    converter: {
+      cycleKey,
+      usedToday: 0,
+    },
   };
 }
 
@@ -1021,6 +1036,16 @@ export function sanitizeV4MetaStore(raw: unknown): V4MetaStore {
     activeContracts = generateContractsForCycle(cycleKey);
   }
 
+  const rawConverter = obj.converter;
+  const converterCycleKey =
+    rawConverter && typeof rawConverter.cycleKey === 'string' && rawConverter.cycleKey.trim().length > 0
+      ? rawConverter.cycleKey.trim()
+      : defaultCycle;
+  const converterUsedToday =
+    rawConverter && converterCycleKey === defaultCycle
+      ? clampInt(rawConverter.usedToday, 0, V4_CONVERTER_DAILY_LIMIT, 0)
+      : 0;
+
   return {
     version: V4_META_VERSION,
     prismShards,
@@ -1034,6 +1059,10 @@ export function sanitizeV4MetaStore(raw: unknown): V4MetaStore {
     cores,
     equippedCoreIds,
     selectedRunModifierIds,
+    converter: {
+      cycleKey: converterCycleKey === defaultCycle ? converterCycleKey : defaultCycle,
+      usedToday: converterUsedToday,
+    },
   };
 }
 
@@ -1310,4 +1339,90 @@ export function rerollV4Contracts(
     },
     ok: true,
   };
+}
+
+// ============================================================================
+// 8. Prism Converter — Surplus Polygons -> Prism Shards & Core Synthesis
+// ============================================================================
+
+export interface PrismConverterStatus {
+  cycleKey: string;
+  usedToday: number;
+  limit: number;
+  remaining: number;
+  nextPolygonCost: number;
+  shardsPerConversion: number;
+}
+
+export function getPrismConverterStatus(
+  store: V4MetaStore,
+  cycleKey: string = getCurrentContractCycleKey(),
+): PrismConverterStatus {
+  const sameDay = store.converter?.cycleKey === cycleKey;
+  const usedToday = sameDay
+    ? clampInt(store.converter?.usedToday ?? 0, 0, V4_CONVERTER_DAILY_LIMIT, 0)
+    : 0;
+  const remaining = Math.max(0, V4_CONVERTER_DAILY_LIMIT - usedToday);
+  const rawCost = V4_CONVERTER_BASE_POLYGON_COST * Math.pow(1.5, usedToday);
+  const nextPolygonCost = Math.round(rawCost / 25) * 25;
+  return {
+    cycleKey,
+    usedToday,
+    limit: V4_CONVERTER_DAILY_LIMIT,
+    remaining,
+    nextPolygonCost,
+    shardsPerConversion: V4_CONVERTER_SHARDS_PER_CONVERT,
+  };
+}
+
+export function convertPolygonsToShards(
+  store: V4MetaStore,
+  availablePolygons: number,
+  cycleKey: string = getCurrentContractCycleKey(),
+): { nextStore: V4MetaStore; ok: boolean; polygonCost: number; shardsAwarded: number } {
+  const status = getPrismConverterStatus(store, cycleKey);
+  const safePolygons = Number.isFinite(availablePolygons) ? Math.floor(availablePolygons) : 0;
+  if (status.remaining <= 0 || safePolygons < status.nextPolygonCost) {
+    return { nextStore: store, ok: false, polygonCost: status.nextPolygonCost, shardsAwarded: 0 };
+  }
+  const shards = status.shardsPerConversion;
+  return {
+    nextStore: {
+      ...store,
+      prismShards: store.prismShards + shards,
+      totalPrismShardsEarned: store.totalPrismShardsEarned + shards,
+      converter: {
+        cycleKey: status.cycleKey,
+        usedToday: status.usedToday + 1,
+      },
+    },
+    ok: true,
+    polygonCost: status.nextPolygonCost,
+    shardsAwarded: shards,
+  };
+}
+
+export function synthesizeRandomCore(
+  store: V4MetaStore,
+  completedTier: number,
+  rng: () => number = Math.random,
+  cost: number = V4_CORE_SYNTHESIS_COST,
+): { nextStore: V4MetaStore; ok: boolean; core: V4CoreInstance | null; cost: number } {
+  const safeCost = Math.max(0, Math.floor(Number.isFinite(cost) ? cost : V4_CORE_SYNTHESIS_COST));
+  if (
+    !Number.isFinite(store.prismShards) ||
+    store.prismShards < safeCost ||
+    store.cores.length >= V4_MAX_CORE_INVENTORY
+  ) {
+    return { nextStore: store, ok: false, core: null, cost: safeCost };
+  }
+  const rolled = rollPrismCoreDrop(rng, Math.max(12, completedTier), 0.35);
+  const withCore = addCoreToStore(
+    {
+      ...store,
+      prismShards: store.prismShards - safeCost,
+    },
+    rolled,
+  );
+  return { nextStore: withCore, ok: true, core: rolled, cost: safeCost };
 }

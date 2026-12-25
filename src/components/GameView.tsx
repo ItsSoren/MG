@@ -91,6 +91,7 @@ import {
   awardPrismShards,
   claimShardMilestone,
   getArenaVariantDef,
+  getPrismConverterStatus,
   loadV4MetaStore,
   rollPrismCoreDrop,
   saveV4MetaStore,
@@ -4074,7 +4075,30 @@ export function GameView() {
             shatterProgress,
             isNear: sh.isNear,
             drops: sh.drops,
-          }
+          },
+          (() => {
+            const v4 = v4StoreRef.current;
+            const claimableContracts = v4.contracts.active.filter(
+              (c) => !c.claimed && c.progress >= c.target
+            ).length;
+            const eqCore = v4.equippedCoreIds
+              .map((cid) => (cid ? v4.cores.find((c) => c.id === cid) : null))
+              .find((c) => c != null);
+            const coreRarityHex =
+              eqCore?.rarity === 'mythic'
+                ? 0xf59e0b
+                : eqCore?.rarity === 'epic'
+                  ? 0xc026d3
+                  : eqCore?.rarity === 'rare'
+                    ? 0x0ea5e9
+                    : 0x38bdf8;
+            return {
+              claimableContracts,
+              activeModifierCount: v4.selectedRunModifierIds.length,
+              coreRarityHex,
+              converterRemaining: getPrismConverterStatus(v4).remaining,
+            };
+          })()
         );
       } else if (curStatus === 'COOP_LOBBY') {
         const sess = coopLobbySessionRef.current;
@@ -8946,7 +8970,7 @@ export function GameView() {
       </AnimatePresence>
 
       <AnimatePresence>
-      {cubeStudioOpen && status === 'TITLE_MENU' && (
+      {cubeStudioOpen && (status === 'TITLE_MENU' || status === 'CONSTELLATION') && (
         <TesseractStudioModal
           key="tesseract-studio-modal"
           progression={progression}
@@ -9030,6 +9054,10 @@ export function GameView() {
             rendererRef.current?.triggerConstellationPulse(strength)
           }
           onOpenV4Hub={(tab) => openV4Hub(tab)}
+          onOpenStudio={() => {
+            gameAudio.playUiModal(true);
+            setCubeStudioOpen(true);
+          }}
           prismShards={v4Store.prismShards}
           onClose={closeConstellation}
         />
@@ -9046,10 +9074,19 @@ export function GameView() {
         v4Store={v4Store}
         onUpdateV4Store={updateV4Store}
         completedTier={missionStore.completedTier}
+        availablePolygons={merits.killBank}
         onOpenRoadmap={() => setRoadmapOpen(true)}
         onAwardPolygons={(amount) => {
-          if (amount > 0) {
-            setMerits((prev) => addKillsToMeritBank(prev, amount));
+          const delta = Math.floor(amount);
+          if (delta > 0) {
+            setMerits((prev) => addKillsToMeritBank(prev, delta));
+          } else if (delta < 0) {
+            setMerits((prev) =>
+              saveMeritStore({
+                ...prev,
+                killBank: Math.max(0, prev.killBank + delta),
+              })
+            );
           }
         }}
         lang={lang}

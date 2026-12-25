@@ -134,6 +134,27 @@ export interface SanctuaryShrineRuntimeState {
 
 export const SANCTUARY_SHRINE_POS = { x: 0, z: -7.5 } as const;
 
+export type SanctuaryMachineId = 'contracts' | 'cores' | 'calibration' | 'studio' | 'converter';
+
+export const SANCTUARY_MACHINES: ReadonlyArray<{
+  id: SanctuaryMachineId;
+  x: number;
+  z: number;
+  labelKey:
+    | 'sanctuaryMachineContracts'
+    | 'sanctuaryMachineCores'
+    | 'sanctuaryMachineCalibration'
+    | 'sanctuaryMachineStudio'
+    | 'sanctuaryMachineConverter';
+  colorHex: string;
+}> = [
+  { id: 'contracts', x: -9.5, z: -5.5, labelKey: 'sanctuaryMachineContracts', colorHex: '#F59E0B' },
+  { id: 'cores', x: 9.5, z: -5.5, labelKey: 'sanctuaryMachineCores', colorHex: '#38BDF8' },
+  { id: 'calibration', x: -9.5, z: 6.5, labelKey: 'sanctuaryMachineCalibration', colorHex: '#EF4444' },
+  { id: 'studio', x: 9.5, z: 6.5, labelKey: 'sanctuaryMachineStudio', colorHex: '#06B6D4' },
+  { id: 'converter', x: 0, z: 9.5, labelKey: 'sanctuaryMachineConverter', colorHex: '#0284C7' },
+];
+
 export function createInitialSanctuaryShrineState(
   destroyed = false
 ): SanctuaryShrineRuntimeState {
@@ -170,6 +191,7 @@ interface MeritConstellationModalProps {
   onActiveWeaponChange?: (weaponId: WeaponId | null) => void;
   onForgeOrSocketPulse?: (strength?: number) => void;
   onOpenV4Hub?: (tab: V4HubTab) => void;
+  onOpenStudio?: () => void;
   prismShards?: number;
   onClose: () => void;
 }
@@ -445,6 +467,7 @@ export function MeritConstellationModal({
   onActiveWeaponChange,
   onForgeOrSocketPulse,
   onOpenV4Hub,
+  onOpenStudio,
   prismShards,
   onClose,
 }: MeritConstellationModalProps) {
@@ -513,6 +536,7 @@ export function MeritConstellationModal({
     | { kind: 'merit'; id: MeritSkillId }
     | { kind: 'weapon'; id: WeaponId }
     | { kind: 'shrine' }
+    | { kind: 'machine'; id: SanctuaryMachineId }
     | null
   >(null);
   const [activeWing, setActiveWing] = useState<'merits' | 'center' | 'weapons'>('center');
@@ -914,6 +938,7 @@ export function MeritConstellationModal({
             | { kind: 'merit'; id: MeritSkillId }
             | { kind: 'weapon'; id: WeaponId }
             | { kind: 'shrine' }
+            | { kind: 'machine'; id: SanctuaryMachineId }
             | null = null;
 
           const shrineDist = Math.hypot(
@@ -926,6 +951,15 @@ export function MeritConstellationModal({
           if (shrineDist < 9.0) {
             bestDist = shrineDist;
             found = { kind: 'shrine' };
+          }
+
+          for (let i = 0; i < SANCTUARY_MACHINES.length; i++) {
+            const m = SANCTUARY_MACHINES[i];
+            const d = Math.hypot(av.x - m.x, av.z - m.z);
+            if (d < 4.8 && d < bestDist) {
+              bestDist = d;
+              found = { kind: 'machine', id: m.id };
+            }
           }
 
           for (let i = 0; i < MERIT_COUNT; i++) {
@@ -1339,6 +1373,13 @@ export function MeritConstellationModal({
           setPinnedSkill(null);
           setForgeOpen(true);
           gameAudio.playUiSelect();
+        } else if (nearbyTarget.kind === 'machine') {
+          gameAudio.playUiSelect();
+          if (nearbyTarget.id === 'studio') {
+            onOpenStudio?.();
+          } else {
+            onOpenV4Hub?.(nearbyTarget.id);
+          }
         } else {
           setSelectedWeapon(null);
           setPinnedSkill(nearbyTarget.id);
@@ -1371,7 +1412,7 @@ export function MeritConstellationModal({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [forgeOpen, pinnedSkill, selectedWeapon, nearbyTarget, openWeaponOnMap, onClose]);
+  }, [forgeOpen, pinnedSkill, selectedWeapon, nearbyTarget, openWeaponOnMap, onOpenV4Hub, onOpenStudio, onClose]);
 
   const hitTestSkill = (clientX: number, clientY: number): MeritSkillId | null => {
     let bestId: MeritSkillId | null = null;
@@ -3495,12 +3536,19 @@ export function MeritConstellationModal({
               } else if (nearbyTarget.kind === 'shrine') {
                 setForgeOpen(true);
                 gameAudio.playUiSelect();
+              } else if (nearbyTarget.kind === 'machine') {
+                gameAudio.playUiSelect();
+                if (nearbyTarget.id === 'studio') {
+                  onOpenStudio?.();
+                } else {
+                  onOpenV4Hub?.(nearbyTarget.id);
+                }
               } else {
                 setPinnedSkill(nearbyTarget.id);
                 gameAudio.playUiSelect();
               }
             }}
-            className="pointer-events-auto px-3.5 py-1.5 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#FFFFFF] shadow-[0_3px_0_#0E0E10] text-xs font-mono font-extrabold flex items-center gap-2"
+            className="pointer-events-auto px-3.5 py-1.5 bg-[#0E0E10] text-[#FFFFFF] border-2 border-[#FFFFFF] shadow-[0_3px_0_#0E0E10] text-xs font-mono font-extrabold flex items-center gap-2 cursor-pointer"
           >
             <span className="px-1.5 py-0.5 bg-[#FFFFFF] text-[#0E0E10] text-[10px]">E</span>
             <span>
@@ -3514,11 +3562,44 @@ export function MeritConstellationModal({
                     : lang === 'fr'
                       ? 'Sanctuaire de Mérites · Forger'
                       : 'Merit Shrine · Forge'
-                  : `${getMeritSkillText(nearbyTarget.id, lang).name} · ${lang === 'fr' ? 'Inspecter' : 'Inspect'}`}
+                  : nearbyTarget.kind === 'machine'
+                    ? (() => {
+                        const m = SANCTUARY_MACHINES.find((x) => x.id === nearbyTarget.id);
+                        return `${m ? t(m.labelKey) : nearbyTarget.id} · ${lang === 'fr' ? 'Ouvrir' : 'Open'}`;
+                      })()
+                    : `${getMeritSkillText(nearbyTarget.id, lang).name} · ${lang === 'fr' ? 'Inspecter' : 'Inspect'}`}
             </span>
           </motion.button>
         )}
         </AnimatePresence>
+
+        {/* Quick-access strip for the 5 V4 Sanctuary Machines */}
+        {!selectedWeapon && !pinnedSkill && !forgeOpen && (onOpenV4Hub || onOpenStudio) && (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-2">
+            {SANCTUARY_MACHINES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  gameAudio.playUiSelect();
+                  glideTo(m.x, m.z);
+                  if (m.id === 'studio') {
+                    onOpenStudio?.();
+                  } else {
+                    onOpenV4Hub?.(m.id);
+                  }
+                }}
+                className="px-2 py-1 bg-[#FFFFFF]/95 hover:bg-[#ECECE8] text-[#0E0E10] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[10px] font-mono font-black uppercase flex items-center gap-1.5 cursor-pointer"
+              >
+                <span
+                  className="inline-block w-2 h-2 border border-[#0E0E10] shrink-0"
+                  style={{ backgroundColor: m.colorHex }}
+                />
+                <span>{t(m.labelKey)}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Mobile Wing Switcher (hidden while weapon tree detail dock is open) */}
         {!selectedWeapon && (

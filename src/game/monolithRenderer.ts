@@ -7659,6 +7659,22 @@ export class MonolithSceneRenderer {
   private beamFlarePool!: THREE.InstancedMesh;
   private constellationStarPool!: THREE.InstancedMesh;
   private meritShrineGroup!: THREE.Group;
+  private sanctuaryMachinesGroup!: THREE.Group;
+  private sMachContractsCore!: THREE.Mesh;
+  private sMachContractsRing!: THREE.Mesh;
+  private sMachContractsHaloMat!: THREE.MeshBasicMaterial;
+  private sMachCoresCore!: THREE.Mesh;
+  private sMachCoresCoreMat!: THREE.MeshStandardMaterial;
+  private sMachCoresRings: THREE.Mesh[] = [];
+  private sMachCalibRing!: THREE.Mesh;
+  private sMachCalibPillars: THREE.Mesh[] = [];
+  private sMachCalibPillarMats: THREE.MeshStandardMaterial[] = [];
+  private sMachStudioCube!: THREE.Mesh;
+  private sMachStudioWire!: THREE.LineSegments;
+  private sMachStudioCoreMat!: THREE.MeshStandardMaterial;
+  private sMachConvRing!: THREE.Mesh;
+  private sMachConvCrystal!: THREE.Mesh;
+  private sMachConvHaloMat!: THREE.MeshBasicMaterial;
   private shrineIntactGroup!: THREE.Group;
   private shrineRuinedGroup!: THREE.Group;
   private shrineOuterRing!: THREE.Group;
@@ -10796,6 +10812,218 @@ export class MonolithSceneRenderer {
     }
     this.meritShrineGroup.add(this.shrineRuinedGroup);
     this.scene.add(this.meritShrineGroup);
+
+    // 5 Interactive V4 Sanctuary Machines arranged in a ceremonial arc around the Merit Shrine
+    this.sanctuaryMachinesGroup = new THREE.Group();
+    this.sanctuaryMachinesGroup.visible = false;
+
+    const smInkMat = new THREE.MeshToonMaterial({ color: 0x18181b, gradientMap: this.toonGradient });
+    const smStoneMat = new THREE.MeshToonMaterial({ color: 0x3f3f46, gradientMap: this.toonGradient });
+    const smChalkMat = new THREE.MeshToonMaterial({ color: 0xe4e4e7, gradientMap: this.toonGradient });
+    const smOutlineMat = new THREE.MeshBasicMaterial({ color: 0x0e0e10, side: THREE.BackSide });
+    this.disposableMats.push(smInkMat, smStoneMat, smChalkMat, smOutlineMat);
+
+    const smBaseGeo = new THREE.CylinderGeometry(2.1, 2.55, 0.55, 8);
+    const smStepGeo = new THREE.CylinderGeometry(1.55, 1.85, 0.4, 8);
+    const smHaloGeo = new THREE.RingGeometry(2.35, 2.75, 24);
+    smHaloGeo.rotateX(-Math.PI / 2);
+    const smSlabGeo = new THREE.BoxGeometry(0.62, 3.6, 1.05);
+    const smOctaGeo = new THREE.OctahedronGeometry(0.75, 0);
+    const smIcoGeo = new THREE.IcosahedronGeometry(0.72, 0);
+    const smTorusGeo = new THREE.TorusGeometry(1.42, 0.08, 8, 24);
+    const smPillarGeo = new THREE.BoxGeometry(0.38, 1.0, 0.38);
+    const smArchGeo = new THREE.BoxGeometry(0.38, 3.4, 0.48);
+    const smLintelGeo = new THREE.BoxGeometry(2.8, 0.34, 0.52);
+    const smCubeGeo = new THREE.BoxGeometry(1.05, 1.05, 1.05);
+    const smCubeEdgesGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.12, 1.12, 1.12));
+    const smConeGeo = new THREE.ConeGeometry(1.05, 1.55, 6);
+    this.disposableGeos.push(
+      smBaseGeo,
+      smStepGeo,
+      smHaloGeo,
+      smSlabGeo,
+      smOctaGeo,
+      smIcoGeo,
+      smTorusGeo,
+      smPillarGeo,
+      smArchGeo,
+      smLintelGeo,
+      smCubeGeo,
+      smCubeEdgesGeo,
+      smConeGeo
+    );
+
+    const addOutlinedMesh = (
+      parent: THREE.Group,
+      geo: THREE.BufferGeometry,
+      mat: THREE.Material,
+      pos: [number, number, number],
+      rot: [number, number, number] = [0, 0, 0],
+      scl: [number, number, number] = [1, 1, 1],
+      outlineScale = 1.07
+    ): THREE.Mesh => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(pos[0], pos[1], pos[2]);
+      m.rotation.set(rot[0], rot[1], rot[2]);
+      m.scale.set(scl[0], scl[1], scl[2]);
+      const o = new THREE.Mesh(geo, smOutlineMat);
+      o.scale.setScalar(outlineScale);
+      m.add(o);
+      parent.add(m);
+      return m;
+    };
+
+    const addPlinth = (parent: THREE.Group, haloHex: number): THREE.MeshBasicMaterial => {
+      addOutlinedMesh(parent, smBaseGeo, smInkMat, [0, 0.275, 0], [0, Math.PI / 8, 0], [1, 1, 1], 1.04);
+      addOutlinedMesh(parent, smStepGeo, smStoneMat, [0, 0.72, 0], [0, Math.PI / 8, 0], [1, 1, 1], 1.05);
+      const hMat = new THREE.MeshBasicMaterial({
+        color: haloHex,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      this.disposableMats.push(hMat);
+      const halo = new THREE.Mesh(smHaloGeo, hMat);
+      halo.position.y = 0.05;
+      parent.add(halo);
+      return hMat;
+    };
+
+    // 1. Stèle des Contrats (-9.5, 0, -5.5) — Amber split monolith + rotating diamond
+    const gContracts = new THREE.Group();
+    gContracts.position.set(-9.5, 0, -5.5);
+    this.sMachContractsHaloMat = addPlinth(gContracts, 0xf59e0b);
+    addOutlinedMesh(gContracts, smSlabGeo, smInkMat, [-1.02, 2.55, 0], [0, 0.14, 0.05]);
+    addOutlinedMesh(gContracts, smSlabGeo, smChalkMat, [1.02, 2.35, 0], [0, -0.14, -0.05], [0.92, 0.88, 0.92]);
+    const contractsCoreMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.65,
+      roughness: 0.25,
+      metalness: 0.4,
+    });
+    this.disposableMats.push(contractsCoreMat);
+    this.sMachContractsCore = addOutlinedMesh(gContracts, smOctaGeo, contractsCoreMat, [0, 2.55, 0], [0, 0, 0], [0.85, 1.35, 0.85]);
+    this.sMachContractsRing = new THREE.Mesh(smTorusGeo, contractsCoreMat);
+    this.sMachContractsRing.position.set(0, 2.55, 0);
+    this.sMachContractsRing.rotation.x = Math.PI * 0.5;
+    this.sMachContractsRing.scale.setScalar(0.88);
+    gContracts.add(this.sMachContractsRing);
+    this.sanctuaryMachinesGroup.add(gContracts);
+
+    // 2. Forge des Noyaux 4D (9.5, 0, -5.5) — Prismatic reactor with 3 tilted rings
+    const gCores = new THREE.Group();
+    gCores.position.set(9.5, 0, -5.5);
+    addPlinth(gCores, 0x38bdf8);
+    this.sMachCoresCoreMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.72,
+      roughness: 0.2,
+      metalness: 0.6,
+    });
+    this.disposableMats.push(this.sMachCoresCoreMat);
+    this.sMachCoresCore = addOutlinedMesh(gCores, smIcoGeo, this.sMachCoresCoreMat, [0, 2.65, 0]);
+    this.sMachCoresRings = [];
+    for (let r = 0; r < 3; r++) {
+      const ring = new THREE.Mesh(smTorusGeo, r === 0 ? smChalkMat : this.sMachCoresCoreMat);
+      ring.position.set(0, 2.65, 0);
+      ring.scale.setScalar(0.76 + r * 0.24);
+      ring.rotation.set(r * 0.85 + 0.4, r * 1.1, r * 0.45);
+      gCores.add(ring);
+      this.sMachCoresRings.push(ring);
+    }
+    this.sanctuaryMachinesGroup.add(gCores);
+
+    // 3. Machine à Calibrage (-9.5, 0, 6.5) — Industrial console with 5 risk gauge pillars
+    const gCalib = new THREE.Group();
+    gCalib.position.set(-9.5, 0, 6.5);
+    addPlinth(gCalib, 0xef4444);
+    this.sMachCalibPillars = [];
+    this.sMachCalibPillarMats = [];
+    for (let p = 0; p < 5; p++) {
+      const ang = (p / 5) * Math.PI * 2 - Math.PI * 0.5;
+      const pMat = new THREE.MeshStandardMaterial({
+        color: 0x52525b,
+        emissive: 0x000000,
+        emissiveIntensity: 0.2,
+        roughness: 0.4,
+        metalness: 0.5,
+      });
+      this.disposableMats.push(pMat);
+      const pm = addOutlinedMesh(
+        gCalib,
+        smPillarGeo,
+        pMat,
+        [Math.cos(ang) * 1.15, 1.55, Math.sin(ang) * 1.15],
+        [0, -ang, 0],
+        [1, 1.4, 1]
+      );
+      this.sMachCalibPillars.push(pm);
+      this.sMachCalibPillarMats.push(pMat);
+    }
+    const calibRingMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xdc2626,
+      emissiveIntensity: 0.65,
+      roughness: 0.3,
+      metalness: 0.5,
+    });
+    this.disposableMats.push(calibRingMat);
+    this.sMachCalibRing = new THREE.Mesh(smTorusGeo, calibRingMat);
+    this.sMachCalibRing.position.set(0, 2.35, 0);
+    this.sMachCalibRing.rotation.x = Math.PI * 0.5;
+    this.sMachCalibRing.scale.setScalar(0.95);
+    gCalib.add(this.sMachCalibRing);
+    this.sanctuaryMachinesGroup.add(gCalib);
+
+    // 4. Miroir / Vitrine de Tesseract (9.5, 0, 6.5) — Twin brutalist arches + live miniature cube
+    const gStudio = new THREE.Group();
+    gStudio.position.set(9.5, 0, 6.5);
+    addPlinth(gStudio, 0x67e8f9);
+    addOutlinedMesh(gStudio, smArchGeo, smChalkMat, [-1.22, 2.45, 0], [0, 0, -0.06]);
+    addOutlinedMesh(gStudio, smArchGeo, smChalkMat, [1.22, 2.45, 0], [0, 0, 0.06]);
+    addOutlinedMesh(gStudio, smLintelGeo, smInkMat, [0, 4.18, 0]);
+    this.sMachStudioCoreMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.55,
+      roughness: 0.2,
+      metalness: 0.55,
+    });
+    const studioWireMat = new THREE.LineBasicMaterial({ color: 0x0e0e10 });
+    this.disposableMats.push(this.sMachStudioCoreMat, studioWireMat);
+    this.sMachStudioCube = new THREE.Mesh(smCubeGeo, this.sMachStudioCoreMat);
+    this.sMachStudioCube.position.set(0, 2.45, 0);
+    this.sMachStudioWire = new THREE.LineSegments(smCubeEdgesGeo, studioWireMat);
+    this.sMachStudioCube.add(this.sMachStudioWire);
+    gStudio.add(this.sMachStudioCube);
+    this.sanctuaryMachinesGroup.add(gStudio);
+
+    // 5. Convertisseur de Prisme (0, 0, 9.5) — Double geometric funnel + hovering shard
+    const gConv = new THREE.Group();
+    gConv.position.set(0, 0, 9.5);
+    this.sMachConvHaloMat = addPlinth(gConv, 0x0284c7);
+    addOutlinedMesh(gConv, smConeGeo, smInkMat, [0, 1.52, 0], [0, 0, 0], [1.02, 0.9, 1.02]);
+    addOutlinedMesh(gConv, smConeGeo, smChalkMat, [0, 2.88, 0], [Math.PI, 0, 0], [0.85, 0.72, 0.85]);
+    const convCrystalMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.85,
+      roughness: 0.15,
+      metalness: 0.35,
+    });
+    this.disposableMats.push(convCrystalMat);
+    this.sMachConvRing = new THREE.Mesh(smTorusGeo, convCrystalMat);
+    this.sMachConvRing.position.set(0, 2.22, 0);
+    this.sMachConvRing.rotation.x = Math.PI * 0.5;
+    this.sMachConvRing.scale.setScalar(1.02);
+    gConv.add(this.sMachConvRing);
+    this.sMachConvCrystal = addOutlinedMesh(gConv, smOctaGeo, convCrystalMat, [0, 4.15, 0], [0, 0, 0], [0.58, 1.15, 0.58]);
+    this.sanctuaryMachinesGroup.add(gConv);
+
+    this.scene.add(this.sanctuaryMachinesGroup);
 
     // Cinematic Merit Shrine Explosion VFX Group (auto-hides with meritShrineGroup)
     this.shrineShatterFxGroup = new THREE.Group();
@@ -17825,6 +18053,13 @@ export class MonolithSceneRenderer {
         scale: number;
         tierHex: number;
       }>;
+    },
+    machinesState?: {
+      claimableContracts?: number;
+      activeModifierCount?: number;
+      coreRarityHex?: number;
+      converterRemaining?: number;
+      playerColorHex?: number;
     }
   ): void {
     if (this.isContextUnavailable()) return;
@@ -18616,6 +18851,59 @@ export class MonolithSceneRenderer {
       this.shrineShatterFxGroup.visible = false;
     }
 
+    if (this.sanctuaryMachinesGroup) {
+      this.sanctuaryMachinesGroup.visible = true;
+      const claimable = Math.max(0, machinesState?.claimableContracts ?? 0);
+      const activeMods = Math.max(0, Math.min(5, machinesState?.activeModifierCount ?? 0));
+      const coreHex = machinesState?.coreRarityHex ?? 0x38bdf8;
+      const convRem = Math.max(0, machinesState?.converterRemaining ?? 1);
+      const pHex = machinesState?.playerColorHex ?? getTesseractColorDef(avatar?.colorId ?? 'obsidian').hex;
+
+      // 1. Stèle des Contrats
+      const cPulse = claimable > 0 ? 1.0 + Math.sin(timeSec * 6.0) * 0.16 : 1.0;
+      this.sMachContractsCore.rotation.y = timeSec * (claimable > 0 ? 2.1 : 0.9);
+      this.sMachContractsCore.position.y = 2.55 + Math.sin(timeSec * 2.2) * 0.18;
+      this.sMachContractsCore.scale.set(0.85 * cPulse, 1.35 * cPulse, 0.85 * cPulse);
+      this.sMachContractsRing.rotation.z = timeSec * (claimable > 0 ? 1.6 : 0.45);
+      this.sMachContractsHaloMat.opacity = claimable > 0 ? 0.55 + Math.sin(timeSec * 5.0) * 0.25 : 0.32;
+
+      // 2. Forge des Noyaux 4D
+      this.sMachCoresCoreMat.color.setHex(coreHex);
+      this.sMachCoresCoreMat.emissive.setHex(coreHex);
+      this.sMachCoresCore.rotation.set(timeSec * 0.65, timeSec * 0.95, 0);
+      this.sMachCoresCore.position.y = 2.65 + Math.sin(timeSec * 1.9 + 1.0) * 0.16;
+      for (let r = 0; r < this.sMachCoresRings.length; r++) {
+        this.sMachCoresRings[r].rotation.x += dt * (0.45 + r * 0.28) * (r % 2 === 0 ? 1 : -1);
+        this.sMachCoresRings[r].rotation.y += dt * (0.35 + r * 0.22);
+      }
+
+      // 3. Machine à Calibrage
+      const calibSpeed = 0.35 + activeMods * 0.55;
+      this.sMachCalibRing.rotation.z = timeSec * calibSpeed;
+      for (let p = 0; p < this.sMachCalibPillars.length; p++) {
+        const lit = p < activeMods;
+        const targetH = lit ? 1.65 + Math.sin(timeSec * 4.0 + p) * 0.14 : 0.95;
+        this.sMachCalibPillars[p].scale.y = targetH;
+        this.sMachCalibPillars[p].position.y = 0.95 + targetH * 0.5;
+        this.sMachCalibPillarMats[p].color.setHex(lit ? 0xef4444 : 0x52525b);
+        this.sMachCalibPillarMats[p].emissive.setHex(lit ? 0xdc2626 : 0x000000);
+        this.sMachCalibPillarMats[p].emissiveIntensity = lit ? 0.85 : 0.0;
+      }
+
+      // 4. Miroir / Vitrine de Tesseract
+      this.sMachStudioCoreMat.color.setHex(pHex);
+      this.sMachStudioCoreMat.emissive.setHex(pHex);
+      this.sMachStudioCube.rotation.set(timeSec * 0.55, timeSec * 0.85, timeSec * 0.2);
+      this.sMachStudioCube.position.y = 2.45 + Math.sin(timeSec * 1.7 + 2.0) * 0.14;
+
+      // 5. Convertisseur de Prisme
+      const convSpeed = convRem > 0 ? 1.1 : 0.2;
+      this.sMachConvRing.rotation.z = timeSec * convSpeed;
+      this.sMachConvCrystal.rotation.y = timeSec * (convRem > 0 ? 1.45 : 0.35);
+      this.sMachConvCrystal.position.y = 4.12 + Math.sin(timeSec * 2.5 + 0.5) * 0.18;
+      this.sMachConvHaloMat.opacity = convRem > 0 ? 0.45 + Math.sin(timeSec * 3.0) * 0.15 : 0.16;
+    }
+
     this.constellationStarPool.count = starIdx;
     this.constellationStarPool.instanceMatrix.needsUpdate = true;
     if (this.constellationStarPool.instanceColor) {
@@ -18789,6 +19077,7 @@ export class MonolithSceneRenderer {
     this.syncPoolCounts(this.solidTorusPool, 0);
     this.syncPoolCounts(this.solidOctaPool, 0);
     if (this.meritShrineGroup) this.meritShrineGroup.visible = false;
+    if (this.sanctuaryMachinesGroup) this.sanctuaryMachinesGroup.visible = false;
     if (this.sanctuaryDropPool) this.syncInstancedMesh(this.sanctuaryDropPool, 0);
     if (this.shrineShatterDebrisPool) this.syncPoolCounts(this.shrineShatterDebrisPool, 0);
     if (this.shrineShatterEnergyPool) this.syncInstancedMesh(this.shrineShatterEnergyPool, 0);
@@ -19437,6 +19726,7 @@ export class MonolithSceneRenderer {
       this.syncInstancedMesh(this.weaponPylonHaloPool, 0);
       this.syncPoolCounts(this.weaponCrystalPool, 0);
       if (this.meritShrineGroup) this.meritShrineGroup.visible = false;
+    if (this.sanctuaryMachinesGroup) this.sanctuaryMachinesGroup.visible = false;
       if (this.lobbySanctuaryGroup) this.lobbySanctuaryGroup.visible = false;
       if (this.sanctuaryDropPool) this.syncInstancedMesh(this.sanctuaryDropPool, 0);
       if (this.shrineShatterDebrisPool) this.syncPoolCounts(this.shrineShatterDebrisPool, 0);
@@ -19548,6 +19838,7 @@ export class MonolithSceneRenderer {
       this.syncPoolCounts(this.weaponPlinthPool, 0);
       this.syncPoolCounts(this.weaponCrystalPool, 0);
       if (this.meritShrineGroup) this.meritShrineGroup.visible = false;
+    if (this.sanctuaryMachinesGroup) this.sanctuaryMachinesGroup.visible = false;
       if (this.sanctuaryDropPool) this.syncInstancedMesh(this.sanctuaryDropPool, 0);
       if (this.shrineShatterDebrisPool) this.syncPoolCounts(this.shrineShatterDebrisPool, 0);
       if (this.shrineShatterEnergyPool) this.syncInstancedMesh(this.shrineShatterEnergyPool, 0);
@@ -19609,6 +19900,7 @@ export class MonolithSceneRenderer {
     this.syncPoolCounts(this.weaponPlinthPool, 0);
     this.syncPoolCounts(this.weaponCrystalPool, 0);
     if (this.meritShrineGroup) this.meritShrineGroup.visible = false;
+    if (this.sanctuaryMachinesGroup) this.sanctuaryMachinesGroup.visible = false;
     if (this.sanctuaryDropPool) this.syncInstancedMesh(this.sanctuaryDropPool, 0);
     if (this.shrineShatterDebrisPool) this.syncPoolCounts(this.shrineShatterDebrisPool, 0);
     if (this.shrineShatterEnergyPool) this.syncInstancedMesh(this.shrineShatterEnergyPool, 0);
@@ -20886,6 +21178,7 @@ export class MonolithSceneRenderer {
     this.syncInstancedMesh(this.weaponPylonHaloPool, 0);
     this.syncPoolCounts(this.weaponCrystalPool, 0);
     if (this.meritShrineGroup) this.meritShrineGroup.visible = false;
+    if (this.sanctuaryMachinesGroup) this.sanctuaryMachinesGroup.visible = false;
     if (this.lobbySanctuaryGroup) this.lobbySanctuaryGroup.visible = false;
     if (this.sanctuaryDropPool) this.syncInstancedMesh(this.sanctuaryDropPool, 0);
     if (this.shrineShatterDebrisPool) this.syncPoolCounts(this.shrineShatterDebrisPool, 0);
