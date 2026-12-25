@@ -630,7 +630,8 @@ export type TesseractMaterialId =
   | 'iridescent_prism'
   | 'obsidian'
   | 'velvet_carbon'
-  | 'solar_mercury';
+  | 'solar_mercury'
+  | 'og_glitch_matrix';
 
 export type EnergyColorId =
   | 'prism_classic'
@@ -646,7 +647,8 @@ export type EnergyColorId =
   | 'coral_ignition'
   | 'chartreuse_volt'
   | 'glacier_ice'
-  | 'obsidian_eclipse';
+  | 'obsidian_eclipse'
+  | 'og_matrix_glow';
 
 export type EnchantmentColorId =
   | 'arcane_violet'
@@ -689,7 +691,26 @@ export type MapStyleId =
   | 'cyber_synthwave'
   | 'gilded_marble'
   | 'toxic_bunker'
-  | 'astral_blueprint';
+  | 'astral_blueprint'
+  | 'og_glitch_matrix';
+
+export type PlayerTitleId =
+  | 'initiate'
+  | 'strider'
+  | 'architect'
+  | 'hunter'
+  | 'master_4d'
+  | 'sovereign'
+  | 'og_glitch';
+
+export type PlayerBannerColorId =
+  | 'obsidian'
+  | 'brass'
+  | 'cyan'
+  | 'vermilion'
+  | 'indigo'
+  | 'emerald'
+  | 'og_matrix';
 
 export interface PlayerProgressionStore {
   totalXp: number;
@@ -700,6 +721,8 @@ export interface PlayerProgressionStore {
   selectedEnergyColor: EnergyColorId;
   selectedArena: SpawnArenaId;
   selectedMapStyle?: MapStyleId;
+  selectedTitleId?: PlayerTitleId;
+  selectedBannerColorId?: PlayerBannerColorId;
   enchantEnabled: boolean;
   selectedEnchantColor: EnchantmentColorId;
   seenUnlockIds: string[];

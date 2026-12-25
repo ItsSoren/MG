@@ -9,7 +9,8 @@ export type MapStyleDecorKind =
   | 'synthwave'
   | 'gilded'
   | 'toxic'
-  | 'blueprint';
+  | 'blueprint'
+  | 'matrix';
 
 export interface MapStyleDef {
   id: MapStyleId;
@@ -22,6 +23,7 @@ export interface MapStyleDef {
   unlockLevel: number;
   cost: number;
   isGiftable?: boolean;
+  isOgExclusive?: boolean;
   previewGradient: string;
   swatches: [string, string, string, string];
   // Sky, fog & depth
@@ -411,6 +413,47 @@ export const MAP_STYLES: MapStyleDef[] = [
     decorKind: 'blueprint',
     decorPalette: [0xffffff, 0x93c5fd, 0x3b82f6, 0x38bdf8],
     ambientParticleHex: 0xdbeafe,
+  },
+  {
+    id: 'og_glitch_matrix',
+    nameFr: 'Matrice OG [GLITCH]',
+    nameEn: 'OG Matrix [GLITCH]',
+    descFr: 'Exclusivité Vétérans : grille phosphore émeraude, piliers de données glitchés et pluie numérique verte.',
+    descEn: 'Veteran Exclusive: emerald phosphor grid, glitched data monoliths, and falling green digital rain.',
+    decorLabelFr: 'Pluie Matrix · Piliers Glitch OG',
+    decorLabelEn: 'Matrix rain · OG Glitch pillars',
+    unlockLevel: 1,
+    cost: 0,
+    isGiftable: true,
+    isOgExclusive: true,
+    previewGradient: 'linear-gradient(135deg, #020805 0%, #052E16 42%, #00FF66 84%, #DCFCE7 100%)',
+    swatches: ['#020805', '#065F46', '#00FF66', '#DCFCE7'],
+    bgHex: 0x020704,
+    fogHex: 0x031109,
+    fogNear: 56,
+    fogFar: 148,
+    fogDensity: 0.24,
+    fogOverlayHex: 0x041a0d,
+    fogOverlayMinAlpha: 0.05,
+    fogOverlayMaxAlpha: 0.56,
+    hemiSkyHex: 0x4ade80,
+    hemiGroundHex: 0x020804,
+    hemiIntensity: 0.72,
+    keyColorHex: 0xdcfce7,
+    keyIntensity: 1.55,
+    floorTintHex: 0x86efac,
+    pillarHex: 0x064e3b,
+    spireHex: 0x00ff66,
+    tallColHex: 0x052e16,
+    anchorHex: 0x4ade80,
+    trailSlabHex: 0x022c22,
+    enemyPrimaryHex: 0x86efac,
+    enemySecondaryHex: 0x10b981,
+    enemyEliteHex: 0x00ff66,
+    enemyTintStrength: 0.42,
+    decorKind: 'matrix',
+    decorPalette: [0x00ff66, 0x22c55e, 0x064e3b, 0xdcfce7],
+    ambientParticleHex: 0x00ff66,
   },
 ];
 

@@ -1,9 +1,12 @@
 import { motion } from 'motion/react';
-import { Check, Clock, Gift, Newspaper } from 'lucide-react';
+import { AlertTriangle, Check, Clock, Gift, Newspaper } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Language } from '../game/i18n';
 import {
   type NewsEntry,
+  BETA_WARNING_NOTICE,
+  OG_MATRIX_MAP_STYLE,
+  OG_RESET_NEWS_ID,
   RESET_GIFT_MAP_STYLE,
   RESET_GIFT_RED_COLOR,
   formatGiftCountdown,
@@ -16,12 +19,14 @@ import { PolygonResourceIcon } from './AstralIcons';
 import { UiIcon } from './MonolithIcons';
 import { formatPolygonAmount } from './PolygonUi';
 import { ScrollArea } from './ScrollArea';
+import { PrismShardIcon } from './V4HubModal';
 
 interface NewsInboxModalProps {
   claimedNewsIds: string[];
   lang: Language;
   onClaimReward: (entry: NewsEntry) => void;
   onEquipChristmasPack: () => void;
+  onEquipOgMatrixPack?: () => void;
   onClose: () => void;
 }
 
@@ -30,6 +35,7 @@ export function NewsInboxModal({
   lang,
   onClaimReward,
   onEquipChristmasPack,
+  onEquipOgMatrixPack,
   onClose,
 }: NewsInboxModalProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -91,6 +97,13 @@ export function NewsInboxModal({
             <UiIcon kind="close" size={16} />
           </button>
         </header>
+
+        <div className="px-4 sm:px-6 py-2.5 bg-[#FEF3C7] border-b-2 border-[#0E0E10] flex items-start gap-2.5 shrink-0">
+          <AlertTriangle size={16} strokeWidth={2.5} className="text-[#B45309] shrink-0 mt-0.5" />
+          <p className="text-[11px] font-mono font-bold text-[#78350F] leading-snug">
+            {BETA_WARNING_NOTICE[lang]}
+          </p>
+        </div>
 
         <ScrollArea
           className="flex-1 min-h-0"
@@ -167,6 +180,38 @@ export function NewsInboxModal({
                           </div>
                         </div>
                       </div>
+                      {entry.rewards.prismShards && entry.rewards.prismShards > 0 && (
+                        <div className="p-2.5 bg-[#E0F2FE] border-2 border-[#0E0E10] flex items-center gap-2.5">
+                          <PrismShardIcon className="w-5 h-5 shrink-0" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-mono font-extrabold text-[#0369A1] tabular-nums">
+                              +{entry.rewards.prismShards}
+                            </div>
+                            <div className="text-[10px] text-[#0C4A6E] truncate">
+                              {isFr ? 'Éclats de Prisme' : 'Prism Shards'}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                      {entry.rewards.mapStyleId === OG_MATRIX_MAP_STYLE && (
+                        <div className="p-2.5 bg-[#020805] border-2 border-[#00FF66] flex items-center gap-2.5">
+                          <span
+                            className="w-6 h-6 border border-[#00FF66] shrink-0"
+                            style={{
+                              background:
+                                'linear-gradient(135deg, #020805 0%, #052E16 45%, #00FF66 100%)',
+                            }}
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-mono font-extrabold text-[#00FF66] truncate">
+                              OG [GLITCH]
+                            </div>
+                            <div className="text-[10px] text-[#86EFAC] truncate">
+                              {isFr ? 'Map + Skin + Glow + Titre' : 'Map + Skin + Glow + Title'}
+                            </div>
+                          </div>
+                        </div>
+                      )}
                       {entry.rewards.mapStyleId === RESET_GIFT_MAP_STYLE && (
                         <div className="p-2.5 bg-[#F0FDF4] border-2 border-[#0E0E10] flex items-center gap-2.5">
                           <span
@@ -212,10 +257,33 @@ export function NewsInboxModal({
                             gameAudio.playUltimate();
                             onClaimReward(entry);
                           }}
-                          className="h-11 px-5 bg-[#DC2626] hover:bg-[#B91C1C] text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[1px] text-xs font-extrabold flex items-center gap-2 transition-colors cursor-pointer"
+                          className={`h-11 px-5 border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[1px] text-xs font-extrabold flex items-center gap-2 transition-colors cursor-pointer ${
+                            entry.id === OG_RESET_NEWS_ID
+                              ? 'bg-[#052E16] hover:bg-[#064E3B] text-[#00FF66]'
+                              : 'bg-[#DC2626] hover:bg-[#B91C1C] text-[#FFFFFF]'
+                          }`}
                         >
                           <Gift size={15} />
-                          <span>{isFr ? 'Réclamer le cadeau' : 'Claim gift'}</span>
+                          <span>
+                            {entry.id === OG_RESET_NEWS_ID
+                              ? isFr
+                                ? 'Réclamer le Pack OG'
+                                : 'Claim OG Pack'
+                              : isFr
+                                ? 'Réclamer le cadeau'
+                                : 'Claim gift'}
+                          </span>
+                        </button>
+                      ) : entry.id === OG_RESET_NEWS_ID && onEquipOgMatrixPack ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            gameAudio.playUiSelect();
+                            onEquipOgMatrixPack();
+                          }}
+                          className="h-10 px-4 bg-[#020805] hover:bg-[#052E16] text-[#00FF66] border-2 border-[#00FF66] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-xs font-mono font-extrabold flex items-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <span>{isFr ? 'Équiper OG Matrix [GLITCH]' : 'Equip OG Matrix [GLITCH]'}</span>
                         </button>
                       ) : (
                         <button

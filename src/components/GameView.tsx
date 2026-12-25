@@ -89,6 +89,7 @@ import {
   aggregateEquippedCoreStats,
   applyRunToV4Contracts,
   awardPrismShards,
+  claimShardMilestone,
   getArenaVariantDef,
   loadV4MetaStore,
   rollPrismCoreDrop,
@@ -127,6 +128,12 @@ import {
   type CosmeticCategory,
 } from '../game/progression';
 import {
+  OG_BANNER_ID,
+  OG_MATRIX_GLOW,
+  OG_MATRIX_MAP_STYLE,
+  OG_MATRIX_MATERIAL,
+  OG_RESET_NEWS_ID,
+  OG_TITLE_ID,
   RESET_GIFT_MAP_STYLE,
   RESET_GIFT_RED_COLOR,
   getUnclaimedGiftCount,
@@ -1354,6 +1361,31 @@ export function GameView() {
     },
     [lang, showTimedToast]
   );
+  const handleClaimShardMilestone = useCallback(
+    (tier: number) => {
+      let awarded = 0;
+      setV4Store((prev) => {
+        const res = claimShardMilestone(prev, missionStoreRef.current.completedTier, tier);
+        awarded = res.awarded;
+        if (res.awarded > 0) {
+          saveV4MetaStore(res.nextStore);
+          return res.nextStore;
+        }
+        return prev;
+      });
+      if (awarded > 0) {
+        gameAudio.playMissionComplete();
+        showTimedToast(
+          lang === 'fr'
+            ? `Palier ${tier} · +${awarded} Éclats de Prisme réclamés !`
+            : `Tier ${tier} · +${awarded} Prism Shards claimed!`,
+          2600
+        );
+      }
+    },
+    [lang, showTimedToast]
+  );
+
   const handleClaimMissionTiers = useCallback(
     (tiers: number[]) => {
       if (tiers.length === 0) return;
@@ -1365,11 +1397,33 @@ export function GameView() {
       missionStoreRef.current = nextStore;
       setMissionStore(nextStore);
       setMerits((prev) => addKillsToMeritBank(prev, polygonsEarned));
+      let shardsEarned = 0;
+      setV4Store((prev) => {
+        let cur = prev;
+        for (const t of claimedNow) {
+          const res = claimShardMilestone(cur, nextStore.completedTier, t);
+          if (res.awarded > 0) {
+            cur = res.nextStore;
+            shardsEarned += res.awarded;
+          }
+        }
+        if (shardsEarned > 0) {
+          saveV4MetaStore(cur);
+          return cur;
+        }
+        return prev;
+      });
       gameAudio.playMissionComplete();
+      const shardSuffix =
+        shardsEarned > 0
+          ? lang === 'fr'
+            ? ` · +${shardsEarned} Éclats`
+            : ` · +${shardsEarned} Shards`
+          : '';
       showTimedToast(
         lang === 'fr'
-          ? `Missions · +${polygonsEarned.toLocaleString('fr-FR')} Polygones réclamés !`
-          : `Missions · +${polygonsEarned.toLocaleString('en-US')} Polygons claimed!`,
+          ? `Missions · +${polygonsEarned.toLocaleString('fr-FR')} Polygones${shardSuffix} réclamés !`
+          : `Missions · +${polygonsEarned.toLocaleString('en-US')} Polygons${shardSuffix} claimed!`,
         2600
       );
     },
@@ -1856,6 +1910,49 @@ export function GameView() {
       if (entry.rewards.tesseractColorId) {
         ownedSet.add(getCosmeticKey('color', entry.rewards.tesseractColorId));
       }
+      if (entry.rewards.tesseractMaterialId) {
+        ownedSet.add(getCosmeticKey('material', entry.rewards.tesseractMaterialId));
+      }
+      if (entry.rewards.energyColorId) {
+        ownedSet.add(getCosmeticKey('energy', entry.rewards.energyColorId));
+      }
+      if (entry.rewards.titleId) {
+        ownedSet.add(`title:${entry.rewards.titleId}`);
+      }
+      if (entry.rewards.bannerColorId) {
+        ownedSet.add(`banner:${entry.rewards.bannerColorId}`);
+      }
+
+      if ((entry.rewards.prismShards ?? 0) > 0 || entry.rewards.coreArchetypeId) {
+        setV4Store((prev) => {
+          let next = prev;
+          if ((entry.rewards?.prismShards ?? 0) > 0) {
+            next = awardPrismShards(next, entry.rewards!.prismShards!);
+          }
+          if (entry.rewards?.coreArchetypeId) {
+            const arch = V4_CORE_ARCHETYPES[entry.rewards.coreArchetypeId];
+            if (arch) {
+              const rarity = entry.rewards.coreRarity ?? 'epic';
+              const rarityMult = rarity === 'mythic' ? 1.55 : rarity === 'epic' ? 1.32 : rarity === 'rare' ? 1.15 : 1.0;
+              const giftedCore: V4CoreInstance = {
+                id: `og_core_${entry.id}`,
+                archetypeId: arch.id,
+                rarity,
+                level: 1,
+                positiveStat: arch.positiveStat,
+                positiveBase: Number((arch.positiveBaseCommon * rarityMult).toFixed(3)),
+                tradeoffStat: arch.tradeoffStat,
+                tradeoffValue: arch.tradeoffValue,
+              };
+              if (!next.cores.some((c) => c.id === giftedCore.id)) {
+                next = addCoreToStore(next, giftedCore);
+              }
+            }
+          }
+          saveV4MetaStore(next);
+          return next;
+        });
+      }
 
       const nextProg = saveProgressionStore({
         ...progression,
@@ -1865,14 +1962,38 @@ export function GameView() {
       });
       setProgression(nextProg);
       showTimedToast(
-        lang === 'fr'
-          ? `Cadeau réclamé : +${rewardPolygons.toLocaleString('fr-FR')} ◆ · Style Noël · Tesseract Rouge`
-          : `Gift claimed: +${rewardPolygons.toLocaleString('en-US')} ◆ · Christmas Style · Red Tesseract`,
-        4200
+        entry.id === OG_RESET_NEWS_ID
+          ? lang === 'fr'
+            ? `Pack OG réclamé : +${rewardPolygons.toLocaleString('fr-FR')} ◆ · +${entry.rewards.prismShards ?? 0} Éclats · Matrix OG [GLITCH] !`
+            : `OG Pack claimed: +${rewardPolygons.toLocaleString('en-US')} ◆ · +${entry.rewards.prismShards ?? 0} Shards · OG Matrix [GLITCH]!`
+          : lang === 'fr'
+            ? `Cadeau réclamé : +${rewardPolygons.toLocaleString('fr-FR')} ◆ · Style Noël · Tesseract Rouge`
+            : `Gift claimed: +${rewardPolygons.toLocaleString('en-US')} ◆ · Christmas Style · Red Tesseract`,
+        4500
       );
     },
     [progression, lang, showTimedToast]
   );
+
+  const handleEquipOgMatrixPack = useCallback(() => {
+    setProgression((prev) =>
+      saveProgressionStore({
+        ...prev,
+        selectedMapStyle: OG_MATRIX_MAP_STYLE,
+        selectedTesseractMaterial: OG_MATRIX_MATERIAL,
+        selectedEnergyColor: OG_MATRIX_GLOW,
+        selectedTitleId: OG_TITLE_ID,
+        selectedBannerColorId: OG_BANNER_ID,
+      })
+    );
+    setNewsOpen(false);
+    showTimedToast(
+      lang === 'fr'
+        ? 'Pack OG Matrix [GLITCH] équipé (Map, Skin, Glow, Titre & Bannière) !'
+        : 'OG Matrix [GLITCH] Pack equipped (Map, Skin, Glow, Title & Banner)!',
+      3200
+    );
+  }, [lang, showTimedToast]);
 
   const handleEquipChristmasPack = useCallback(() => {
     setProgression((prev) =>
@@ -8853,6 +8974,7 @@ export function GameView() {
           lang={lang}
           onClaimReward={handleClaimNewsReward}
           onEquipChristmasPack={handleEquipChristmasPack}
+          onEquipOgMatrixPack={handleEquipOgMatrixPack}
           onClose={() => {
             gameAudio.playUiModal(false);
             setNewsOpen(false);
@@ -8870,6 +8992,10 @@ export function GameView() {
           weaponTree={weaponTree}
           unseenKeys={unseenInfo.unseenKeys}
           onClaimMissionTiers={handleClaimMissionTiers}
+          claimedShardMilestones={v4Store.claimedShardMilestones}
+          onClaimShardMilestone={handleClaimShardMilestone}
+          prismShards={v4Store.prismShards}
+          onOpenV4Hub={(tab) => openV4Hub(tab)}
           onOpenConstellation={() => openConstellation('TITLE_MENU')}
           onClose={() => {
             gameAudio.playUiModal(false);
@@ -8920,6 +9046,7 @@ export function GameView() {
         v4Store={v4Store}
         onUpdateV4Store={updateV4Store}
         completedTier={missionStore.completedTier}
+        onOpenRoadmap={() => setRoadmapOpen(true)}
         onAwardPolygons={(amount) => {
           if (amount > 0) {
             setMerits((prev) => addKillsToMeritBank(prev, amount));

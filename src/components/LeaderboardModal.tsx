@@ -30,13 +30,21 @@ import { generateDimensionWord, hashDimensionWord } from '../game/catalog';
 import { formatFirestoreErrorForUser } from '../game/firebaseClient';
 import { useTranslation } from '../game/i18n';
 import {
+  PLAYER_BANNER_COLORS,
+  PLAYER_TITLES,
   SPAWN_ARENAS,
   getEnergyColorDef,
+  getPlayerBannerColorDef,
+  getPlayerTitleDef,
   getSpawnArenaDef,
   getTesseractColorDef,
+  isBannerUnlocked,
+  isTitleUnlocked,
   loadProgressionStore,
   localizeArenaName,
+  saveProgressionStore,
 } from '../game/progression';
+import { BETA_WARNING_NOTICE } from '../game/newsInbox';
 import { gameAudio } from '../game/sound';
 import {
   CoopTurboWarpSession,
@@ -49,6 +57,8 @@ import type {
   CoopRunConfig,
   EnergyColorId,
   MapStyleId,
+  PlayerBannerColorId,
+  PlayerTitleId,
   RemotePlayerState,
   SpawnArenaId,
   TesseractColorId,
@@ -354,6 +364,42 @@ export function LeaderboardModal({
 
   // Co-op V2 Lobby State
   const [pseudoInput, setPseudoInput] = useState<string>(() => getPlayerPseudo(cloudUser));
+  const [profileStyle, setProfileStyle] = useState<{
+    titleId: PlayerTitleId;
+    bannerColorId: PlayerBannerColorId;
+    missionTier: number;
+    purchasedCosmetics: string[];
+  }>(() => {
+    const p = loadProgressionStore();
+    return {
+      titleId: p.selectedTitleId ?? 'initiate',
+      bannerColorId: p.selectedBannerColorId ?? 'obsidian',
+      missionTier: p.missionTier ?? 0,
+      purchasedCosmetics: p.purchasedCosmetics ?? [],
+    };
+  });
+  useEffect(() => {
+    if (!isOpen) return;
+    const p = loadProgressionStore();
+    setProfileStyle({
+      titleId: p.selectedTitleId ?? 'initiate',
+      bannerColorId: p.selectedBannerColorId ?? 'obsidian',
+      missionTier: p.missionTier ?? 0,
+      purchasedCosmetics: p.purchasedCosmetics ?? [],
+    });
+  }, [isOpen]);
+  const handleSelectTitle = useCallback((id: PlayerTitleId) => {
+    const cur = loadProgressionStore();
+    saveProgressionStore({ ...cur, selectedTitleId: id });
+    setProfileStyle((prev) => ({ ...prev, titleId: id }));
+    gameAudio.playUiSelect();
+  }, []);
+  const handleSelectBanner = useCallback((id: PlayerBannerColorId) => {
+    const cur = loadProgressionStore();
+    saveProgressionStore({ ...cur, selectedBannerColorId: id });
+    setProfileStyle((prev) => ({ ...prev, bannerColorId: id }));
+    gameAudio.playUiSelect();
+  }, []);
   const [pseudoSavedFeedback, setPseudoSavedFeedback] = useState(false);
   const [roomVisibility, setRoomVisibility] = useState<V2RoomVisibility>('public');
   const [roomMaxPlayers, setRoomMaxPlayers] = useState<number>(9);
@@ -1691,6 +1737,97 @@ export function LeaderboardModal({
                 })}
               </div>
 
+              {/* Permanent Beta notice & compact player Title / Banner selector */}
+              <div className="space-y-2">
+                <div className="px-2.5 py-1.5 bg-[#FEF3C7] border-2 border-[#0E0E10] text-[10px] font-mono font-bold text-[#78350F] leading-snug">
+                  {BETA_WARNING_NOTICE[lang]}
+                </div>
+                <div className="bg-[#FFFFFF] border-2 border-[#0E0E10] p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono font-black uppercase text-[#0E0E10]">
+                      {isFr ? 'Titre & Bannière du profil' : 'Profile Title & Banner'}
+                    </span>
+                    {(() => {
+                      const tDef = getPlayerTitleDef(profileStyle.titleId);
+                      const bDef = getPlayerBannerColorDef(profileStyle.bannerColorId);
+                      return (
+                        <span
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 border-2 text-[10px] font-mono font-black"
+                          style={{
+                            background: bDef.bgCss,
+                            borderColor: bDef.borderCss,
+                            color: bDef.textCss,
+                          }}
+                        >
+                          <span className="truncate max-w-[110px]">{pseudoInput || 'Geometer'}</span>
+                          <span className="opacity-70">·</span>
+                          <span>{isFr ? tDef.labelFr : tDef.labelEn}</span>
+                        </span>
+                      );
+                    })()}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {PLAYER_TITLES.map((td) => {
+                      const unlocked = isTitleUnlocked(td, profileStyle.missionTier, profileStyle.purchasedCosmetics);
+                      const active = profileStyle.titleId === td.id;
+                      return (
+                        <button
+                          key={td.id}
+                          type="button"
+                          disabled={!unlocked}
+                          onClick={() => handleSelectTitle(td.id)}
+                          className={`px-1.5 py-0.5 text-[9.5px] font-mono font-bold border transition-colors ${
+                            active
+                              ? td.id === 'og_glitch'
+                                ? 'bg-[#020805] text-[#00FF66] border-[#00FF66]'
+                                : 'bg-[#0E0E10] text-[#FFFFFF] border-[#0E0E10]'
+                              : unlocked
+                                ? 'bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#0E0E10] border-[#0E0E10]/40 cursor-pointer'
+                                : 'bg-[#F4F4F5] text-[#A1A1AA] border-[#D4D4D8] cursor-not-allowed'
+                          }`}
+                          title={
+                            unlocked
+                              ? undefined
+                              : td.isOgExclusive
+                                ? isFr
+                                  ? 'Réservé aux OG'
+                                  : 'OG Exclusive'
+                                : `${isFr ? 'Palier' : 'Tier'} ${td.unlockTier}`
+                          }
+                        >
+                          {isFr ? td.labelFr : td.labelEn}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {PLAYER_BANNER_COLORS.map((bd) => {
+                      const unlocked = isBannerUnlocked(bd, profileStyle.missionTier, profileStyle.purchasedCosmetics);
+                      const active = profileStyle.bannerColorId === bd.id;
+                      return (
+                        <button
+                          key={bd.id}
+                          type="button"
+                          disabled={!unlocked}
+                          onClick={() => handleSelectBanner(bd.id)}
+                          title={isFr ? bd.nameFr : bd.nameEn}
+                          className={`h-5 px-2 text-[9px] font-mono font-bold border-2 transition-transform ${
+                            active ? 'ring-2 ring-[#FACC15] scale-[1.03]' : ''
+                          } ${unlocked ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'}`}
+                          style={{
+                            background: bd.bgCss,
+                            borderColor: bd.borderCss,
+                            color: bd.textCss,
+                          }}
+                        >
+                          {isFr ? bd.nameFr : bd.nameEn}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
               {boardError && (
                 <div className="p-3 bg-[#FFF1F2] border-2 border-[#BE123C] text-xs font-mono text-[#BE123C]">
                   {boardError}
@@ -1818,6 +1955,22 @@ export function LeaderboardModal({
                                   <span className="font-sans font-bold truncate max-w-[130px] sm:max-w-[180px]">
                                     {entry.displayName}
                                   </span>
+                                  {isMe && (() => {
+                                    const tDef = getPlayerTitleDef(profileStyle.titleId);
+                                    const bDef = getPlayerBannerColorDef(profileStyle.bannerColorId);
+                                    return (
+                                      <span
+                                        className="px-1.5 py-0.2 border text-[8px] font-mono font-black uppercase shrink-0"
+                                        style={{
+                                          background: bDef.bgCss,
+                                          borderColor: bDef.borderCss,
+                                          color: bDef.textCss,
+                                        }}
+                                      >
+                                        {isFr ? tDef.labelFr : tDef.labelEn}
+                                      </span>
+                                    );
+                                  })()}
                                   <span className="text-[10px] text-[#71717A] shrink-0">
                                     P.{Math.min(20, Math.floor(entry.accountLevel / 5))}
                                   </span>

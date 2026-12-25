@@ -8,7 +8,9 @@ import type {
   MapStyleId,
   MeritSkillId,
   MeritStore,
+  PlayerBannerColorId,
   PlayerProgressionStore,
+  PlayerTitleId,
   RunXpBreakdown,
   SpawnArenaId,
   TesseractColorId,
@@ -257,6 +259,7 @@ export interface TesseractMaterialDef {
   iridescenceIOR?: number;
   sheen?: number;
   sheenRoughness?: number;
+  isOgExclusive?: boolean;
   swatchGradient: string;
 }
 
@@ -400,6 +403,22 @@ export const TESSERACT_MATERIALS: TesseractMaterialDef[] = [
     iridescenceIOR: 1.75,
     swatchGradient: 'linear-gradient(135deg, #F8FAFC 0%, #CBD5E1 35%, #38BDF8 65%, #0F172A 100%)',
   },
+  {
+    id: 'og_glitch_matrix',
+    name: 'OG Matrix [GLITCH]',
+    subtitle: 'Veteran phosphor-green glitch obsidian finish',
+    unlockLevel: 1,
+    metalness: 0.94,
+    roughness: 0.08,
+    opacity: 1,
+    transparent: false,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    iridescence: 0.85,
+    iridescenceIOR: 1.65,
+    isOgExclusive: true,
+    swatchGradient: 'linear-gradient(135deg, #020805 0%, #052E16 38%, #00FF66 78%, #DCFCE7 100%)',
+  },
 ];
 
 export interface EnergyColorDef {
@@ -409,6 +428,7 @@ export interface EnergyColorDef {
   unlockLevel: number;
   hex: number;
   css: string;
+  isOgExclusive?: boolean;
   palette: EnergyColorPalette;
 }
 
@@ -635,6 +655,23 @@ export const ENERGY_COLORS: EnergyColorDef[] = [
       ambientHex: 0xb45309,
       cssPrimary: '#EAB308',
       cssSecondary: '#FEF08A',
+    },
+  },
+  {
+    id: 'og_matrix_glow',
+    name: 'Matrix Phosphor',
+    rarityLabel: 'OG Exclusive',
+    unlockLevel: 1,
+    hex: 0x00ff66,
+    css: '#00FF66',
+    isOgExclusive: true,
+    palette: {
+      primaryHex: 0x00ff66,
+      secondaryHex: 0x10b981,
+      glowHex: 0xbbf7d0,
+      ambientHex: 0x047857,
+      cssPrimary: '#00FF66',
+      cssSecondary: '#4ADE80',
     },
   },
 ];
@@ -1151,6 +1188,7 @@ const MATERIAL_SKIN_COSTS: Record<TesseractMaterialId, number> = {
   obsidian: 1500,
   velvet_carbon: 1700,
   solar_mercury: 1900,
+  og_glitch_matrix: 0,
 };
 
 export function getCosmeticPolygonCost(category: CosmeticCategory, id: string): number {
@@ -1216,6 +1254,13 @@ export function purchaseCosmetic(
     return { progressionStore: progStore, meritStore, bought: false, cost: 0 };
   }
   if (isCosmeticOwned(progStore, category, id)) {
+    return { progressionStore: progStore, meritStore, bought: false, cost: 0 };
+  }
+  const isOgOnly =
+    (category === 'style' && id === 'og_glitch_matrix') ||
+    (category === 'material' && id === 'og_glitch_matrix') ||
+    (category === 'energy' && id === 'og_matrix_glow');
+  if (isOgOnly) {
     return { progressionStore: progStore, meritStore, bought: false, cost: 0 };
   }
   const cost = getCosmeticPolygonCost(category, id);
@@ -1472,6 +1517,20 @@ export function loadProgressionStore(): PlayerProgressionStore {
       selectedEnergyColor: colorValid,
       selectedArena: arenaValid,
       selectedMapStyle: mapStyleValid,
+      selectedTitleId:
+        typeof parsed.selectedTitleId === 'string' &&
+        (parsed.selectedTitleId === 'og_glitch'
+          ? purchasedSet.has('title:og_glitch')
+          : true)
+          ? (parsed.selectedTitleId as PlayerTitleId)
+          : 'initiate',
+      selectedBannerColorId:
+        typeof parsed.selectedBannerColorId === 'string' &&
+        (parsed.selectedBannerColorId === 'og_matrix'
+          ? purchasedSet.has('banner:og_matrix')
+          : true)
+          ? (parsed.selectedBannerColorId as PlayerBannerColorId)
+          : 'obsidian',
       enchantEnabled: Boolean(parsed.enchantEnabled),
       selectedEnchantColor: enchantColorValid,
       seenUnlockIds: Array.from(seenSet),
@@ -2475,5 +2534,128 @@ export function computeKillTierBonuses(reachedTier: number): KillTierBonusSummar
   }
   return summary;
 }
+
+export interface PlayerTitleDef {
+  id: PlayerTitleId;
+  labelFr: string;
+  labelEn: string;
+  unlockTier: number;
+  isOgExclusive?: boolean;
+}
+
+export const PLAYER_TITLES: PlayerTitleDef[] = [
+  { id: 'initiate', labelFr: 'Initié', labelEn: 'Initiate', unlockTier: 0 },
+  { id: 'strider', labelFr: 'Arpenteur', labelEn: 'Strider', unlockTier: 3 },
+  { id: 'hunter', labelFr: 'Chasseur', labelEn: 'Hunter', unlockTier: 7 },
+  { id: 'architect', labelFr: 'Architecte', labelEn: 'Architect', unlockTier: 12 },
+  { id: 'master_4d', labelFr: 'Maître 4D', labelEn: '4D Master', unlockTier: 20 },
+  { id: 'sovereign', labelFr: 'Souverain', labelEn: 'Sovereign', unlockTier: 30 },
+  { id: 'og_glitch', labelFr: 'OG [GLITCH]', labelEn: 'OG [GLITCH]', unlockTier: 0, isOgExclusive: true },
+];
+
+export interface PlayerBannerColorDef {
+  id: PlayerBannerColorId;
+  nameFr: string;
+  nameEn: string;
+  bgCss: string;
+  borderCss: string;
+  textCss: string;
+  unlockTier: number;
+  isOgExclusive?: boolean;
+}
+
+export const PLAYER_BANNER_COLORS: PlayerBannerColorDef[] = [
+  {
+    id: 'obsidian',
+    nameFr: 'Noir Brutal',
+    nameEn: 'Brutal Black',
+    bgCss: '#0E0E10',
+    borderCss: '#0E0E10',
+    textCss: '#FFFFFF',
+    unlockTier: 0,
+  },
+  {
+    id: 'brass',
+    nameFr: 'Or Laiton',
+    nameEn: 'Brass Gold',
+    bgCss: '#FEF3C7',
+    borderCss: '#B45309',
+    textCss: '#78350F',
+    unlockTier: 0,
+  },
+  {
+    id: 'cyan',
+    nameFr: 'Cyan Prisme',
+    nameEn: 'Prism Cyan',
+    bgCss: '#E0F2FE',
+    borderCss: '#0284C7',
+    textCss: '#0C4A6E',
+    unlockTier: 3,
+  },
+  {
+    id: 'vermilion',
+    nameFr: 'Vermillon',
+    nameEn: 'Vermilion',
+    bgCss: '#FEE2E2',
+    borderCss: '#DC2626',
+    textCss: '#7F1D1D',
+    unlockTier: 6,
+  },
+  {
+    id: 'indigo',
+    nameFr: 'Indigo Void',
+    nameEn: 'Void Indigo',
+    bgCss: '#E0E7FF',
+    borderCss: '#4338CA',
+    textCss: '#1E1B4B',
+    unlockTier: 10,
+  },
+  {
+    id: 'emerald',
+    nameFr: 'Émeraude',
+    nameEn: 'Emerald',
+    bgCss: '#ECFDF5',
+    borderCss: '#059669',
+    textCss: '#064E3B',
+    unlockTier: 15,
+  },
+  {
+    id: 'og_matrix',
+    nameFr: 'Matrice OG',
+    nameEn: 'OG Matrix',
+    bgCss: 'linear-gradient(135deg, #020805 0%, #052E16 65%, #064E3B 100%)',
+    borderCss: '#00FF66',
+    textCss: '#00FF66',
+    unlockTier: 0,
+    isOgExclusive: true,
+  },
+];
+
+export function isTitleUnlocked(
+  def: PlayerTitleDef,
+  completedTier: number,
+  purchasedCosmetics?: string[]
+): boolean {
+  if (def.isOgExclusive) return Boolean(purchasedCosmetics?.includes(`title:${def.id}`));
+  return completedTier >= def.unlockTier;
+}
+
+export function isBannerUnlocked(
+  def: PlayerBannerColorDef,
+  completedTier: number,
+  purchasedCosmetics?: string[]
+): boolean {
+  if (def.isOgExclusive) return Boolean(purchasedCosmetics?.includes(`banner:${def.id}`));
+  return completedTier >= def.unlockTier;
+}
+
+export function getPlayerTitleDef(id?: PlayerTitleId): PlayerTitleDef {
+  return PLAYER_TITLES.find((t) => t.id === id) ?? PLAYER_TITLES[0];
+}
+
+export function getPlayerBannerColorDef(id?: PlayerBannerColorId): PlayerBannerColorDef {
+  return PLAYER_BANNER_COLORS.find((b) => b.id === id) ?? PLAYER_BANNER_COLORS[0];
+}
+
 
 

@@ -1,9 +1,26 @@
-import type { MapStyleId, TesseractColorId } from './types';
+import { isV4OgEligible } from './epochReset';
+import type {
+  EnergyColorId,
+  MapStyleId,
+  PlayerBannerColorId,
+  PlayerTitleId,
+  TesseractColorId,
+  TesseractMaterialId,
+} from './types';
+import type { V4CoreArchetypeId } from './v4Meta';
+import type { AbilityRarity } from './types';
 
 export interface NewsRewardBundle {
   polygons: number;
+  prismShards?: number;
   mapStyleId?: MapStyleId;
   tesseractColorId?: TesseractColorId;
+  tesseractMaterialId?: TesseractMaterialId;
+  energyColorId?: EnergyColorId;
+  titleId?: PlayerTitleId;
+  bannerColorId?: PlayerBannerColorId;
+  coreArchetypeId?: V4CoreArchetypeId;
+  coreRarity?: AbilityRarity;
 }
 
 export interface NewsEntry {
@@ -20,10 +37,26 @@ export interface NewsEntry {
   highlightsFr: string[];
   highlightsEn: string[];
   featured?: boolean;
+  /** Visible only to returning players flagged before the V4 global reset */
+  ogOnly?: boolean;
   /** ISO timestamp when this gift/entry expires and disappears if unclaimed */
   expiresAtIso?: string;
   rewards?: NewsRewardBundle;
 }
+
+export const BETA_WARNING_NOTICE = {
+  fr: 'BÊTA — Un reset partiel reste toujours possible (en particulier en cas d’abus de glitch ou de méta déséquilibrée). Merci de jouer en pleine conscience !',
+  en: 'BETA — Partial resets remain possible (especially in case of glitch abuse or broken meta exploits). Thanks for playing!',
+} as const;
+
+export const OG_RESET_NEWS_ID = 'news_v4_og_reset_2026';
+export const OG_MATRIX_MAP_STYLE: MapStyleId = 'og_glitch_matrix';
+export const OG_MATRIX_MATERIAL: TesseractMaterialId = 'og_glitch_matrix';
+export const OG_MATRIX_GLOW: EnergyColorId = 'og_matrix_glow';
+export const OG_TITLE_ID: PlayerTitleId = 'og_glitch';
+export const OG_BANNER_ID: PlayerBannerColorId = 'og_matrix';
+export const OG_COMPENSATION_POLYGONS = 120_000;
+export const OG_COMPENSATION_SHARDS = 45;
 
 // Anchored 15 days from 2026-12-19 release: removed automatically after expiry if unclaimed.
 export const RESET_GIFT_NEWS_ID = 'news_christmas_reset_2026';
@@ -33,6 +66,45 @@ export const RESET_GIFT_MAP_STYLE: MapStyleId = 'christmas';
 export const RESET_GIFT_POLYGONS = 100_000;
 
 export const NEWS_ENTRIES: NewsEntry[] = [
+  {
+    id: OG_RESET_NEWS_ID,
+    dateLabelFr: '25 déc. 2026',
+    dateLabelEn: 'Dec 25, 2026',
+    version: 'v04.01.000',
+    categoryFr: 'Pack Vétéran OG [GLITCH]',
+    categoryEn: 'OG Veteran Pack [GLITCH]',
+    titleFr: 'Merci aux OG — Compensation Reset V4 & Skin Matrice',
+    titleEn: 'Thank You OGs — V4 Reset Compensation & Matrix Skin',
+    summaryFr:
+      'Suite au grand reset global V4 (local + classement), ce pack est réservé aux joueurs ayant déjà joué avant la V4 pour rattraper une partie de la progression perdue et afficher votre statut OG.',
+    summaryEn:
+      'Following the V4 global reset (local + leaderboard), this pack is reserved for players who played before V4 to recover part of their progress and flex OG status.',
+    highlightsFr: [
+      '+120 000 Polygones & +45 Éclats de Prisme pour relancer immédiatement votre progression',
+      'Pack exclusif OG Glitch [MATRIX] : Map Matrice (pluie numérique verte), Matériau Glitch & Glow Phosphore',
+      'Titre « OG [GLITCH] » & Bannière « Matrice OG » exclusifs pour le classement',
+      '1 Noyau 4D Épique offert (Prisme de Dispersion) prêt à équiper',
+    ],
+    highlightsEn: [
+      '+120,000 Polygons & +45 Prism Shards to jumpstart your V4 progression',
+      'Exclusive OG Glitch [MATRIX] Pack: Matrix Map (falling green rain), Glitch Material & Phosphor Glow',
+      'Exclusive “OG [GLITCH]” Title & “OG Matrix” Banner for the leaderboard',
+      '1 Free Epic 4D Core (Scatter Prism) ready to equip',
+    ],
+    featured: true,
+    ogOnly: true,
+    rewards: {
+      polygons: OG_COMPENSATION_POLYGONS,
+      prismShards: OG_COMPENSATION_SHARDS,
+      mapStyleId: OG_MATRIX_MAP_STYLE,
+      tesseractMaterialId: OG_MATRIX_MATERIAL,
+      energyColorId: OG_MATRIX_GLOW,
+      titleId: OG_TITLE_ID,
+      bannerColorId: OG_BANNER_ID,
+      coreArchetypeId: 'prism_scatter',
+      coreRarity: 'epic',
+    },
+  },
   {
     id: RESET_GIFT_NEWS_ID,
     dateLabelFr: '19 déc. 2026',
@@ -478,7 +550,9 @@ export function getVisibleNewsEntries(
   nowMs = Date.now()
 ): NewsEntry[] {
   const claimed = new Set(claimedNewsIds ?? []);
+  const ogEligible = isV4OgEligible();
   return NEWS_ENTRIES.filter((entry) => {
+    if (entry.ogOnly && !ogEligible && !claimed.has(entry.id)) return false;
     if (!entry.expiresAtIso) return true;
     // Remove expired gift entry automatically if not claimed within 15 days.
     if (isNewsEntryExpired(entry, nowMs) && !claimed.has(entry.id)) return false;

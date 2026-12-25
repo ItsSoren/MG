@@ -49,6 +49,10 @@ interface LevelRoadmapModalProps {
   weaponTree: WeaponTreeStore;
   unseenKeys: Set<string>;
   onClaimMissionTiers: (tiers: number[]) => void;
+  claimedShardMilestones?: number[];
+  onClaimShardMilestone?: (tier: number) => void;
+  prismShards?: number;
+  onOpenV4Hub?: (tab: 'contracts' | 'cores' | 'calibration') => void;
   onOpenConstellation?: () => void;
   onClose: () => void;
 }
@@ -308,6 +312,9 @@ export function LevelRoadmapModal({
   weaponTree,
   unseenKeys,
   onClaimMissionTiers,
+  claimedShardMilestones = [],
+  onClaimShardMilestone,
+  onOpenV4Hub,
   onOpenConstellation,
   onClose,
 }: LevelRoadmapModalProps) {
@@ -1023,17 +1030,56 @@ export function LevelRoadmapModal({
                                   </span>
                                 </div>
                               )}
-                              {shardMilestone > 0 && (
-                                <div
-                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 border text-[10px] font-mono font-black tabular-nums ${
-                                    tier.completed
-                                      ? 'bg-[#E0F2FE] border-[#0E0E10] text-[#0369A1] shadow-[0_1px_0_#0E0E10]'
-                                      : 'bg-[#E0F2FE]/60 border-[#0284C7]/60 text-[#0369A1]'
-                                  }`}
+                              {shardMilestone > 0 && (() => {
+                                const shardClaimed = claimedShardMilestones.includes(tier.tier);
+                                const shardClaimable = tier.completed && !shardClaimed && Boolean(onClaimShardMilestone);
+                                if (shardClaimable) {
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        gameAudio.playMissionComplete();
+                                        onClaimShardMilestone?.(tier.tier);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 border-2 border-[#0E0E10] bg-[#38BDF8] hover:bg-[#0EA5E9] text-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-[10px] font-mono font-black tabular-nums cursor-pointer"
+                                    >
+                                      <PrismShardIcon className="w-3 h-3 shrink-0" />
+                                      <span>
+                                        +{shardMilestone} {isFr ? 'Éclats · Réclamer' : 'Shards · Claim'}
+                                      </span>
+                                    </button>
+                                  );
+                                }
+                                return (
+                                  <div
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 border text-[10px] font-mono font-black tabular-nums ${
+                                      shardClaimed
+                                        ? 'bg-[#ECFDF5] border-[#047857] text-[#047857]'
+                                        : tier.completed
+                                          ? 'bg-[#E0F2FE] border-[#0E0E10] text-[#0369A1] shadow-[0_1px_0_#0E0E10]'
+                                          : 'bg-[#E0F2FE]/60 border-[#0284C7]/60 text-[#0369A1]'
+                                    }`}
+                                  >
+                                    <PrismShardIcon className="w-3 h-3 shrink-0" />
+                                    <span>
+                                      {shardClaimed ? '✓ ' : '+'}
+                                      {shardMilestone} {isFr ? 'Éclats' : 'Shards'}
+                                    </span>
+                                  </div>
+                                );
+                              })()}
+                              {tier.tier >= 21 && onOpenV4Hub && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    gameAudio.playUiSelect();
+                                    onClose();
+                                    onOpenV4Hub('cores');
+                                  }}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#0284C7] bg-[#FFFFFF] hover:bg-[#E0F2FE] text-[#0369A1] text-[9.5px] font-mono font-bold cursor-pointer"
                                 >
-                                  <PrismShardIcon className="w-3 h-3 shrink-0" />
-                                  <span>+{shardMilestone} {isFr ? 'Éclats' : 'Shards'}</span>
-                                </div>
+                                  {isFr ? 'Noyaux →' : 'Cores →'}
+                                </button>
                               )}
                             </div>
                           );

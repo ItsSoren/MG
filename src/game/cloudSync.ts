@@ -18,6 +18,7 @@ import {
 import { generateDimensionWord, hashDimensionWord, WEAPON_ORDER } from './catalog';
 import { mergeArenaBest, sanitizeArenaBest, saveCareer, saveCodex } from './codex';
 import { isDebugSandboxActive } from './debugSandbox';
+import { V4_RESET_CUTOFF_MS, markV4OgEligible } from './epochReset';
 import {
   OperationType,
   auth,
@@ -1259,9 +1260,20 @@ export async function fetchGlobalLeaderboard(params?: {
         limit(LEADERBOARD_LIMIT)
       );
       const snap = await getDocs(q);
-      const entries: LeaderboardEntry[] = snap.docs.map((d) => {
+      const entries: LeaderboardEntry[] = [];
+      for (const d of snap.docs) {
         const data = d.data();
-        return {
+        const rawTs = data.updatedAt as { toMillis?: () => number; seconds?: number } | number | undefined;
+        const updatedMs =
+          typeof rawTs === 'number'
+            ? rawTs
+            : typeof rawTs?.toMillis === 'function'
+              ? rawTs.toMillis()
+              : typeof rawTs?.seconds === 'number'
+                ? rawTs.seconds * 1000
+                : 0;
+        if (updatedMs > 0 && updatedMs < V4_RESET_CUTOFF_MS) continue;
+        entries.push({
           uid: String(data.uid ?? d.id),
           displayName: String(data.displayName ?? 'Geometer'),
           tesseractColorId: (data.tesseractColorId as TesseractColorId) ?? 'obsidian',
@@ -1276,8 +1288,8 @@ export async function fetchGlobalLeaderboard(params?: {
           bestLevel: Math.max(1, Number(data.bestLevel) || 1),
           bestBosses: Math.max(0, Number(data.bestBosses) || 0),
           arenaBest: sanitizeArenaBest(data.arenaBest),
-        };
-      });
+        });
+      }
       const fetchedAt = Date.now();
       const nextCache: CachedBoard = { fetchedAt, entries };
       memorySharedBoard = nextCache;

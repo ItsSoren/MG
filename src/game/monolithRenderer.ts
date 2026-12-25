@@ -2548,6 +2548,71 @@ function drawCustomMapStyleFloor(
     return;
   }
 
+  if (mapStyleId === 'og_glitch_matrix') {
+    // Deep void-obsidian terminal floor with glowing phosphor-green Matrix circuit grid & data bars
+    const largeStep = size / 2;
+    const cell = size / 8;
+    ctx.fillStyle = '#030A06';
+    ctx.fillRect(0, 0, size, size);
+    for (let gz = 0; gz < 4; gz++) {
+      for (let gx = 0; gx < 4; gx++) {
+        ctx.fillStyle = (gx + gz) % 2 === 0 ? '#030D07' : '#05140B';
+        ctx.fillRect(gx * step, gz * step, step, step);
+      }
+    }
+    // Fine emerald phosphor matrix sub-grid
+    ctx.strokeStyle = 'rgba(0, 255, 102, 0.14)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i <= 8; i++) {
+      const p = i * cell;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.stroke();
+    }
+    // Vertical Matrix digital code bars & bright leading phosphor ticks
+    for (let col = 0; col < 16; col++) {
+      const x = col * (size / 16) + 5;
+      const hash = Math.abs(Math.sin(col * 91.7 + 1.3));
+      const yStart = Math.floor(hash * size * 0.65);
+      const len = 34 + Math.floor(((col * 37) % 100) * 1.1);
+      ctx.fillStyle = col % 4 === 0 ? 'rgba(0, 255, 102, 0.28)' : 'rgba(16, 185, 129, 0.13)';
+      ctx.fillRect(x, yStart, 3.5, len);
+      ctx.fillStyle = 'rgba(220, 252, 231, 0.48)';
+      ctx.fillRect(x, (yStart + len) % size, 3.5, 6);
+    }
+    // Crisp glowing primary green seams
+    for (let i = 0; i <= 2; i++) {
+      const p = i * largeStep;
+      ctx.strokeStyle = 'rgba(0, 255, 102, 0.20)';
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0, 255, 102, 0.68)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.stroke();
+    }
+    // Bright phosphor intersection ticks
+    ctx.fillStyle = 'rgba(220, 252, 231, 0.78)';
+    for (let gz = 0; gz <= 2; gz++) {
+      for (let gx = 0; gx <= 2; gx++) {
+        ctx.fillRect(gx * largeStep - 4, gz * largeStep - 4, 8, 8);
+      }
+    }
+    return;
+  }
+
   if (mapStyleId === 'cyber_synthwave') {
     // Spacious, calm architectural twilight-indigo grid with sleek minimal neon hairline seams
     const largeStep = size / 2;
@@ -15941,6 +16006,84 @@ export class MonolithSceneRenderer {
                 0xd9f99d
               );
             }
+          } else if (kind === 'matrix') {
+            // Glitching Matrix data monolith: obsidian stepped column with shifted phosphor-green slices & floating crystal
+            groundIdx = pushInst(
+              this.mapStyleGroundPool,
+              groundIdx,
+              120,
+              rawX,
+              0.04,
+              rawZ,
+              0,
+              0,
+              0,
+              2.2 * s,
+              1,
+              2.2 * s,
+              0x00ff66
+            );
+            const sliceShift = Math.sin(timeSec * 3.8 + rawX * 0.4 + rawZ * 0.3) > 0.72 ? 0.32 * s : 0;
+            colIdx = pushInst(
+              this.mapStyleColumnPool,
+              colIdx,
+              140,
+              rawX,
+              1.1 * s,
+              rawZ,
+              0,
+              ang,
+              0,
+              0.85 * s,
+              2.2 * s,
+              0.85 * s,
+              0x031109
+            );
+            colIdx = pushInst(
+              this.mapStyleColumnPool,
+              colIdx,
+              140,
+              rawX + sliceShift,
+              2.45 * s,
+              rawZ,
+              0,
+              ang,
+              0,
+              0.92 * s,
+              0.55 * s,
+              0.92 * s,
+              0x00ff66
+            );
+            colIdx = pushInst(
+              this.mapStyleColumnPool,
+              colIdx,
+              140,
+              rawX - sliceShift * 0.7,
+              3.25 * s,
+              rawZ,
+              0,
+              ang,
+              0,
+              0.68 * s,
+              1.15 * s,
+              0.68 * s,
+              0x064e3b
+            );
+            crysIdx = pushInst(
+              this.mapStyleCrystalPool,
+              crysIdx,
+              140,
+              rawX,
+              4.4 * s + Math.sin(timeSec * 2.8 + ang) * 0.22,
+              rawZ,
+              timeSec * 0.6,
+              timeSec * 1.4 + ang,
+              0,
+              0.62 * s,
+              1.25 * s,
+              0.62 * s,
+              0x00ff66
+            );
           } else if (kind === 'blueprint') {
             if (variant < 0.48) {
               // Primary A: Architectural Armillary Gyroscope + Crisp White Floor Reticle & Crosshair
@@ -16237,6 +16380,7 @@ export class MonolithSceneRenderer {
     const isGilded = kind === 'gilded';
     const isToxic = kind === 'toxic';
     const isBlueprint = kind === 'blueprint';
+    const isMatrix = kind === 'matrix';
 
     const ambCount =
       this.qualityPreset === 'ultra_low'
@@ -16252,23 +16396,25 @@ export class MonolithSceneRenderer {
               : 130;
     const ambSpan = 52;
     const ambHalf = ambSpan * 0.5;
-    const falling = isXmas || isSakura;
+    const falling = isXmas || isSakura || isMatrix;
     const ambColorKey = `${style.id}:${ambCount}`;
     const updateAmbColors = ambColorKey !== this.mapStyleAmbientColorStyleId;
     if (updateAmbColors) {
       this.mapStyleAmbientColorStyleId = ambColorKey;
     }
     for (let i = 0; i < ambCount; i++) {
-      const speed = isXmas
-        ? 0.16 + (i % 5) * 0.04
-        : isEmber
-          ? 0.3 + (i % 6) * 0.05
-          : isSynth
-            ? 0.24 + (i % 4) * 0.04
-            : 0.13 + (i % 5) * 0.03;
+      const speed = isMatrix
+        ? 0.42 + (i % 7) * 0.08
+        : isXmas
+          ? 0.16 + (i % 5) * 0.04
+          : isEmber
+            ? 0.3 + (i % 6) * 0.05
+            : isSynth
+              ? 0.24 + (i % 4) * 0.04
+              : 0.13 + (i % 5) * 0.03;
       const phase = (timeSec * speed + i * 0.173) % 1;
       const py = falling ? 14.5 * (1 - phase) + 0.3 : 0.4 + phase * 12.5;
-      const driftAmp = isBlueprint ? 0.25 : isSynth ? 0.35 : isSakura ? 2.4 : 1.6;
+      const driftAmp = isMatrix ? 0.04 : isBlueprint ? 0.25 : isSynth ? 0.35 : isSakura ? 2.4 : 1.6;
       const driftX = Math.sin(timeSec * (0.9 + (i % 4) * 0.25) + i) * driftAmp;
       const driftZ = Math.cos(timeSec * (0.8 + (i % 3) * 0.3) + i * 0.7) * driftAmp;
       const wx = ((((i * 19.37 + driftX - centerX + ambHalf) % ambSpan) + ambSpan) % ambSpan) - ambHalf + centerX;
@@ -16276,12 +16422,14 @@ export class MonolithSceneRenderer {
       const ps = isXmas ? 0.75 + (i % 4) * 0.24 : 0.65 + (i % 3) * 0.26;
       _pos.set(wx, py, wz);
       _euler.set(
-        isSynth || isBlueprint ? 0 : timeSec * 0.8 + i,
-        timeSec * 1.2 + i,
+        isMatrix || isSynth || isBlueprint ? 0 : timeSec * 0.8 + i,
+        isMatrix ? 0 : timeSec * 1.2 + i,
         isSakura ? Math.sin(timeSec * 2 + i) * 0.8 : 0
       );
       _quat.setFromEuler(_euler);
-      if (isSakura) {
+      if (isMatrix) {
+        _scale.set(ps * 0.28, ps * 3.8, ps * 0.28);
+      } else if (isSakura) {
         _scale.set(ps * 1.5, ps * 0.28, ps * 1.15);
       } else if (isSynth) {
         _scale.set(ps * 0.45, ps * 2.2, ps * 0.45);
@@ -16296,37 +16444,43 @@ export class MonolithSceneRenderer {
       this.mapStyleAmbientPool.setMatrixAt(i, _mat4);
       if (updateAmbColors) {
         const colHex =
-          isXmas && i % 9 === 0
-            ? 0xdbeafe
-            : isSakura
-              ? i % 3 === 0
-                ? 0xfce7f3
-                : i % 3 === 1
-                  ? 0xf472b6
-                  : 0xf9a8d4
-              : isAurora
+          isMatrix
+            ? i % 5 === 0
+              ? 0xdcfce7
+              : i % 2 === 0
+                ? 0x00ff66
+                : 0x10b981
+            : isXmas && i % 9 === 0
+              ? 0xdbeafe
+              : isSakura
                 ? i % 3 === 0
-                  ? 0x34d399
+                  ? 0xfce7f3
                   : i % 3 === 1
-                    ? 0x67e8f9
-                    : 0xe0f2fe
-                : isEmber
+                    ? 0xf472b6
+                    : 0xf9a8d4
+                : isAurora
                   ? i % 3 === 0
-                    ? 0xfacc15
+                    ? 0x34d399
                     : i % 3 === 1
-                      ? 0xf97316
-                      : 0xef4444
-                  : isSynth
-                    ? i % 2 === 0
-                      ? 0x22d3ee
-                      : 0xec4899
-                    : isToxic
-                      ? i % 3 === 0
-                        ? 0xfef08a
-                        : 0xbef264
-                      : isBlueprint && i % 3 === 0
-                        ? 0xffffff
-                        : style.ambientParticleHex;
+                      ? 0x67e8f9
+                      : 0xe0f2fe
+                  : isEmber
+                    ? i % 3 === 0
+                      ? 0xfacc15
+                      : i % 3 === 1
+                        ? 0xf97316
+                        : 0xef4444
+                    : isSynth
+                      ? i % 2 === 0
+                        ? 0x22d3ee
+                        : 0xec4899
+                      : isToxic
+                        ? i % 3 === 0
+                          ? 0xfef08a
+                          : 0xbef264
+                        : isBlueprint && i % 3 === 0
+                          ? 0xffffff
+                          : style.ambientParticleHex;
         this.mapStyleAmbientPool.setColorAt(i, this._atmoColorA.setHex(colHex));
       }
     }
@@ -21737,7 +21891,7 @@ export class MonolithSceneRenderer {
     let resIdx = 0;
     for (let i = 0; i < engine.enemies.length && resIdx < MAX_RESONANCE; i++) {
       const e = engine.enemies[i];
-      if (!e.resonanceTimer || e.resonanceTimer <= 0) continue;
+      if (e.hp <= 0 || !e.resonanceTimer || e.resonanceTimer <= 0) continue;
       if (!this.isWorldVisible(e.x, e.z, e.radius + 2.4, e.radius * 3.0 + 2.0)) continue;
       const stacks = Math.min(5, e.resonanceStacks ?? 0);
       const lifeRatio = Math.max(0, Math.min(1, e.resonanceTimer / Math.max(0.1, e.resonanceMaxTimer ?? 3.8)));

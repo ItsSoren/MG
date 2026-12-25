@@ -6,14 +6,12 @@ import {
   V4_CORE_ARCHETYPES,
   V4_CORE_MAX_LEVEL,
   aggregateRunModifiers,
-  claimShardMilestone,
   claimV4Contract,
   equipCore,
   getArenaVariantDef,
   getCoreEffectiveStats,
   getCoreSalvageValue,
   getCoreUpgradeCost,
-  getTierShardMilestoneReward,
   rerollV4Contracts,
   salvageCore,
   toggleRunModifier,
@@ -41,6 +39,7 @@ interface V4HubModalProps {
   onUpdateV4Store: (next: V4MetaStore) => void;
   completedTier: number;
   onAwardPolygons: (amount: number) => void;
+  onOpenRoadmap?: () => void;
   lang: Language;
 }
 
@@ -94,6 +93,7 @@ export function V4HubModal({
   onUpdateV4Store,
   completedTier,
   onAwardPolygons,
+  onOpenRoadmap,
   lang,
 }: V4HubModalProps) {
   const { t } = useTranslation();
@@ -153,14 +153,6 @@ export function V4HubModal({
   const handleRerollContracts = () => {
     const res = rerollV4Contracts(v4Store, V4_CONTRACT_REROLL_COST);
     if (res.ok) {
-      gameAudio.playUiClick();
-      onUpdateV4Store(res.nextStore);
-    }
-  };
-
-  const handleClaimMilestone = (tier: number) => {
-    const res = claimShardMilestone(v4Store, completedTier, tier);
-    if (res.awarded > 0) {
       gameAudio.playUiClick();
       onUpdateV4Store(res.nextStore);
     }
@@ -547,52 +539,42 @@ export function V4HubModal({
                 })}
               </div>
 
-              {/* T21–T30 Éclats Milestones */}
-              <div className="pt-3 border-t-2 border-[#0E0E10]">
-                <div className="flex items-center justify-between mb-2.5">
-                  <h3 className="font-display font-black text-sm text-[#0E0E10]">
-                    {t('v4MilestonesTitle')}
+              {/* T21–T30 Éclats Milestones now live inside the unified Tiers Roadmap */}
+              <div className="pt-3 border-t-2 border-[#0E0E10] flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="font-display font-black text-xs sm:text-sm text-[#0E0E10] flex items-center gap-1.5">
+                    <PrismShardIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('v4MilestonesTitle')}</span>
                   </h3>
-                  <span className="text-[10px] font-mono font-black px-2 py-0.5 bg-[#FFFFFF] border border-[#0E0E10] text-[#0E0E10] tabular-nums">
-                    P.{completedTier}/30
-                  </span>
+                  <p className="text-[10.5px] text-[#52525B]">
+                    {isFr
+                      ? 'Les Éclats de palier T21–T30 se réclament directement dans la Feuille de route.'
+                      : 'T21–T30 shard milestones are claimed directly inside the Tiers Roadmap.'}
+                  </p>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  {MILESTONE_TIERS.map((tier) => {
-                    const reward = getTierShardMilestoneReward(tier);
-                    const claimed = v4Store.claimedShardMilestones.includes(tier);
-                    const unlocked = completedTier >= tier;
-                    const claimable = unlocked && !claimed;
-
-                    return (
-                      <button
-                        key={tier}
-                        type="button"
-                        disabled={!claimable}
-                        onClick={() => handleClaimMilestone(tier)}
-                        className={`flex flex-col items-center justify-center gap-1 p-2 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] transition-transform ${
-                          claimed
-                            ? 'bg-[#ECFDF5] text-[#047857]'
-                            : claimable
-                              ? 'bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0369A1] active:translate-y-[1px] cursor-pointer ring-2 ring-[#0284C7]'
-                              : 'bg-[#F4F4F5] text-[#71717A] opacity-75 cursor-not-allowed'
-                        }`}
-                      >
-                        <span className="text-[10px] font-mono font-black tabular-nums">P.{tier}</span>
-                        <span className="inline-flex items-center gap-1 text-xs font-mono font-black tabular-nums">
-                          <PrismShardIcon className="w-3 h-3" />
-                          +{reward}
-                        </span>
-                        <span className="text-[8px] font-mono font-bold uppercase tracking-wide">
-                          {claimed
-                            ? t('v4MilestoneClaimed')
-                            : claimable
-                              ? t('v4MilestoneClaim')
-                              : `${t('v4MilestoneLocked')} ${tier}`}
-                        </span>
-                      </button>
-                    );
-                  })}
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[10px] font-mono font-black px-2 py-1 bg-[#FFFFFF] border border-[#0E0E10] text-[#0E0E10] tabular-nums">
+                    {claimableMilestonesCount > 0
+                      ? `${claimableMilestonesCount} ${isFr ? 'à réclamer' : 'ready'}`
+                      : `${isFr ? 'P.' : 'T.'}${completedTier}/30`}
+                  </span>
+                  {onOpenRoadmap && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        gameAudio.playUiSelect();
+                        onClose();
+                        onOpenRoadmap();
+                      }}
+                      className={`px-2.5 py-1 text-[10px] font-mono font-black uppercase border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] cursor-pointer ${
+                        claimableMilestonesCount > 0
+                          ? 'bg-[#38BDF8] hover:bg-[#0EA5E9] text-[#0E0E10]'
+                          : 'bg-[#FFFFFF] hover:bg-[#E0F2FE] text-[#0E0E10]'
+                      }`}
+                    >
+                      {isFr ? 'Voir Paliers →' : 'View Tiers →'}
+                    </button>
+                  )}
                 </div>
               </div>
             </>
