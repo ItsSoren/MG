@@ -7620,6 +7620,11 @@ export class MonolithSceneRenderer {
   private mapStyleCanopyPool!: THREE.InstancedMesh;
   private mapStyleGroundPool!: THREE.InstancedMesh;
   private mapStyleAmbientPool!: THREE.InstancedMesh;
+  private matrixRainPool!: THREE.InstancedMesh;
+  private matrixRainTex: THREE.CanvasTexture | null = null;
+  private matrixGlitchEchoPool!: THREE.InstancedMesh;
+  private matrixEchoTrail: Array<{ x: number; y: number; z: number; rot: number; t: number }> = [];
+  private lastMatrixEchoTime = -10;
   private currentMapStyleId: MapStyleId = 'default';
   private lastAppliedBiomeRef: ClayBiome | null = null;
   private sealedPolySlots: Array<{
@@ -11476,6 +11481,86 @@ export class MonolithSceneRenderer {
     this.mapStyleGroundPool.setColorAt(0, initWhite);
     this.mapStyleAmbientPool.setColorAt(0, initWhite);
 
+    const rainCanvas = document.createElement('canvas');
+    rainCanvas.width = 256;
+    rainCanvas.height = 512;
+    const rctx = rainCanvas.getContext('2d');
+    if (rctx) {
+      rctx.clearRect(0, 0, 256, 512);
+      const glyphSet = '017FA9ΣΔΩアイウエオカキクケコサシスセソタチツテト';
+      rctx.font = 'bold 24px monospace';
+      rctx.textAlign = 'center';
+      rctx.textBaseline = 'middle';
+      const cols = [
+        { x: 34, rows: 16, head: 15 },
+        { x: 96, rows: 13, head: 12 },
+        { x: 160, rows: 18, head: 17 },
+        { x: 222, rows: 12, head: 11 },
+      ];
+      for (let c = 0; c < cols.length; c++) {
+        const col = cols[c];
+        const step = 28;
+        for (let r = 0; r < col.rows; r++) {
+          const idx = (c * 13 + r * 7 + (r * r) % 5) % glyphSet.length;
+          const ch = glyphSet[idx];
+          const py = 500 - (col.head - r) * step;
+          if (py < 12 || py > 504) continue;
+          const distFromHead = col.head - r;
+          const fade = Math.max(0.08, 1 - distFromHead / col.rows);
+          if (distFromHead === 0) {
+            rctx.fillStyle = 'rgba(220,252,231,1.0)';
+            rctx.shadowColor = '#00ff66';
+            rctx.shadowBlur = 12;
+          } else if (distFromHead === 1) {
+            rctx.fillStyle = 'rgba(52,211,153,0.95)';
+            rctx.shadowColor = '#00ff66';
+            rctx.shadowBlur = 6;
+          } else {
+            rctx.fillStyle = `rgba(0,255,102,${(fade * 0.85).toFixed(2)})`;
+            rctx.shadowBlur = 0;
+          }
+          rctx.fillText(ch, col.x, py);
+        }
+      }
+      rctx.shadowBlur = 0;
+    }
+    this.matrixRainTex = new THREE.CanvasTexture(rainCanvas);
+    this.matrixRainTex.colorSpace = THREE.SRGBColorSpace;
+    this.matrixRainTex.wrapS = THREE.ClampToEdgeWrapping;
+    this.matrixRainTex.wrapT = THREE.RepeatWrapping;
+    this.matrixRainTex.needsUpdate = true;
+
+    const matrixRainGeo = new THREE.PlaneGeometry(3.2, 10.5);
+    const matrixRainMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      map: this.matrixRainTex,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const matrixEchoGeo = new THREE.BoxGeometry(1, 1, 1);
+    const matrixEchoMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    this.disposableGeos.push(matrixRainGeo, matrixEchoGeo);
+    this.disposableMats.push(matrixRainMat, matrixEchoMat);
+
+    this.matrixRainPool = this.createSimplePool(matrixRainGeo, matrixRainMat, 72);
+    this.matrixRainPool.renderOrder = 14;
+    this.matrixRainPool.setColorAt(0, initWhite);
+
+    this.matrixGlitchEchoPool = this.createSimplePool(matrixEchoGeo, matrixEchoMat, 28);
+    this.matrixGlitchEchoPool.renderOrder = 15;
+    this.matrixGlitchEchoPool.setColorAt(0, initWhite);
+
     const vortexGlassGeo = new THREE.PlaneGeometry(1, 1);
     vortexGlassGeo.rotateX(-Math.PI / 2);
     this.vortexGlassHoleMat = createVortexGlassHoleMaterial();
@@ -13268,7 +13353,23 @@ export class MonolithSceneRenderer {
     const vibY = vibAmp > 0.001 ? Math.cos(timeSec * vibFreq * 1.47) * vibAmp * 0.7 : 0;
     const vibZ = vibAmp > 0.001 ? Math.sin(timeSec * vibFreq * 0.91 + 1.4) * vibAmp : 0;
 
-    this.tesseractGroup.position.set(px + vibX, vibY, pz + vibZ);
+    const isOgMatrixMat = matDef.id === 'og_glitch_matrix';
+    const isOgMatrixGlow = energyColorId === 'og_matrix_glow';
+    const isOgMatrixActive = isOgMatrixMat || isOgMatrixGlow;
+    const matrixGlitchStep = Math.floor(timeSec * 14.0);
+    const matrixHash = Math.abs(Math.sin(matrixGlitchStep * 12.9898 + 78.233) * 43758.5453) % 1;
+    const matrixWhiteBurst = isOgMatrixMat && matrixHash > 0.82;
+    const matrixDarkCut = isOgMatrixMat && matrixHash < 0.06;
+    const matrixJitterX =
+      isOgMatrixActive && (matrixWhiteBurst || matrixHash > 0.72)
+        ? ((matrixHash * 17.3) % 1 - 0.5) * 0.24 * playerScale
+        : 0;
+    const matrixJitterZ =
+      isOgMatrixActive && matrixWhiteBurst
+        ? ((matrixHash * 9.7) % 1 - 0.5) * 0.14 * playerScale
+        : 0;
+
+    this.tesseractGroup.position.set(px + vibX + matrixJitterX, vibY, pz + vibZ + matrixJitterZ);
     this.tesseractGroup.rotation.set(0, 0, 0);
     const spasmPulse = spasmIntensity > 0 ? 1 + Math.sin(timeSec * 52) * 0.14 * spasmIntensity : 1;
     this.tesseractGroup.scale.setScalar(playerScale * spasmPulse);
@@ -13276,14 +13377,12 @@ export class MonolithSceneRenderer {
     this.tesseractShadowMesh.rotation.y = tRot * 0.4;
 
     const spasmWhite = spasmIntensity > 0.25 && Math.sin(timeSec * 46) > 0;
-    const isOgMatrixMat = matDef.id === 'og_glitch_matrix';
     const isMythicGlowColor = colorDef.id === 'celestial_gold' || colorDef.id === 'astral_platinum';
-    const ogGlitchPulse =
-      isOgMatrixMat && Math.sin(timeSec * 19.0) > 0.78
-        ? 0xdcfce7
-        : isOgMatrixMat
-          ? 0x00ff66
-          : colorDef.hex;
+    const ogGlitchPulse = matrixWhiteBurst
+      ? 0xdcfce7
+      : matrixDarkCut
+        ? 0x052e16
+        : 0x00ff66;
     const edgeColorHex = hitFlashing || spasmWhite ? 0xffffff : isOgMatrixMat ? ogGlitchPulse : colorDef.hex;
     this.tesseractEdgeMat.color.setHex(edgeColorHex);
     if (this.bootStage >= 2) {
@@ -13302,12 +13401,12 @@ export class MonolithSceneRenderer {
     this.tesseractEdgeMat.sheen = matDef.sheen ?? 0;
     this.tesseractEdgeMat.sheenRoughness = matDef.sheenRoughness ?? 0.5;
     this.tesseractEdgeMat.sheenColor.setHex(edgeColorHex).lerp(_color.setHex(0xffffff), 0.45);
-    this.tesseractEdgeMat.emissive.setHex(edgeColorHex);
+    this.tesseractEdgeMat.emissive.setHex(isOgMatrixMat ? (matrixWhiteBurst ? 0xdcfce7 : 0x00ff66) : edgeColorHex);
     this.tesseractEdgeMat.emissiveIntensity =
       hitFlashing || spasmWhite
         ? 0.65
         : isOgMatrixMat
-          ? 0.62 + Math.sin(timeSec * 8.5) * 0.22
+          ? 1.08 + Math.sin(timeSec * 11.0) * 0.32 + (matrixWhiteBurst ? 0.55 : matrixDarkCut ? -0.65 : 0)
           : isMythicGlowColor
             ? this.activeFloorLuminance < 0.35
               ? 0.58
@@ -13338,14 +13437,16 @@ export class MonolithSceneRenderer {
       this.tesseractInnerMat.color.setHex(0xffffff);
     } else if (energyColorId === 'prism_classic') {
       this.tesseractInnerMat.color.setHex(0xffffff);
+    } else if (isOgMatrixGlow) {
+      this.tesseractInnerMat.color.setHex(matrixWhiteBurst ? 0xdcfce7 : 0x00ff66);
     } else {
       _color.setHex(eColor.hex);
       const pulse = 0.88 + Math.sin(timeSec * 4.0) * 0.12;
       this.tesseractInnerMat.color.copy(_color).multiplyScalar(pulse);
     }
     const isPrismEnergy = energyColorId === 'prism_classic';
-    const xrayPrimaryHex = isPrismEnergy ? 0x38bdf8 : eColor.palette.primaryHex;
-    const xraySecondaryHex = isPrismEnergy ? 0xffffff : eColor.palette.glowHex;
+    const xrayPrimaryHex = isPrismEnergy ? 0x38bdf8 : isOgMatrixGlow ? 0x00ff66 : eColor.palette.primaryHex;
+    const xraySecondaryHex = isPrismEnergy ? 0xffffff : isOgMatrixGlow ? 0xdcfce7 : eColor.palette.glowHex;
     this.tesseractXrayMat.uniforms.uTime.value = timeSec;
     this.tesseractXrayMat.uniforms.uColor.value.setHex(xrayPrimaryHex);
     this.tesseractXrayMat.uniforms.uSecondaryColor.value.setHex(xraySecondaryHex);
@@ -13355,6 +13456,74 @@ export class MonolithSceneRenderer {
     this.tesseractXrayHaloMat.uniforms.uSecondaryColor.value.setHex(xraySecondaryHex);
     this.tesseractXrayHaloMat.uniforms.uPrism.value = isPrismEnergy ? 1.0 : 0.0;
     this.tesseractBeaconMat.color.setHex(xrayPrimaryHex);
+
+    if (this.matrixGlitchEchoPool) {
+      if (isOgMatrixActive) {
+        if (timeSec - this.lastMatrixEchoTime >= 0.045 || this.matrixEchoTrail.length === 0) {
+          this.lastMatrixEchoTime = timeSec;
+          this.matrixEchoTrail.unshift({
+            x: px + matrixJitterX * 0.5,
+            y: vibY,
+            z: pz + matrixJitterZ * 0.5,
+            rot: tRot,
+            t: timeSec,
+          });
+          if (this.matrixEchoTrail.length > 10) this.matrixEchoTrail.pop();
+        }
+        let echoIdx = 0;
+        let echoColorDirty = false;
+        // Trailing digital noise & phosphor afterimage slices along recent positions
+        for (let i = 0; i < this.matrixEchoTrail.length && echoIdx < 16; i++) {
+          const pt = this.matrixEchoTrail[i];
+          const age = Math.max(0, 1 - i / 10);
+          const s = playerScale * (0.42 + age * 0.58);
+          const flick = Math.sin(timeSec * 22 + i * 2.7);
+          const jitter = flick * 0.36 * (1 - age * 0.45);
+          _pos.set(pt.x + jitter, pt.y + (i % 3 - 1) * 0.24 * playerScale, pt.z + (i % 2 === 0 ? -0.1 : 0.1));
+          _euler.set(0, pt.rot + i * 0.35, 0);
+          _quat.setFromEuler(_euler);
+          // Alternate thin horizontal scanline strips and small digital shard blocks
+          if (i % 2 === 0) {
+            _scale.set(s * 1.45, Math.max(0.05, s * 0.11), s * 0.18);
+          } else {
+            _scale.set(s * 0.22, s * 0.22, s * 0.22);
+          }
+          _mat4.compose(_pos, _quat, _scale);
+          this.matrixGlitchEchoPool.setMatrixAt(echoIdx, _mat4);
+          this.matrixGlitchEchoPool.setColorAt(
+            echoIdx,
+            this._atmoColorA.setHex(i === 0 && matrixWhiteBurst ? 0xdcfce7 : i % 3 === 0 ? 0x00ff66 : 0x10b981)
+          );
+          echoColorDirty = true;
+          echoIdx++;
+        }
+        // Orbiting glitch noise bars & pixel fragments right around the Tesseract silhouette
+        for (let k = 0; k < 10 && echoIdx < 28; k++) {
+          const stepHash = Math.abs(Math.sin((matrixGlitchStep + k * 5.1) * 19.31) * 1437.3) % 1;
+          if (stepHash < 0.24) continue;
+          const ang = timeSec * (2.4 + (k % 3) * 0.9) + k * 0.628;
+          const rad = playerScale * (0.78 + stepHash * 0.95);
+          const wy = vibY + (stepHash - 0.45) * 1.9 * playerScale;
+          _pos.set(px + Math.cos(ang) * rad, Math.max(0.14, wy), pz + Math.sin(ang) * rad);
+          _euler.set(0, ang * 0.4, 0);
+          _quat.setFromEuler(_euler);
+          const barLen = playerScale * (0.35 + stepHash * 0.95);
+          _scale.set(k % 2 === 0 ? barLen : 0.14 * playerScale, 0.08 * playerScale, 0.09 * playerScale);
+          _mat4.compose(_pos, _quat, _scale);
+          this.matrixGlitchEchoPool.setMatrixAt(echoIdx, _mat4);
+          this.matrixGlitchEchoPool.setColorAt(
+            echoIdx,
+            this._atmoColorA.setHex(stepHash > 0.8 ? 0xdcfce7 : k % 2 === 0 ? 0x00ff66 : 0x34d399)
+          );
+          echoColorDirty = true;
+          echoIdx++;
+        }
+        this.syncInstancedMesh(this.matrixGlitchEchoPool, echoIdx, echoColorDirty);
+      } else {
+        if (this.matrixGlitchEchoPool.count > 0) this.matrixGlitchEchoPool.count = 0;
+        if (this.matrixEchoTrail.length > 0) this.matrixEchoTrail.length = 0;
+      }
+    }
 
     if (!this.tesseractHeadingInit) {
       this.smoothTesseractHeading = heading;
@@ -14122,6 +14291,7 @@ export class MonolithSceneRenderer {
       if (this.mapStyleCanopyPool.count > 0) this.mapStyleCanopyPool.count = 0;
       if (this.mapStyleGroundPool.count > 0) this.mapStyleGroundPool.count = 0;
       if (this.mapStyleAmbientPool.count > 0) this.mapStyleAmbientPool.count = 0;
+      if (this.matrixRainPool && this.matrixRainPool.count > 0) this.matrixRainPool.count = 0;
       return;
     }
 
@@ -16028,83 +16198,36 @@ export class MonolithSceneRenderer {
               );
             }
           } else if (kind === 'matrix') {
-            // Glitching Matrix data monolith: obsidian stepped column with shifted phosphor-green slices & floating crystal
-            groundIdx = pushInst(
-              this.mapStyleGroundPool,
-              groundIdx,
-              120,
-              rawX,
-              0.04,
-              rawZ,
-              0,
-              0,
-              0,
-              2.2 * s,
-              1,
-              2.2 * s,
-              0x00ff66
-            );
-            const sliceShift = Math.sin(timeSec * 3.8 + rawX * 0.4 + rawZ * 0.3) > 0.72 ? 0.32 * s : 0;
-            colIdx = pushInst(
-              this.mapStyleColumnPool,
-              colIdx,
-              140,
-              rawX,
-              1.1 * s,
-              rawZ,
-              0,
-              ang,
-              0,
-              0.85 * s,
-              2.2 * s,
-              0.85 * s,
-              0x031109
-            );
-            colIdx = pushInst(
-              this.mapStyleColumnPool,
-              colIdx,
-              140,
-              rawX + sliceShift,
-              2.45 * s,
-              rawZ,
-              0,
-              ang,
-              0,
-              0.92 * s,
-              0.55 * s,
-              0.92 * s,
-              0x00ff66
-            );
-            colIdx = pushInst(
-              this.mapStyleColumnPool,
-              colIdx,
-              140,
-              rawX - sliceShift * 0.7,
-              3.25 * s,
-              rawZ,
-              0,
-              ang,
-              0,
-              0.68 * s,
-              1.15 * s,
-              0.68 * s,
-              0x064e3b
-            );
-            crysIdx = pushInst(
-              this.mapStyleCrystalPool,
-              crysIdx,
-              140,
-              rawX,
-              4.4 * s + Math.sin(timeSec * 2.8 + ang) * 0.22,
-              rawZ,
-              timeSec * 0.6,
-              timeSec * 1.4 + ang,
-              0,
-              0.62 * s,
-              1.25 * s,
-              0.62 * s,
-              0x00ff66
-            );
+            if (variant < 0.28) {
+              // Variant A: Glitched Server Obelisk with sheared horizontal phosphor data slices
+              groundIdx = pushInst(this.mapStyleGroundPool, groundIdx, 120, rawX, 0.04, rawZ, 0, 0, 0, 2.5 * s, 1, 2.5 * s, 0x00ff66);
+              const sliceShift = Math.sin(timeSec * 4.2 + rawX * 0.4 + rawZ * 0.3) > 0.65 ? 0.38 * s : 0;
+              giftIdx = pushInst(this.mapStyleGiftPool, giftIdx, 128, rawX, 0.28 * s, rawZ, 0, ang, 0, 1.9 * s, 0.56 * s, 1.9 * s, 0x031109);
+              giftIdx = pushInst(this.mapStyleGiftPool, giftIdx, 128, rawX + sliceShift, 1.05 * s, rawZ, 0, ang, 0, 1.45 * s, 0.9 * s, 1.15 * s, 0x052e16);
+              giftIdx = pushInst(this.mapStyleGiftPool, giftIdx, 128, rawX - sliceShift * 0.8, 1.78 * s, rawZ, 0, ang, 0, 1.55 * s, 0.38 * s, 1.25 * s, 0x00ff66);
+              giftIdx = pushInst(this.mapStyleGiftPool, giftIdx, 128, rawX, 2.55 * s, rawZ, 0, ang, 0, 1.1 * s, 1.0 * s, 0.9 * s, 0x064e3b);
+              ribIdx = pushInst(this.mapStyleRibbonPool, ribIdx, 220, rawX, 3.35 * s, rawZ, 0, ang, 0, 0.18 * s, 1.05 * s, 0.18 * s, 0xdcfce7);
+            } else if (variant < 0.54) {
+              // Variant B: Upright Holographic Matrix Portal Ring + spinning diamond data core
+              groundIdx = pushInst(this.mapStyleGroundPool, groundIdx, 120, rawX, 0.04, rawZ, 0, 0, 0, 2.4 * s, 1, 2.4 * s, 0x10b981);
+              giftIdx = pushInst(this.mapStyleGiftPool, giftIdx, 128, rawX, 0.24 * s, rawZ, 0, ang, 0, 2.6 * s, 0.48 * s, 0.95 * s, 0x031109);
+              ringIdx = pushInst(this.mapStyleRingPool, ringIdx, 110, rawX, 2.25 * s, rawZ, 0, ang, timeSec * 0.45, 2.0 * s, 2.0 * s, 0.55 * s, 0x00ff66);
+              ringIdx = pushInst(this.mapStyleRingPool, ringIdx, 110, rawX, 2.25 * s, rawZ, Math.PI * 0.5, ang + timeSec * 0.8, 0, 1.35 * s, 1.35 * s, 0.42 * s, 0xdcfce7);
+              crysIdx = pushInst(this.mapStyleCrystalPool, crysIdx, 140, rawX, 2.25 * s + Math.sin(timeSec * 3.1 + ang) * 0.2, rawZ, timeSec * 0.8, timeSec * 1.5 + ang, 0, 0.65 * s, 1.2 * s, 0.65 * s, 0x00ff66);
+            } else if (variant < 0.78) {
+              // Variant C: Corrupted Floating Data Cube Cluster
+              groundIdx = pushInst(this.mapStyleGroundPool, groundIdx, 120, rawX, 0.04, rawZ, 0, 0, 0, 2.1 * s, 1, 2.1 * s, 0x064e3b);
+              giftIdx = pushInst(this.mapStyleGiftPool, giftIdx, 128, rawX, 0.95 * s + Math.sin(timeSec * 2.2 + ang) * 0.14, rawZ, 0.2, ang + timeSec * 0.35, 0.15, 1.15 * s, 1.15 * s, 1.15 * s, 0x052e16);
+              giftIdx = pushInst(this.mapStyleGiftPool, giftIdx, 128, rawX + 0.85 * s, 2.15 * s + Math.cos(timeSec * 2.8 + ang) * 0.18, rawZ - 0.55 * s, 0.5, -timeSec * 0.6, 0.3, 0.68 * s, 0.68 * s, 0.68 * s, 0x00ff66);
+              giftIdx = pushInst(this.mapStyleGiftPool, giftIdx, 128, rawX - 0.72 * s, 1.75 * s + Math.sin(timeSec * 3.3 + ang) * 0.2, rawZ + 0.65 * s, -0.35, timeSec * 0.9, -0.25, 0.48 * s, 0.48 * s, 0.48 * s, 0xdcfce7);
+            } else {
+              // Variant D: Data Relay Spire with twin counter-rotating beacon rings
+              groundIdx = pushInst(this.mapStyleGroundPool, groundIdx, 120, rawX, 0.04, rawZ, 0, 0, 0, 2.2 * s, 1, 2.2 * s, 0x00ff66);
+              colIdx = pushInst(this.mapStyleColumnPool, colIdx, 140, rawX, 1.85 * s, rawZ, 0, ang, 0, 0.58 * s, 3.7 * s, 0.58 * s, 0x031109);
+              ringIdx = pushInst(this.mapStyleRingPool, ringIdx, 110, rawX, 2.6 * s, rawZ, Math.PI * 0.5, timeSec * 1.1 + ang, 0, 1.45 * s, 1.45 * s, 0.4 * s, 0x00ff66);
+              ringIdx = pushInst(this.mapStyleRingPool, ringIdx, 110, rawX, 3.3 * s, rawZ, Math.PI * 0.5, -timeSec * 1.6 + ang, 0, 1.0 * s, 1.0 * s, 0.35 * s, 0xdcfce7);
+              crysIdx = pushInst(this.mapStyleCrystalPool, crysIdx, 140, rawX, 4.35 * s + Math.sin(timeSec * 2.8 + ang) * 0.22, rawZ, timeSec * 0.5, timeSec * 1.4 + ang, 0, 0.55 * s, 1.15 * s, 0.55 * s, 0x00ff66);
+            }
           } else if (kind === 'blueprint') {
             if (variant < 0.48) {
               // Primary A: Architectural Armillary Gyroscope + Crisp White Floor Reticle & Crosshair
@@ -16449,7 +16572,7 @@ export class MonolithSceneRenderer {
       );
       _quat.setFromEuler(_euler);
       if (isMatrix) {
-        _scale.set(ps * 0.28, ps * 3.8, ps * 0.28);
+        _scale.set(ps * 0.45, ps * 0.45, ps * 0.45);
       } else if (isSakura) {
         _scale.set(ps * 1.5, ps * 0.28, ps * 1.15);
       } else if (isSynth) {
@@ -16506,6 +16629,47 @@ export class MonolithSceneRenderer {
       }
     }
     this.syncInstancedMesh(this.mapStyleAmbientPool, ambCount, updateAmbColors);
+
+    if (this.matrixRainPool) {
+      if (isMatrix && this.matrixRainTex) {
+        this.matrixRainTex.offset.y = (timeSec * 0.42) % 1;
+        const rainCount =
+          this.qualityPreset === 'ultra_low'
+            ? 24
+            : this.qualityPreset === 'low'
+              ? 34
+              : this.qualityPreset === 'medium'
+                ? this.isMobileDevice
+                  ? 38
+                  : 48
+                : this.isMobileDevice
+                  ? 44
+                  : 60;
+        const rainSpan = 48;
+        const rainHalf = rainSpan * 0.5;
+        for (let i = 0; i < rainCount; i++) {
+          const speed = 0.24 + (i % 6) * 0.055;
+          const phase = (timeSec * speed + i * 0.217) % 1;
+          const wy = 16.5 * (1 - phase) - 2.0;
+          const wx = ((((i * 13.73 - centerX + rainHalf) % rainSpan) + rainSpan) % rainSpan) - rainHalf + centerX;
+          const wz = ((((i * 21.41 - centerZ + rainHalf) % rainSpan) + rainSpan) % rainSpan) - rainHalf + centerZ;
+          const rs = 0.78 + (i % 4) * 0.16;
+          _pos.set(wx, wy, wz);
+          _euler.set(-0.32, (i % 2 === 0 ? 0 : 0.45) + (i % 5 === 0 ? -0.35 : 0), 0);
+          _quat.setFromEuler(_euler);
+          _scale.set(rs, rs * (0.9 + (i % 3) * 0.15), 1);
+          _mat4.compose(_pos, _quat, _scale);
+          this.matrixRainPool.setMatrixAt(i, _mat4);
+          if (updateAmbColors) {
+            const rainCol = i % 4 === 0 ? 0xdcfce7 : i % 2 === 0 ? 0x00ff66 : 0x34d399;
+            this.matrixRainPool.setColorAt(i, this._atmoColorA.setHex(rainCol));
+          }
+        }
+        this.syncInstancedMesh(this.matrixRainPool, rainCount, updateAmbColors);
+      } else if (this.matrixRainPool.count > 0) {
+        this.matrixRainPool.count = 0;
+      }
+    }
   }
 
   public setDynamicResolutionScale(scale: number): void {
@@ -25623,6 +25787,8 @@ export class MonolithSceneRenderer {
     this.bakedFogNoiseTex = null;
     this.sanctuaryMeritTex?.dispose();
     this.sanctuaryMeritTex = null;
+    this.matrixRainTex?.dispose();
+    this.matrixRainTex = null;
     this.shadowTex.dispose();
     this.hollowShadowTex.dispose();
     this.toonGradient.dispose();

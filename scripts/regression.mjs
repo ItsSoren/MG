@@ -3707,7 +3707,7 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
 
   // v03.13.000 -> v04.00.000 regression guard: version bump + solo-only micro-hitstop + v03.16 difficulty/mutations/HUD
   {
-    assert.equal(GAME_VERSION, 'v04.02.000', `expected GAME_VERSION v04.02.000, got ${GAME_VERSION}`);
+    assert.equal(GAME_VERSION, 'v04.03.000', `expected GAME_VERSION v04.03.000, got ${GAME_VERSION}`);
 
     // Solo boss execution triggers bounded micro-hitstop (<= 45ms) and decays cleanly without stalling
     const eSolo = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));
