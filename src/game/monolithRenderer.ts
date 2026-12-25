@@ -13276,10 +13276,19 @@ export class MonolithSceneRenderer {
     this.tesseractShadowMesh.rotation.y = tRot * 0.4;
 
     const spasmWhite = spasmIntensity > 0.25 && Math.sin(timeSec * 46) > 0;
-    this.tesseractEdgeMat.color.setHex(hitFlashing || spasmWhite ? 0xffffff : colorDef.hex);
+    const isOgMatrixMat = matDef.id === 'og_glitch_matrix';
+    const isMythicGlowColor = colorDef.id === 'celestial_gold' || colorDef.id === 'astral_platinum';
+    const ogGlitchPulse =
+      isOgMatrixMat && Math.sin(timeSec * 19.0) > 0.78
+        ? 0xdcfce7
+        : isOgMatrixMat
+          ? 0x00ff66
+          : colorDef.hex;
+    const edgeColorHex = hitFlashing || spasmWhite ? 0xffffff : isOgMatrixMat ? ogGlitchPulse : colorDef.hex;
+    this.tesseractEdgeMat.color.setHex(edgeColorHex);
     if (this.bootStage >= 2) {
-      this.scytheOutlineMat.color.setHex(colorDef.hex);
-      this.scytheSlashMat.uniforms.uSlashColor.value.setHex(colorDef.hex);
+      this.scytheOutlineMat.color.setHex(edgeColorHex);
+      this.scytheSlashMat.uniforms.uSlashColor.value.setHex(edgeColorHex);
     }
     this.tesseractEdgeMat.metalness = matDef.metalness;
     this.tesseractEdgeMat.roughness = matDef.roughness;
@@ -13292,10 +13301,22 @@ export class MonolithSceneRenderer {
     this.tesseractEdgeMat.iridescenceIOR = matDef.iridescenceIOR ?? 1.3;
     this.tesseractEdgeMat.sheen = matDef.sheen ?? 0;
     this.tesseractEdgeMat.sheenRoughness = matDef.sheenRoughness ?? 0.5;
-    this.tesseractEdgeMat.sheenColor.setHex(colorDef.hex).lerp(_color.setHex(0xffffff), 0.45);
-    this.tesseractEdgeMat.emissive.setHex(hitFlashing || spasmWhite ? 0xffffff : colorDef.hex);
+    this.tesseractEdgeMat.sheenColor.setHex(edgeColorHex).lerp(_color.setHex(0xffffff), 0.45);
+    this.tesseractEdgeMat.emissive.setHex(edgeColorHex);
     this.tesseractEdgeMat.emissiveIntensity =
-      hitFlashing || spasmWhite ? 0.65 : this.activeFloorLuminance < 0.35 ? 0.42 : 0.2;
+      hitFlashing || spasmWhite
+        ? 0.65
+        : isOgMatrixMat
+          ? 0.62 + Math.sin(timeSec * 8.5) * 0.22
+          : isMythicGlowColor
+            ? this.activeFloorLuminance < 0.35
+              ? 0.58
+              : 0.36
+            : matDef.id === 'solar_mercury'
+              ? 0.44
+              : this.activeFloorLuminance < 0.35
+                ? 0.42
+                : 0.2;
     if (this.tesseractEdgeMat.transparent !== wantTransparent) {
       this.tesseractEdgeMat.transparent = wantTransparent;
       this.tesseractEdgeMat.needsUpdate = true;

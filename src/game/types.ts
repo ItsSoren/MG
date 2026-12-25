@@ -696,20 +696,35 @@ export type MapStyleId =
 
 export type PlayerTitleId =
   | 'initiate'
+  | 'scout'
   | 'strider'
-  | 'architect'
+  | 'vanguard'
   | 'hunter'
+  | 'sentinel'
+  | 'architect'
+  | 'warden'
+  | 'vortex_born'
   | 'master_4d'
+  | 'luminary'
+  | 'apex'
+  | 'grandmaster'
   | 'sovereign'
   | 'og_glitch';
 
 export type PlayerBannerColorId =
   | 'obsidian'
+  | 'chalk'
   | 'brass'
   | 'cyan'
+  | 'amber'
   | 'vermilion'
+  | 'cobalt'
   | 'indigo'
+  | 'rose'
   | 'emerald'
+  | 'amethyst'
+  | 'eclipse'
+  | 'solar_gold'
   | 'og_matrix';
 
 export interface PlayerProgressionStore {
