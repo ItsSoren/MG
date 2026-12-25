@@ -60,6 +60,13 @@ import {
   type CoopRemoteFireEvent,
 } from './turbowarpCloud';
 import { getWeaponMasteryBonus } from './weaponTree';
+import {
+  aggregateRunModifiers,
+  computeBossShardDrop,
+  type AggregatedRunModifiers,
+  type RunModifierId,
+  type V4CoreStatModifiers,
+} from './v4Meta';
 import type {
   AbilityRarity,
   ActiveBeam,
@@ -856,9 +863,20 @@ export class MonolithEngine {
   private lastOrbitRevCount = 0;
   private siphonHealBudget = 100;
 
+  // V4 Meta runtime state (Machine à Calibrage, Noyaux 4D, Déclinaisons d'Arène, Éclats)
+  private readonly runModifierIds: RunModifierId[];
+  private readonly runModifierAgg: AggregatedRunModifiers;
+  private readonly equippedCoreStats: V4CoreStatModifiers | null;
+  private readonly arenaVariantStats: Partial<V4CoreStatModifiers> | null;
+  private prismShardsDropped = 0;
+
   constructor(config: RunConfig) {
     this.config = config;
     this.firstRunGuided = Boolean(config.firstRunGuided);
+    this.runModifierAgg = aggregateRunModifiers(config.runModifiers);
+    this.runModifierIds = [...this.runModifierAgg.ids];
+    this.equippedCoreStats = config.equippedCoreStats ?? null;
+    this.arenaVariantStats = config.arenaVariantStats ?? null;
     this.arenaSeed = hashDimensionWord(config.dimensionWord);
     this.merit = config.meritBonuses ?? {
       hpMult: 1,
@@ -878,7 +896,10 @@ export class MonolithEngine {
     };
     this.playerScale = this.merit.playerScale;
     const killTierHpMult = 1 + (config.killTierBonuses?.maxHpMultBonus ?? 0);
-    this.maxHp = Math.max(75, Math.round(315 * this.merit.hpMult * killTierHpMult));
+    const rawV4HpPct =
+      (this.equippedCoreStats?.maxHpPct ?? 0) + (this.arenaVariantStats?.maxHpPct ?? 0);
+    const v4HpPct = Math.max(-0.45, Math.min(0.1, Number.isFinite(rawV4HpPct) ? rawV4HpPct : 0));
+    this.maxHp = Math.max(75, Math.round(315 * this.merit.hpMult * killTierHpMult * (1 + v4HpPct)));
     this.hp = this.maxHp;
 
     this.rng = createRng(
@@ -1779,6 +1800,20 @@ export class MonolithEngine {
     const chronoMiniSlowMult = this.chronoMiniSlowTimer > 0 ? 0.68 : 1.0;
 
     const killTierBonus = this.config.killTierBonuses;
+    const v4DmgPct =
+      (this.equippedCoreStats?.damagePct ?? 0) + (this.arenaVariantStats?.damagePct ?? 0);
+    const v4AreaPct =
+      (this.equippedCoreStats?.areaPct ?? 0) + (this.arenaVariantStats?.areaPct ?? 0);
+    const v4ReloadPct =
+      (this.equippedCoreStats?.reloadPct ?? 0) + (this.arenaVariantStats?.reloadPct ?? 0);
+    const v4SpeedPct =
+      (this.equippedCoreStats?.moveSpeedPct ?? 0) + (this.arenaVariantStats?.moveSpeedPct ?? 0);
+    const v4CritBonus =
+      (this.equippedCoreStats?.critChanceBonus ?? 0) + (this.arenaVariantStats?.critChanceBonus ?? 0);
+    const v4DmgMult = Math.max(0.25, 1 + (Number.isFinite(v4DmgPct) ? v4DmgPct : 0));
+    const v4AreaMult = Math.max(0.45, 1 + (Number.isFinite(v4AreaPct) ? v4AreaPct : 0));
+    const v4ReloadMult = Math.max(0.35, 1 + (Number.isFinite(v4ReloadPct) ? v4ReloadPct : 0));
+    const v4SpeedMult = Math.max(0.55, 1 + (Number.isFinite(v4SpeedPct) ? v4SpeedPct : 0));
     const damagePenaltyMult =
       (hasOverclockSyn ? 0.88 : 1.0) * (hasRegenSyn ? 0.85 : 1.0);
     const damageMult =
@@ -1786,6 +1821,7 @@ export class MonolithEngine {
       this.merit.damageMult *
       (1 + (killTierBonus?.damageMultBonus ?? 0)) *
       arenaDmgPassive *
+      v4DmgMult *
       eventDmgMult *
       tetherStatBonus *
       damagePenaltyMult *
@@ -1818,6 +1854,7 @@ export class MonolithEngine {
     const reloadMult =
       this.config.modifier.reloadMult *
       arenaReloadPassive *
+      v4ReloadMult *
       (1 + reloadBonus) *
       (hasArmorSyn ? 0.85 : 1.0) *
       frenzyReloadMult *
@@ -1833,6 +1870,7 @@ export class MonolithEngine {
       this.config.modifier.areaMult *
       this.merit.areaMult *
       arenaAreaPassive *
+      v4AreaMult *
       eventAreaMult *
       (hasPrecisionSyn ? 0.85 : 1.0) *
       (1 + areaBonus) *
@@ -1846,6 +1884,7 @@ export class MonolithEngine {
       this.merit.speedMult *
       (1 + (killTierBonus?.speedMultBonus ?? 0)) *
       arenaSpeedPassive *
+      v4SpeedMult *
       eventSpeedMult *
       Math.max(
         0.6,
@@ -1868,13 +1907,17 @@ export class MonolithEngine {
       (this.inOverclockPylon ? 0.24 : 0);
     const regenPerSec = Math.min(4.5, rawRegenPerSec);
 
-    const critChance = Math.min(
-      0.9,
-      critRank * 0.13 +
-        (hasPrecisionSyn ? 0.24 : 0) +
-        arenaCritPassive +
-        eventCritBonus +
-        (killTierBonus?.critChanceBonus ?? 0)
+    const critChance = Math.max(
+      0,
+      Math.min(
+        0.95,
+        critRank * 0.13 +
+          (hasPrecisionSyn ? 0.24 : 0) +
+          arenaCritPassive +
+          eventCritBonus +
+          (killTierBonus?.critChanceBonus ?? 0) +
+          (Number.isFinite(v4CritBonus) ? v4CritBonus : 0)
+      )
     );
 
     this.cachedFrameCritChance = critChance;
@@ -5099,14 +5142,23 @@ export class MonolithEngine {
     const ratePerSec =
       (guidedEarly
         ? baseRate
-        : baseRate * dim.spawnMult * this.merit.enemySpawnMult * this.directorIntensity * coopDiffMult) *
+        : baseRate *
+          dim.spawnMult *
+          this.merit.enemySpawnMult *
+          this.runModifierAgg.enemyRateMult *
+          this.directorIntensity *
+          coopDiffMult) *
       bossSpawnThrottle;
     const tierThreat = computeMissionTierThreat(this.config.missionTier);
     const effectiveEliteChance = guidedEarly
       ? 0
       : Math.min(
-          0.92,
-          (dim.eliteChance + this.merit.eliteChanceBonus + this.adaptivePowerEliteBonus + tierThreat.eliteBonus) *
+          0.95,
+          (dim.eliteChance +
+            this.merit.eliteChanceBonus +
+            this.adaptivePowerEliteBonus +
+            tierThreat.eliteBonus +
+            this.runModifierAgg.eliteChanceBonus) *
             (t < 25 ? 0.35 : t < 75 ? 0.65 : t < 140 ? 0.88 : 1.15) *
             (coopDiffMult > 1 ? Math.pow(coopDiffMult, 0.42) * coopEarlyRamp : 1)
         );
@@ -5583,6 +5635,7 @@ export class MonolithEngine {
       (timeHpCurve + (this.level - 1) * 0.022) *
       (isBoss ? Math.max(0.8, this.config.dimension.hpMult * 0.82) : this.config.dimension.hpMult) *
       this.merit.enemyHpMult *
+      this.runModifierAgg.enemyHpMult *
       GLOBAL_ENEMY_HP_MULT *
       arenaHpFactor *
       tierHpFactor *
@@ -6162,6 +6215,7 @@ export class MonolithEngine {
     const speedDimMult =
       this.config.dimension.enemySpeedMult *
       this.merit.enemySpeedMult *
+      this.runModifierAgg.enemySpeedMult *
       tierThreat.speedMult *
       earlySpeedGrace *
       midLateSpeedRamp *
@@ -6928,21 +6982,21 @@ export class MonolithEngine {
           (pendVar === 'pendulum_hammer' || pendVar === 'pendulum_quake' ? 0.45 : 0)) *
         Math.min(2.4, 1 + (areaMult - 1) * 0.55);
       const basePendDmg =
-        (30 + effPend * 12 + (pendBranch ? 9 : 0) + (isAwakened ? 22 : 0)) *
+        (36 + effPend * 13 + (pendBranch ? 10 : 0) + (isAwakened ? 20 : 0)) *
         dmgMult *
         (isPlummet ? 1.35 : 1.0) *
         (pendVar === 'pendulum_chaos' || pendVar === 'pendulum_whip'
-          ? 2.85
+          ? 2.5
           : pendVar === 'pendulum_hammer' || pendVar === 'pendulum_quake'
-            ? 2.75
+            ? 2.4
             : pendVar === 'pendulum_chrono'
-              ? 2.9
-              : 2.45) *
+              ? 2.55
+              : 2.35) *
         synDmg;
 
-      // Single sweeping pass duration (33% slower slash speed while keeping weighty colossal inertia)
-      const sweepDurationSec = Math.max(1.75, Math.min(3.05, 4.0 / Math.max(1.1, omega))) / 0.67;
-      const offscreenRearmSec = Math.max(0.18, Math.min(0.42, 0.44 / Math.max(0.75, synSpeed * reloadMult * 0.78)));
+      // Single sweeping pass duration (improved V4 cadence while keeping weighty inertia and rank 1 sweep > 2.55s)
+      const sweepDurationSec = Math.max(1.5, Math.min(2.6, 4.0 / Math.max(1.1, omega))) / 0.76;
+      const offscreenRearmSec = Math.max(0.12, Math.min(0.28, 0.34 / Math.max(0.75, synSpeed * reloadMult * 0.82)));
       const arcRadius = 56 + (isAwakened ? 8 : 0);
       const thetaMax = Math.PI * 0.5; // Full 180° arc (-90° -> +90°): enters & exits completely off-screen!
 
@@ -7156,7 +7210,7 @@ export class MonolithEngine {
         }
 
         // Quake Pendulum rolling tremor rings while sweeping near ground level
-        const nearGround = bobY <= minBobY + 14.5;
+        const nearGround = bobY <= minBobY + 21.0;
         if (pendVar === 'pendulum_quake' && i === 0 && nearGround && this.pendulumQuakeTick <= 0) {
           this.pendulumQuakeTick = 0.42;
           const qR = 4.2 * Math.min(2.4, areaMult);
@@ -7193,7 +7247,7 @@ export class MonolithEngine {
             const dz = e.z - bobZ;
             const hr = wideHitR + e.radius;
             if (dx * dx + dz * dz <= hr * hr) {
-              this.pendulumHitCooldowns.set(e.id, 0.28);
+              this.pendulumHitCooldowns.set(e.id, 0.24);
               const hpBefore = e.hp;
               this.damageEnemy(e, basePendDmg * 1.12, true);
               if (pendVar === 'pendulum_chrono') {
@@ -8080,6 +8134,15 @@ export class MonolithEngine {
       (17 + effRank * 7.5 + (branch ? 5 : 0) + (isAwakened ? 13 : 0)) *
       dmgMult *
       powerRating.damageScale;
+    const rawV4ProjBonus =
+      (this.equippedCoreStats?.projCountBonus ?? 0) +
+      (this.arenaVariantStats?.projCountBonus ?? 0);
+    const v4ProjBonus =
+      Number.isFinite(rawV4ProjBonus) && rawV4ProjBonus !== 0
+        ? Math.max(-0.5, Math.min(2.0, rawV4ProjBonus))
+        : 0;
+    const resolveV4ProjCount = (baseCount: number): number =>
+      v4ProjBonus === 0 ? baseCount : Math.max(1, Math.round(baseCount * (1 + v4ProjBonus)));
 
     const setCd = (cd: number): number => {
       const scaledCd = cd / (1 + mastery.reloadBonus);
@@ -8336,9 +8399,10 @@ export class MonolithEngine {
               : Math.max(0.78, 1.24 - effRank * 0.09);
         const cd = Math.max(0.5, baseCd * velMult);
         setCd(cd);
-        const count =
+        const count = resolveV4ProjCount(
           (variant === 'lance_fan' ? 5 : isAwakened ? 3 : effRank >= 3 ? 2 : 1) +
-          (variant === 'lance_fan' ? Math.min(2, extraVolley) : extraVolley);
+            (variant === 'lance_fan' ? Math.min(2, extraVolley) : extraVolley)
+        );
         const target = this.grid.queryNearest(ox, oz, 38);
         const baseAng = target
           ? Math.atan2(target.z - oz, target.x - ox)
@@ -8410,7 +8474,7 @@ export class MonolithEngine {
         const cd = Math.max(0.32, baseCd);
         setCd(cd);
 
-        const count =
+        const count = resolveV4ProjCount(
           variant === 'cube_ult_wide6'
             ? 6 + (isFan ? 1 : 0)
             : variant === 'cube_ult_narrow4'
@@ -8419,7 +8483,8 @@ export class MonolithEngine {
                 ? 4 + (isFan ? 1 : 0)
                 : variant === 'cube_ult_nova_ring'
                   ? 3
-                  : 3 + rawStep + (isFan ? 1 : 0);
+                  : 3 + rawStep + (isFan ? 1 : 0)
+        );
 
         const target = this.grid.queryNearest(ox, oz, 34);
         const baseAng = target ? Math.atan2(target.z - oz, target.x - ox) : oHeading;
@@ -8646,7 +8711,7 @@ export class MonolithEngine {
         const isBoomerang = variant === 'disc_boomerang';
         const cd = isAwakened ? 0.78 : Math.max(0.76, 1.18 - effRank * 0.09);
         setCd(cd);
-        const count = isBoomerang ? 3 : isAwakened || effRank >= 3 ? 2 : 1;
+        const count = resolveV4ProjCount(isBoomerang ? 3 : isAwakened || effRank >= 3 ? 2 : 1);
         const bounces =
           (variant === 'disc_fractal' ? 9 : isAwakened ? 8 : Math.round(4 + effRank)) +
           (isShatterVar ? 3 : 0);
@@ -10265,10 +10330,11 @@ export class MonolithEngine {
               : Math.max(0.84, 1.38 - effRank * 0.12);
         const cd = Math.max(0.68, baseCd * (isSplitVar ? 0.85 : 1.0));
         setCd(cd);
-        const count =
+        const count = resolveV4ProjCount(
           (isAwakened ? 4 : effRank >= 3 ? 3 : 2) +
-          (isSplitVar ? 1 : 0) +
-          mastery.bonusProjectiles;
+            (isSplitVar ? 1 : 0) +
+            mastery.bonusProjectiles
+        );
         // Speed buffed +33%: 16.58 * 1.33 = 22.05
         const starSpeed = 22.05 * (1 + mastery.speedBonus);
         const starLife = 43.2 / (22.05 * 0.55);
@@ -10342,7 +10408,9 @@ export class MonolithEngine {
         const singRMult = branch === 'mine_var_singularity' ? 1.22 : 1.0;
         const cd = mineCooldown(effRank,isAwakened,variant === 'mine_cluster');
         setCd(cd);
-        const count = mineCount(rank,branch === 'mine_var_saturation',variant === 'mine_cluster') + mastery.bonusProjectiles;
+        const count = resolveV4ProjCount(
+          mineCount(rank, branch === 'mine_var_saturation', variant === 'mine_cluster') + mastery.bonusProjectiles
+        );
         const blastR =
           (4.5 + effRank * 0.58 + (variant === 'mine_supernova' ? 3.0 : 0)) *
           (variant === 'mine_cluster' ? 1.06 : 1.0) *
@@ -18692,6 +18760,8 @@ export class MonolithEngine {
         if (this.elapsedSec < this.missionFastestBossKillSec) {
           this.missionFastestBossKillSec = this.elapsedSec;
         }
+        const isFinal = this.bossesDefeated >= 3;
+        this.prismShardsDropped += computeBossShardDrop(this.config.missionTier ?? 0, isFinal);
       }
       this.showAlert(
         this.loc(
@@ -19360,11 +19430,15 @@ export class MonolithEngine {
       (1 + (this.passiveRanks.passive_vampirism ?? 0) * 0.12) *
       (this.cachedHasMagnetSyn ? 1.8 : 1.0);
     const arenaMagMult = getSpawnArenaDef(this.config.arenaId).terrainMods.magnetMult;
+    const v4MagnetPct =
+      (this.equippedCoreStats?.magnetPct ?? 0) + (this.arenaVariantStats?.magnetPct ?? 0);
+    const v4MagnetMult = Math.max(0.4, 1 + (Number.isFinite(v4MagnetPct) ? v4MagnetPct : 0));
     const magnetR =
       6.8 *
       this.config.modifier.magnetMult *
       this.merit.magnetMult *
       arenaMagMult *
+      v4MagnetMult *
       orbitMagMult *
       eclipseMagMult *
       tetherBuffMult *
@@ -20364,6 +20438,11 @@ export class MonolithEngine {
       damageByWeapon: { ...this.missionDamageByWeapon },
       timeHeldByWeapon: { ...this.missionWeaponTimeSec },
       mechanicsByWeapon: { ...this.missionWeaponMechanics },
+      prismShardsDropped: Math.max(0, Math.round(this.prismShardsDropped)),
+      runModifierIds: [...this.runModifierIds],
+      polygonMultiplier: this.runModifierAgg.polygonMult,
+      shardMultiplier: this.runModifierAgg.shardMult,
+      rareDropBonus: this.runModifierAgg.rareDropBonus,
     };
   }
 }

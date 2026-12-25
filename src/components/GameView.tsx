@@ -83,6 +83,21 @@ import {
   resetMissionStore,
 } from '../game/missions';
 import {
+  TIER_CARRY_WEAPONS,
+  V4_CORE_ARCHETYPES,
+  addCoreToStore,
+  aggregateEquippedCoreStats,
+  applyRunToV4Contracts,
+  awardPrismShards,
+  getArenaVariantDef,
+  loadV4MetaStore,
+  rollPrismCoreDrop,
+  saveV4MetaStore,
+  type V4CoreInstance,
+  type V4MetaStore,
+} from '../game/v4Meta';
+import { PrismShardIcon, V4HubModal, type V4HubTab } from './V4HubModal';
+import {
   FIVE_STARTER_WEAPONS,
   MAX_MISSION_TIER,
   SPAWN_ARENAS,
@@ -1288,6 +1303,34 @@ export function GameView() {
   const [missionStore, setMissionStore] = useState<MissionProgressStore>(() => loadMissionStore());
   const missionStoreRef = useRef<MissionProgressStore>(missionStore);
   missionStoreRef.current = missionStore;
+  const [v4Store, setV4Store] = useState<V4MetaStore>(() => loadV4MetaStore());
+  const v4StoreRef = useRef<V4MetaStore>(v4Store);
+  v4StoreRef.current = v4Store;
+  const updateV4Store = useCallback((next: V4MetaStore) => {
+    v4StoreRef.current = next;
+    saveV4MetaStore(next);
+    setV4Store(next);
+  }, []);
+  const [v4HubOpen, setV4HubOpen] = useState(false);
+  const [v4HubTab, setV4HubTab] = useState<V4HubTab>('contracts');
+  const openV4Hub = useCallback((tab: V4HubTab = 'contracts') => {
+    gameAudio.playUiModal(true);
+    setV4HubTab(tab);
+    setV4HubOpen(true);
+  }, []);
+  const [lastRunV4Reward, setLastRunV4Reward] = useState<{
+    shardsEarned: number;
+    coreDropped: V4CoreInstance | null;
+    completedContracts: number;
+  } | null>(null);
+  const v4ClaimableContractsCount = useMemo(
+    () => v4Store.contracts.active.filter((c) => !c.claimed && c.progress >= c.target).length,
+    [v4Store.contracts.active],
+  );
+  const v4EquippedCoresCount = useMemo(
+    () => v4Store.equippedCoreIds.filter((id) => Boolean(id)).length,
+    [v4Store.equippedCoreIds],
+  );
   const handleChangeWeaponTree = useCallback((next: WeaponTreeStore) => {
     setWeaponTree(saveWeaponTreeStore(next));
   }, []);
@@ -2068,11 +2111,14 @@ export function GameView() {
     if (isDebugSandboxActive()) return;
     if (!engine || runKillsBankedRef.current || engine.kills <= 0) return;
     runKillsBankedRef.current = true;
-    const runKills = computeRunPolygons({
+    const runPolygonsBase = computeRunPolygons({
       kills: engine.kills,
       difficultyStars: engine.config.dimension.difficultyStars,
       regime: engine.config.dimension.regime,
     });
+    const telemetry = engine.getRunMissionTelemetry();
+    const polyMult = Math.max(1, telemetry.polygonMultiplier ?? 1);
+    const runKills = Math.round(runPolygonsBase * polyMult);
     setMerits((prev) => addKillsToMeritBank(prev, runKills));
   }, []);
 
@@ -2102,6 +2148,47 @@ export function GameView() {
           progressionRef.current = nextProg;
           setProgression(nextProg);
         }
+
+        // V4 Lot 1: Éclats de Prisme, Stèle des Contrats & Noyaux 4D drop
+        const v4Telemetry = engine.getRunMissionTelemetry();
+        let nextV4 = v4StoreRef.current;
+        const rawShards = Math.max(0, v4Telemetry.prismShardsDropped ?? 0);
+        const shardMult = Math.max(1, v4Telemetry.shardMultiplier ?? 1);
+        const shardsEarned = Math.round(rawShards * shardMult);
+        if (shardsEarned > 0) {
+          nextV4 = awardPrismShards(nextV4, shardsEarned);
+        }
+        const prevClaimableV4 = nextV4.contracts.active.filter(
+          (c) => !c.claimed && c.progress >= c.target,
+        ).length;
+        nextV4 = applyRunToV4Contracts(nextV4, v4Telemetry);
+        const nextClaimableV4 = nextV4.contracts.active.filter(
+          (c) => !c.claimed && c.progress >= c.target,
+        ).length;
+        const completedContracts = Math.max(0, nextClaimableV4 - prevClaimableV4);
+
+        let coreDropped: V4CoreInstance | null = null;
+        const runTier = engine.config.missionTier ?? 0;
+        const rareBonus = v4Telemetry.rareDropBonus ?? 0;
+        const eligibleForCoreDrop = snap.bossesDefeated >= 1 || snap.elapsedSec >= 180;
+        if (eligibleForCoreDrop) {
+          const dropChance = Math.min(
+            0.95,
+            (snap.bossesDefeated >= 1 ? 0.35 : 0.18) + runTier * 0.01 + rareBonus * 0.5,
+          );
+          if (Math.random() < dropChance) {
+            const rolled = rollPrismCoreDrop(Math.random, runTier, rareBonus);
+            const withCore = addCoreToStore(nextV4, rolled);
+            if (withCore !== nextV4) {
+              nextV4 = withCore;
+              coreDropped = rolled;
+            }
+          }
+        }
+        v4StoreRef.current = nextV4;
+        saveV4MetaStore(nextV4);
+        setV4Store(nextV4);
+        setLastRunV4Reward({ shardsEarned, coreDropped, completedContracts });
       }
 
       const prevCareer = careerRef.current;
@@ -2367,6 +2454,9 @@ export function GameView() {
         }),
         weaponTree: weaponTreeRef.current,
         killTierBonuses: computeKillTierBonuses(missionStoreRef.current.completedTier),
+        runModifiers: v4StoreRef.current.selectedRunModifierIds,
+        equippedCoreStats: aggregateEquippedCoreStats(v4StoreRef.current),
+        arenaVariantStats: getArenaVariantDef(chosenArena).stats,
         mapStyleId: coopOverride?.coop
           ? coopOverride.coop.isHost
             ? (prog.selectedMapStyle ?? 'default')
@@ -2374,6 +2464,7 @@ export function GameView() {
           : (prog.selectedMapStyle ?? 'default'),
         coop: coopOverride?.coop,
       };
+      setLastRunV4Reward(null);
       if (coopOverride?.coop) {
         const roomCtx = {
           roomCode: coopOverride.coop.roomCode,
@@ -5183,6 +5274,11 @@ export function GameView() {
                         className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
                       />
                     )}
+                    {unlocked && TIER_CARRY_WEAPONS[effectiveMissionTier] === id && (
+                      <span className="absolute top-0.5 left-0.5 px-1 py-[1px] text-[7.5px] font-mono font-black uppercase bg-[#FEF3C7] text-[#B45309] border border-[#B45309] leading-none">
+                        {lang === 'fr' ? 'PHARE' : 'CARRY'}
+                      </span>
+                    )}
                     <WeaponIcon id={id} size={18} tone={active ? 'light' : 'dark'} />
                     <span className="text-[10.5px] font-mono font-extrabold leading-none whitespace-nowrap">
                       {!unlocked
@@ -5203,6 +5299,22 @@ export function GameView() {
               {' · '}
               {activeWeaponTxt.description}
             </p>
+            {(() => {
+              const av = getArenaVariantDef(progression.selectedArena);
+              return (
+                <div className="mt-1.5 flex items-center gap-1.5 px-2 py-1 bg-[#FFFFFF] border border-[#0E0E10] text-[10px] font-mono font-bold">
+                  <span
+                    className="px-1.5 py-0.5 text-[8.5px] font-black uppercase text-[#FFFFFF] shrink-0"
+                    style={{ backgroundColor: av.colorHex }}
+                  >
+                    {lang === 'fr' ? av.nameFr : av.nameEn}
+                  </span>
+                  <span className="text-[#3F3F46] truncate">
+                    {lang === 'fr' ? av.twistFr : av.twistEn}
+                  </span>
+                </div>
+              );
+            })()}
           </motion.div>
         );
         const renderDimensionPopoverPanel = (compact = false) => (
@@ -5346,6 +5458,24 @@ export function GameView() {
                   >
                     <PolygonResourceIcon size={11} animate={false} />
                     <span>{formatPolygonAmount(merits.killBank, lang)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMenuPopovers();
+                      openV4Hub('contracts');
+                    }}
+                    aria-label={`${v4Store.prismShards} ${t('prismShardsLabel')}`}
+                    className="relative inline-flex items-center gap-1 h-8 px-2 bg-[#E0F2FE] active:bg-[#BAE6FD] border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] text-[10.5px] font-mono font-extrabold text-[#0369A1] tabular-nums whitespace-nowrap cursor-pointer"
+                  >
+                    <PrismShardIcon className="w-3 h-3 shrink-0" />
+                    <span>{v4Store.prismShards.toLocaleString()}</span>
+                    {v4ClaimableContractsCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
+                      />
+                    )}
                   </button>
                   <button
                     type="button"
@@ -5544,8 +5674,8 @@ export function GameView() {
                 </button>
               </div>
 
-              {/* Row 2: Dominant Play CTA + Compact Seed Trigger */}
-              <div className="grid grid-cols-[1fr_auto] gap-1.5">
+              {/* Row 2: Dominant Play CTA + V4 Hub Trigger + Compact Seed Trigger */}
+              <div className="grid grid-cols-[1fr_auto_auto] gap-1.5">
                 <ChromeTiltButton
                   tiltDeg={6}
                   onClick={() => {
@@ -5558,6 +5688,33 @@ export function GameView() {
                   <UiIcon kind="play" size={16} />
                   <span>{lang === 'fr' ? 'JOUER' : 'PLAY'}</span>
                 </ChromeTiltButton>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenuPopovers();
+                    openV4Hub('cores');
+                  }}
+                  aria-label={t('v4HubTitle')}
+                  className={`relative h-12 px-2.5 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-[0_1px_0_#0E0E10] text-[10.5px] font-mono font-black flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                    v4Store.selectedRunModifierIds.length > 0
+                      ? 'bg-[#0E0E10] text-[#FDE047]'
+                      : 'bg-[#FFFBEB] text-[#B45309]'
+                  }`}
+                >
+                  <PrismShardIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="tabular-nums">{v4EquippedCoresCount}/2</span>
+                  {v4Store.selectedRunModifierIds.length > 0 && (
+                    <span className="px-1 py-0.5 text-[8.5px] bg-[#D97706] text-[#FFFFFF] tabular-nums leading-none">
+                      +{v4Store.selectedRunModifierIds.length}
+                    </span>
+                  )}
+                  {v4ClaimableContractsCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
+                    />
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -5734,6 +5891,25 @@ export function GameView() {
                 >
                   <PolygonResourceIcon size={14} animate />
                   <span>{formatPolygonAmount(merits.killBank, lang)}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenuPopovers();
+                    openV4Hub('contracts');
+                  }}
+                  title={t('prismShardsLabel')}
+                  className="relative inline-flex items-center gap-1.5 h-9 px-2.5 bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] text-xs font-mono font-black text-[#0369A1] tabular-nums whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  <PrismShardIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{v4Store.prismShards.toLocaleString()}</span>
+                  {v4ClaimableContractsCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
+                    />
+                  )}
                 </button>
 
                 <button
@@ -5932,6 +6108,34 @@ export function GameView() {
                   >
                     <UiIcon kind="dice" size={14} />
                     <span className="max-w-[96px] truncate">{dimensionInput || 'AUTO'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMenuPopovers();
+                      openV4Hub('cores');
+                    }}
+                    title={t('v4HubTitle')}
+                    className={`relative h-11 px-3 border-2 border-[#0E0E10] shadow-[0_3px_0_#0E0E10] active:translate-y-[2px] active:shadow-none flex items-center gap-1.5 text-xs font-mono font-black transition-colors cursor-pointer whitespace-nowrap ${
+                      v4Store.selectedRunModifierIds.length > 0
+                        ? 'bg-[#0E0E10] hover:bg-[#27272A] text-[#FDE047]'
+                        : 'bg-[#FFFBEB] hover:bg-[#FEF3C7] text-[#B45309]'
+                    }`}
+                  >
+                    <PrismShardIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="tabular-nums">{v4EquippedCoresCount}/2</span>
+                    {v4Store.selectedRunModifierIds.length > 0 && (
+                      <span className="px-1.5 py-0.5 text-[9.5px] bg-[#D97706] text-[#FFFFFF] tabular-nums leading-none">
+                        +{v4Store.selectedRunModifierIds.length}
+                      </span>
+                    )}
+                    {v4ClaimableContractsCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#F59E0B] border border-[#0E0E10]"
+                      />
+                    )}
                   </button>
 
                   <ChromeTiltButton
@@ -8114,6 +8318,45 @@ export function GameView() {
               onOpenRoadmap={() => setRoadmapOpen(true)}
             />
 
+            {lastRunV4Reward &&
+              (lastRunV4Reward.shardsEarned > 0 ||
+                lastRunV4Reward.coreDropped !== null ||
+                lastRunV4Reward.completedContracts > 0) && (
+                <div className="bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] font-mono font-black uppercase tracking-wider text-[#0E0E10]">
+                      {t('v4GameOverRewardsTitle')}
+                    </span>
+                    {lastRunV4Reward.shardsEarned > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#E0F2FE] text-[#0369A1] border border-[#0E0E10] text-xs font-mono font-black tabular-nums">
+                        <PrismShardIcon className="w-3.5 h-3.5 shrink-0" />
+                        +{lastRunV4Reward.shardsEarned} {t('prismShardsShort')}
+                      </span>
+                    )}
+                    {lastRunV4Reward.coreDropped && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#FFFBEB] text-[#B45309] border border-[#B45309] text-[11px] font-mono font-black">
+                        {t('v4GameOverCoreDropped')}:{' '}
+                        {lang === 'fr'
+                          ? V4_CORE_ARCHETYPES[lastRunV4Reward.coreDropped.archetypeId].nameFr
+                          : V4_CORE_ARCHETYPES[lastRunV4Reward.coreDropped.archetypeId].nameEn}
+                      </span>
+                    )}
+                    {lastRunV4Reward.completedContracts > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#ECFDF5] text-[#047857] border border-[#059669] text-[11px] font-mono font-black tabular-nums">
+                        +{lastRunV4Reward.completedContracts} {t('v4TabContracts')}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openV4Hub(lastRunV4Reward.coreDropped ? 'cores' : 'contracts')}
+                    className="px-2.5 py-1 bg-[#0E0E10] hover:bg-[#27272A] text-[#FFFFFF] border border-[#0E0E10] text-[10px] font-mono font-black uppercase cursor-pointer"
+                  >
+                    {t('v4HubTitle')} →
+                  </button>
+                </div>
+              )}
+
             <div className="bg-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_3px_0_#0E0E10] p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono tabular-nums">
               <div>
                 <div className="text-[10px] font-bold uppercase text-[#52545A]">{t('durationLabel')}</div>
@@ -8660,10 +8903,30 @@ export function GameView() {
           onForgeOrSocketPulse={(strength) =>
             rendererRef.current?.triggerConstellationPulse(strength)
           }
+          onOpenV4Hub={(tab) => openV4Hub(tab)}
+          prismShards={v4Store.prismShards}
           onClose={closeConstellation}
         />
       )}
       </AnimatePresence>
+
+      <V4HubModal
+        isOpen={v4HubOpen}
+        initialTab={v4HubTab}
+        onClose={() => {
+          gameAudio.playUiModal(false);
+          setV4HubOpen(false);
+        }}
+        v4Store={v4Store}
+        onUpdateV4Store={updateV4Store}
+        completedTier={missionStore.completedTier}
+        onAwardPolygons={(amount) => {
+          if (amount > 0) {
+            setMerits((prev) => addKillsToMeritBank(prev, amount));
+          }
+        }}
+        lang={lang}
+      />
 
       <AnimatePresence>
       {codexOpen && (

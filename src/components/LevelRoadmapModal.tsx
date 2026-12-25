@@ -40,6 +40,8 @@ import { MissionCategoryGlyph, MissionGlyph, MissionObjectiveIcon } from './Miss
 import { UiIcon, WeaponIcon } from './MonolithIcons';
 import { LOCKED_HATCH_STYLE, PolygonBadge } from './PolygonUi';
 import { NotifyBadge, ScrollArea } from './ScrollArea';
+import { getCarryWeaponForTier, getTierShardMilestoneReward } from '../game/v4Meta';
+import { PrismShardIcon } from './V4HubModal';
 
 interface LevelRoadmapModalProps {
   missionStore: MissionProgressStore;
@@ -974,28 +976,68 @@ export function LevelRoadmapModal({
                           </div>
                         )}
 
-                        {/* Unlocks Strip */}
-                        {tier.rewards.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#0E0E10]/10">
-                            {tier.rewards.map((item) => {
-                              const isNew = tier.completed && unseenKeys.has(item.unlockKey);
-                              return (
+                        {/* Unlocks Strip & V4 Badges (Carry Weapon T0-15 / Éclats Milestone T21-30) */}
+                        {(() => {
+                          const carryWeaponId = getCarryWeaponForTier(tier.tier);
+                          const shardMilestone = getTierShardMilestoneReward(tier.tier);
+                          const hasCarryBadge = Boolean(
+                            carryWeaponId && !tier.rewards.some((r) => r.kind === 'starter' && r.id === carryWeaponId),
+                          );
+                          if (tier.rewards.length === 0 && shardMilestone <= 0 && !hasCarryBadge) return null;
+                          return (
+                            <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#0E0E10]/10">
+                              {tier.rewards.map((item) => {
+                                const isNew = tier.completed && unseenKeys.has(item.unlockKey);
+                                const isCarry = item.kind === 'starter' && carryWeaponId === item.id;
+                                return (
+                                  <div
+                                    key={item.unlockKey}
+                                    className={`inline-flex items-center gap-1 pr-1.5 py-0.5 pl-0.5 border text-[10px] font-bold ${
+                                      isCarry
+                                        ? 'bg-[#FEF3C7] border-[#B45309] text-[#92400E]'
+                                        : tier.completed
+                                          ? 'bg-[#F7F7F5] border-[#0E0E10]/70 text-[#0E0E10]'
+                                          : 'bg-[#ECECE8]/80 border-[#A1A1AA]/70 text-[#52525B]'
+                                    }`}
+                                  >
+                                    {renderRewardGlyph(item, tier.completed)}
+                                    <span className="leading-none">{item.title}</span>
+                                    {isCarry && (
+                                      <span className="px-1 py-0.5 text-[8px] font-mono font-black uppercase bg-[#B45309] text-[#FFFFFF] leading-none">
+                                        {isFr ? 'PHARE' : 'CARRY'}
+                                      </span>
+                                    )}
+                                    {isNew && <NotifyBadge tone="crimson" label="NEW" />}
+                                  </div>
+                                );
+                              })}
+                              {hasCarryBadge && carryWeaponId && (
+                                <div className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#B45309] bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold">
+                                  <span className="text-[8px] font-mono font-black uppercase bg-[#B45309] text-[#FFFFFF] px-1 py-0.5 leading-none">
+                                    {isFr ? 'PHARE' : 'CARRY'}
+                                  </span>
+                                  <span className="leading-none">
+                                    {isFr
+                                      ? STARTER_DISPLAY_NAMES[carryWeaponId].fr
+                                      : STARTER_DISPLAY_NAMES[carryWeaponId].en}
+                                  </span>
+                                </div>
+                              )}
+                              {shardMilestone > 0 && (
                                 <div
-                                  key={item.unlockKey}
-                                  className={`inline-flex items-center gap-1 pr-1.5 py-0.5 pl-0.5 border text-[10px] font-bold ${
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 border text-[10px] font-mono font-black tabular-nums ${
                                     tier.completed
-                                      ? 'bg-[#F7F7F5] border-[#0E0E10]/70 text-[#0E0E10]'
-                                      : 'bg-[#ECECE8]/80 border-[#A1A1AA]/70 text-[#52525B]'
+                                      ? 'bg-[#E0F2FE] border-[#0E0E10] text-[#0369A1] shadow-[0_1px_0_#0E0E10]'
+                                      : 'bg-[#E0F2FE]/60 border-[#0284C7]/60 text-[#0369A1]'
                                   }`}
                                 >
-                                  {renderRewardGlyph(item, tier.completed)}
-                                  <span className="leading-none">{item.title}</span>
-                                  {isNew && <NotifyBadge tone="crimson" label="NEW" />}
+                                  <PrismShardIcon className="w-3 h-3 shrink-0" />
+                                  <span>+{shardMilestone} {isFr ? 'Éclats' : 'Shards'}</span>
                                 </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   );

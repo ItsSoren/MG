@@ -112,7 +112,7 @@ export const WEAPON_POWER_RATINGS: Record<WeaponId, WeaponPowerRating> = {
   quake: { score: 82, damageScale: 0.96, cooldownScale: 1.25, ratingTitle: 'Seismic Shockwave' },
   mortar: { score: 80, damageScale: 1.32, cooldownScale: 1.15, ratingTitle: 'Vertical Bombardment' },
   pylon: { score: 84, damageScale: 1.42, cooldownScale: 0.98, ratingTitle: 'Tesla Node Grid' },
-  pendulum: { score: 83, damageScale: 0.92, cooldownScale: 1.12, ratingTitle: 'Kinetic Resonator' },
+  pendulum: { score: 83, damageScale: 1.14, cooldownScale: 0.98, ratingTitle: 'Kinetic Resonator' },
   diapason: { score: 85, damageScale: 0.28, cooldownScale: 1.18, ratingTitle: 'Harmonic Pulse' },
   guillotine: { score: 86, damageScale: 1.40, cooldownScale: 1.20, ratingTitle: 'Orthogonal Execution' },
   barrier_3d: { score: 87, damageScale: 1.14, cooldownScale: 1.15, ratingTitle: 'Geometric Fortification' },

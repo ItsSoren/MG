@@ -19,6 +19,7 @@ import {
   PASSIVE_ORDER,
   RELIC_POWER_CATALOG,
   WEAPON_DEFS,
+  WEAPON_POWER_RATINGS,
 } from '../src/game/catalog.ts';
 import { CODEX_ENEMY_BOUNTIES, getCodexEnemyReward } from '../src/game/codex.ts';
 import { getWeaponBaseText } from '../src/game/weaponLocalization.ts';
@@ -80,6 +81,38 @@ import {
 import { truncatedOctahedron } from '../src/game/focusVisuals.ts';
 import { gameAudio } from '../src/game/sound.ts';
 import { GAME_VERSION } from '../src/game/version.ts';
+import { DICTIONARIES } from '../src/game/i18n.ts';
+import {
+  addCoreToStore,
+  aggregateEquippedCoreStats,
+  aggregateRunModifiers,
+  applyRunToV4Contracts,
+  ARENA_WEAPON_VARIANTS,
+  claimShardMilestone,
+  claimV4Contract,
+  computeBossShardDrop,
+  createDefaultV4MetaStore,
+  equipCore,
+  generateContractsForCycle,
+  getArenaVariantDef,
+  getCoreEffectiveStats,
+  getCoreSalvageValue,
+  getCoreUpgradeCost,
+  getTierShardMilestoneReward,
+  rerollV4Contracts,
+  rollPrismCoreDrop,
+  RUN_MODIFIER_ORDER,
+  salvageCore,
+  sanitizeV4MetaStore,
+  TIER_CARRY_WEAPONS,
+  toggleRunModifier,
+  upgradeCore,
+  V4_CONTRACT_REROLL_COST,
+  V4_CORE_MAX_LEVEL,
+  V4_MAX_EQUIPPED_CORES,
+  V4_MAX_POSITIVE_HP_PCT,
+  V4_MIN_NEGATIVE_HP_PCT,
+} from '../src/game/v4Meta.ts';
 for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(gameAudio)))
   if (k.startsWith('play')) gameAudio[k] = () => {};
 const make = () =>
@@ -3672,9 +3705,9 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     console.log('Mission tier faction arena unlock invariant OK (no P0 soft-lock)');
   }
 
-  // v03.13.000 -> v03.17.000 regression guard: version bump + solo-only micro-hitstop + v03.16 difficulty/mutations/HUD
+  // v03.13.000 -> v04.00.000 regression guard: version bump + solo-only micro-hitstop + v03.16 difficulty/mutations/HUD
   {
-    assert.equal(GAME_VERSION, 'v03.17.000', `expected GAME_VERSION v03.17.000, got ${GAME_VERSION}`);
+    assert.equal(GAME_VERSION, 'v04.00.000', `expected GAME_VERSION v04.00.000, got ${GAME_VERSION}`);
 
     // Solo boss execution triggers bounded micro-hitstop (<= 45ms) and decays cleanly without stalling
     const eSolo = new MonolithEngine(buildRunConfig('QUARTZ', 'lance', 'chaos', undefined, { arenaId: 'base' }));
@@ -3867,6 +3900,359 @@ console.log('Attack before dynamic recovery: 13 rank-one weapons OK');
     assert.ok(rendererSource.includes('float zoneFill = smoothstep(0.98, 0.93, r)'), 'createTesseractMineRingMaterial must render translucent blast zoneFill');
 
     console.log('v03.16.000 difficulty +50%, tier threat, power gap, mutations, zero Mini-Boss bar & 30-tier mission caps guard OK');
+  }
+
+  // === V4 Lot 1 (v04.00.000) ===
+  {
+    // 1. Éclats de Prisme & T21–T30 milestones
+    const dT1 = computeBossShardDrop(1, false);
+    const dT10 = computeBossShardDrop(10, false);
+    const dT15 = computeBossShardDrop(15, false);
+    const dT16 = computeBossShardDrop(16, false);
+    const dT25 = computeBossShardDrop(25, false);
+    const dT30 = computeBossShardDrop(30, false);
+    const dT30Final = computeBossShardDrop(30, true);
+    assert.ok(dT1 >= 1 && dT1 <= dT10 && dT10 <= dT15, 'T1–T15 boss shard drop must be positive and non-decreasing');
+    assert.ok(dT15 < dT16 && dT16 <= dT25 && dT25 <= dT30, 'T16–T30 boss shard drop must exceed T1–T15');
+    assert.ok(dT30Final > dT30, 'final boss must drop extra Éclats de Prisme');
+
+    assert.equal(getTierShardMilestoneReward(0), 0, 'T0 milestone must be 0');
+    assert.equal(getTierShardMilestoneReward(20), 0, 'T20 milestone must be 0');
+    assert.equal(getTierShardMilestoneReward(31), 0, 'T31 milestone must be 0');
+    let prevReward = 0;
+    for (let t = 21; t <= 30; t++) {
+      const r = getTierShardMilestoneReward(t);
+      assert.ok(r > prevReward, `T${t} shard milestone (${r}) must be strictly greater than T${t - 1} (${prevReward})`);
+      prevReward = r;
+    }
+
+    let msStore = createDefaultV4MetaStore('2026-12-25');
+    const lockedRes = claimShardMilestone(msStore, 20, 21);
+    assert.equal(lockedRes.awarded, 0, 'claimShardMilestone must reject locked tier');
+    assert.equal(lockedRes.nextStore.prismShards, 0);
+    const unlockRes = claimShardMilestone(msStore, 22, 21);
+    assert.equal(unlockRes.awarded, getTierShardMilestoneReward(21));
+    assert.equal(unlockRes.nextStore.prismShards, getTierShardMilestoneReward(21));
+    msStore = unlockRes.nextStore;
+    const dupRes = claimShardMilestone(msStore, 25, 21);
+    assert.equal(dupRes.awarded, 0, 'claimShardMilestone must be idempotent once claimed');
+    assert.equal(dupRes.nextStore.prismShards, getTierShardMilestoneReward(21));
+
+    // 2. Stèle des Contrats
+    const cA = generateContractsForCycle('2026-12-25');
+    const cB = generateContractsForCycle('2026-12-25');
+    assert.equal(cA.length, 3, 'generateContractsForCycle must return 3 contracts');
+    assert.deepEqual(cA, cB, 'generateContractsForCycle must be deterministic for same cycleKey');
+    assert.equal(new Set(cA.map((c) => c.metric)).size, 3, 'contracts must have 3 distinct metrics');
+    assert.equal(new Set(cA.map((c) => c.id)).size, 3, 'contracts must have 3 distinct ids');
+
+    let ctStore = createDefaultV4MetaStore('2026-12-25');
+    const firstCt = ctStore.contracts.active[0];
+    const syntheticArenaId = ctStore.contracts.active.find((c) => c.arenaId)?.arenaId ?? 'base';
+    const syntheticDmgByWeapon = {};
+    for (const c of ctStore.contracts.active) {
+      if (c.weaponId) syntheticDmgByWeapon[c.weaponId] = 500_000;
+    }
+    const syntheticTelemetry = {
+      arenaId: syntheticArenaId,
+      kills: 10_000,
+      bossesDefeated: 20,
+      elapsedSec: 600,
+      structuresPlaced: 50,
+      damageByWeapon: syntheticDmgByWeapon,
+      reachedLevel: 20,
+      score: 1000,
+      victory: true,
+    };
+    ctStore = applyRunToV4Contracts(ctStore, syntheticTelemetry);
+    for (const c of ctStore.contracts.active) {
+      assert.equal(c.progress, c.target, `contract ${c.metric} should complete under synthetic telemetry`);
+    }
+    const claim1 = claimV4Contract(ctStore, firstCt.id);
+    assert.ok(claim1.polygons > 0 && claim1.shards > 0, 'claiming completed contract must award Polygons and Éclats');
+    assert.equal(claim1.nextStore.prismShards, claim1.shards);
+    const claim2 = claimV4Contract(claim1.nextStore, firstCt.id);
+    assert.equal(claim2.polygons, 0, 'claiming same contract twice must not re-award Polygons');
+    assert.equal(claim2.shards, 0, 'claiming same contract twice must not re-award Éclats');
+
+    const brokeStore = { ...createDefaultV4MetaStore('2026-12-25'), prismShards: V4_CONTRACT_REROLL_COST - 1 };
+    const rerollFail = rerollV4Contracts(brokeStore);
+    assert.equal(rerollFail.ok, false, 'reroll must refuse when Éclats < V4_CONTRACT_REROLL_COST');
+    assert.equal(rerollFail.nextStore.prismShards, V4_CONTRACT_REROLL_COST - 1);
+    const richStore = { ...createDefaultV4MetaStore('2026-12-25'), prismShards: V4_CONTRACT_REROLL_COST + 3 };
+    const rerollOk = rerollV4Contracts(richStore);
+    assert.equal(rerollOk.ok, true, 'reroll must succeed when Éclats >= V4_CONTRACT_REROLL_COST');
+    assert.equal(rerollOk.nextStore.prismShards, 3);
+    assert.equal(rerollOk.nextStore.contracts.rerollCount, 1);
+
+    // 3. Machine à Calibrage
+    const aggEmpty = aggregateRunModifiers([]);
+    assert.equal(aggEmpty.polygonMult, 1);
+    assert.equal(aggEmpty.shardMult, 1);
+    assert.equal(aggEmpty.enemyRateMult, 1);
+    const aggAll = aggregateRunModifiers([...RUN_MODIFIER_ORDER]);
+    for (const [k, v] of Object.entries(aggAll)) {
+      if (typeof v === 'number') assert.ok(Number.isFinite(v), `aggregateRunModifiers.${k} must be finite`);
+    }
+    assert.ok(aggAll.enemyRateMult > 1 && aggAll.enemyHpMult > 1 && aggAll.enemySpeedMult > 1 && aggAll.eliteChanceBonus > 0);
+    assert.ok(aggAll.polygonMult > 1 && aggAll.shardMult > 1 && aggAll.rareDropBonus > 0);
+
+    let modStore = createDefaultV4MetaStore('2026-12-25');
+    modStore = toggleRunModifier(modStore, 'swarm_density');
+    assert.deepEqual(modStore.selectedRunModifierIds, ['swarm_density']);
+    modStore = toggleRunModifier(modStore, 'swarm_density');
+    assert.deepEqual(modStore.selectedRunModifierIds, []);
+
+    const modCfg = buildRunConfig('MODTEST', 'lance', 'chaos', undefined, { arenaId: 'base' });
+    modCfg.runModifiers = ['swarm_density', 'iron_husk', 'volatile_pace', 'elite_surge'];
+    const eMod = new MonolithEngine(modCfg);
+    const modTel = eMod.getRunMissionTelemetry();
+    assert.equal(modTel.runModifierIds?.length, 4, 'telemetry must expose active runModifierIds');
+    assert.ok((modTel.polygonMultiplier ?? 1) > 1.5, 'telemetry polygonMultiplier must stack');
+    assert.ok((modTel.shardMultiplier ?? 1) > 1.5, 'telemetry shardMultiplier must stack');
+    assert.ok((modTel.rareDropBonus ?? 0) > 0.2, 'telemetry rareDropBonus must stack');
+    const eBaseMod = new MonolithEngine(buildRunConfig('MODTEST', 'lance', 'chaos', undefined, { arenaId: 'base' }));
+    const baseEnemy = eBaseMod.spawnEnemyAt('cube_scout', 10, 0, false, false, { disableRandomModifier: true });
+    const modEnemy = eMod.spawnEnemyAt('cube_scout', 10, 0, false, false, { disableRandomModifier: true });
+    assert.ok(modEnemy.maxHp > baseEnemy.maxHp * 1.35, `iron_husk/elite_surge must scale enemy HP (${modEnemy.maxHp} vs ${baseEnemy.maxHp})`);
+
+    // 4. Noyaux / Facettes 4D
+    assert.equal(V4_MAX_EQUIPPED_CORES, 2, 'V4_MAX_EQUIPPED_CORES must be strictly 2');
+    const validRarities = new Set(['common', 'rare', 'epic', 'mythic']);
+    const rarityScore = { common: 0, rare: 1, epic: 2, mythic: 3 };
+    const lowRng = createRng('v4_drop_low');
+    const highRng = createRng('v4_drop_high');
+    let lowSum = 0;
+    let highSum = 0;
+    for (let i = 0; i < 200; i++) {
+      const cLow = rollPrismCoreDrop(lowRng, 1, 0);
+      const cHigh = rollPrismCoreDrop(highRng, 28, 0.25);
+      assert.ok(validRarities.has(cLow.rarity) && validRarities.has(cHigh.rarity), 'rolled core rarity must be valid');
+      assert.ok(cLow.positiveBase > 0 && cLow.tradeoffValue < 0, 'rolled core must have positive bonus and negative tradeoff');
+      lowSum += rarityScore[cLow.rarity];
+      highSum += rarityScore[cHigh.rarity];
+    }
+    assert.ok(highSum > lowSum, `higher tier + rareDropBonus should improve core rarity odds (${highSum} vs ${lowSum})`);
+
+    let coreStore = createDefaultV4MetaStore('2026-12-25');
+    coreStore = { ...coreStore, prismShards: 500 };
+    const testCore = rollPrismCoreDrop(createRng('v4_upgrade_core'), 18, 0.1);
+    coreStore = addCoreToStore(coreStore, testCore);
+    const baseTradeoff = testCore.tradeoffValue;
+    let prevPos = getCoreEffectiveStats(coreStore.cores[0])[testCore.positiveStat];
+    for (let lv = 1; lv < V4_CORE_MAX_LEVEL; lv++) {
+      const cost = getCoreUpgradeCost(coreStore.cores[0]);
+      assert.ok(cost !== null && cost > 0, `expected valid upgrade cost at Lv ${lv}`);
+      coreStore = upgradeCore(coreStore, testCore.id);
+      const upgraded = coreStore.cores[0];
+      assert.equal(upgraded.level, lv + 1);
+      const eff = getCoreEffectiveStats(upgraded);
+      assert.ok(eff[testCore.positiveStat] > prevPos, 'upgrade must increase positive stat');
+      assert.equal(upgraded.tradeoffValue, baseTradeoff, 'upgrade must keep tradeoffValue CONSTANT');
+      prevPos = eff[testCore.positiveStat];
+    }
+    assert.equal(getCoreUpgradeCost(coreStore.cores[0]), null, 'Lv 5 upgrade cost must be null');
+    const shardsAtMax = coreStore.prismShards;
+    assert.equal(upgradeCore(coreStore, testCore.id).prismShards, shardsAtMax, 'upgradeCore must refuse at Lv 5');
+
+    const poorUpgradeStore = { ...createDefaultV4MetaStore('2026-12-25'), prismShards: 0, cores: [testCore] };
+    assert.equal(upgradeCore(poorUpgradeStore, testCore.id).cores[0].level, 1, 'upgradeCore must refuse with insufficient Éclats');
+
+    coreStore = equipCore(coreStore, testCore.id, 0);
+    const expectedRefundLv5 = getCoreSalvageValue(coreStore.cores[0]);
+    const expectedRefundLv1 = getCoreSalvageValue({ ...coreStore.cores[0], level: 1 });
+    assert.ok(expectedRefundLv5 > expectedRefundLv1, 'salvage refund must scale with level');
+    const mythicLv1 = getCoreSalvageValue({ ...testCore, rarity: 'mythic', level: 1 });
+    const commonLv1 = getCoreSalvageValue({ ...testCore, rarity: 'common', level: 1 });
+    assert.ok(mythicLv1 > commonLv1, 'salvage refund must scale with rarity');
+    const preSalvageShards = coreStore.prismShards;
+    coreStore = salvageCore(coreStore, testCore.id);
+    assert.equal(coreStore.cores.length, 0, 'salvageCore must remove core from inventory');
+    assert.equal(coreStore.equippedCoreIds[0], null, 'salvageCore must unequip salvaged core');
+    assert.equal(coreStore.prismShards, preSalvageShards + expectedRefundLv5);
+
+    // HP stacking guardrail under crafted hostile input
+    const hostileHpStore = {
+      ...createDefaultV4MetaStore('2026-12-25'),
+      cores: [
+        {
+          id: 'hostile_hp_pos_1',
+          archetypeId: 'obsidian_edge',
+          rarity: 'mythic',
+          level: 5,
+          positiveStat: 'maxHpPct',
+          positiveBase: 2.5,
+          tradeoffStat: 'damagePct',
+          tradeoffValue: -0.1,
+        },
+        {
+          id: 'hostile_hp_pos_2',
+          archetypeId: 'magnet_helix',
+          rarity: 'mythic',
+          level: 5,
+          positiveStat: 'maxHpPct',
+          positiveBase: 2.5,
+          tradeoffStat: 'areaPct',
+          tradeoffValue: -0.1,
+        },
+      ],
+      equippedCoreIds: ['hostile_hp_pos_1', 'hostile_hp_pos_2'],
+    };
+    const hostileAgg = aggregateEquippedCoreStats(hostileHpStore);
+    assert.ok(hostileAgg.maxHpPct <= V4_MAX_POSITIVE_HP_PCT, `HP guardrail failed positive cap: ${hostileAgg.maxHpPct}`);
+    assert.ok(hostileAgg.maxHpPct >= V4_MIN_NEGATIVE_HP_PCT, `HP guardrail failed negative cap: ${hostileAgg.maxHpPct}`);
+
+    const coreCfg = buildRunConfig('COREENG', 'cube_volley', 'chaos', undefined, { arenaId: 'base' });
+    coreCfg.equippedCoreStats = {
+      damagePct: 0.30,
+      areaPct: 0,
+      reloadPct: 0,
+      projCountBonus: 0.5,
+      moveSpeedPct: 0,
+      critChanceBonus: 0,
+      magnetPct: 0,
+      maxHpPct: -0.99, // clamped to -0.45
+    };
+    const eCoreBase = new MonolithEngine(buildRunConfig('COREENG', 'cube_volley', 'chaos', undefined, { arenaId: 'base' }));
+    const eCore = new MonolithEngine(coreCfg);
+    assert.ok(eCore.maxHp >= Math.max(75, Math.round(eCoreBase.maxHp * (1 + V4_MIN_NEGATIVE_HP_PCT)) - 1), 'engine must enforce HP floor guardrail');
+    assert.ok(eCore.computeStats().damageMult > eCoreBase.computeStats().damageMult * 1.28, 'engine must apply equippedCoreStats.damagePct');
+    const baseProjCount = eCoreBase.projectiles.length;
+    eCoreBase.fireWeaponById('cube_volley', eCoreBase.computeStats(), false);
+    const coreProjCount = eCore.projectiles.length;
+    eCore.fireWeaponById('cube_volley', eCore.computeStats(), false);
+    assert.ok(
+      eCore.projectiles.length - coreProjCount > eCoreBase.projectiles.length - baseProjCount,
+      'engine must apply equippedCoreStats.projCountBonus on cube_volley'
+    );
+
+    // 5. Arena Variants
+    assert.equal(SPAWN_ARENAS.length, 6, 'expected 6 spawn arenas');
+    const hexRe = /^#[0-9A-Fa-f]{6}$/;
+    for (const arena of SPAWN_ARENAS) {
+      const variant = ARENA_WEAPON_VARIANTS[arena.id];
+      assert.ok(variant, `missing ARENA_WEAPON_VARIANTS entry for ${arena.id}`);
+      assert.ok(variant.nameFr.trim().length > 0 && variant.nameEn.trim().length > 0, `variant ${arena.id} missing localized name`);
+      assert.ok(variant.twistFr.trim().length > 0 && variant.twistEn.trim().length > 0, `variant ${arena.id} missing localized twist`);
+      assert.ok(hexRe.test(variant.colorHex), `variant ${arena.id} invalid hex color: ${variant.colorHex}`);
+      assert.equal(getArenaVariantDef(arena.id).arenaId, arena.id);
+    }
+    const varCfg = buildRunConfig('VARENG', 'lance', 'chaos', undefined, { arenaId: 'columns_zone' });
+    varCfg.arenaVariantStats = getArenaVariantDef('columns_zone').stats;
+    const eVarBase = new MonolithEngine(buildRunConfig('VARENG', 'lance', 'chaos', undefined, { arenaId: 'columns_zone' }));
+    const eVar = new MonolithEngine(varCfg);
+    assert.ok(eVar.computeStats().damageMult > eVarBase.computeStats().damageMult * 1.14, 'engine must apply arenaVariantStats.damagePct');
+    assert.ok(eVar.computeStats().reloadMult > eVarBase.computeStats().reloadMult * 1.08, 'engine must apply arenaVariantStats.reloadPct');
+
+    // 6. pendulum buff & Carry Weapons
+    assert.ok(WEAPON_POWER_RATINGS.pendulum.damageScale >= 1.1, `pendulum damageScale must be >= 1.1, got ${WEAPON_POWER_RATINGS.pendulum.damageScale}`);
+    assert.ok(WEAPON_POWER_RATINGS.pendulum.cooldownScale <= 1.0, `pendulum cooldownScale must be <= 1.0, got ${WEAPON_POWER_RATINGS.pendulum.cooldownScale}`);
+    for (let t = 0; t <= 15; t++) {
+      const wId = TIER_CARRY_WEAPONS[t];
+      assert.ok(wId && WEAPON_DEFS[wId], `TIER_CARRY_WEAPONS[${t}] must map to valid WeaponId, got ${wId}`);
+    }
+
+    // 7. Sanitizer resilience
+    const dirty = sanitizeV4MetaStore({
+      prismShards: Number.NaN,
+      totalPrismShardsEarned: -50,
+      claimedShardMilestones: [0, 15, 21, 21, 99, 'bad'],
+      cores: [
+        { id: '', archetypeId: 'prism_scatter', rarity: 'common', level: 1, positiveStat: 'damagePct', positiveBase: 0.2, tradeoffStat: 'areaPct', tradeoffValue: -0.1 },
+        { id: 'bad_arch', archetypeId: 'nonexistent', rarity: 'common', level: 1, positiveStat: 'damagePct', positiveBase: 0.2, tradeoffStat: 'areaPct', tradeoffValue: -0.1 },
+        { id: 'c1', archetypeId: 'prism_scatter', rarity: 'rare', level: 99, positiveStat: 'projCountBonus', positiveBase: 0.3, tradeoffStat: 'damagePct', tradeoffValue: -0.2 },
+        { id: 'c2', archetypeId: 'obsidian_edge', rarity: 'epic', level: -3, positiveStat: 'damagePct', positiveBase: 0.3, tradeoffStat: 'maxHpPct', tradeoffValue: -0.15 },
+        { id: 'c3', archetypeId: 'chrono_coil', rarity: 'common', level: 2, positiveStat: 'reloadPct', positiveBase: 0.2, tradeoffStat: 'areaPct', tradeoffValue: -0.1 },
+      ],
+      equippedCoreIds: ['ghost', 'c1', 'c2', 'c3'],
+      selectedRunModifierIds: ['swarm_density', 'swarm_density', 'bogus_mod'],
+    });
+    assert.equal(dirty.prismShards, 0, 'NaN prismShards must clamp to 0');
+    assert.equal(dirty.totalPrismShardsEarned, 0, 'negative totalPrismShardsEarned must clamp to 0');
+    assert.deepEqual(dirty.claimedShardMilestones, [21], 'invalid milestone tiers must be stripped and deduped');
+    assert.equal(dirty.cores.length, 3, 'invalid cores must be stripped');
+    assert.equal(dirty.cores.find((c) => c.id === 'c1')?.level, 5, 'core level > 5 must clamp to 5');
+    assert.equal(dirty.cores.find((c) => c.id === 'c2')?.level, 1, 'core level < 1 must clamp to 1');
+    assert.equal(dirty.equippedCoreIds.length, 2, 'equippedCoreIds must be capped at 2');
+    assert.equal(dirty.equippedCoreIds[0], null, 'ghost equipped id must be stripped');
+    assert.equal(dirty.equippedCoreIds[1], 'c1', 'valid equipped id must be retained');
+    assert.deepEqual(dirty.selectedRunModifierIds, ['swarm_density'], 'invalid/duplicate run modifiers must be stripped');
+
+    // 8. FR/EN i18n parity
+    const frKeys = Object.keys(DICTIONARIES.fr).sort();
+    const enKeys = Object.keys(DICTIONARIES.en).sort();
+    const frSet = new Set(frKeys);
+    const enSet = new Set(enKeys);
+    const missingInEn = frKeys.filter((k) => !enSet.has(k));
+    const missingInFr = enKeys.filter((k) => !frSet.has(k));
+    assert.deepEqual(missingInEn, [], `keys missing in EN dictionary: ${missingInEn.join(', ')}`);
+    assert.deepEqual(missingInFr, [], `keys missing in FR dictionary: ${missingInFr.join(', ')}`);
+
+    // 9. Boss shard drop in live engine (split children excluded)
+    const eDrop = new MonolithEngine(buildRunConfig('SHARDTEST', 'lance', 'chaos', undefined, { arenaId: 'base', missionTier: 20 }));
+    const realBoss = eDrop.spawnEnemyAt('boss_architect', 4, 0, true, true, { disableRandomModifier: true });
+    realBoss.hp = 1;
+    eDrop.damageEnemy(realBoss, 999, true);
+    eDrop.step(1 / 60, 16 / 9);
+    const afterRealBoss = eDrop.getRunMissionTelemetry().prismShardsDropped ?? 0;
+    assert.ok(afterRealBoss > 0, `killing a real boss must increment prismShardsDropped (got ${afterRealBoss})`);
+    const splitBoss = eDrop.spawnEnemyAt('boss_architect', 4, 0, true, true, { disableRandomModifier: true });
+    splitBoss.isSplitChild = true;
+    splitBoss.hp = 1;
+    eDrop.damageEnemy(splitBoss, 999, true);
+    eDrop.step(1 / 60, 16 / 9);
+    const afterSplitBoss = eDrop.getRunMissionTelemetry().prismShardsDropped ?? 0;
+    assert.equal(afterSplitBoss, afterRealBoss, 'killing a split boss child must NOT increment prismShardsDropped');
+
+    // 10. NaN bypass guards (challenger_v4_1 regression)
+    const nanBaseStore = { ...createDefaultV4MetaStore('2026-12-25'), prismShards: 10 };
+    const nanMilestone = claimShardMilestone(nanBaseStore, Number.NaN, 30);
+    assert.equal(nanMilestone.awarded, 0, 'claimShardMilestone must reject NaN completedTier');
+    assert.equal(nanMilestone.nextStore.prismShards, 10);
+    const nanMilestoneTier = claimShardMilestone(nanBaseStore, 30, Number.NaN);
+    assert.equal(nanMilestoneTier.awarded, 0, 'claimShardMilestone must reject NaN tier');
+    assert.equal(nanMilestoneTier.nextStore.prismShards, 10);
+
+    const nanCtTarget = nanBaseStore.contracts.active[0];
+    const nanProgressStore = {
+      ...nanBaseStore,
+      contracts: {
+        ...nanBaseStore.contracts,
+        active: nanBaseStore.contracts.active.map((c, i) => (i === 0 ? { ...c, progress: Number.NaN } : c)),
+      },
+    };
+    const nanCtRes = claimV4Contract(nanProgressStore, nanCtTarget.id);
+    assert.equal(nanCtRes.polygons, 0, 'claimV4Contract must reject NaN progress (polygons)');
+    assert.equal(nanCtRes.shards, 0, 'claimV4Contract must reject NaN progress (shards)');
+    assert.equal(nanCtRes.nextStore.prismShards, 10);
+
+    const nanTargetStore = {
+      ...nanBaseStore,
+      contracts: {
+        ...nanBaseStore.contracts,
+        active: nanBaseStore.contracts.active.map((c, i) => (i === 0 ? { ...c, target: Number.NaN, progress: 1 } : c)),
+      },
+    };
+    const nanTargetRes = claimV4Contract(nanTargetStore, nanCtTarget.id);
+    assert.equal(nanTargetRes.polygons, 0, 'claimV4Contract must reject NaN target (polygons)');
+    assert.equal(nanTargetRes.shards, 0, 'claimV4Contract must reject NaN target (shards)');
+
+    const nanReroll = rerollV4Contracts(nanBaseStore, Number.NaN);
+    assert.equal(nanReroll.ok, false, 'rerollV4Contracts must reject NaN cost');
+    assert.ok(Number.isFinite(nanReroll.nextStore.prismShards), 'rerollV4Contracts must keep prismShards finite');
+    assert.equal(nanReroll.nextStore.prismShards, 10);
+    const negReroll = rerollV4Contracts(nanBaseStore, -5);
+    assert.equal(negReroll.ok, false, 'rerollV4Contracts must reject negative cost');
+    assert.equal(negReroll.nextStore.prismShards, 10);
+    const infReroll = rerollV4Contracts(nanBaseStore, Number.POSITIVE_INFINITY);
+    assert.equal(infReroll.ok, false, 'rerollV4Contracts must reject Infinity cost');
+    assert.equal(infReroll.nextStore.prismShards, 10);
+    const nanBalanceReroll = rerollV4Contracts({ ...nanBaseStore, prismShards: Number.NaN }, V4_CONTRACT_REROLL_COST);
+    assert.equal(nanBalanceReroll.ok, false, 'rerollV4Contracts must reject NaN prismShards balance');
+
+    console.log(
+      `V4 Lot 1 (v04.00.000) OK — shards/milestones, contracts, calibration, cores/HP-guardrail, 6 arena variants, pendulum/carry, sanitizer, i18n (${frKeys.length} keys), live boss drop (+${afterRealBoss}), NaN guards`
+    );
   }
 }
 

@@ -1,3 +1,5 @@
+import type { RunModifierId, V4CoreStatModifiers } from './v4Meta';
+
 export type GameStatus =
   | 'INTRO_CURTAIN'
   | 'INTRO_CINEMATIC'
@@ -796,6 +798,11 @@ export interface RunMissionTelemetry {
   damageByWeapon?: Partial<Record<WeaponId, number>>;
   timeHeldByWeapon?: Partial<Record<WeaponId, number>>;
   mechanicsByWeapon?: Partial<Record<WeaponId, number>>;
+  prismShardsDropped?: number;
+  runModifierIds?: RunModifierId[];
+  polygonMultiplier?: number;
+  shardMultiplier?: number;
+  rareDropBonus?: number;
 }
 
 export interface KillTierBonusSummary {
@@ -1467,6 +1474,9 @@ export interface RunConfig {
   mapStyleId?: MapStyleId;
   missionTier?: number;
   coop?: CoopRunConfig;
+  runModifiers?: RunModifierId[];
+  equippedCoreStats?: V4CoreStatModifiers;
+  arenaVariantStats?: Partial<V4CoreStatModifiers>;
 }
 
 export type CoopPlayerStatus = 'alive' | 'shield' | 'ghost';

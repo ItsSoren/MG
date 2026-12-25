@@ -88,6 +88,7 @@ import {
 } from './PolygonUi';
 import { NotifyBadge, ScrollArea } from './ScrollArea';
 import { type Language, useTranslation } from '../game/i18n';
+import { PrismShardIcon, type V4HubTab } from './V4HubModal';
 
 export interface SanctuaryAvatarState {
   x: number;
@@ -168,6 +169,8 @@ interface MeritConstellationModalProps {
   onActiveSkillChange?: (skillId: MeritSkillId | null) => void;
   onActiveWeaponChange?: (weaponId: WeaponId | null) => void;
   onForgeOrSocketPulse?: (strength?: number) => void;
+  onOpenV4Hub?: (tab: V4HubTab) => void;
+  prismShards?: number;
   onClose: () => void;
 }
 
@@ -441,6 +444,8 @@ export function MeritConstellationModal({
   onActiveSkillChange,
   onActiveWeaponChange,
   onForgeOrSocketPulse,
+  onOpenV4Hub,
+  prismShards,
   onClose,
 }: MeritConstellationModalProps) {
   const { t, lang } = useTranslation();
@@ -3375,8 +3380,33 @@ export function MeritConstellationModal({
           </button>
         </div>
 
-        {/* Right: Sanctuaire / Forge + Unsocket + Close */}
+        {/* Right: Sanctuaire / Forge + V4 Hub + Unsocket + Close */}
         <div className={`pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0 ui-panel-enter ${selectedWeaponDef ? 'hidden sm:flex' : 'flex'}`}>
+          {typeof prismShards === 'number' && (
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenV4Hub) onOpenV4Hub('contracts');
+              }}
+              className="hidden sm:inline-flex min-h-[42px] items-center gap-1.5 px-2.5 bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0369A1] border-2 sm:border-[3px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[1px] font-mono font-black text-xs tabular-nums cursor-pointer"
+              title={t('prismShardsLabel')}
+            >
+              <PrismShardIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>{prismShards.toLocaleString()}</span>
+            </button>
+          )}
+          {onOpenV4Hub && (
+            <button
+              type="button"
+              onClick={() => onOpenV4Hub('cores')}
+              className="min-h-[42px] px-2.5 sm:px-3 bg-[#FFFBEB] hover:bg-[#FEF3C7] text-[#B45309] border-2 sm:border-[3px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] active:translate-y-[1px] text-[10px] sm:text-xs font-mono font-black uppercase whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1"
+              title={t('v4HubTitle')}
+            >
+              <PrismShardIcon className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden lg:inline">{t('v4TabCores')}</span>
+              <span className="lg:hidden">V4</span>
+            </button>
+          )}
           <ChromeTiltButton
             onClick={() => setForgeOpen(true)}
             className={`min-h-[42px] px-3 sm:px-3.5 border-2 sm:border-[3px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_4px_0_#0E0E10] text-[11px] sm:text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
