@@ -788,7 +788,7 @@ export async function hydrateFromCloudOnLogin(params: {
       knownExistingUsers.add(user.uid);
     }
   } catch (error) {
-    console.warn('Hydration cloud fetch warning (keeping local state untouched):', error);
+    console.warn('Hydration cloud fetch warning (keeping local state untouched)');
     return {
       progression: localProgression,
       career: localCareer,
@@ -901,7 +901,7 @@ export async function hydrateFromCloudOnLogin(params: {
         bypassCooldown: true,
       });
     } catch (error) {
-      console.warn('Initial cloud sync deferred (local state preserved):', error);
+      console.warn('Initial cloud sync deferred (local state preserved)');
     }
   } else {
     // Record fingerprint so we don't redundantly re-write unchanged data

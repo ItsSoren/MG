@@ -351,7 +351,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
 
     const animate = (nowMs: number) => {
       if (isDisposed) return;
-      const rawDt = Math.min((nowMs - lastFrameMs) / 1000, 0.1);
+      const rawDt = Math.max(0, Math.min((nowMs - lastFrameMs) / 1000, 0.1));
       lastFrameMs = nowMs;
 
       const isIdleAmbient = totalElapsedSec >= animationTotalSec;
@@ -380,7 +380,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
         totalElapsedSec += rawDt;
       }
 
-      const counterProgress = Math.min(1, totalElapsedSec / animationTotalSec);
+      const counterProgress = Math.max(0, Math.min(1, totalElapsedSec / animationTotalSec));
       const easedProgress = 1 - Math.pow(1 - counterProgress, 3);
       const currentRunKills =
         counterProgress >= 1 ? runKills : Math.round(runKills * easedProgress);
@@ -730,7 +730,7 @@ export const GameOverKillShowcase: React.FC<GameOverKillShowcaseProps> = ({
               : `${displayedEquivKills.toLocaleString(isFr ? 'fr-FR' : 'en-US')} / ${resolvedTargetEquiv.toLocaleString(
                   isFr ? 'fr-FR' : 'en-US'
                 )}`}
-            {!isMaxTier && (
+            {!isMaxTier && resolvedTier > 5 && (
               <span className="font-normal text-[#71717A] ml-1">
                 {isFr ? '(Gardiens ÷100)' : '(Guardians ÷100)'}
               </span>

@@ -140,7 +140,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
         target: 1,
         labelFr: 'Vaincre 1 Boss au Royaume des Cubes',
         labelEn: 'Defeat 1 Boss in Cube Realm',
-        shortFr: 'Boss Cubes',
+        shortFr: 'Boss du Royaume',
         shortEn: 'Cube Boss',
       },
       {
@@ -151,7 +151,7 @@ export const MISSION_TIERS: MissionTierDef[] = [
         target: 18,
         labelFr: 'Déployer 18 Barrières 3D ou Pylônes Tesla',
         labelEn: 'Deploy 18 3D Barriers or Tesla Pylons',
-        shortFr: 'Structures',
+        shortFr: 'Barrières ou Tesla',
         shortEn: 'Structures',
       },
     ],
@@ -2813,6 +2813,10 @@ for (const tierDef of MISSION_TIERS) {
 
   for (const f of selectedFactions) {
     const target = f.isGuardian ? Math.max(1, Math.floor(perFaction / 100)) : perFaction;
+    // A faction quota and an identical existing objective count the same eliminations.
+    const duplicate = tierDef.objectives.findIndex(o => o.kind === 'cumulative_arena_kills'
+      && o.arenaId === f.arenaId && o.target === target);
+    if (duplicate >= 0) tierDef.objectives.splice(duplicate, 1);
     tierDef.objectives.push({
       id: `t${tierDef.tier}_f_${f.key}`,
       kind: 'cumulative_arena_kills',

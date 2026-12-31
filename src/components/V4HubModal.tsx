@@ -444,6 +444,9 @@ export function V4HubModal({
 
         {/* Body */}
         <div className="scroll-touch-y brutal-scroll flex-1 overflow-y-auto p-3 sm:p-5 space-y-5">
+          <p className="text-xs font-semibold text-[#36363a]">
+            {isFr ? 'Éclats, noyaux et contrats sont sauvegardés dans ce navigateur uniquement.' : 'Shards, cores and contracts are saved in this browser only.'}
+          </p>
           {/* TAB 1: STÈLE DES CONTRATS */}
           {activeTab === 'contracts' && (
             <>
@@ -492,7 +495,10 @@ export function V4HubModal({
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap mb-2">
                           <span className="px-1.5 py-0.5 text-[9px] font-mono font-black uppercase bg-[#0E0E10] text-[#FFFFFF]">
-                            {contract.metric.replace('_', ' ')}
+                            {({
+  kills: ['Éliminations','Kills'], bosses: ['Boss','Bosses'], arena_kills: ['Arène','Arena'],
+  survive_sec: ['Survie','Survival'], structures: ['Construction','Building'], weapon_damage: ['Dégâts','Damage'],
+})[contract.metric][lang === 'fr' ? 0 : 1]}
                           </span>
                           {arenaVariant && (
                             <span
@@ -746,7 +752,7 @@ export function V4HubModal({
                               : 'bg-[#F4F4F5] text-[#52525B] border-[#0E0E10]/40'
                           }`}
                         >
-                          {active ? 'ON' : 'OFF'}
+                          {lang === 'fr' ? (active ? 'Actif' : 'Inactif') : (active ? 'ON' : 'OFF')}
                         </span>
                       </div>
 

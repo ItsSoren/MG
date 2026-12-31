@@ -41,9 +41,10 @@ service cloud.firestore {
 
     function isValidArenaBest(ab) {
       return ab is map
-        && ab.keys().hasOnly(['base', 'fog_desert', 'columns_zone', 'abyss', 'colossal_island'])
+        && ab.keys().hasOnly(['base', 'fog_desert', 'columns_zone', 'abyss', 'colossal_island', 'hourglass_sanctum'])
         && (!('base' in ab) || isValidArenaStat(ab.base))
         && (!('fog_desert' in ab) || isValidArenaStat(ab.fog_desert))
+        && (!('hourglass_sanctum' in ab) || isValidArenaStat(ab.hourglass_sanctum))
         && (!('columns_zone' in ab) || isValidArenaStat(ab.columns_zone))
         && (!('abyss' in ab) || isValidArenaStat(ab.abyss))
         && (!('colossal_island' in ab) || isValidArenaStat(ab.colossal_island));

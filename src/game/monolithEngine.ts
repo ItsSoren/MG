@@ -4930,7 +4930,7 @@ export class MonolithEngine {
         if (!en.isBoss && !en.isDecoy && en.kind !== 'chrono_mini' && en.hp > 0) activeGuardians++;
       }
       const targetGuardians =
-        activeRealBosses > 0 ? 4 : t < 60 ? 4 : t < 150 ? 6 : 8;
+        activeRealBosses > 0 ? 5 : t < 45 ? 4 : t < 110 ? 7 : 9;
       if (activeGuardians < targetGuardians) {
         const refillRate = activeGuardians < 2 ? 1.4 : 0.72;
         this.spawnAccumulator += refillRate * dt;
@@ -4950,7 +4950,9 @@ export class MonolithEngine {
     }
 
     const bossApproachingOrActive = activeRealBosses > 0 || this.nextBossSec - this.elapsedSec <= 12;
-    const bossSpawnThrottle = activeRealBosses > 0 ? 0.5 : 1.0;
+    // Leave room to read the first boss pattern before the normal swarm resumes.
+    const arrival = activeRealBosses > 0 && t >= 90 && t < 102 && this.config.arenaId === 'base';
+    const bossSpawnThrottle = activeRealBosses > 0 ? (arrival ? 0.32 : 0.5) : 1.0;
 
     // 4. Special Colored Waves (strictly isolated to active arena; paused when a Boss is approaching/active)
     if (t >= 28 && !bossApproachingOrActive) {
@@ -5629,7 +5631,12 @@ export class MonolithEngine {
               : 60.7 + 78.0 * (Math.pow(1 + (t - 660) / 56, 1.56) - 1);
 
     const tierThreat = computeMissionTierThreat(this.config.missionTier);
-    const arenaHpFactor = isBoss ? Math.pow(arenaEffMult, 0.82) : arenaEffMult;
+    // Give short-range starters a way through the middle arenas. Keep guardian fights deliberate.
+    const earlyArenaFactor = this.config.arenaId === 'colossal_island' ? .86
+      : this.config.arenaId === 'columns_zone' ? .92
+      : this.config.arenaId === 'hourglass_sanctum' ? 1.12 : 1;
+    const openingFactor = 1 + (earlyArenaFactor - 1) * Math.max(0, Math.min(1, (240 - t) / 120));
+    const arenaHpFactor = isBoss ? Math.pow(arenaEffMult, 0.82) : arenaEffMult * openingFactor;
     const tierHpFactor = isBoss ? Math.pow(tierThreat.hpMult, 0.86) : tierThreat.hpMult;
     const scaleTime =
       (timeHpCurve + (this.level - 1) * 0.022) *
@@ -6207,7 +6214,12 @@ export class MonolithEngine {
             : t <= 660
               ? 3.00 + ((t - 480) / 180) * 2.80
               : Math.min(16.0, 5.80 + 4.8 * (Math.pow(1 + (t - 660) / 78, 1.42) - 1));
+    const firstWaves = Math.max(0, Math.min(1, (240 - t) / 120));
+    const arenaPressure = this.config.arenaId === 'colossal_island' ? -.17
+      : this.config.arenaId === 'columns_zone' ? -.1
+      : this.config.arenaId === 'hourglass_sanctum' ? .16 : 0;
     const dmgScale =
+      (1 + arenaPressure * firstWaves) *
       (timeDmgCurve + (this.level - 1) * 0.01) *
       Math.pow(arenaEffMult, 0.68) *
       1.18 *
@@ -19433,8 +19445,11 @@ export class MonolithEngine {
     const v4MagnetPct =
       (this.equippedCoreStats?.magnetPct ?? 0) + (this.arenaVariantStats?.magnetPct ?? 0);
     const v4MagnetMult = Math.max(0.4, 1 + (Number.isFinite(v4MagnetPct) ? v4MagnetPct : 0));
+    // Ease collection during the first two choices without changing XP or late-game scaling.
+    const openingReach = this.level <= 2 && this.config.arenaId === 'base'
+      ? 1 + .35 * Math.max(0, 1 - this.elapsedSec / 55) : 1;
     const magnetR =
-      6.8 *
+      6.8 * openingReach *
       this.config.modifier.magnetMult *
       this.merit.magnetMult *
       arenaMagMult *

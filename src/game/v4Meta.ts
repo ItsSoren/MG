@@ -614,7 +614,7 @@ export function generateContractsForCycle(cycleKey: string): V4ContractInstance[
           target,
           progress: 0,
           claimed: false,
-          titleFr: `Éliminer ${target} hostiles`,
+          titleFr: `Éliminer ${target} ennemis`,
           titleEn: `Eliminate ${target} hostiles`,
           polygonReward: target * 6,
           shardReward: shards,
@@ -660,7 +660,7 @@ export function generateContractsForCycle(cycleKey: string): V4ContractInstance[
           target,
           progress: 0,
           claimed: false,
-          titleFr: `Survivre ${mins} min en une run`,
+          titleFr: `Survivre ${mins} min en une partie`,
           titleEn: `Survive ${mins} min in one run`,
           polygonReward: mins * 900,
           shardReward: mins >= 5 ? 8 : 5,
@@ -674,7 +674,7 @@ export function generateContractsForCycle(cycleKey: string): V4ContractInstance[
           target,
           progress: 0,
           claimed: false,
-          titleFr: `Placer ${target} structures`,
+          titleFr: `Déployer ${target} barrières ou pylônes`,
           titleEn: `Place ${target} structures`,
           polygonReward: target * 450,
           shardReward: target >= 8 ? 6 : 4,
@@ -1066,6 +1066,25 @@ export function sanitizeV4MetaStore(raw: unknown): V4MetaStore {
   };
 }
 
+// Keep completed and claimed contracts intact when a player unlocks a new arena.
+export function playableContracts(store: V4MetaStore, completedTier: number, today = getCurrentContractCycleKey()): V4MetaStore {
+  const prior = store.contracts;
+  const oldDay = prior.cycleKey.split('#')[0] !== today;
+  const current = oldDay ? {cycleKey: today, rerollCount: 0, active: generateContractsForCycle(today)} : prior;
+  const maxIndex = Math.max(0, Math.min(5, Math.floor(completedTier) || 0));
+  let changed = oldDay;
+  const active = current.active.map(c => {
+    if (c.claimed || c.progress >= c.target || c.metric !== 'arena_kills') return c;
+    const index = c.arenaId ? VALID_ARENA_IDS.indexOf(c.arenaId) : -1;
+    if (index >= 0 && index <= maxIndex) return c;
+    changed = true;
+    const arenaId = VALID_ARENA_IDS[maxIndex];
+    const label = CONTRACT_ARENA_LABELS[arenaId];
+    return {...c, arenaId, titleFr: `${c.target} éliminations · ${label.fr}`, titleEn: `${c.target} kills · ${label.en}`};
+  });
+  return changed ? {...store, contracts: {...current, active}} : store;
+}
+
 export function loadV4MetaStore(): V4MetaStore {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return createDefaultV4MetaStore();
@@ -1085,7 +1104,7 @@ export function saveV4MetaStore(store: V4MetaStore): void {
   try {
     localStorage.setItem(V4_META_STORAGE_KEY, JSON.stringify(sanitizeV4MetaStore(store)));
   } catch {
-    // Ignore storage quota / privacy mode errors
+    window.dispatchEvent(new Event('mg-storage-full'));
   }
 }
 

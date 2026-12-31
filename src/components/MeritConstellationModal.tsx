@@ -1318,7 +1318,7 @@ export function MeritConstellationModal({
           const oy = rawX * st + rawY * ct + orbitCenterY;
           const zDepth = Math.sin(ang);
           const perspScale = 0.72 + (zDepth + 1) * 0.22;
-          const depthOpacity = zDepth < 0 ? 0.52 + (zDepth + 1) * 0.34 : 1;
+          const depthOpacity = zDepth < 0 ? 0.84 + (zDepth + 1) * 0.14 : 1;
           el.style.zIndex = zDepth < 0 ? '10' : '30';
           el.style.opacity = depthOpacity.toFixed(2);
           el.style.transform = `translate3d(${(ox - 10).toFixed(2)}px, ${(oy - 10).toFixed(2)}px, 0) scale(${perspScale.toFixed(3)})`;

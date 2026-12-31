@@ -92,7 +92,7 @@ import {
   claimShardMilestone,
   getArenaVariantDef,
   getPrismConverterStatus,
-  loadV4MetaStore,
+  playableContracts, loadV4MetaStore,
   rollPrismCoreDrop,
   saveV4MetaStore,
   type V4CoreInstance,
@@ -849,6 +849,8 @@ export function GameView() {
   const [copiedRunSeed, setCopiedRunSeed] = useState<boolean>(false);
   const [regimeOverride, setRegimeOverride] = useState<DimensionRegime>('auto');
   const [selectedWeapon, setSelectedWeapon] = useState<WeaponId>('lance');
+  const starterRef = useRef(selectedWeapon);
+  starterRef.current = selectedWeapon;
   const [activeConfig, setActiveConfig] = useState<RunConfig>(() => {
     const p = loadProgressionStore();
     return buildRunConfig(initialAutoSeed, 'lance', 'auto', undefined, {
@@ -1311,14 +1313,31 @@ export function GameView() {
   const [missionStore, setMissionStore] = useState<MissionProgressStore>(() => loadMissionStore());
   const missionStoreRef = useRef<MissionProgressStore>(missionStore);
   missionStoreRef.current = missionStore;
-  const [v4Store, setV4Store] = useState<V4MetaStore>(() => loadV4MetaStore());
+  const [v4Store, setV4Store] = useState<V4MetaStore>(() => playableContracts(loadV4MetaStore(), missionStore.completedTier));
   const v4StoreRef = useRef<V4MetaStore>(v4Store);
   v4StoreRef.current = v4Store;
   const updateV4Store = useCallback((next: V4MetaStore) => {
+    next = playableContracts(next, missionStoreRef.current.completedTier);
     v4StoreRef.current = next;
     saveV4MetaStore(next);
     setV4Store(next);
   }, []);
+  useEffect(() => {
+    const refresh = () => {
+      const current = v4StoreRef.current;
+      const next = playableContracts(current, missionStoreRef.current.completedTier);
+      if (next !== current) updateV4Store(next);
+    };
+    const warn = () => showTimedToast(lang === 'fr' ? 'Sauvegarde locale impossible. Vérifie ton espace disponible.' : 'Local save failed. Check free space.', 5500);
+    window.addEventListener('mg-storage-full', warn);
+    window.addEventListener('focus', refresh);
+    const timer = window.setInterval(refresh, 60000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('mg-storage-full', warn);
+    };
+  }, [lang, showTimedToast, updateV4Store]);
   const [v4HubOpen, setV4HubOpen] = useState(false);
   const [v4HubTab, setV4HubTab] = useState<V4HubTab>('contracts');
   const openV4Hub = useCallback((tab: V4HubTab = 'contracts') => {
@@ -2273,7 +2292,7 @@ export function GameView() {
 
         // V4 Lot 1: Éclats de Prisme, Stèle des Contrats & Noyaux 4D drop
         const v4Telemetry = engine.getRunMissionTelemetry();
-        let nextV4 = v4StoreRef.current;
+        let nextV4 = playableContracts(v4StoreRef.current, missionStoreRef.current.completedTier);
         const rawShards = Math.max(0, v4Telemetry.prismShardsDropped ?? 0);
         const shardMult = Math.max(1, v4Telemetry.shardMultiplier ?? 1);
         const shardsEarned = Math.round(rawShards * shardMult);
@@ -4282,7 +4301,7 @@ export function GameView() {
           previewArenaSeedRef.current,
           previewPlayerScaleRef.current,
           prog.enchantEnabled,
-          prog.selectedEnchantColor
+          prog.selectedEnchantColor, starterRef.current, STARTER_COLORS[starterRef.current]
         );
       } else if (
         engine &&
@@ -5674,7 +5693,7 @@ export function GameView() {
                       closeMenuPopovers();
                       openNewsInbox();
                     }}
-                    aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
+                    aria-label={lang === 'fr' ? 'Actualités' : 'News Inbox'}
                     className="relative w-8 h-8 bg-[#F7F7F5]/95 border-2 border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer"
                   >
                     <Newspaper size={14} strokeWidth={2.2} />
@@ -6089,7 +6108,7 @@ export function GameView() {
                     closeMenuPopovers();
                     openNewsInbox();
                   }}
-                  aria-label={lang === 'fr' ? 'Boîte des News' : 'News Inbox'}
+                  aria-label={lang === 'fr' ? 'Actualités' : 'News Inbox'}
                   title={lang === 'fr' ? 'Nouveautés & Cadeaux' : 'News & Gifts'}
                   className="relative w-9 h-9 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border border-[#0E0E10] shadow-[0_2px_0_#0E0E10] active:translate-y-[1px] flex items-center justify-center cursor-pointer transition-colors"
                 >
@@ -7362,7 +7381,7 @@ export function GameView() {
                     return (
                       <div
                         key={w.id}
-                        title={`${w.description} (Lv. ${w.rank}/${w.maxRank}${branchNote})`}
+                        title={`${getWeaponBaseText(WEAPON_DEFS[w.id], lang).shortName} (${lang === 'fr' ? 'Niv.' : 'Lv.'} ${w.rank}/${w.maxRank}${branchNote})`}
                         className={`relative w-8 h-8 sm:w-10 sm:h-10 border sm:border-2 border-[#0E0E10] flex items-center justify-center ${
                           w.isAwakened
                             ? 'bg-[#FEF3C7]'
@@ -7394,7 +7413,7 @@ export function GameView() {
                   {hud.passives.map((p) => (
                     <div
                       key={p.id}
-                      title={`${p.description} (Rank ${p.rank}/${p.maxRank})`}
+                      title={`${localizePassiveDef(PASSIVE_DEFS[p.id],lang).shortName} (${lang === 'fr' ? 'Rang' : 'Rank'} ${p.rank}/${p.maxRank})`}
                       className="relative w-7 h-7 sm:w-9 sm:h-9 bg-[#FFFFFF] border sm:border-2 border-[#0E0E10] flex items-center justify-center"
                     >
                       <WeaponIcon id={p.id} size={14} />

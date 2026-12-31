@@ -1758,9 +1758,9 @@ export const PASSIVE_DEFS: Record<PassiveId, PassiveDefinition> = {
     id: 'passive_spectral_void',
     category: 'passive',
     rarity: 'rare',
-    shortName: 'Vide Spectral',
+    shortName: 'Inertie',
     title: '+5% vitesse de déplacement / niveau',
-    description: 'Alourdit le vide pour faire glisser et accélérer le Tesseract (+5% de vitesse par rang).',
+    description: 'Déplacez-vous 5 % plus vite par rang.',
     maxRank: 8,
   },
   passive_renaissance: {
@@ -3570,11 +3570,11 @@ export function localizePlayerFormDescription(descOrTier: string | PlayerFormTie
     if (lang === 'fr') {
       switch (descOrTier) {
         case 1:
-          return 'Tesseract creux à arêtes simples';
+          return 'Tesseract';
         case 2:
-          return 'Tesseract creux à cadre orbital';
+          return 'Tesseract orbital';
         case 3:
-          return 'Tesseract creux à double rotation 4D';
+          return 'Tesseract à double rotation';
         case 4:
           return 'Tesseract creux intégral renforcé';
       }
@@ -3583,9 +3583,9 @@ export function localizePlayerFormDescription(descOrTier: string | PlayerFormTie
   }
   if (lang !== 'fr') return descOrTier;
   const map: Record<string, string> = {
-    'Hollow tesseract with simple edges': 'Tesseract creux à arêtes simples',
-    'Hollow tesseract with orbital frame': 'Tesseract creux à cadre orbital',
-    'Hollow tesseract with dual 4D rotation': 'Tesseract creux à double rotation 4D',
+    'Hollow tesseract with simple edges': 'Tesseract',
+    'Hollow tesseract with orbital frame': 'Tesseract orbital',
+    'Hollow tesseract with dual 4D rotation': 'Tesseract à double rotation',
     'Reinforced integral hollow tesseract': 'Tesseract creux intégral renforcé',
   };
   return map[descOrTier] ?? descOrTier;
@@ -3611,14 +3611,14 @@ export function localizeDimensionProfile(
     };
   }
   const titleMap: Record<string, string> = {
-    'Manifold of Swarms': 'Variété des Nuées',
-    'Manifold of the Shattered Prism': 'Variété du Prisme Brisé',
-    'Manifold Beyond the Horizon': 'Variété Au-Delà de l’Horizon',
-    'Manifold of Monoliths': 'Variété des Monolithes',
-    'Manifold of the 4D Echo': 'Variété de l’Écho 4D',
-    'Manifold of Gray Blades': 'Variété des Lames Grises',
-    'Manifold of the Geodesic Curve': 'Variété de la Courbe Géodésique',
-    'Manifold of the Living Void': 'Variété du Vide Vivant',
+    'Manifold of Swarms': 'Nuées',
+    'Manifold of the Shattered Prism': 'Prisme brisé',
+    'Manifold Beyond the Horizon': 'Au-delà de l’horizon',
+    'Manifold of Monoliths': 'Monolithes',
+    'Manifold of the 4D Echo': 'Écho 4D',
+    'Manifold of Gray Blades': 'Lames grises',
+    'Manifold of the Geodesic Curve': 'Géodésique',
+    'Manifold of the Living Void': 'Vide vivant',
   };
   const diffMap: Record<string, string> = {
     'Very Easy': 'Très Facile',
@@ -3666,83 +3666,83 @@ export function localizeEnemyCatalogEntry(
   const frMap: Record<EnemyKind, { description: string; trait: string }> = {
     tetra_dart: {
       description: 'Dard Tétraédrique',
-      trait: 'Converge rapidement en essaims polyédriques serrés.',
+      trait: 'Se déplace en groupe. Gardez une issue sur le côté.',
     },
     cube_scout: {
       description: 'Éclaireur Cubique',
-      trait: 'Mini-cube véloce chargeant en meutes orthogonales.',
+      trait: 'Petit cube rapide qui attaque en groupe.',
     },
     torus_disc: {
       description: 'Disque Annulaire',
-      trait: 'Anneau plat rapide décrivant des approches courbes.',
+      trait: 'Décrit une courbe pour vous prendre de flanc.',
     },
     octa_drone: {
       description: 'Drone Octaédrique',
-      trait: 'Avance régulièrement en formation géométrique disciplinée.',
+      trait: 'Avance en formation à vitesse constante.',
     },
     pylon_spark: {
       description: 'Éclat de Pylône',
-      trait: 'Aiguille monolithique rapide surgissant des bastions.',
+      trait: 'Ce projectile rapide surgit des pylônes.',
     },
     cube_heavy: {
       description: 'Lourd Hexaédrique',
-      trait: 'Se fracture en 2 Éclaireurs Cubiques rapides à sa destruction.',
+      trait: 'Libère deux éclaireurs rapides à sa destruction.',
     },
     cube_artillery: {
       description: 'Élite · Artilleur Cubique',
-      trait: 'Cube percé tirant un cube chromé à lueur rouge autour de vous sur zone d’impact anticipée.',
+      trait: 'Vise votre trajectoire. Sortez du cercle rouge avant l’impact.',
     },
     cube_fort: {
       description: 'Élite · Le Fort',
-      trait: 'Cube fortifié immobile en production : assemble 3 à 5 éclaireurs qui chargent ensemble à vive allure.',
+      trait: 'Reste sur place et envoie 3 à 5 éclaireurs à la fois.',
     },
     tetra_archer: {
       description: 'Élite · Tétraèdre Évidé',
-      trait: 'Vise via un laser pointillé virant au rouge en 2 s puis tire une flèche rapide courbe sans demi-tour.',
+      trait: 'Après 2 s de visée, tire une flèche courbe. Passez derrière elle.',
     },
     tetra_laser: {
       description: 'Élite · Tétraèdre Laser',
-      trait: 'Deux triangles superposés autour d’une sphère électrique ; pointe puis tire un fin rayon laser rouge.',
+      trait: 'Indique sa ligne de tir avant de lancer un rayon fin.',
     },
     prism_turret: {
       description: 'Tourelle Prisme Triangulaire',
-      trait: 'Alterne 5 motifs de tirs laser télégraphés à longue portée.',
+      trait: 'Alterne cinq tirs laser à longue portée. Repérez la ligne de visée.',
     },
     orb_caster: {
       description: 'Lanceur Géodésique',
-      trait: 'Maintient la distance et tire des sphères carmin esquivables en 3D.',
+      trait: 'Garde ses distances et lance des orbes rouges.',
     },
     spike_star: {
       description: 'Polyèdre Étoilé',
-      trait: 'Marque une brève pause avant de fendre en ligne droite.',
+      trait: 'S’arrête un instant avant de charger en ligne droite.',
     },
     dodeca_guard: {
       description: 'Sentinelle Dodécaédrique',
-      trait: 'Encaisse de lourds impacts pour ouvrir la voie aux essaims.',
+      trait: 'Encaisse les coups pour protéger le groupe derrière lui.',
     },
     torus_weaver: {
       description: 'Tisseur Toroïdal',
-      trait: 'Orbite à mi-distance, charge un cœur 1 s puis le projette vers vous.',
+      trait: 'Tourne autour de vous et charge son tir pendant 1 s.',
     },
     torus_sentinel: {
       description: 'Élite · Tore Gyroscopique',
-      trait: 'Double anneau gyroscopique libérant ondes annulaires et salves radiales.',
+      trait: 'Émet des ondes circulaires et tire dans toutes les directions.',
     },
     torus_healer: {
       description: 'Élite · Tore Soigneur',
-      trait: 'Triple anneau libérant 2 à 4 impulsions aurore soignant +10 % PV max à tous les ennemis (Boss inclus) à 10 m.',
+      trait: 'Soigne les ennemis, boss compris. Chaque vague de 2 à 4 impulsions leur rend 10 % de leurs PV max par impulsion.',
     },
     chrono_sentinel: {
       description: 'Sablier Chronos',
-      trait: 'Sentinelle blindée déclenchant ondes sismiques et salves radiales télégraphées.',
+      trait: 'Prépare une onde de choc ou un tir dans toutes les directions.',
     },
     octa_prism: {
       description: 'Élite · Prisme Octaédrique',
-      trait: 'Double pyramide cristalline tirant des rafales triples et éventails d’orbes.',
+      trait: 'Tire trois rayons ou une volée d’orbes en éventail.',
     },
     octa_summoner: {
       description: 'Élite · Octaèdre Invocateur',
-      trait: 'Invoque 4 mini-octaèdres rapides toutes les 3 s en sacrifiant 10 % de ses PV max à chaque vague.',
+      trait: 'Sacrifie 10 % de ses PV max toutes les 3 s pour créer 4 petits octaèdres.',
     },
     octa_shielder: {
       description: 'Élite · Octaèdre Champ de Force',

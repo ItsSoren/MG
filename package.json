@@ -4,12 +4,12 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
+    "dev": "vite --port=3000",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:game": "node --experimental-transform-types --import ./scripts/resolve.mjs scripts/regression.mjs",
+    "test:game": "node --experimental-transform-types --import ./scripts/resolve.mjs scripts/regression.mjs && node --experimental-transform-types --import ./scripts/resolve.mjs scripts/check-release.mjs",
     "audit:enemies": "node --experimental-transform-types --import ./scripts/resolve.mjs scripts/auditEnemyBalance.mjs",
     "context": "node scripts/context.mjs"
   },

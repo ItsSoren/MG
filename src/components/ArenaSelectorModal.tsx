@@ -588,7 +588,7 @@ export function ArenaSelectorModal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={lang === 'fr' ? 'Fermer' : 'Close'}
               className="w-9 h-9 sm:w-10 sm:h-10 bg-[#FFFFFF] hover:bg-[#0E0E10] hover:text-[#FFFFFF] border-[2.5px] border-[#0E0E10] shadow-[0_2px_0_#0E0E10] sm:shadow-[0_3px_0_#0E0E10] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             >
               <UiIcon kind="close" size={16} />

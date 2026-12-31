@@ -1,3 +1,4 @@
+import { createTitleStage } from './titleStage';
 import { createPrismColumn } from './prismColumn';
 import { PRISM_HOVER_HEIGHT, PRISM_SPAWN_HEIGHT, getAegisLengthScale } from './catalog';
 import { createTrailGroundMaterial, createTrailCurtainMaterial } from './trailMaterials';
@@ -5160,16 +5161,19 @@ function createMortarTelegraphMaterial(): THREE.ShaderMaterial {
         float outerRing = (1.0 - smoothstep(0.022, 0.048, abs(r - 0.94))) * mix(0.62 + 0.38 * dash, 1.0, isEnemy);
         float closeR = mix(0.18, 0.96, prog);
         float closeRing = 1.0 - smoothstep(0.020, 0.050, abs(r - closeR));
-        float softFill = smoothstep(0.95, 0.70, r) * (0.06 + 0.09 * prog);
+        float softFill = (1.0 - smoothstep(0.70, 0.95, r)) * (0.06 + 0.09 * prog);
         float ticks = smoothstep(0.84, 0.87, r) * (1.0 - smoothstep(0.95, 0.98, r))
           * (1.0 - smoothstep(0.02, 0.06, abs(fract(angle * 1.27324 + 0.5) - 0.5)));
 
         // Friendly mortars stay strictly cool/player-tinted (never crimson red!)
         vec3 friendlyHue = mix(vec3(0.24, 0.78, 0.96), uEnergyColor, 0.55);
-        vec3 enemyHue = vec3(0.92, 0.24, 0.28);
+        vec3 enemyHue = vec3(0.96, 0.045, 0.10);
         vec3 baseCol = mix(friendlyHue, enemyHue, isEnemy);
         vec3 col = mix(baseCol, vec3(0.92, 0.96, 1.0), closeRing * 0.28);
         float alpha = clamp(softFill + outerRing * 0.44 + closeRing * 0.48 + ticks * 0.24, 0.0, 0.52);
+        // Stripes also distinguish danger from friendly impacts without colour.
+        float stripe = step(.58, fract((vUv.x + vUv.y) * 11.0));
+        alpha = min(.91, alpha + isEnemy * (.35 * outerRing + .16 * stripe * (1.0 - smoothstep(.78,.89,r))));
         if (alpha < 0.008) discard;
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
@@ -7841,6 +7845,8 @@ export class MonolithSceneRenderer {
   private _atmoColorB = new THREE.Color();
   private readonly _katnysZAxis = new THREE.Vector3(0, 0, 1);
   private lastTitleTimeSec = 0;
+  private titleStage = createTitleStage();
+  private launchScale = 1;
   private runTimeOffset = 0;
   private constellationPulse = 0;
   private lastConstellationTimeSec = 0;
@@ -8597,7 +8603,7 @@ export class MonolithSceneRenderer {
       this.shieldAegisInst,
       this.shieldAegisJointInst
     );
-    this.scene.add(this.tesseractGroup);
+    this.scene.add(this.tesseractGroup, this.titleStage.root);
 
     this.disposableMats.push(
       this.sharedContactShadowMat,
@@ -17607,6 +17613,7 @@ export class MonolithSceneRenderer {
   beginSeamlessGameTransition(initialFogBlend = 0): void {
     this.ensureGameplayPoolsReady();
     this.runTimeOffset = this.lastTitleTimeSec;
+    if (!this.titleStage.root.visible) this.launchScale = 1;
     this.camX = 0;
     this.camZ = 0;
     this.resetDynamicCameraRig();
@@ -18231,6 +18238,7 @@ export class MonolithSceneRenderer {
     let ambShadowIdx = 0;
 
     // Show the player's actual customized 3D Tesseract moving freely across the Sanctuary
+    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = true;
     this.updateHollowTesseract(
       avX,
@@ -19449,6 +19457,7 @@ export class MonolithSceneRenderer {
     }
 
     // 3. Local Player 4D Tesseract
+    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = true;
     this.updateHollowTesseract(
       avX,
@@ -19699,7 +19708,8 @@ export class MonolithSceneRenderer {
     arenaSeed = 1337,
     playerScale = 1,
     enchantEnabled = false,
-    enchantColorId: EnchantmentColorId = 'arcane_violet'
+    enchantColorId: EnchantmentColorId = 'arcane_violet',
+    starter = 'lance', starterColor = '#215ef5'
   ): void {
     if (this.isContextUnavailable()) return;
     this.clearOverlayIfNeeded();
@@ -19785,6 +19795,7 @@ export class MonolithSceneRenderer {
     }
     this.updateArchitecturalPlinths(0, 0, arenaId, arenaSeed);
 
+    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = true;
     this.updateHollowTesseract(
       0,
@@ -19810,7 +19821,11 @@ export class MonolithSceneRenderer {
     );
     this.clearGameplayWorldPools();
 
-    // No orbiting shapes or black drops around the central Tesseract
+    // The showcase never changes the collision radius or gameplay camera.
+    const size = Math.min(1.34, Math.max(.58, this.computeGameplayHalfH() * Math.min(1, this.cachedViewportW / Math.max(1,this.cachedViewportH)) / 9));
+    this.launchScale = 2.45 * size;
+    this.tesseractGroup.scale.multiplyScalar(this.launchScale);
+    this.titleStage.update(timeSec, starter, starterColor, size);
     if (this.bootStage >= 1) {
       (Object.keys(this.enemyPools) as StandardEnemyKind[]).forEach((kind) => {
         this.syncPoolCounts(this.enemyPools[kind], 0);
@@ -19831,6 +19846,7 @@ export class MonolithSceneRenderer {
     this.setSceneFogAndBg(0x050508, 9000, 10000);
     this.floorMesh.visible = false;
     this.fogOverlayMesh.visible = false;
+    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = false;
     if (this.bootStage >= 3) {
       this.constellationStarPool.count = 0;
@@ -20162,6 +20178,7 @@ export class MonolithSceneRenderer {
     // -------------------------------------------------------------------------
     // 2. Player Tesseract Animation (00-28s)
     // -------------------------------------------------------------------------
+    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = true;
     let px = 0;
     let pz = 0;
@@ -21606,6 +21623,7 @@ export class MonolithSceneRenderer {
       engine.coopLevelUpShield;
 
     const tesseractVisible = engine.deathPhase !== 'flash' && engine.deathPhase !== 'done';
+    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = tesseractVisible;
     if (tesseractVisible) {
       this.updateHollowTesseract(
@@ -21615,7 +21633,7 @@ export class MonolithSceneRenderer {
         engine.playerHeading,
         engine.getFormTier(),
         engine.invulnTimer > 0.14 && engine.deathPhase === 'none' && !isLocalGhost && !engine.coopLevelUpShield,
-        engine.playerScale,
+        engine.playerScale * (1 + (this.launchScale - 1) * Math.pow(Math.max(0, 1 - engine.elapsedSec / .44), 3)),
         engine.config.tesseractColorId,
         engine.config.tesseractMaterialId,
         engine.config.energyColorId,
@@ -25273,7 +25291,7 @@ export class MonolithSceneRenderer {
       if (idx >= maxShardsPerShape) continue;
       shardCounts[s.shape] = idx + 1;
       const pool = this.shardPools[s.shape];
-      const fade = s.life < 0.28 ? Math.max(0.02, s.life / 0.28) : 1;
+      const fade = Math.min(1, Math.max(.02, s.life / .36)) * (s.tone === 'crimson' || s.tone === 'gold' ? 1 : .68);
       _pos.set(s.x, s.y, s.z);
       _euler.set(s.rx, s.ry, s.rz);
       _quat.setFromEuler(_euler);
@@ -26058,6 +26076,7 @@ export class MonolithSceneRenderer {
 
   dispose(): void {
     this.destroyed = true;
+    this.titleStage.dispose();
     cancelAnimationFrame(this.rafOrTimerId);
     clearTimeout(this.rafOrTimerId);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);

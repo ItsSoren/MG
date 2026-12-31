@@ -410,7 +410,7 @@ export function CodexModal({
                           {!unlocked && (
                             <PolygonBadge amount={bonusPolygons} variant="locked" prefix="+" size="xs" lang={lang} />
                           )}
-                          {isNew && <NotifyBadge tone="crimson" label="NEW" />}
+                          {isNew && <NotifyBadge tone="crimson" label={isFr ? 'NOUVEAU' : 'NEW'} />}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 text-[10px] font-mono font-extrabold uppercase tracking-[0.08em]">
@@ -507,7 +507,7 @@ export function CodexModal({
                                 >
                                   {isFr ? `Niv. max ${def.maxRank}` : `Max Lv. ${def.maxRank}`}
                                 </span>
-                                {isNewAwaken && <NotifyBadge tone="amber" label="NEW" />}
+                                {isNewAwaken && <NotifyBadge tone="amber" label={isFr ? 'NOUVEAU' : 'NEW'} />}
                               </div>
                             </div>
                             <div className="text-[11px] font-mono text-[#3F3F46] font-bold tabular-nums mt-0.5">
@@ -633,7 +633,7 @@ export function CodexModal({
                             >
                               {loc.rarityLabel}
                             </span>
-                            {isNewSyn && <NotifyBadge tone="crimson" label="NEW" />}
+                            {isNewSyn && <NotifyBadge tone="crimson" label={isFr ? 'NOUVEAU' : 'NEW'} />}
                           </div>
                         </div>
                         <div className="text-[11px] text-[#4C4E54]">{loc.hint}</div>
