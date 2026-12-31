@@ -726,15 +726,16 @@ export class TurboWarpCloudRelay {
       };
 
       ws.onmessage = (evt) => {
-        if (typeof evt.data !== 'string') return;
+        if (ws !== this.ws || typeof evt.data !== 'string' || evt.data.length > 524288) return;
         const lines = evt.data.split('\n');
         let updated = false;
         for (const rawLine of lines) {
           const trimmed = rawLine.trim();
-          if (!trimmed) continue;
+          if (!trimmed || trimmed.length > 131072) continue;
           try {
             const msg = JSON.parse(trimmed) as { method?: string; name?: string; value?: string | number };
-            if (msg.method === 'set' && typeof msg.name === 'string' && msg.value !== undefined) {
+            if (msg.method === 'set' && typeof msg.name === 'string' && msg.name.length <= 256 &&
+              (typeof msg.value === 'string' || typeof msg.value === 'number')) {
               if (this.ingestVariable(msg.name, String(msg.value))) {
                 updated = true;
               }
@@ -1294,14 +1295,15 @@ export class CoopTurboWarpSession {
       };
 
       ws.onmessage = (evt) => {
-        if (typeof evt.data !== 'string') return;
+        if (ws !== this.ws || typeof evt.data !== 'string' || evt.data.length > 524288) return;
         const lines = evt.data.split('\n');
         for (const rawLine of lines) {
           const trimmed = rawLine.trim();
-          if (!trimmed) continue;
+          if (!trimmed || trimmed.length > 131072) continue;
           try {
             const msg = JSON.parse(trimmed) as { method?: string; name?: string; value?: string | number };
-            if (msg.method === 'set' && typeof msg.name === 'string' && msg.value !== undefined) {
+            if (msg.method === 'set' && typeof msg.name === 'string' && msg.name.length <= 256 &&
+              (typeof msg.value === 'string' || typeof msg.value === 'number')) {
               this.ingestRoomVar(msg.name, String(msg.value));
             }
           } catch {
@@ -1663,6 +1665,7 @@ export class CoopTurboWarpSession {
     if (dv.byteLength < 2) return;
     const msgType = dv.getUint8(0);
     if (msgType === 2) {
+      if (remoteSlot !== 1) return;
       const sig = decodeBinaryHostSync(buf);
       if (sig) this.applyIncomingHostSignal(sig);
       return;

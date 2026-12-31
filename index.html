@@ -2,6 +2,8 @@
 <html lang="fr" class="dark">
   <head>
     <meta charset="UTF-8" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'; script-src 'self' https://apis.google.com https://www.gstatic.com; form-action 'self' https://accounts.google.com" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Magic Geometry — Roguelite 3D de survie géométrique</title>
     <meta
@@ -167,15 +169,7 @@
     <link
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap"
       rel="stylesheet"
-      media="print"
-      onload="this.media='all'"
     />
-    <noscript>
-      <link
-        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap"
-        rel="stylesheet"
-      />
-    </noscript>
     <style>
       @keyframes mgBootSpin { to { transform: rotate(360deg); } }
       #mg-boot-splash {

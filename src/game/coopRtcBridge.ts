@@ -189,14 +189,17 @@ export function encodeRtcSignalDigits(msg: RtcSignalMessage): string {
 
 export function decodeRtcSignalDigits(digits: string): RtcSignalMessage | null {
   try {
+    if (digits.length > 131072) return null;
     const raw = decodeDigitsToAsciiPayload(digits);
     if (!raw || raw[0] !== '{') return null;
     const parsed = JSON.parse(raw) as Partial<RtcSignalMessage>;
     if (
       typeof parsed.f !== 'number' ||
       typeof parsed.t !== 'number' ||
+      !Number.isInteger(parsed.f) || parsed.f < 1 || parsed.f > 9 ||
+      !Number.isInteger(parsed.t) || parsed.t < 1 || parsed.t > 9 || parsed.f === parsed.t ||
       (parsed.k !== 'o' && parsed.k !== 'a') ||
-      typeof parsed.i !== 'number' ||
+      !Number.isSafeInteger(parsed.i) ||
       typeof parsed.s !== 'string' ||
       parsed.s.length < 20
     ) {
@@ -364,7 +367,7 @@ export function decodeBinaryPlayerState(
   nowMs: number,
   prev?: RemotePlayerState
 ): RemotePlayerState | null {
-  if (buf.byteLength < 54) return null;
+  if (buf.byteLength < 54 || buf.byteLength > 65536) return null;
   const dv = new DataView(buf);
   let o = 0;
   const type = dv.getUint8(o++);
@@ -381,6 +384,7 @@ export function decodeBinaryPlayerState(
   const vx = dv.getFloat32(o, true); o += 4;
   const vz = dv.getFloat32(o, true); o += 4;
   const heading = dv.getFloat32(o, true); o += 4;
+  if (hpPct > 100 || ![x, z, vx, vz, heading].every(Number.isFinite)) return null;
 
   const level = dv.getUint16(o, true); o += 2;
   const shiftSeconds = Math.min(5, dv.getUint16(o, true) / 100); o += 2;
@@ -626,6 +630,7 @@ export function decodeBinaryHostSync(buf: ArrayBuffer): CoopHostSignal | null {
 
   const seed = dv.getUint32(o, true); o += 4;
   const elapsedSec = dv.getFloat32(o, true); o += 4;
+  if (!Number.isFinite(elapsedSec) || elapsedSec < 0 || rsByte > 2) return null;
   const tsModMs = dv.getUint32(o, true); o += 4;
   const weatherByte = dv.getUint8(o++);
   const weatherRemainSec = dv.getUint8(o++);
@@ -646,6 +651,7 @@ export function decodeBinaryHostSync(buf: ArrayBuffer): CoopHostSignal | null {
     const attackSeq = dv.getUint8(o++);
     const x = dv.getFloat32(o, true); o += 4;
     const z = dv.getFloat32(o, true); o += 4;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
     const hpPermille = dv.getUint16(o, true); o += 2;
     const dirRad = dv.getInt16(o, true) / 1000; o += 2;
     const modIdx = dv.getUint8(o++);
@@ -660,6 +666,7 @@ export function decodeBinaryHostSync(buf: ArrayBuffer): CoopHostSignal | null {
     const kind = STANDARD_ENEMY_KINDS[dv.getUint8(o++)];
     const x = dv.getFloat32(o, true); o += 4;
     const z = dv.getFloat32(o, true); o += 4;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
     if (syncId && kind) {
       enemies.push({ syncId, kind, x, z });
     }
@@ -865,7 +872,7 @@ export class CoopRtcBridge {
 
     ch.onmessage = (ev) => {
       if (this.disposed) return;
-      if (!(ev.data instanceof ArrayBuffer)) return;
+      if (!(ev.data instanceof ArrayBuffer) || ev.data.byteLength > 65536) return;
       const buf = ev.data;
       const pp = decodeBinaryPingPong(buf);
       if (pp) {

@@ -1383,17 +1383,9 @@ export function GameView() {
   );
   const handleClaimShardMilestone = useCallback(
     (tier: number) => {
-      let awarded = 0;
-      setV4Store((prev) => {
-        const res = claimShardMilestone(prev, missionStoreRef.current.completedTier, tier);
-        awarded = res.awarded;
-        if (res.awarded > 0) {
-          saveV4MetaStore(res.nextStore);
-          return res.nextStore;
-        }
-        return prev;
-      });
+      const {awarded, nextStore} = claimShardMilestone(v4StoreRef.current, missionStoreRef.current.completedTier, tier);
       if (awarded > 0) {
+        updateV4Store(nextStore);
         gameAudio.playMissionComplete();
         showTimedToast(
           lang === 'fr'
@@ -1403,7 +1395,7 @@ export function GameView() {
         );
       }
     },
-    [lang, showTimedToast]
+    [lang, showTimedToast, updateV4Store]
   );
 
   const handleClaimMissionTiers = useCallback(
@@ -1418,21 +1410,15 @@ export function GameView() {
       setMissionStore(nextStore);
       setMerits((prev) => addKillsToMeritBank(prev, polygonsEarned));
       let shardsEarned = 0;
-      setV4Store((prev) => {
-        let cur = prev;
-        for (const t of claimedNow) {
-          const res = claimShardMilestone(cur, nextStore.completedTier, t);
-          if (res.awarded > 0) {
-            cur = res.nextStore;
-            shardsEarned += res.awarded;
-          }
+      let cur = v4StoreRef.current;
+      for (const t of claimedNow) {
+        const res = claimShardMilestone(cur, nextStore.completedTier, t);
+        if (res.awarded > 0) {
+          cur = res.nextStore;
+          shardsEarned += res.awarded;
         }
-        if (shardsEarned > 0) {
-          saveV4MetaStore(cur);
-          return cur;
-        }
-        return prev;
-      });
+      }
+      if (shardsEarned > 0) updateV4Store(cur);
       gameAudio.playMissionComplete();
       const shardSuffix =
         shardsEarned > 0
@@ -1447,7 +1433,7 @@ export function GameView() {
         2600
       );
     },
-    [lang, showTimedToast]
+    [lang, showTimedToast, updateV4Store]
   );
   const runKillsBankedRef = useRef<boolean>(false);
   const runMissionsRecordedRef = useRef<boolean>(false);

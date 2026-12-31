@@ -24,3 +24,16 @@ assert.equal(fixed.contracts.active[0].progress,1);
 assert.equal(v.playableContracts(fresh,5,day).contracts.active[0].arenaId,'hourglass_sanctum');
 assert.equal(v.playableContracts(fresh,0,'2030-01-01').contracts.cycleKey,'2030-01-01');
 console.log('Contracts OK');
+
+import {decodeBinaryHostSync,decodeBinaryPlayerState} from '../src/game/coopRtcBridge.ts';
+const host = new ArrayBuffer(18);
+new Uint8Array(host)[0]=2;
+assert.equal(decodeBinaryHostSync(host).elapsedSec,0);
+new DataView(host).setFloat32(8,NaN,true);
+assert.equal(decodeBinaryHostSync(host),null);
+const player = new ArrayBuffer(54);
+new Uint8Array(player).set([1,1,0,100]);
+assert.equal(decodeBinaryPlayerState(player,0).slot,1);
+new DataView(player).setFloat32(8,Infinity,true);
+assert.equal(decodeBinaryPlayerState(player,0),null);
+console.log('RTC OK');
