@@ -1,4 +1,3 @@
-import { createTitleStage } from './titleStage';
 import { createPrismColumn } from './prismColumn';
 import { PRISM_HOVER_HEIGHT, PRISM_SPAWN_HEIGHT, getAegisLengthScale } from './catalog';
 import { createTrailGroundMaterial, createTrailCurtainMaterial } from './trailMaterials';
@@ -7395,8 +7394,6 @@ export class MonolithSceneRenderer {
   private tesseractInnerMat: THREE.MeshBasicMaterial;
   private tesseractXrayMat: THREE.ShaderMaterial;
   private tesseractXrayHaloMat: THREE.ShaderMaterial;
-  private tesseractBeaconMesh: THREE.Mesh;
-  private tesseractBeaconMat: THREE.MeshBasicMaterial;
   private tesseractShadowMesh: THREE.Mesh;
   private projected4D: THREE.Vector3[] = Array.from({ length: 16 }, () => new THREE.Vector3());
 
@@ -7626,9 +7623,6 @@ export class MonolithSceneRenderer {
   private mapStyleAmbientPool!: THREE.InstancedMesh;
   private matrixRainPool!: THREE.InstancedMesh;
   private matrixRainTex: THREE.CanvasTexture | null = null;
-  private matrixGlitchEchoPool!: THREE.InstancedMesh;
-  private matrixEchoTrail: Array<{ x: number; y: number; z: number; rot: number; t: number }> = [];
-  private lastMatrixEchoTime = -10;
   private currentMapStyleId: MapStyleId = 'default';
   private lastAppliedBiomeRef: ClayBiome | null = null;
   private sealedPolySlots: Array<{
@@ -7845,8 +7839,6 @@ export class MonolithSceneRenderer {
   private _atmoColorB = new THREE.Color();
   private readonly _katnysZAxis = new THREE.Vector3(0, 0, 1);
   private lastTitleTimeSec = 0;
-  private titleStage = createTitleStage();
-  private launchScale = 1;
   private runTimeOffset = 0;
   private constellationPulse = 0;
   private lastConstellationTimeSec = 0;
@@ -8136,11 +8128,10 @@ export class MonolithSceneRenderer {
           if (d >= 1.0) discard;
           float pulse = 0.93 + 0.07 * sin(uTime * 2.4);
           float falloff = pow(1.0 - d, 2.3);
-          float rimRing = smoothstep(0.62, 0.78, d) * (1.0 - smoothstep(0.84, 0.98, d)) * 0.42;
           float core = exp(-d * d * 8.5) * 0.35;
           vec3 prism = 0.55 + 0.45 * cos(6.28318 * (d * 0.65 - uTime * 0.22 + vec3(0.0, 0.33, 0.67)));
           vec3 col = mix(mix(vec3(0.82, 0.95, 1.0), prism, 0.45), uColor, uHasTint);
-          float alpha = clamp((falloff * 0.62 + core + rimRing) * uStrength * pulse, 0.0, 0.42);
+          float alpha = clamp((falloff * 0.62 + core) * uStrength * pulse, 0.0, 0.42);
           gl_FragColor = vec4(col, alpha);
         }
       `,
@@ -8572,27 +8563,9 @@ export class MonolithSceneRenderer {
     this.tesseractShadowMesh = new THREE.Mesh(this.sharedPlayerShadowGeo, this.sharedHollowShadowMat);
     this.tesseractShadowMesh.position.y = 0.02;
 
-    const beaconGeo = new THREE.RingGeometry(0.88, 1.06, 32);
-    beaconGeo.rotateX(-Math.PI / 2);
-    this.tesseractBeaconMat = new THREE.MeshBasicMaterial({
-      color: 0x34d399,
-      transparent: true,
-      opacity: 0.40,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    });
-    this.tesseractBeaconMesh = new THREE.Mesh(beaconGeo, this.tesseractBeaconMat);
-    this.tesseractBeaconMesh.position.y = 0.12;
-    this.tesseractBeaconMesh.frustumCulled = false;
-    this.tesseractBeaconMesh.renderOrder = 14;
-    this.tesseractBeaconMesh.visible = false;
-    this.disposableGeos.push(beaconGeo);
 
     this.tesseractGroup.add(
       this.tesseractShadowMesh,
-      this.tesseractBeaconMesh,
       this.tesseractXrayHaloMesh,
       this.tesseractXrayInst,
       this.tesseractXrayJointInst,
@@ -8603,7 +8576,7 @@ export class MonolithSceneRenderer {
       this.shieldAegisInst,
       this.shieldAegisJointInst
     );
-    this.scene.add(this.tesseractGroup, this.titleStage.root);
+    this.scene.add(this.tesseractGroup);
 
     this.disposableMats.push(
       this.sharedContactShadowMat,
@@ -8613,7 +8586,6 @@ export class MonolithSceneRenderer {
       this.tesseractInnerMat,
       this.tesseractXrayMat,
       this.tesseractXrayHaloMat,
-      this.tesseractBeaconMat,
       this.shieldAegisMat
     );
     // Remaining enemy, weapon, 4D, sanctuary, coop, and intro pools warm incrementally
@@ -11764,36 +11736,24 @@ export class MonolithSceneRenderer {
     this.matrixRainTex.wrapT = THREE.RepeatWrapping;
     this.matrixRainTex.needsUpdate = true;
 
-    const matrixRainGeo = new THREE.PlaneGeometry(3.2, 10.5);
+    const matrixRainGeo = new THREE.PlaneGeometry(1.65, 7.2);
     const matrixRainMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       map: this.matrixRainTex,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.46,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       toneMapped: false,
     });
-    const matrixEchoGeo = new THREE.BoxGeometry(1, 1, 1);
-    const matrixEchoMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
-    });
-    this.disposableGeos.push(matrixRainGeo, matrixEchoGeo);
-    this.disposableMats.push(matrixRainMat, matrixEchoMat);
+    this.disposableGeos.push(matrixRainGeo);
+    this.disposableMats.push(matrixRainMat);
 
     this.matrixRainPool = this.createSimplePool(matrixRainGeo, matrixRainMat, 72);
     this.matrixRainPool.renderOrder = 14;
     this.matrixRainPool.setColorAt(0, initWhite);
 
-    this.matrixGlitchEchoPool = this.createSimplePool(matrixEchoGeo, matrixEchoMat, 28);
-    this.matrixGlitchEchoPool.renderOrder = 15;
-    this.matrixGlitchEchoPool.setColorAt(0, initWhite);
 
     const vortexGlassGeo = new THREE.PlaneGeometry(1, 1);
     vortexGlassGeo.rotateX(-Math.PI / 2);
@@ -12065,7 +12025,6 @@ export class MonolithSceneRenderer {
       inst.count = 0;
     }
     this.tesseractXrayHaloMesh.visible = false;
-    this.tesseractBeaconMesh.visible = false;
     this.introShockSphereMesh.visible = false;
     this.introShockOuterMesh.visible = false;
     this.shieldRingMesh.visible = false;
@@ -13590,20 +13549,11 @@ export class MonolithSceneRenderer {
     const isOgMatrixMat = matDef.id === 'og_glitch_matrix';
     const isOgMatrixGlow = energyColorId === 'og_matrix_glow';
     const isOgMatrixActive = isOgMatrixMat || isOgMatrixGlow;
-    const matrixGlitchStep = Math.floor(timeSec * 14.0);
-    const matrixHash = Math.abs(Math.sin(matrixGlitchStep * 12.9898 + 78.233) * 43758.5453) % 1;
-    const matrixWhiteBurst = isOgMatrixMat && matrixHash > 0.82;
-    const matrixDarkCut = isOgMatrixMat && matrixHash < 0.06;
-    const matrixJitterX =
-      isOgMatrixActive && (matrixWhiteBurst || matrixHash > 0.72)
-        ? ((matrixHash * 17.3) % 1 - 0.5) * 0.24 * playerScale
-        : 0;
-    const matrixJitterZ =
-      isOgMatrixActive && matrixWhiteBurst
-        ? ((matrixHash * 9.7) % 1 - 0.5) * 0.14 * playerScale
-        : 0;
-
-    this.tesseractGroup.position.set(px + vibX + matrixJitterX, vibY, pz + vibZ + matrixJitterZ);
+    // A brief split across a moving band of vertices; keep the player anchored.
+    const cycle = timeSec % 2.85;
+    const split = isOgMatrixActive && cycle < 0.26
+      ? Math.sin(cycle * Math.PI / 0.26) * (cycle < 0.15 ? 0.19 : -0.10) : 0;
+    this.tesseractGroup.position.set(px + vibX, vibY, pz + vibZ);
     this.tesseractGroup.rotation.set(0, 0, 0);
     const spasmPulse = spasmIntensity > 0 ? 1 + Math.sin(timeSec * 52) * 0.14 * spasmIntensity : 1;
     this.tesseractGroup.scale.setScalar(playerScale * spasmPulse);
@@ -13612,11 +13562,7 @@ export class MonolithSceneRenderer {
 
     const spasmWhite = spasmIntensity > 0.25 && Math.sin(timeSec * 46) > 0;
     const isMythicGlowColor = colorDef.id === 'celestial_gold' || colorDef.id === 'astral_platinum';
-    const ogGlitchPulse = matrixWhiteBurst
-      ? 0xdcfce7
-      : matrixDarkCut
-        ? 0x052e16
-        : 0x00ff66;
+    const ogGlitchPulse = split ? 0x53ffbc : 0x08bf78;
     const edgeColorHex = hitFlashing || spasmWhite ? 0xffffff : isOgMatrixMat ? ogGlitchPulse : colorDef.hex;
     this.tesseractEdgeMat.color.setHex(edgeColorHex);
     if (this.bootStage >= 2) {
@@ -13635,12 +13581,12 @@ export class MonolithSceneRenderer {
     this.tesseractEdgeMat.sheen = matDef.sheen ?? 0;
     this.tesseractEdgeMat.sheenRoughness = matDef.sheenRoughness ?? 0.5;
     this.tesseractEdgeMat.sheenColor.setHex(edgeColorHex).lerp(_color.setHex(0xffffff), 0.45);
-    this.tesseractEdgeMat.emissive.setHex(isOgMatrixMat ? (matrixWhiteBurst ? 0xdcfce7 : 0x00ff66) : edgeColorHex);
+    this.tesseractEdgeMat.emissive.setHex(edgeColorHex);
     this.tesseractEdgeMat.emissiveIntensity =
       hitFlashing || spasmWhite
         ? 0.65
         : isOgMatrixMat
-          ? 1.08 + Math.sin(timeSec * 11.0) * 0.32 + (matrixWhiteBurst ? 0.55 : matrixDarkCut ? -0.65 : 0)
+          ? 0.46 + Math.sin(timeSec * 3.2) * 0.08 + Math.abs(split)
           : isMythicGlowColor
             ? this.activeFloorLuminance < 0.35
               ? 0.58
@@ -13650,6 +13596,13 @@ export class MonolithSceneRenderer {
               : this.activeFloorLuminance < 0.35
                 ? 0.42
                 : 0.2;
+    // Lift near-black frames on dark floors without tinting other cosmetics.
+    const edge = this.tesseractEdgeMat.color;
+    const luminance = 0.2126 * edge.r + 0.7152 * edge.g + 0.0722 * edge.b;
+    if (this.activeFloorLuminance < 0.18 && luminance < 0.065) {
+      const lift = (1 - luminance / 0.065) * (1 - this.activeFloorLuminance / 0.18);
+      this.tesseractEdgeMat.emissive.lerp(_color.setHex(0xc3d0e0), lift * 0.86);
+    }
     if (this.tesseractEdgeMat.transparent !== wantTransparent) {
       this.tesseractEdgeMat.transparent = wantTransparent;
       this.tesseractEdgeMat.needsUpdate = true;
@@ -13672,7 +13625,7 @@ export class MonolithSceneRenderer {
     } else if (energyColorId === 'prism_classic') {
       this.tesseractInnerMat.color.setHex(0xffffff);
     } else if (isOgMatrixGlow) {
-      this.tesseractInnerMat.color.setHex(matrixWhiteBurst ? 0xdcfce7 : 0x00ff66);
+      this.tesseractInnerMat.color.setHex(split ? 0x90ffdc : 0x00db85);
     } else {
       _color.setHex(eColor.hex);
       const pulse = 0.88 + Math.sin(timeSec * 4.0) * 0.12;
@@ -13689,75 +13642,7 @@ export class MonolithSceneRenderer {
     this.tesseractXrayHaloMat.uniforms.uColor.value.setHex(xrayPrimaryHex);
     this.tesseractXrayHaloMat.uniforms.uSecondaryColor.value.setHex(xraySecondaryHex);
     this.tesseractXrayHaloMat.uniforms.uPrism.value = isPrismEnergy ? 1.0 : 0.0;
-    this.tesseractBeaconMat.color.setHex(xrayPrimaryHex);
 
-    if (this.matrixGlitchEchoPool) {
-      if (isOgMatrixActive) {
-        if (timeSec - this.lastMatrixEchoTime >= 0.045 || this.matrixEchoTrail.length === 0) {
-          this.lastMatrixEchoTime = timeSec;
-          this.matrixEchoTrail.unshift({
-            x: px + matrixJitterX * 0.5,
-            y: vibY,
-            z: pz + matrixJitterZ * 0.5,
-            rot: tRot,
-            t: timeSec,
-          });
-          if (this.matrixEchoTrail.length > 10) this.matrixEchoTrail.pop();
-        }
-        let echoIdx = 0;
-        let echoColorDirty = false;
-        // Trailing digital noise & phosphor afterimage slices along recent positions
-        for (let i = 0; i < this.matrixEchoTrail.length && echoIdx < 16; i++) {
-          const pt = this.matrixEchoTrail[i];
-          const age = Math.max(0, 1 - i / 10);
-          const s = playerScale * (0.42 + age * 0.58);
-          const flick = Math.sin(timeSec * 22 + i * 2.7);
-          const jitter = flick * 0.36 * (1 - age * 0.45);
-          _pos.set(pt.x + jitter, pt.y + (i % 3 - 1) * 0.24 * playerScale, pt.z + (i % 2 === 0 ? -0.1 : 0.1));
-          _euler.set(0, pt.rot + i * 0.35, 0);
-          _quat.setFromEuler(_euler);
-          // Alternate thin horizontal scanline strips and small digital shard blocks
-          if (i % 2 === 0) {
-            _scale.set(s * 1.45, Math.max(0.05, s * 0.11), s * 0.18);
-          } else {
-            _scale.set(s * 0.22, s * 0.22, s * 0.22);
-          }
-          _mat4.compose(_pos, _quat, _scale);
-          this.matrixGlitchEchoPool.setMatrixAt(echoIdx, _mat4);
-          this.matrixGlitchEchoPool.setColorAt(
-            echoIdx,
-            this._atmoColorA.setHex(i === 0 && matrixWhiteBurst ? 0xdcfce7 : i % 3 === 0 ? 0x00ff66 : 0x10b981)
-          );
-          echoColorDirty = true;
-          echoIdx++;
-        }
-        // Orbiting glitch noise bars & pixel fragments right around the Tesseract silhouette
-        for (let k = 0; k < 10 && echoIdx < 28; k++) {
-          const stepHash = Math.abs(Math.sin((matrixGlitchStep + k * 5.1) * 19.31) * 1437.3) % 1;
-          if (stepHash < 0.24) continue;
-          const ang = timeSec * (2.4 + (k % 3) * 0.9) + k * 0.628;
-          const rad = playerScale * (0.78 + stepHash * 0.95);
-          const wy = vibY + (stepHash - 0.45) * 1.9 * playerScale;
-          _pos.set(px + Math.cos(ang) * rad, Math.max(0.14, wy), pz + Math.sin(ang) * rad);
-          _euler.set(0, ang * 0.4, 0);
-          _quat.setFromEuler(_euler);
-          const barLen = playerScale * (0.35 + stepHash * 0.95);
-          _scale.set(k % 2 === 0 ? barLen : 0.14 * playerScale, 0.08 * playerScale, 0.09 * playerScale);
-          _mat4.compose(_pos, _quat, _scale);
-          this.matrixGlitchEchoPool.setMatrixAt(echoIdx, _mat4);
-          this.matrixGlitchEchoPool.setColorAt(
-            echoIdx,
-            this._atmoColorA.setHex(stepHash > 0.8 ? 0xdcfce7 : k % 2 === 0 ? 0x00ff66 : 0x34d399)
-          );
-          echoColorDirty = true;
-          echoIdx++;
-        }
-        this.syncInstancedMesh(this.matrixGlitchEchoPool, echoIdx, echoColorDirty);
-      } else {
-        if (this.matrixGlitchEchoPool.count > 0) this.matrixGlitchEchoPool.count = 0;
-        if (this.matrixEchoTrail.length > 0) this.matrixEchoTrail.length = 0;
-      }
-    }
 
     if (!this.tesseractHeadingInit) {
       this.smoothTesseractHeading = heading;
@@ -13807,7 +13692,9 @@ export class MonolithSceneRenderer {
       y = y2;
 
       const persp = (d4 / (d4 - w * 0.85)) * baseScale;
-      this.projected4D[i].set(x * persp, centerY + y * persp * 0.92, z * persp);
+      const dy = y * persp * 0.92;
+      const offset = split && Math.abs(dy - (cycle * 6 - 0.78)) < 0.32 ? split : 0;
+      this.projected4D[i].set(x * persp + offset, centerY + dy, z * persp);
     }
 
     const edgeThickness = tier >= 3 ? 0.118 : 0.102;
@@ -13876,12 +13763,10 @@ export class MonolithSceneRenderer {
       this.tesseractXrayJointInst.count = 16;
       this.tesseractXrayJointInst.instanceMatrix.needsUpdate = true;
       this.tesseractXrayHaloMesh.visible = true;
-      this.tesseractBeaconMesh.visible = true;
     } else {
       this.tesseractXrayInst.count = 0;
       this.tesseractXrayJointInst.count = 0;
       this.tesseractXrayHaloMesh.visible = false;
-      this.tesseractBeaconMesh.visible = false;
     }
 
     // 3D Reactive Aegis Second Skin (concentrically hugs the Tesseract; white 15% waiting, 60% thicker hit pulse, 1s neon flicker on reload completion)
@@ -14397,6 +14282,7 @@ export class MonolithSceneRenderer {
 
     const mapStyle = getMapStyleDef(activeStyleId);
     const refFloorHex =
+      mapStyle.id === 'og_glitch_matrix' ? mapStyle.bgHex :
       mapStyle.id !== 'default' ? mapStyle.floorTintHex : arenaId === 'abyss' ? 0x1e2538 : biome.floorHex;
     this._atmoColorA.setHex(refFloorHex);
     this.activeFloorLuminance =
@@ -16806,7 +16692,7 @@ export class MonolithSceneRenderer {
       );
       _quat.setFromEuler(_euler);
       if (isMatrix) {
-        _scale.set(ps * 0.45, ps * 0.45, ps * 0.45);
+        _scale.setScalar(ps * 0.21);
       } else if (isSakura) {
         _scale.set(ps * 1.5, ps * 0.28, ps * 1.15);
       } else if (isSynth) {
@@ -16866,28 +16752,21 @@ export class MonolithSceneRenderer {
 
     if (this.matrixRainPool) {
       if (isMatrix && this.matrixRainTex) {
-        this.matrixRainTex.offset.y = (timeSec * 0.42) % 1;
-        const rainCount =
-          this.qualityPreset === 'ultra_low'
-            ? 24
-            : this.qualityPreset === 'low'
-              ? 34
-              : this.qualityPreset === 'medium'
-                ? this.isMobileDevice
-                  ? 38
-                  : 48
-                : this.isMobileDevice
-                  ? 44
-                  : 60;
+        this.matrixRainTex.offset.y = (timeSec * 0.13) % 1;
+        const rainCount = this.isMobileDevice || this.qualityPreset === 'ultra_low' ? 12 : 22;
         const rainSpan = 48;
         const rainHalf = rainSpan * 0.5;
         for (let i = 0; i < rainCount; i++) {
-          const speed = 0.24 + (i % 6) * 0.055;
+          const speed = 0.085 + (i % 6) * 0.016;
           const phase = (timeSec * speed + i * 0.217) % 1;
           const wy = 16.5 * (1 - phase) - 2.0;
           const wx = ((((i * 13.73 - centerX + rainHalf) % rainSpan) + rainSpan) % rainSpan) - rainHalf + centerX;
           const wz = ((((i * 21.41 - centerZ + rainHalf) % rainSpan) + rainSpan) % rainSpan) - rainHalf + centerZ;
-          const rs = 0.78 + (i % 4) * 0.16;
+          // Fade columns near the centre in projected space, including tall glyphs.
+          _pos.set(wx, wy, wz);
+          _pos.project(this.camera);
+          const clearance = Math.hypot(_pos.x, _pos.y * 0.62);
+          const rs = (0.75 + (i % 4) * 0.09) * THREE.MathUtils.smoothstep(clearance, 0.28, 0.58);
           _pos.set(wx, wy, wz);
           _euler.set(-0.32, (i % 2 === 0 ? 0 : 0.45) + (i % 5 === 0 ? -0.35 : 0), 0);
           _quat.setFromEuler(_euler);
@@ -17613,7 +17492,6 @@ export class MonolithSceneRenderer {
   beginSeamlessGameTransition(initialFogBlend = 0): void {
     this.ensureGameplayPoolsReady();
     this.runTimeOffset = this.lastTitleTimeSec;
-    if (!this.titleStage.root.visible) this.launchScale = 1;
     this.camX = 0;
     this.camZ = 0;
     this.resetDynamicCameraRig();
@@ -18238,7 +18116,6 @@ export class MonolithSceneRenderer {
     let ambShadowIdx = 0;
 
     // Show the player's actual customized 3D Tesseract moving freely across the Sanctuary
-    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = true;
     this.updateHollowTesseract(
       avX,
@@ -19457,7 +19334,6 @@ export class MonolithSceneRenderer {
     }
 
     // 3. Local Player 4D Tesseract
-    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = true;
     this.updateHollowTesseract(
       avX,
@@ -19708,8 +19584,7 @@ export class MonolithSceneRenderer {
     arenaSeed = 1337,
     playerScale = 1,
     enchantEnabled = false,
-    enchantColorId: EnchantmentColorId = 'arcane_violet',
-    starter = 'lance', starterColor = '#215ef5'
+    enchantColorId: EnchantmentColorId = 'arcane_violet'
   ): void {
     if (this.isContextUnavailable()) return;
     this.clearOverlayIfNeeded();
@@ -19795,7 +19670,6 @@ export class MonolithSceneRenderer {
     }
     this.updateArchitecturalPlinths(0, 0, arenaId, arenaSeed);
 
-    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = true;
     this.updateHollowTesseract(
       0,
@@ -19804,7 +19678,7 @@ export class MonolithSceneRenderer {
       0,
       1,
       false,
-      playerScale,
+      playerScale * 1.28,
       colorId,
       materialId,
       energyColorId,
@@ -19821,11 +19695,6 @@ export class MonolithSceneRenderer {
     );
     this.clearGameplayWorldPools();
 
-    // The showcase never changes the collision radius or gameplay camera.
-    const size = Math.min(1.34, Math.max(.58, this.computeGameplayHalfH() * Math.min(1, this.cachedViewportW / Math.max(1,this.cachedViewportH)) / 9));
-    this.launchScale = 2.45 * size;
-    this.tesseractGroup.scale.multiplyScalar(this.launchScale);
-    this.titleStage.update(timeSec, starter, starterColor, size);
     if (this.bootStage >= 1) {
       (Object.keys(this.enemyPools) as StandardEnemyKind[]).forEach((kind) => {
         this.syncPoolCounts(this.enemyPools[kind], 0);
@@ -19846,7 +19715,6 @@ export class MonolithSceneRenderer {
     this.setSceneFogAndBg(0x050508, 9000, 10000);
     this.floorMesh.visible = false;
     this.fogOverlayMesh.visible = false;
-    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = false;
     if (this.bootStage >= 3) {
       this.constellationStarPool.count = 0;
@@ -20178,7 +20046,6 @@ export class MonolithSceneRenderer {
     // -------------------------------------------------------------------------
     // 2. Player Tesseract Animation (00-28s)
     // -------------------------------------------------------------------------
-    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = true;
     let px = 0;
     let pz = 0;
@@ -20308,7 +20175,6 @@ export class MonolithSceneRenderer {
     this.tesseractXrayInst.count = 0;
     this.tesseractXrayJointInst.count = 0;
     this.tesseractXrayHaloMesh.visible = false;
-    this.tesseractBeaconMesh.visible = false;
     this.shieldAegisInst.count = 0;
     this.shieldAegisJointInst.count = 0;
 
@@ -21623,7 +21489,6 @@ export class MonolithSceneRenderer {
       engine.coopLevelUpShield;
 
     const tesseractVisible = engine.deathPhase !== 'flash' && engine.deathPhase !== 'done';
-    this.titleStage.root.visible = false;
     this.tesseractGroup.visible = tesseractVisible;
     if (tesseractVisible) {
       this.updateHollowTesseract(
@@ -21633,7 +21498,7 @@ export class MonolithSceneRenderer {
         engine.playerHeading,
         engine.getFormTier(),
         engine.invulnTimer > 0.14 && engine.deathPhase === 'none' && !isLocalGhost && !engine.coopLevelUpShield,
-        engine.playerScale * (1 + (this.launchScale - 1) * Math.pow(Math.max(0, 1 - engine.elapsedSec / .44), 3)),
+      engine.playerScale,
         engine.config.tesseractColorId,
         engine.config.tesseractMaterialId,
         engine.config.energyColorId,
@@ -26076,7 +25941,6 @@ export class MonolithSceneRenderer {
 
   dispose(): void {
     this.destroyed = true;
-    this.titleStage.dispose();
     cancelAnimationFrame(this.rafOrTimerId);
     clearTimeout(this.rafOrTimerId);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);

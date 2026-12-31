@@ -849,8 +849,6 @@ export function GameView() {
   const [copiedRunSeed, setCopiedRunSeed] = useState<boolean>(false);
   const [regimeOverride, setRegimeOverride] = useState<DimensionRegime>('auto');
   const [selectedWeapon, setSelectedWeapon] = useState<WeaponId>('lance');
-  const starterRef = useRef(selectedWeapon);
-  starterRef.current = selectedWeapon;
   const [activeConfig, setActiveConfig] = useState<RunConfig>(() => {
     const p = loadProgressionStore();
     return buildRunConfig(initialAutoSeed, 'lance', 'auto', undefined, {
@@ -4287,7 +4285,7 @@ export function GameView() {
           previewArenaSeedRef.current,
           previewPlayerScaleRef.current,
           prog.enchantEnabled,
-          prog.selectedEnchantColor, starterRef.current, STARTER_COLORS[starterRef.current]
+          prog.selectedEnchantColor
         );
       } else if (
         engine &&
